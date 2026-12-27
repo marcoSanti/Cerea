@@ -239,7 +239,7 @@ turned on pay-as-you-go.
 - **Web search.** With your own providers kept, Vibe can search the web with your Mistral
   account, whichever model the session uses. Each search follows the
   [**Fetch or search the web**](agent-permissions.md) rule: Plan refuses it, Ask shows you the
-  query. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
+  query, Allow runs it, and Auto does what that row says. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
   enroll with `--no-vibe-search`.
 
 ## Claude Code with your own subscription

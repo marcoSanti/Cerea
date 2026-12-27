@@ -99,9 +99,7 @@ describe("modelDrivable", () => {
 	});
 
 	it("words each refusal honestly", () => {
-		expect(modelRefusalMessage("policy")).toContain(
-			"enrolled without --allow-opencode-provider or --allow-free-models"
-		);
+		expect(modelRefusalMessage("policy")).toContain("offers only the gateway's models");
 		expect(modelRefusalMessage("not-offered")).toContain("does not offer that model");
 		expect(modelRefusalMessage("unreachable")).toContain("could not be asked");
 		expect(modelRefusalMessage("policy", "The target computer")).toContain("The target computer");

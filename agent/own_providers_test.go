@@ -2,12 +2,19 @@ package main
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"galopin/internal/backend"
+	"galopin/internal/decide"
 	"galopin/internal/policy"
 )
 
@@ -42,7 +49,7 @@ func TestInferOwnProvidersFromTheRecordedOpencodeJSON(t *testing.T) {
 			}
 		}
 		pol := policy.Policy{AllowEngineProviders: c.recorded}
-		inferOwnProviders(&pol, &credentials{Engine: c.engine, OpencodeConfig: path, ShimSecret: "sec"})
+		inferOwnProviders(&pol, &credentials{Engine: c.engine, OpencodeConfig: path, ShimSecret: "sec"}, decide.NewProtected("", filepath.Dir(path)))
 		if pol.OwnProviders() != c.want {
 			t.Errorf("%s: own providers = %v, want %v", c.name, pol.OwnProviders(), c.want)
 		}
@@ -134,5 +141,107 @@ func TestPolicySetKeepsAnUnrecordedChoiceUnrecorded(t *testing.T) {
 	}
 	if p := loadPol(t, creds); p.AllowEngineProviders != nil {
 		t.Errorf("policy set recorded a choice nobody made: %v", *p.AllowEngineProviders)
+	}
+}
+
+// Only a file in a protected folder counts: one an agent could write says nothing, and a
+// link from a protected folder to such a file says nothing either.
+func TestInferOwnProvidersReadsOnlyAProtectedFile(t *testing.T) {
+	state, elsewhere := t.TempDir(), t.TempDir()
+	body := `{"provider": {"pystino": {"options": {"apiKey": "sec"}}}}`
+	write := func(dir string) string {
+		p := filepath.Join(dir, "opencode.json")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	outside := write(elsewhere)
+	link := filepath.Join(state, "linked.json")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{write(state): true, outside: false, link: false} {
+		var pol policy.Policy
+		inferOwnProviders(&pol, &credentials{OpencodeConfig: path, ShimSecret: "sec"}, decide.NewProtected("", state))
+		if pol.OwnProviders() != want {
+			t.Errorf("%s: own providers = %v, want %v", path, pol.OwnProviders(), want)
+		}
+	}
+}
+
+// pairedBeforeTheRecord is an opencode pairing whose policy.json does not say whether
+// opencode's own providers were kept, and whose opencode.json kept them.
+func pairedBeforeTheRecord(t *testing.T) (dir, creds string) {
+	t.Helper()
+	srv := fakeEnrollServer(t)
+	dir = t.TempDir()
+	creds = filepath.Join(dir, "credentials.json")
+	got := enrollIntoDiscover(t, srv, creds, "", false)
+	body := `{"provider": {"pystino": {"options": {"apiKey": "` + got.ShimSecret + `"}}}}`
+	if err := os.WriteFile(got.OpencodeConfig, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, policyFileName), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir, creds
+}
+
+func TestPolicyShowReportsTheProvidersTheOpencodeJSONKept(t *testing.T) {
+	dir, _ := pairedBeforeTheRecord(t)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	out := make(chan []byte)
+	go func() { b, _ := io.ReadAll(r); out <- b }()
+	err = runPolicyShow([]string{"--state-dir", dir})
+	os.Stdout = old
+	_ = w.Close()
+	if got := string(<-out); err != nil || !strings.Contains(got, "allowEngineProviders: true") {
+		t.Errorf("%v\n%s", err, got)
+	}
+}
+
+// runAgent, whole: with no agent to start it serves connectors, and its hello already
+// carries what the pairing's opencode.json says.
+func TestRunAllowsTheProvidersTheOpencodeJSONKept(t *testing.T) {
+	dir, creds := pairedBeforeTheRecord(t)
+	got := make(chan map[string]any, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"pystino-machine.v1"}})
+		if err != nil {
+			return
+		}
+		sc := &e2eServerConn{t: t, conn: conn}
+		got <- sc.readUntilType("hello")
+		sc.send(map[string]any{"type": "welcome", "deviceId": "dev1", "status": "paired"})
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- runAgent(ctx, &runOptions{cerea: srv.URL, credsPath: creds, stateDir: dir, noShim: true,
+			noRefreshModels: true, backendKind: "acp"}) // no command: fails at once
+	}()
+	select {
+	case hello := <-got:
+		if p := hello["policy"].(map[string]any); p["allowFreeModels"] != true {
+			t.Errorf("hello policy = %v", p)
+		}
+	case err := <-done:
+		t.Fatalf("run ended early: %v", err)
+	case <-time.After(15 * time.Second):
+		t.Fatal("run never reached Cerea")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("run did not stop")
 	}
 }

@@ -337,13 +337,25 @@ it. **Show details** holds the exact command. When Cerea cannot describe all of 
 what the command asks for, not what a script, test or program it starts goes on to do.
 
 **Always allow** adds an exception for this session only, limited to what the card shows: an edit to
-that file, that exact command (never a broad form such as `git *`), or reading an outside folder. For
-some other tools it covers the whole tool: read the card. On a card tagged
-**Deletes**, **Internet** or **Secrets**, it also asks **Always allow this?** first. It is not offered when there is
-nothing exact to remember, for a secret's value, for calls to connectors, other sessions or other
-computers, or for a repeating agent. An edit to `.git` or CI files asks every time, and a
-command with a redirect, substitution or background job is not covered by an exception. On Plan,
-exceptions are held back and return on Ask.
+that file, that exact command or address (never a broad form such as `git *`; a `?` in it means
+itself), or reading an outside folder. For some other tools it covers the whole tool: read the card.
+On a card tagged **Deletes**, **Internet** or **Secrets**, it also asks **Always allow this?** first.
+It is not offered when there is nothing exact to remember, for a secret's value, for calls to
+connectors, other sessions or other computers, or for a repeating agent. An edit to `.git` or CI
+files asks every time, and a command with a redirect to a file, substitution or background job is not
+covered by an exception. On Plan, exceptions are held back and return on Ask.
+
+An exception covers the same thing only in the same conditions:
+
+- A command is remembered for the session's own folder. A call that runs it in another folder, or
+  with environment variables of its own, asks. The card shows those variables in front of the
+  command, as `export NAME='value'; …`.
+- An edit is not covered once the file leads outside the project (a link, say).
+- With Mistral Vibe, goose and other agents connected the same way, deleting or moving a file asks
+  every time.
+
+When **Always allow** can't cover the next ask for one of these reasons, the call is allowed once and
+nothing is added to the session's **Exceptions**.
 
 ## The shield
 

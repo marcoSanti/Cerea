@@ -110,18 +110,19 @@ func runPolicyShow(args []string) error {
 	if err != nil {
 		return err
 	}
-	pol, err := policy.Load(filepath.Join(dir, policyFileName))
-	if err != nil {
-		return err
-	}
 	// The computer's own pairing, for what an older policy.json leaves to opencode.json.
 	if credsPath == "" && stateDir != "" {
 		credsPath = filepath.Join(dir, "credentials.json")
 	} else if credsPath == "" {
 		credsPath, _ = defaultCredsPath()
 	}
-	if creds, err := loadCredentials(credsPath); err == nil {
-		inferOwnProviders(&pol, creds)
+	creds, err := loadCredentials(credsPath)
+	if err != nil {
+		creds = nil
+	}
+	pol, err := loadMachinePolicy(dir, creds)
+	if err != nil {
+		return err
 	}
 	fmt.Println(filesPolicySummary(pol))
 	fmt.Println(fileWritePolicySummary(pol))

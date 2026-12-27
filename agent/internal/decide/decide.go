@@ -7,6 +7,7 @@ package decide
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"galopin/internal/permrules"
@@ -65,6 +66,9 @@ type Request struct {
 	// Workdir is the directory the agent's bash call asked to run in (opencode's
 	// tool input workdir), when it named one. "" means the session's own.
 	Workdir string
+	// Removes marks an edit ask that deletes or moves a file, when the agent
+	// says which it is: an "always" given on an edit does not cover it.
+	Removes bool
 	// Args is the text of a tool call's arguments (a connector or MCP tool, a
 	// web fetch), for the secret-value guard to search. Never shown or logged.
 	Args string
@@ -295,15 +299,43 @@ func (p Policy) planPath(workspace, pat string) bool {
 
 // coveredBy reports whether one of an exception's patterns matches s.
 func coveredBy(patterns []string, s string) bool {
-	for _, ep := range patterns {
-		if ep == "*" || permrules.Match(s, ep) {
-			return true
-		}
+	return slices.ContainsFunc(patterns, func(ep string) bool { return permrules.MatchException(s, ep) })
+}
+
+// elsewhere reports a command asked to run outside the session's own folder
+// (the folder however it is written).
+func (p Policy) elsewhere(r Request) bool {
+	if r.Workdir == "" {
+		return false
+	}
+	at, ok := resolve(p.Protected.workdirOf(r))
+	ws, wsOK := resolve(r.Workspace)
+	return !ok || !wsOK || r.Workspace == "" || at != ws
+}
+
+// Unexceptable reports a request no "always" of its own ever answers: a command
+// in another folder, or an edit that reaches outside the workspace or deletes or
+// moves a file.
+func (p Policy) Unexceptable(r Request) bool {
+	switch r.Key {
+	case "bash":
+		return p.elsewhere(r)
+	case "edit":
+		cat, _ := Classify(p, r)
+		return cat == Outside || r.Removes
 	}
 	return false
 }
 
-func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
+// Covers reports whether the exception answers this request.
+func (p Policy) Covers(e permrules.Exception, r Request) bool {
+	return p.excepted([]permrules.Exception{e}, r)
+}
+
+func (p Policy) excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
+	if p.Unexceptable(r) {
+		return false
+	}
 	overAsk := len(overAskOnly) > 0 && overAskOnly[0]
 	pats := r.Patterns
 	if len(pats) == 0 {
@@ -325,7 +357,7 @@ func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
 		// redirect to a file, substitution, background job, env assignment that
 		// runs code), and every simple command of the full line must itself be
 		// covered, so nothing rides along a pattern the pattern does not show
-		// (audit H1).
+		// (audit H1). A line stored whole, exactly as asked, is covered as it is.
 		if r.Key == "bash" {
 			for _, text := range r.commandTexts() {
 				calls, ok := plainCalls(text)
@@ -333,7 +365,7 @@ func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
 					covered = false
 					break
 				}
-				if text == r.Command {
+				if text == r.Command && !slices.Contains(e.Patterns, text) {
 					for _, call := range calls {
 						if !coveredBy(e.Patterns, call) {
 							covered = false
@@ -346,17 +378,7 @@ func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
 			if !covered {
 				break
 			}
-			ok := false
-			for _, ep := range e.Patterns {
-				if ep == "*" || permrules.Match(pat, ep) {
-					ok = true
-					break
-				}
-			}
-			if !ok {
-				covered = false
-				break
-			}
+			covered = coveredBy(e.Patterns, pat)
 		}
 		if covered {
 			return true
@@ -537,10 +559,10 @@ func modeAnswer(p Policy, s State, r Request, cat Category, sensitive bool, clas
 	// An "always allow": a credential ask only stands when a human gave it
 	// over the ask (OverAsk); a repeating agent never.
 	if !loop {
-		if !askOnly && excepted(s.Exceptions, r) {
+		if !askOnly && p.excepted(s.Exceptions, r) {
 			return once("exception")
 		}
-		if askOnly && excepted(s.Exceptions, r, true) {
+		if askOnly && p.excepted(s.Exceptions, r, true) {
 			return once("exception-ask")
 		}
 	}
@@ -668,7 +690,7 @@ func CoordinationFor(p Policy, s State, key string, delegate bool, target permru
 		answer = permrules.Allow
 	case key == "session_list":
 		answer = permrules.Allow
-	case excepted(s.Exceptions, Request{Key: key}):
+	case p.excepted(s.Exceptions, Request{Key: key}):
 		// An explicit allow for the tool (a blanket exception on the root)
 		// applies as for any other tool.
 		answer = permrules.Allow

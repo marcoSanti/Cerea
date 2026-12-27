@@ -105,8 +105,9 @@ Usage:
                deployment; personal use under Mistral's terms: do not share
                the account. Like opencode's, the flag is read on every enroll:
                a re-enroll without it turns this off. With it, Vibe's web
-               search is on for every model (each search asks, and it spends
-               on your Mistral account); --no-vibe-search turns it off.
+               search is on for every model and spends on your Mistral account;
+               a search follows the "Fetch or search the web" rule (it asks,
+               or runs on Allow or Auto). --no-vibe-search turns it off.
   --no-vibe-search  Do not let Vibe search the web with your Mistral account.
                Matters only with --engine vibe and --allow-opencode-provider.
                A re-enroll keeps it; --no-vibe-search=false lifts it.
@@ -1093,7 +1094,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
 		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
 		if pol.OwnProviders() {
-			search := "Vibe's web search is on and asks before each search (--no-vibe-search turns it off)."
+			search := "Vibe's web search is on. A search follows the \"Fetch or search the web\" rule: it asks, or runs on Allow or Auto (--no-vibe-search turns it off)."
 			if pol.NoVibeSearch {
 				search = "Vibe's web search is off (--no-vibe-search)."
 			}

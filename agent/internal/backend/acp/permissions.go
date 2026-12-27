@@ -17,7 +17,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -292,6 +295,12 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	}
 	if raw, ok := toolCall["rawInput"].(map[string]any); ok {
 		if c := getStr(raw, "command"); c != "" {
+			// The environment the call sets goes in front of the command, so that the
+			// card, the reviewer and the decision all read what will run.
+			if env := envAssigns(raw["env"]); len(env) > 0 {
+				meta["env"] = env
+				c = "export " + strings.Join(env, " ") + "; " + c
+			}
 			meta["command"] = c
 		}
 		// where the call asked to run: its relative words are read from there
@@ -316,6 +325,54 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	}
 	return out
 }
+
+// envAssigns is a call's `env` (a map, or a list of {name, value} or "K=V") as
+// shell assignments, the values quoted; nil when it sets nothing. A shape that
+// cannot be read is kept whole as one assignment, never dropped.
+func envAssigns(v any) []string {
+	var out []string
+	ok := true
+	add := func(name, value any) {
+		n, nameOK := name.(string)
+		s, valueOK := value.(string)
+		if !nameOK || !valueOK || !envName.MatchString(n) {
+			ok = false
+			return
+		}
+		out = append(out, n+"="+shellQuote(s))
+	}
+	switch env := v.(type) {
+	case nil:
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(env)) {
+			add(k, env[k])
+		}
+	case []any:
+		for _, e := range env {
+			switch x := e.(type) {
+			case map[string]any:
+				add(x["name"], x["value"])
+			case string:
+				n, s, assigned := strings.Cut(x, "=")
+				ok = ok && assigned
+				add(n, s)
+			default:
+				ok = false
+			}
+		}
+	default:
+		ok = false
+	}
+	if !ok {
+		raw, _ := json.Marshal(v)
+		return []string{"UNREADABLE_ENV=" + shellQuote(string(raw))}
+	}
+	return out
+}
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // isWebSearch reports a web search by the engine's own mark on the call (Mistral Vibe's
 // _meta.effect_kind).

@@ -100,6 +100,9 @@ func (mc *machine) askRequest(dir string, req backend.PermissionRequest) decide.
 		key, patterns = n.NormalizeAsk(req)
 	}
 	dr := decide.Request{Key: key, Patterns: patterns, Workspace: dir}
+	if m, _ := req.Metadata["acp"].(map[string]any); m != nil && key == "edit" {
+		dr.Removes = m["kind"] == "delete" || m["kind"] == "move"
+	}
 	if key == "bash" {
 		dr.Command = askCommand(req.Metadata)
 		dr.Workdir = askWorkdir(req.Metadata)
@@ -615,6 +618,17 @@ func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir,
 			patterns, note = nil, noAlwaysScope
 		}
 	}
+	if len(patterns) > 0 {
+		// Nothing is stored that would not answer the same ask again.
+		pol, dr := mc.decidePolicy(rh), mc.askRequest(dir, *asked)
+		e := permrules.Exception{Permission: key, Patterns: patterns}
+		switch {
+		case dr.Removes:
+			patterns, note = nil, noAlwaysRemoval
+		case pol.Unexceptable(dr), normalized && (key == "bash" || key == "edit") && !pol.Covers(e, dr):
+			patterns, note = nil, noAlwaysScope
+		}
+	}
 	if len(patterns) == 0 {
 		return false, note, nil
 	}
@@ -629,13 +643,16 @@ func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir,
 // noAlwaysScope is the audit note when an "always" could not be scoped.
 const noAlwaysScope = "always-not-stored: no concrete scope"
 
+// noAlwaysRemoval is the audit note for an "always" on a delete or a move.
+const noAlwaysRemoval = "always-not-stored: a delete or move asks every time"
+
 // alwaysPatterns is what an "always" on this ask may cover. opencode proposes
 // its own (`*` for an edit), which is never trusted as it stands:
 //   - edit and read (a .env): the concrete file(s) of the ask, exactly (the
 //     ask's metadata filepath / files, else its own patterns), workspace-relative;
 //     none usable -> nothing is stored.
 //   - external_directory: the directory (an absolute pattern naming one).
-//   - bash: the exact command(s) of the ask (none if one holds a `*` or `?`);
+//   - bash: the exact command(s) of the ask (none if one holds a `*`);
 //     opencode's proposed prefix (`git *`) is not used (audit L4).
 //   - webfetch, websearch, codesearch: the same, falling back to the exact ask.
 //   - everything else (agents, MCP tools): opencode's own, else the ask's, else
@@ -691,7 +708,7 @@ func alwaysPatterns(dir, key string, askPatterns []string, asked *backend.Permis
 		// A pattern that holds a `*` cannot be stored exactly: nothing is.
 		var exact []string
 		for _, p := range askPatterns {
-			if p == "" || strings.ContainsAny(p, "*?") {
+			if p == "" || strings.Contains(p, "*") {
 				return nil, noAlwaysScope
 			}
 			exact = append(exact, p)

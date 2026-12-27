@@ -1609,3 +1609,39 @@ func TestVibeEngineALoadCutShortStillRollsBackTheRightTurn(t *testing.T) {
 		t.Errorf("the rollback touched the older turn's file: %v", err)
 	}
 }
+
+// "Always allow" on a compound command is not asked again for the same line.
+func TestVibeEngineAlwaysOnACompoundCommandHolds(t *testing.T) {
+	r := newVibeRig(t)
+	mc, ws := vibeMachine(t, r)
+	s := sessionOf(t, vibeOp(t, mc, "session.create", map[string]any{"workspaceId": ws}))
+	const line = "mkdir -p sub && cd sub && touch ran.txt 2>&1"
+	ran := filepath.Join(r.work, "sub", "ran.txt")
+	for i, id := range []string{"call_first", "call_again"} {
+		r.scenario(mockllm.Scenario{ToolCalls: []mockllm.ToolCall{{ID: id, Name: "bash", Arguments: `{"command":"` + line + `"}`}},
+			Content: []string{"done"}, FinishReason: "tool_calls", ChunkDelayMs: 200})
+		vibeOp(t, mc, "session.prompt", map[string]any{"sessionId": s.ID, "text": "run it " + id})
+		asked, busy, deadline := 0, false, time.After(2*time.Minute)
+		for done := false; !done; {
+			for _, req := range mc.mat.PendingPermissionRequests(s.ID) {
+				if asked++; i == 0 {
+					vibeOp(t, mc, "permission.reply", map[string]any{"sessionId": s.ID, "requestId": req.ID, "decision": "always"})
+				} else {
+					t.Fatalf("asked again: %+v (stored %+v)", req.Metadata, r.b.(backend.RuleHost).Exceptions(s.ID))
+				}
+			}
+			st, _ := mc.mat.Status(s.ID)
+			busy = busy || st == backend.StatusBusy
+			done = busy && st != backend.StatusBusy
+			select {
+			case <-deadline:
+				t.Fatal("turn timed out")
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		if _, err := os.Stat(ran); err != nil || (i == 0 && asked != 1) {
+			t.Fatalf("turn %d: asked %d times, ran: %v", i, asked, err)
+		}
+		_ = os.Remove(ran)
+	}
+}

@@ -699,7 +699,9 @@ func (ro *roCheck) paths(pos []string) bool {
 
 // resolve follows symlinks of the longest existing prefix of p and appends the
 // rest, so a path that does not exist yet is still judged by where it would be.
-func resolve(p string) (string, bool) {
+func resolve(p string) (string, bool) { return resolveLinks(p, 0) }
+
+func resolveLinks(p string, hops int) (string, bool) {
 	p = filepath.Clean(p)
 	rest := ""
 	for cur := p; ; cur = filepath.Dir(cur) {
@@ -709,6 +711,20 @@ func resolve(p string) (string, bool) {
 		}
 		if !os.IsNotExist(err) || cur == filepath.Dir(cur) {
 			return "", false
+		}
+		// a link to nothing yet still says where a write would land
+		if to, err := os.Readlink(cur); err == nil {
+			if !filepath.IsAbs(to) {
+				dir, err := filepath.EvalSymlinks(filepath.Dir(cur))
+				if err != nil {
+					return "", false
+				}
+				to = filepath.Join(dir, to)
+			}
+			if hops >= 40 {
+				return "", false
+			}
+			return resolveLinks(filepath.Join(to, rest), hops+1)
 		}
 		rest = filepath.Join(filepath.Base(cur), rest)
 	}

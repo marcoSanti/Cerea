@@ -537,7 +537,7 @@ export const handOffAgentEndpoint = defineEndpoint({
 	method: "POST",
 	path: "/api/v3/agents/handoff",
 	summary:
-		"Starts a new session from this one, here or on another of the user's computers, and sends it `prompt`. Its title is the old one with `Fork: ` before it. It takes the old one's mode unless `modeId` says otherwise. Without `native`, its model, thinking effort and permissions are not carried over (so a session whose permissions are `deny` gives one that has the computer's default), and the conversation only with `carry`. After `computer_did_not_answer`, or a failure after the session was made, look for such a session on the target computer before trying again.",
+		"Starts a new session from this one, here or on another of the user's computers, and sends it `prompt`. Its title is the old one with `Fork: ` before it. It takes the old one's mode unless `modeId` says otherwise. Without `native`, its model, thinking effort and permissions are not carried over, and the conversation only with `carry`; the exception is a session whose permissions are `deny` on an engine other than opencode, which gives one on `deny` when the mode is kept. After `computer_did_not_answer`, or a failure after the session was made, look for such a session on the target computer before trying again.",
 	status: 201,
 	body: z.object({
 		...ofAgent,

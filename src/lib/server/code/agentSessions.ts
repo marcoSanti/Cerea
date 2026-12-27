@@ -56,7 +56,7 @@ export type ModelRefusal = "policy" | "not-offered" | "unreachable";
 export function modelRefusalMessage(reason: ModelRefusal, subject = "This computer"): string {
 	switch (reason) {
 		case "policy":
-			return `${subject} was enrolled without --allow-opencode-provider or --allow-free-models.`;
+			return `${subject} offers only the gateway's models.`;
 		case "not-offered":
 			return `${subject} does not offer that model.`;
 		case "unreachable":

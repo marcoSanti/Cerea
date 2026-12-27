@@ -133,8 +133,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} non-gateway model hidden: this computer was enrolled without --allow-opencode-provider or --allow-free-models.",
-				"countPlural=other": "{count} non-gateway models hidden: this computer was enrolled without --allow-opencode-provider or --allow-free-models."
+				"countPlural=one": "{count} non-gateway model hidden: this computer offers only the gateway's models.",
+				"countPlural=other": "{count} non-gateway models hidden: this computer offers only the gateway's models."
 			}
 		}
 	],
@@ -222,7 +222,7 @@
 	"code.enroll.provider_label": "Keep opencode's own providers.",
 	"code.enroll.provider_text": "Leave opencode's built-in providers enabled beside the gateway's models.",
 	"code.enroll.provider_label_vibe": "Keep Vibe's own providers.",
-	"code.enroll.provider_text_vibe": "Leave Vibe's built-in Mistral provider and its models enabled beside the gateway's models. You sign in with Vibe itself on this computer ('vibe --setup'), which keeps the key in the system keyring; galopin has no sign-in of its own. Usage is billed to your own Mistral account and not tracked here. Vibe can then search the web with that account, asking before each search. For your personal use under Mistral's terms: don't share the account.",
+	"code.enroll.provider_text_vibe": "Leave Vibe's built-in Mistral provider and its models enabled beside the gateway's models. You sign in with Vibe itself on this computer ('vibe --setup'), which keeps the key in the system keyring; galopin has no sign-in of its own. Usage is billed to your own Mistral account and not tracked here. Vibe can then search the web with that account. A search follows the “Fetch or search the web” rule: it asks, or runs on Allow or Auto. For your personal use under Mistral's terms: don't share the account.",
 	"code.enroll.roots_label": "Workspace folders.",
 	"code.enroll.roots_text": "Only these folders, and anything below them, can be opened as a workspace; with none listed, anywhere can.",
 	"code.enroll.shell_label": "Slash commands that run shell.",

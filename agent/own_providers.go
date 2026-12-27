@@ -3,20 +3,30 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 
+	"galopin/internal/decide"
 	"galopin/internal/policy"
 )
 
 // inferOwnProviders reads an opencode computer's choice to keep opencode's own providers
 // from the opencode.json enroll wrote, when policy.json does not say (paired before it
 // was recorded): no enabled_providers key means they were kept. Read only, and only from
-// galopin's own file for this pairing: a missing, unreadable or foreign one says nothing.
-func inferOwnProviders(pol *policy.Policy, creds *credentials) {
+// galopin's own file for this pairing: a missing, unreadable or foreign one says nothing,
+// and neither does one outside the protected folders (agents could write it).
+func inferOwnProviders(pol *policy.Policy, creds *credentials, protected decide.Protected) {
 	if pol.AllowEngineProviders != nil || creds == nil || creds.Engine != "" ||
 		creds.Mode == modeConnectors || creds.OpencodeConfig == "" || creds.ShimSecret == "" {
 		return
 	}
-	raw, err := os.ReadFile(creds.OpencodeConfig)
+	path, err := filepath.EvalSymlinks(creds.OpencodeConfig)
+	if err != nil {
+		return
+	}
+	if _, own := protected.OwnHit(decide.Request{Key: "read", Patterns: []string{path}}); !own {
+		return
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}
@@ -36,4 +46,15 @@ func inferOwnProviders(pol *policy.Policy, creds *credentials) {
 	}
 	kept := true
 	pol.AllowEngineProviders = &kept
+}
+
+// loadMachinePolicy is policy.json as `run` and `policy show` read it: with what an older
+// one leaves to the pairing's opencode.json. creds may be nil.
+func loadMachinePolicy(stateDir string, creds *credentials) (policy.Policy, error) {
+	pol, err := policy.Load(filepath.Join(stateDir, policyFileName))
+	if err == nil {
+		home, _ := os.UserHomeDir()
+		inferOwnProviders(&pol, creds, decide.NewProtected(home, stateDir))
+	}
+	return pol, err
 }

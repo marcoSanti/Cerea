@@ -74,13 +74,14 @@ func (b *Backend) handleRequest(id json.RawMessage, method string, params json.R
 	p.ToolCall = b.enrichAsk(st, p.ToolCall)
 
 	localID := fmt.Sprintf("%s:perm:%s", p.SessionID, getStr(p.ToolCall, "toolCallId"))
+	meta := askMetadata(p.ToolCall)
 	req := backend.PermissionRequest{
 		ID:        localID,
 		SessionID: p.SessionID,
-		Tool:      toolName(p.ToolCall),
+		Tool:      askToolName(p.ToolCall, meta),
 		Title:     getStr(p.ToolCall, "title"),
 		CallID:    getStr(p.ToolCall, "toolCallId"),
-		Metadata:  askMetadata(p.ToolCall),
+		Metadata:  meta,
 	}
 
 	if b.isOwnAskUser(st, p.ToolCall) {
@@ -522,9 +523,23 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 // (stable tool-call names), then the title. "" when the update carries none of
 // them (an update that only moves the status).
 func toolName(call map[string]any) string {
-	if isWebSearch(call) {
+	// the engine's mark, unless the call names what makes it something else; the query
+	// may still be on its way, so an ask's name is askToolName's
+	if m, _ := askMetadata(call)["acp"].(map[string]any); isWebSearch(call) && m["command"] == nil && m["paths"] == nil {
 		return "websearch"
 	}
+	return plainToolName(call)
+}
+
+// askToolName is toolName for an ask: websearch only when it was decided as one.
+func askToolName(call, metadata map[string]any) string {
+	if m, _ := metadata["acp"].(map[string]any); m["kind"] == "websearch" {
+		return "websearch"
+	}
+	return plainToolName(call)
+}
+
+func plainToolName(call map[string]any) string {
 	kind := getStr(call, "kind")
 	if kind != "" && kind != "other" {
 		return kind

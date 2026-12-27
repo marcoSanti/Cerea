@@ -234,11 +234,10 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 	cereaOrigin = strings.TrimSuffix(cereaOrigin, "/")
 
-	pol, err := policy.Load(filepath.Join(stateDir, policyFileName))
+	pol, err := loadMachinePolicy(stateDir, creds)
 	if err != nil {
 		return err
 	}
-	inferOwnProviders(&pol, creds)
 
 	machineID, err := loadOrMintMachineID(filepath.Join(stateDir, machineIDFileName))
 	if err != nil {
