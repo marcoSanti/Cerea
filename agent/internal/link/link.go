@@ -957,6 +957,10 @@ func opTimeout(cfg Config, op string) time.Duration {
 	if op == "machine.upgrade" {
 		return cfg.UpgradeOpTimeout
 	}
+	// A rollback and its preview may load the session and wait for the engine; Cerea's deadline too.
+	if op == "session.revert" || op == "session.revertPreview" {
+		return time.Minute
+	}
 	// files.push / files.pull stream up to 50 MiB over HTTPS (ADR 0152), Cerea's own deadline for them.
 	if op == "files.push" || op == "files.pull" {
 		return cfg.TransferOpTimeout

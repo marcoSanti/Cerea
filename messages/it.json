@@ -133,9 +133,9 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} modello non del gateway nascosto: questo computer è stato registrato senza --allow-free-models.",
-				"countPlural=other": "{count} modelli non del gateway nascosti: questo computer è stato registrato senza --allow-free-models.",
-				"countPlural=many": "{count} modelli non del gateway nascosti: questo computer è stato registrato senza --allow-free-models."
+				"countPlural=one": "{count} modello non del gateway nascosto: questo computer offre solo i modelli del gateway.",
+				"countPlural=other": "{count} modelli non del gateway nascosti: questo computer offre solo i modelli del gateway.",
+				"countPlural=many": "{count} modelli non del gateway nascosti: questo computer offre solo i modelli del gateway."
 			}
 		}
 	],
@@ -218,10 +218,12 @@
 	"code.enroll.file_write_text": "Il browser dei file può aprire e salvare file di testo nei workspace di questo computer. Un salvataggio non sovrascrive mai un file che è cambiato sul disco da quando l'hai aperto, e non tocca mai i file nascosti dall'elenco di esclusione.",
 	"code.enroll.no_tools_label": "Nessuno strumento dell'agente.",
 	"code.enroll.no_tools_text": "Non installare gli strumenti agente di galopin, così le sessioni non possono trovarsi, leggersi, avviarsi o scriversi a vicenda, né gestire le tue pianificazioni.",
+	"code.enroll.no_search_label": "Disattiva la ricerca web di Vibe.",
+	"code.enroll.no_search_text": "Non lasciare che Vibe cerchi sul web con il tuo account Mistral.",
 	"code.enroll.provider_label": "Mantieni i provider propri di opencode.",
 	"code.enroll.provider_text": "Lascia attivi i provider integrati di opencode accanto ai modelli del gateway.",
 	"code.enroll.provider_label_vibe": "Mantieni i provider propri di Vibe.",
-	"code.enroll.provider_text_vibe": "Lascia attivi il provider Mistral integrato di Vibe e i suoi modelli accanto ai modelli del gateway. Accedi con Vibe stesso su questo computer ('vibe --setup'), che conserva la chiave nel portachiavi di sistema; galopin non ha un accesso proprio. L'utilizzo è fatturato al tuo account Mistral e non è tracciato qui. Cerea elenca questi modelli solo con Consenti i modelli gratuiti. Per uso personale secondo i termini di Mistral: non condividere l'account.",
+	"code.enroll.provider_text_vibe": "Lascia attivi il provider Mistral integrato di Vibe e i suoi modelli accanto ai modelli del gateway. Accedi con Vibe stesso su questo computer ('vibe --setup'), che conserva la chiave nel portachiavi di sistema; galopin non ha un accesso proprio. L'utilizzo è fatturato al tuo account Mistral e non è tracciato qui. Vibe può quindi cercare sul web con quell'account. Ogni ricerca segue la regola «Leggere o cercare sul web»: chiede, oppure parte senza chiedere con Consenti o Auto. Per uso personale secondo i termini di Mistral: non condividere l'account.",
 	"code.enroll.roots_label": "Cartelle dei workspace.",
 	"code.enroll.roots_text": "Solo queste cartelle, e tutto ciò che contengono, possono essere aperte come workspace; se non ne indichi nessuna, va bene qualsiasi posizione.",
 	"code.enroll.shell_label": "Comandi slash che eseguono la shell.",
@@ -1093,6 +1095,9 @@
 	"code.view.refresh_label": "Aggiorna le modifiche",
 	"code.view.refresh_title": "Ricarica da questo computer",
 	"code.view.refreshing": "Questa sessione si sta ancora aggiornando. Riprova tra un momento.",
+	"code.view.restore_list": "Verranno ripristinati questi file:",
+	"code.view.restore_loading": "Controllo dei file che verranno ripristinati…",
+	"code.view.restore_none": "Nessun file cambia: viene riportata indietro solo la sessione.",
 	"code.view.retry": "Riprova",
 	"code.view.retry_confirm": "Annulla e invia",
 	"code.view.retry_message": "La sessione viene riportata a prima di questo prompt, che poi viene inviato di nuovo. {files}",

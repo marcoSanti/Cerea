@@ -102,6 +102,10 @@ type Message struct {
 	ModelID     string     `json:"modelId,omitempty"`
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 	Error       string     `json:"error,omitempty"`
+	// ErrorVerbatim: Error says what happened as it is, and is not a provider's refusal to
+	// be framed as one. ACP carries no HTTP status, so every ACP failure has it, except one
+	// whose text is a provider's HTTP answer.
+	ErrorVerbatim bool `json:"errorVerbatim,omitempty"`
 	// Aborted says the message was cut short by a Stop (opencode's
 	// MessageAbortedError): not an error, so Error stays empty. Lets a
 	// subagent that was cancelled be told from one that finished.

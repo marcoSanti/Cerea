@@ -133,8 +133,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} non-gateway model hidden: this computer was enrolled without --allow-free-models.",
-				"countPlural=other": "{count} non-gateway models hidden: this computer was enrolled without --allow-free-models."
+				"countPlural=one": "{count} non-gateway model hidden: this computer offers only the gateway's models.",
+				"countPlural=other": "{count} non-gateway models hidden: this computer offers only the gateway's models."
 			}
 		}
 	],
@@ -217,10 +217,12 @@
 	"code.enroll.file_write_text": "The file browser can open and save text files in this computer's workspaces. A save never overwrites a file that changed on disk since you opened it, and never touches files hidden by the deny list.",
 	"code.enroll.no_tools_label": "No agent tools.",
 	"code.enroll.no_tools_text": "Do not install galopin's agent tools, so sessions cannot find, read, start or message each other, or manage your schedules.",
+	"code.enroll.no_search_label": "Disable Vibe's web search.",
+	"code.enroll.no_search_text": "Do not let Vibe search the web with your Mistral account.",
 	"code.enroll.provider_label": "Keep opencode's own providers.",
 	"code.enroll.provider_text": "Leave opencode's built-in providers enabled beside the gateway's models.",
 	"code.enroll.provider_label_vibe": "Keep Vibe's own providers.",
-	"code.enroll.provider_text_vibe": "Leave Vibe's built-in Mistral provider and its models enabled beside the gateway's models. You sign in with Vibe itself on this computer ('vibe --setup'), which keeps the key in the system keyring; galopin has no sign-in of its own. Usage is billed to your own Mistral account and not tracked here. Cerea lists these models only with Allow free models. For your personal use under Mistral's terms: don't share the account.",
+	"code.enroll.provider_text_vibe": "Leave Vibe's built-in Mistral provider and its models enabled beside the gateway's models. You sign in with Vibe itself on this computer ('vibe --setup'), which keeps the key in the system keyring; galopin has no sign-in of its own. Usage is billed to your own Mistral account and not tracked here. Vibe can then search the web with that account. A search follows the “Fetch or search the web” rule: it asks, or runs on Allow or Auto. For your personal use under Mistral's terms: don't share the account.",
 	"code.enroll.roots_label": "Workspace folders.",
 	"code.enroll.roots_text": "Only these folders, and anything below them, can be opened as a workspace; with none listed, anywhere can.",
 	"code.enroll.shell_label": "Slash commands that run shell.",
@@ -1080,6 +1082,9 @@
 	"code.view.refresh_label": "Refresh changes",
 	"code.view.refresh_title": "Reload from this computer",
 	"code.view.refreshing": "Still refreshing this session. Try again in a moment.",
+	"code.view.restore_list": "These files will be restored:",
+	"code.view.restore_loading": "Checking which files will be restored…",
+	"code.view.restore_none": "No files will change: only the session is rolled back.",
 	"code.view.retry": "Retry",
 	"code.view.retry_confirm": "Roll back and send",
 	"code.view.retry_message": "The session is rolled back to before this prompt, which is then sent again. {files}",

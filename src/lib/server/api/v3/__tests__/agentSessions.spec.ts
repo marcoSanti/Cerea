@@ -52,6 +52,7 @@ const messages = await import("../../../../../routes/api/v3/agents/messages/+ser
 const stop = await import("../../../../../routes/api/v3/agents/stop/+server.ts");
 const compact = await import("../../../../../routes/api/v3/agents/compact/+server.ts");
 const revert = await import("../../../../../routes/api/v3/agents/revert/+server.ts");
+const revertPreview = await import("../../../../../routes/api/v3/agents/revert/preview/+server.ts");
 const handoff = await import("../../../../../routes/api/v3/agents/handoff/+server.ts");
 const commands = await import("../../../../../routes/api/v3/agents/commands/+server.ts");
 const usage = await import("../../../../../routes/api/v3/agents/usage/+server.ts");
@@ -193,6 +194,7 @@ const OPERATIONS: Array<[string, RequestHandler, Record<string, unknown>, boolea
 	["stop", stop.POST, {}, true],
 	["compact", compact.POST, {}, true],
 	["revert", revert.POST, { messageId: null }, true],
+	["preview a revert", revertPreview.POST, { messageId: "m1" }, true],
 	["handoff", handoff.POST, { prompt: "go on", carry: false }, true],
 	["commands", commands.GET, {}, true],
 	["usage", usage.GET, {}, true],
@@ -747,6 +749,29 @@ describe("messages and turns", () => {
 		expect((await api(compact.POST, input)).body.code).toBe("not_supported_by_computer");
 	});
 
+	it("names the files a revert would restore, or says why it cannot", async () => {
+		const { m, deviceId, sessionId } = await machine();
+		m.onOp("session.revertPreview", () => ({ files: ["a.txt", "src/b.ts"] }));
+		const input = { computerId: deviceId, agentId: sessionId };
+		const res = await api(revertPreview.POST, { ...input, messageId: "m2" });
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ files: ["a.txt", "src/b.ts"] });
+		expect(ops(m, "session.revertPreview")).toEqual([{ sessionId, messageId: "m2" }]);
+		expect((await api(revertPreview.POST, { ...input, messageId: null })).status).toBe(400);
+		m.onOp("session.revertPreview", () => {
+			throw new OpError("backend", "It would restore a file outside the workspace.");
+		});
+		const refused = await api(revertPreview.POST, { ...input, messageId: "m2" });
+		expect([refused.status, refused.body.code]).toEqual([502, "upstream_error"]);
+		expect(refused.body.detail).toContain("outside the workspace");
+		m.onOp("session.revertPreview", () => {
+			throw new OpError("unsupported", "No preview.");
+		});
+		expect((await api(revertPreview.POST, { ...input, messageId: "m2" })).body.code).toBe(
+			"not_supported_by_computer"
+		);
+	});
+
 	it("records what the reviewer needs: who made the session, pasted text, what never arrived", async () => {
 		const { m, deviceId } = await machine();
 		for (const op of ["session.dequeue", "session.command"]) m.onOp(op, () => ({}));
@@ -793,6 +818,61 @@ describe("messages and turns", () => {
 			"plan",
 			"build",
 		]);
+	});
+
+	it("copies a session held on Plan onto Deny, on an engine without a plan agent", async () => {
+		const { m, deviceId, sessionId } = await machine();
+		Object.assign(m.model.sessions[0], {
+			backend: "acp:vibe",
+			modeId: "ask",
+			permissionMode: "deny",
+		});
+		m.onOp<{ workspaceId: string }>("session.create", (args) => {
+			const made = session("copy", { ...args, backend: "acp:vibe", modeId: "ask" });
+			m.model.sessions.push(made);
+			return { session: made };
+		});
+		const input = { computerId: deviceId, agentId: sessionId, prompt: "go", carry: false };
+		const copy = await api(handoff.POST, input);
+		expect([copy.status, copy.body.agent.permissions]).toEqual([201, "deny"]);
+		const names = m.opLog.map((e) => e.op);
+		expect(names.indexOf("session.setPermissionMode")).toBeGreaterThan(-1);
+		expect(names.indexOf("session.setPermissionMode")).toBeLessThan(
+			names.indexOf("session.prompt")
+		);
+	});
+
+	it("starts and switches to Plan on Deny where the engine has no plan agent", async () => {
+		const { m, deviceId } = await machine();
+		m.onOp<{ workspaceId: string }>("session.create", (args) => {
+			const made = session("new", { ...args, backend: "acp:vibe", modeId: "ask" });
+			m.model.sessions.push(made);
+			return { session: made };
+		});
+		const made = await api(agents.POST, { computerId: deviceId, workspaceId: "ws1" });
+		expect(made.body.agent.permissions).toBe("deny");
+		m.onOp("session.setMode", () => ({
+			session: session("new", { backend: "acp:vibe", modeId: "ask" }),
+		}));
+		await api(agents.PATCH, { computerId: deviceId, agentId: "new", mode: "plan" });
+		expect(ops(m, "session.setPermissionMode")).toHaveLength(2);
+		// Moving off Plan with the selector is the user's to do.
+		await api(agents.PATCH, { computerId: deviceId, agentId: "new", permissions: "ask" });
+		expect(ops(m, "session.setPermissionMode").at(-1)).toMatchObject({ mode: "ask" });
+	});
+
+	it("leaves no session behind when Plan cannot be set", async () => {
+		const { m, deviceId } = await machine();
+		m.onOp<{ workspaceId: string }>("session.create", (args) => ({
+			session: session("new", { ...args, backend: "acp:vibe", modeId: "ask" }),
+		}));
+		m.onOp("session.setPermissionMode", () => {
+			throw new OpError("unsupported", "no selector");
+		});
+		m.onOp("session.archive", () => ({}));
+		const made = await api(agents.POST, { computerId: deviceId, workspaceId: "ws1" });
+		expect(made.status).toBeGreaterThanOrEqual(400);
+		expect(ops(m, "session.archive")).toEqual([{ sessionId: "new" }]);
 	});
 
 	it("falls back from a native fork only when the computer cannot fork", async () => {

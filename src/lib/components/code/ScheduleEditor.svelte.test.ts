@@ -741,3 +741,42 @@ describe("ScheduleEditor new folder", () => {
 		await expect.element(field).toHaveValue("/home/me/x");
 	});
 });
+
+describe("ScheduleEditor agent mode per engine", () => {
+	const engine = (id: string, modes: string[]) => {
+		const device = codeDeviceList.devices[0];
+		codeDeviceList.devices = [
+			{ ...device, backends: [{ id, version: "1", capabilities: {} }] },
+		] as never;
+		api.listProviders.mockResolvedValue({
+			providers: [{ id, available: true, enrollmentExpired: false }],
+		});
+		api.listProviderModes.mockResolvedValue({ modes: modes.map((m) => ({ id: m, label: m })) });
+	};
+
+	async function save() {
+		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		await screen.getByLabelText("Name", { exact: true }).fill("Nightly");
+		await screen.getByLabelText("Prompt", { exact: true }).fill("go");
+		await expect.element(screen.getByLabelText("Model")).toBeEnabled();
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(api.createSchedule).toHaveBeenCalled());
+		return { screen, target: api.createSchedule.mock.calls[0][0].target };
+	}
+
+	it.each([
+		["acp:@mistralai/mistral-vibe", ["ask", "plan"], "ask"],
+		["acp:goose", ["auto", "approve", "chat"], "approve"],
+	])("%s: no mode to pick, and the usual one is saved", async (id, modes, usual) => {
+		engine(id, modes);
+		const { screen, target } = await save();
+		expect(screen.getByLabelText("Agent mode").elements()).toHaveLength(0);
+		expect(target.modeId).toBe(usual);
+	});
+
+	it("keeps opencode's mode select and its plan default", async () => {
+		const { screen, target } = await save();
+		await expect.element(screen.getByLabelText("Agent mode")).toBeVisible();
+		expect(target.modeId).toBe("plan");
+	});
+});

@@ -107,7 +107,7 @@ func newVibeRigEfforts(t *testing.T, pol policy.Policy, mistral bool, declared [
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(proxy.requireLocalAuth(proxy.handler))}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, mistral, pol.AllowFreeModels); err != nil {
+	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, mistral, pol.VibeSearchAllowed()); err != nil {
 		t.Fatal(err)
 	}
 	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, stateDir: stateDir, mockURL: mock.URL}
@@ -1039,6 +1039,17 @@ func TestVibeEngineRevertRollsBackHistoryAndFiles(t *testing.T) {
 	if len(users) != 2 {
 		t.Fatalf("user messages before the rollback: %v (a Vibe echo must not duplicate them)", users)
 	}
+	// the preview names the file and changes nothing
+	files, err := r.b.(backend.RevertPreviewer).RevertPreview(ctx, r.work, sess.ID, users[1])
+	if err != nil || !slices.Equal(files, []string{"made-in-turn-two.txt"}) {
+		t.Fatalf("preview = %v %v", files, err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("the preview touched the file: %v", err)
+	}
+	if after, _, _ := transcriptIDs(t, r, sess.ID); !slices.Equal(after, users) {
+		t.Fatalf("the preview changed the transcript: %v, was %v", after, users)
+	}
 	rv := r.b.(backend.Reverter)
 	if err := rv.Revert(ctx, r.work, sess.ID, users[1]); err != nil {
 		t.Fatal(err)
@@ -1279,7 +1290,7 @@ func TestVibeEngineForkSupportsRevertAndForkOnCopiedMessages(t *testing.T) {
 func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	pol := policy.Default()
 	pol.AllowFreeModels = true
-	pol.AllowEngineProviders = true
+	pol.AllowEngineProviders = boolPtr(true)
 	r := newVibeRigWith(t, pol, true)
 	ctx := context.Background()
 
@@ -1291,7 +1302,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range models {
 		byID[m.ID] = m
 	}
-	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4", "mistral-medium-3.5": "Mistral Medium 3.5"} {
+	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4 (your Mistral account)", "mistral-medium-3.5": "Mistral Medium 3.5 (your Mistral account)", "own-account-mistral-5-flash": "Mistral 5 Flash (your Mistral account)", "own-account-mistral-5-nano": "Mistral 5 Nano (your Mistral account)"} {
 		m, ok := byID[id]
 		if !ok {
 			t.Fatalf("model %s is not offered: %+v", id, models)
@@ -1300,7 +1311,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 			t.Errorf("%s is stamped as a gateway model", id)
 		}
 		if m.Label != label {
-			t.Errorf("%s label = %q, want Vibe's own %q", id, m.Label, label)
+			t.Errorf("%s label = %q, want %q", id, m.Label, label)
 		}
 	}
 	if byID["mock-model"].ProviderID != policy.GatewayProviderID {
@@ -1324,7 +1335,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range reported {
 		got[m.ID] = m
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
 		m, ok := got[id]
 		if !ok {
 			t.Errorf("after CreateSession model %s is not reported: %+v", id, reported)
@@ -1596,5 +1607,41 @@ func TestVibeEngineALoadCutShortStillRollsBackTheRightTurn(t *testing.T) {
 	}
 	if _, err := os.Stat(target); err != nil {
 		t.Errorf("the rollback touched the older turn's file: %v", err)
+	}
+}
+
+// "Always allow" on a compound command is not asked again for the same line.
+func TestVibeEngineAlwaysOnACompoundCommandHolds(t *testing.T) {
+	r := newVibeRig(t)
+	mc, ws := vibeMachine(t, r)
+	s := sessionOf(t, vibeOp(t, mc, "session.create", map[string]any{"workspaceId": ws}))
+	const line = "mkdir -p sub && cd sub && touch ran.txt 2>&1"
+	ran := filepath.Join(r.work, "sub", "ran.txt")
+	for i, id := range []string{"call_first", "call_again"} {
+		r.scenario(mockllm.Scenario{ToolCalls: []mockllm.ToolCall{{ID: id, Name: "bash", Arguments: `{"command":"` + line + `"}`}},
+			Content: []string{"done"}, FinishReason: "tool_calls", ChunkDelayMs: 200})
+		vibeOp(t, mc, "session.prompt", map[string]any{"sessionId": s.ID, "text": "run it " + id})
+		asked, busy, deadline := 0, false, time.After(2*time.Minute)
+		for done := false; !done; {
+			for _, req := range mc.mat.PendingPermissionRequests(s.ID) {
+				if asked++; i == 0 {
+					vibeOp(t, mc, "permission.reply", map[string]any{"sessionId": s.ID, "requestId": req.ID, "decision": "always"})
+				} else {
+					t.Fatalf("asked again: %+v (stored %+v)", req.Metadata, r.b.(backend.RuleHost).Exceptions(s.ID))
+				}
+			}
+			st, _ := mc.mat.Status(s.ID)
+			busy = busy || st == backend.StatusBusy
+			done = busy && st != backend.StatusBusy
+			select {
+			case <-deadline:
+				t.Fatal("turn timed out")
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		if _, err := os.Stat(ran); err != nil || (i == 0 && asked != 1) {
+			t.Fatalf("turn %d: asked %d times, ran: %v", i, asked, err)
+		}
+		_ = os.Remove(ran)
 	}
 }

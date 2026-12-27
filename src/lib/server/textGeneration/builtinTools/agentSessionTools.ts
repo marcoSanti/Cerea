@@ -785,10 +785,11 @@ function textOf(parts: Part[]): string {
 		.join("\n");
 }
 
-function describeMessage(message: { role: string }, parts: Part[]): string {
+function describeMessage(message: { role: string; error?: string }, parts: Part[]): string {
 	const lines: string[] = [];
 	const text = textOf(parts);
 	if (text) lines.push(text);
+	if (message.error) lines.push(`[failed: ${clip(message.error, 400)}]`);
 	for (const part of parts) {
 		if (part.type === "tool") {
 			lines.push(`[tool ${part.tool}${part.title ? `: ${part.title}` : ""} (${part.status})]`);
@@ -823,11 +824,16 @@ async function readSession(userId: ObjectId, args: Record<string, unknown>): Pro
 		return { error: opMessage(err, "reading the transcript") };
 	}
 	const questions = snapshot.questions ?? [];
-	const state = sessionState(session, questions.length);
+	// The latest turn failed: its reason, rather than the answer of an earlier one.
+	const latest = snapshot.messages.at(-1)?.message;
+	const failure = latest?.role === "assistant" ? latest.error : undefined;
+	const settled = sessionState(session, questions.length);
+	const state = failure && settled === "idle" ? "error" : settled;
 
 	let lastAnswer = "";
 	for (let i = snapshot.messages.length - 1; i >= 0; i--) {
 		const { message, parts } = snapshot.messages[i];
+		if (failure && message.role === "user") break;
 		if (message.role !== "assistant") continue;
 		const text = textOf(parts);
 		if (text) {
@@ -841,6 +847,7 @@ async function readSession(userId: ObjectId, args: Record<string, unknown>): Pro
 		openApprovals: snapshot.permissions.map((p) => ({ tool: p.tool, title: clip(p.title, 200) })),
 		openQuestions: questions.flatMap((q) => q.questions.map((x) => clip(x.question, 400))),
 		lastAnswer: clip(lastAnswer, MAX_LAST_ANSWER_CHARS),
+		...(failure ? { lastError: clip(failure, 400) } : {}),
 		...commandCounts(session),
 	};
 	if (state === "working") result.note = workingNote(session);

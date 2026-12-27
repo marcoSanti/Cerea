@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { forgetEarlierSession } from "#lib/server/code/reusedSessionId.ts";
-import { agentFeedForget } from "#lib/server/code/agentFeed.ts";
+import { applyPermissionWord, holdPlan } from "#lib/server/code/agentSessions.ts";
 import { buildHandoffHistory } from "#lib/server/code/handoff.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
 import {
@@ -21,7 +21,7 @@ import { HANDOFF_TITLE_PREFIX, type CodeDevice } from "#lib/types/CodeAgent.ts";
 import type { Session } from "#lib/types/machineProtocol.ts";
 import { callOp } from "./errors.ts";
 import { panelRefusal } from "./refusal.ts";
-import { requireDrivable } from "./sessions.ts";
+import { discardSession, requireDrivable } from "./sessions.ts";
 
 export interface HandoffInput {
 	prompt: string;
@@ -66,6 +66,19 @@ export async function handoffSession(
 	// against that workspace's offer, as the panel's lists are.
 	const childWorkspaceId = body.workspaceId ?? sourceSession.workspaceId;
 	const modeId = body.modeId ?? (body.keepMode ? sourceSession.modeId : undefined);
+	// A copy of a session held on Plan by its permissions (an engine without a plan agent) is held
+	// too, when it keeps that session's mode.
+	const sourceHeld =
+		sourceSession.backend !== "opencode" &&
+		sourceSession.permissionMode === "deny" &&
+		(body.modeId === undefined ? body.keepMode === true : body.modeId === sourceSession.modeId);
+	/** Before the first prompt: the copy reads only when it must. */
+	const hold = (on: MachineLink, child: Session) =>
+		callOp(async () => {
+			if (!sourceHeld) return holdPlan(on, child, modeId ?? undefined);
+			await applyPermissionWord(on, child, "deny");
+			return { ...child, permissionMode: "deny" as const, autoClasses: undefined };
+		});
 	if (body.modelId) {
 		await requireDrivable(
 			targetLink,
@@ -99,17 +112,20 @@ export async function handoffSession(
 			if (panelRefusal(err)?.code !== "not_supported_by_computer") throw err;
 		}
 		if (forked) {
-			const fork = forked.session;
+			let fork = forked.session;
 			await forgetEarlierSession(targetDevice.userId, targetDeviceId, fork.id);
 			try {
+				let switched = fork;
 				if (modeId && modeId !== fork.modeId) {
-					await callOp(() => link.sessionSetMode({ sessionId: fork.id, modeId }));
+					const answer = await callOp(() => link.sessionSetMode({ sessionId: fork.id, modeId }));
+					switched = answer.session;
 				}
 				if (body.modelId && body.modelId !== fork.modelId) {
 					await callOp(() =>
 						link.sessionSetModel({ sessionId: fork.id, modelId: body.modelId as string })
 					);
 				}
+				fork = await hold(link, switched);
 				// The fork starts with the source's messages and their ids: its inherited typed
 				// messages keep their provenance (ADR 0156).
 				await copySessionOrigins(device.userId, sourceDeviceId, sourceSessionId, fork.id);
@@ -128,10 +144,7 @@ export async function handoffSession(
 				);
 			} catch (err) {
 				// The event feed was told of the fork when it was made.
-				await link.sessionArchive({ sessionId: fork.id }).then(
-					() => agentFeedForget(sourceDeviceId, fork.id),
-					() => undefined
-				);
+				await discardSession(link, sourceDeviceId, fork.id);
 				throw err;
 			}
 			return { session: fork, deviceId: targetDeviceId };
@@ -176,6 +189,14 @@ export async function handoffSession(
 		sessionId: session.id,
 	});
 
+	let child: Session;
+	try {
+		child = await hold(targetLink, session);
+	} catch (err) {
+		await discardSession(targetLink, targetDeviceId, session.id);
+		throw err;
+	}
+
 	const handoffMessageId = randomUUID();
 	await recordPromptOrigin(
 		{ userId: targetDevice.userId, deviceId: targetDeviceId, sessionId: session.id },
@@ -191,5 +212,5 @@ export async function handoffSession(
 		})
 	);
 
-	return { session, deviceId: targetDeviceId };
+	return { session: child, deviceId: targetDeviceId };
 }

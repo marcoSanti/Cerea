@@ -1243,6 +1243,14 @@ export class MachineLink {
 	sessionRevert(args: { sessionId: string; messageId: string }): Promise<Record<string, never>> {
 		return this.rewrite("session.revert", args);
 	}
+	/** The files a revert to that message would restore, relative to the workspace (capability
+	 * `revertPreview`). Changes nothing. */
+	sessionRevertPreview(args: {
+		sessionId: string;
+		messageId: string;
+	}): Promise<{ files: string[] }> {
+		return this.call("session.revertPreview", args);
+	}
 	/** Undo the last rollback, before any new prompt. */
 	sessionUnrevert(args: { sessionId: string }): Promise<Record<string, never>> {
 		return this.rewrite("session.unrevert", args);

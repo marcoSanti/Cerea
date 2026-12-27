@@ -107,6 +107,15 @@ type Config struct {
 	Efforts       bool
 	EffortDefault string
 	ModelEfforts  func() map[string][]string
+	// EffortsPath is the file galopin keeps each session's chosen level in, so that it
+	// survives a restart (efforts.go); "" keeps it in memory only.
+	EffortsPath string
+	// PlanPath is the file galopin keeps the sessions on Plan in, so that they stay on
+	// Plan after a restart (permissions.go); "" keeps them in memory only.
+	PlanPath string
+	// ModelErrorHint, when set, may add to a failed turn's message, knowing the model
+	// the session is on. "" keeps it. ErrorHint comes first.
+	ModelErrorHint func(modelID, message string) string
 	// ErrorHint, when set, may rewrite the message of an error the agent answered a prompt
 	// or a model change with, into one that says what the person can do (Vibe: a
 	// Mistral model picked with no sign-in stored). It returns the message unchanged, or
@@ -235,13 +244,17 @@ func New(cfg Config) *Backend {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
-	return &Backend{
+	reg := newRegistry()
+	reg.efforts = loadEfforts(cfg.EffortsPath, cfg.Logf)
+	b := &Backend{
 		cfg:   cfg,
 		att:   attach.New(0),
-		reg:   newRegistry(),
+		reg:   reg,
 		diffs: filediff.New(cfg.Protect),
 		ready: make(chan struct{}),
 	}
+	b.sels.load(cfg.PlanPath, cfg.Logf)
+	return b
 }
 
 func (b *Backend) ID() string {
@@ -283,7 +296,7 @@ func (b *Backend) Capabilities() backend.Capabilities {
 		// Queue: a prompt sent mid-turn waits and is sent when the turn ends (queue.go).
 		Queue: true,
 		// Revert/Fork/Children: the engine's own rewind, fork and subagent reports (rewind.go).
-		Revert: b.cfg.Rewind, RevertFiles: b.cfg.Rewind, Fork: b.cfg.Fork, Children: b.cfg.Subagents,
+		Revert: b.cfg.Rewind, RevertFiles: b.cfg.Rewind, RevertPreview: b.cfg.Rewind, Fork: b.cfg.Fork, Children: b.cfg.Subagents,
 		Images: images, Files: embedded, Worktrees: false,
 		// Questions: galopin's ask_user tool (questions.go), so only where the agent has the tools.
 		Questions: tools,

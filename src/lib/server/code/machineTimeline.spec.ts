@@ -639,6 +639,42 @@ describe("eventToUpdates: one live event at a time", () => {
 		);
 	});
 
+	it("shows an error that is not a provider refusal as it is, live, at idle and on reload", () => {
+		const text = "the agent stopped: the model's output token limit was reached";
+		const message = { ...assistantMessage("a1", text), errorVerbatim: true };
+		const transcript: Transcript = {
+			messages: [{ message, parts: [] }],
+			permissions: [],
+			status: "idle",
+			usage: null,
+			todos: [],
+		};
+		const envelope = (seq: number, event: Envelope["event"]) => ({
+			sessionId: "s1",
+			epoch: "e1",
+			seq,
+			event,
+		});
+		const live = foldEnvelopeEvents([
+			envelope(1, { kind: "message", message }),
+			envelope(2, { kind: "error", message: text, code: "-32603" }),
+			envelope(3, { kind: "status", status: "idle" }),
+		]).updates;
+		const reasons = [...live, ...snapshotToUpdates(transcript)].flatMap((u) =>
+			u.type === MessageUpdateType.TurnState ? [u.reason] : []
+		);
+		expect(reasons).toEqual([text, text, text]);
+		expect(lastAssistantErrorOf(transcript)).toBe(text);
+		// an earlier failed turn, replayed from history
+		const later = {
+			...transcript,
+			messages: [...transcript.messages, { message: assistantMessage("a2", undefined), parts: [] }],
+		};
+		expect(snapshotToUpdates(later)).toContainEqual(
+			expect.objectContaining({ state: "failed", reason: text })
+		);
+	});
+
 	it("carries the sender of a session_send message on the boundary, live and in a snapshot", () => {
 		const sentBy = { sessionId: "ses_a", title: "Docs agent", hop: 1 };
 		const message = { ...userMessage("m9"), sentBy };
@@ -2395,5 +2431,65 @@ describe("a background command's result", () => {
 		expect(eventToUpdates({ kind: "background", running: 1, persistent: 2 })).toEqual([
 			{ type: "backgroundWork", running: 1, persistent: 2 },
 		]);
+	});
+});
+
+describe("a failed turn's reason", () => {
+	const envelopes = (...events: NormalizedEvent[]): Envelope[] =>
+		events.map((event, i) => ({ sessionId: "s", epoch: "e", seq: i + 1, event }));
+	const turns = (updates: AgentStreamUpdate[]) =>
+		updates.flatMap((u) =>
+			u.type === MessageUpdateType.TurnState ? [[u.state, u.reason ?? ""]] : []
+		);
+	const failed = {
+		kind: "error",
+		message: "Internal error",
+		code: "-32603",
+	} as NormalizedEvent;
+	const status = (s: "busy" | "idle") => ({ kind: "status", status: s }) as NormalizedEvent;
+	const answer = (error?: string) =>
+		({
+			kind: "message",
+			message: {
+				id: "a1",
+				role: "assistant",
+				createdAt: "2026-01-01T00:00:00Z",
+				...(error ? { error } : {}),
+			},
+		}) as NormalizedEvent;
+
+	it("stays through the idle that ends the turn, whatever the code", () => {
+		for (const error of [failed, { kind: "error", message: "Internal error" } as NormalizedEvent]) {
+			const { updates } = foldEnvelopeEvents(envelopes(status("busy"), error, status("idle")));
+			expect(turns(updates).at(-1)).toEqual(["failed", "Internal error"]);
+		}
+	});
+
+	it("is forgotten when the next turn starts", () => {
+		const { updates } = foldEnvelopeEvents(
+			envelopes(failed, status("idle"), status("busy"), status("idle"))
+		);
+		expect(turns(updates).at(-1)).toEqual(["done", ""]);
+	});
+
+	it("keeps the message's own words when the message records the failure too", () => {
+		const { updates } = foldEnvelopeEvents(
+			envelopes(status("busy"), answer("Internal error"), failed, status("idle"))
+		);
+		expect(turns(updates).at(-1)).toEqual([
+			"failed",
+			"The model's provider refused the request: Internal error",
+		]);
+	});
+
+	it("is not left over from an earlier turn under a running one", () => {
+		const transcript = {
+			status: "busy",
+			messages: [
+				{ message: { id: "a1", role: "assistant", error: "old" }, parts: [] },
+				{ message: { id: "u2", role: "user" }, parts: [] },
+			],
+		} as unknown as Transcript;
+		expect(lastAssistantErrorOf(transcript)).toBeUndefined();
 	});
 });

@@ -326,6 +326,7 @@ describe("GET /computers?include=agents", () => {
 						compact: true,
 						revert: false,
 						revertFiles: false,
+						revertPreview: false,
 						unrevert: false,
 						fork: false,
 						efforts: false,

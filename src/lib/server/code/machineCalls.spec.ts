@@ -321,6 +321,23 @@ describe("schedule.create", () => {
 		);
 	});
 
+	it("reports an agent mode for a schedule with none only where it starts on Plan", async () => {
+		const stored = await personSchedule(deviceId);
+		await collections.schedules.updateOne({ _id: stored._id }, { $unset: { "target.modeId": "" } });
+		const listed = async () =>
+			(ok(await machine.call("schedule.list")) as { schedules: { agentMode?: string }[] })
+				.schedules[0];
+		const engine = (id: string) =>
+			collections.codeDevices.updateOne(
+				{ _id: new ObjectId(deviceId) },
+				{ $set: { "backends.0.id": id } }
+			);
+		await engine("opencode");
+		expect((await listed()).agentMode).toBe("plan");
+		await engine("vibe");
+		expect(await listed()).not.toHaveProperty("agentMode");
+	});
+
 	it("defaults the timezone to the person's own, and takes an explicit one", async () => {
 		await personSchedule(deviceId);
 		expect((await createViaCall()).timezone).toBe("Europe/Rome");

@@ -324,3 +324,25 @@ describe("the selector drives the build and plan agents", () => {
 		expect(document.querySelector(MODE_PILL)).not.toBeNull();
 	});
 });
+
+describe("the mode pill beside the selector", () => {
+	const modes = ["ask", "approve", "chat", "plan", "build"].map((id) => ({
+		id,
+		label: id,
+		description: "",
+	}));
+	const pill = () => document.querySelector('[title^="How much the agent may do on its own"]');
+
+	it.each([
+		["opencode", "build", [...modes, { id: "review", label: "review", description: "" }], true],
+		["opencode", "build", MODES, false],
+		["acp:@mistralai/mistral-vibe", "ask", modes, false],
+		["acp:goose", "approve", modes, false],
+		["acp:goose", "chat", modes, true],
+		["acp:claude", "plan", modes, true],
+	])("%s in %s: shown %#", async (provider, modeId, list, shown) => {
+		const screen = await mount(session({ provider, modeId }), { modes: list });
+		await expect.element(segment(screen, "ask")).toBeVisible();
+		expect(pill() !== null).toBe(shown);
+	});
+});

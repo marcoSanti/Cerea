@@ -1308,7 +1308,7 @@ describe("a revert", () => {
 	}, 30_000);
 
 	it("rings unless the computer refused it outright, and once more when it answers late", async () => {
-		const { OpError } = await import("#lib/types/machineProtocol.ts");
+		const { OpError, opDeadlineMs } = await import("#lib/types/machineProtocol.ts");
 		const s = await start();
 		const link = new MachineLink(s.deviceId);
 		const rung = vi.fn();
@@ -1344,7 +1344,7 @@ describe("a revert", () => {
 				let answer: (value: object) => void = () => undefined;
 				s.machine.onOp("session.revert", () => new Promise((resolve) => (answer = resolve)));
 				const sent = revertIt();
-				await vi.advanceTimersByTimeAsync(16_000);
+				await vi.advanceTimersByTimeAsync(opDeadlineMs("session.revert") + 1_000);
 				await sent;
 				expect(rung).toHaveBeenCalledTimes(1);
 				if (late) {
@@ -1711,5 +1711,41 @@ describe("an ask that belongs to no message", () => {
 			action: "accept",
 		});
 		expect(web).toMatchObject({ subtype: "resolved", asked: request });
+	});
+});
+
+describe("a turn that failed", () => {
+	const reason = "Internal error";
+	const failure: Step = { kind: "error", message: reason, code: "-32603" };
+	const first: Step[] = [
+		...prompted("u1", "Go"),
+		busy,
+		msg("a1"),
+		part("a1", "t1", "text", "One."),
+		idle,
+		...prompted("u2", "Again"),
+		busy,
+	];
+	const failures = (messages: { id: string; updates: { turnState?: { reason?: string } }[] }[]) =>
+		messages.flatMap((m) =>
+			m.updates.flatMap((u) => (u.turnState?.reason ? [[m.id, u.turnState.reason]] : []))
+		);
+
+	it("with nothing written leaves the earlier answer alone", async () => {
+		const s = await start();
+		const client = await joining(s, first, [failure, idle]);
+		expect(failures(client.messages as never)).toEqual([]);
+	});
+
+	it("says its reason once, live and after a reload, when the message records it", async () => {
+		const s = await start();
+		const failedMessage: Step = {
+			kind: "message",
+			message: { id: "a2", role: "assistant", createdAt: harness.AT, error: reason },
+		};
+		const client = await joining(s, first, [failedMessage, failure, idle]);
+		const framed = [["a2", `The model's provider refused the request: ${reason}`]];
+		expect(failures(client.messages as never)).toEqual(framed);
+		expect(failures((await load(s)).messages as never)).toEqual(framed);
 	});
 });

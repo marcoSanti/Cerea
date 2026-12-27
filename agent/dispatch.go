@@ -397,6 +397,8 @@ func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) 
 		return mc.opSessionChildren(ctx, args)
 	case "session.revert":
 		return mc.opSessionRevert(ctx, args)
+	case "session.revertPreview":
+		return mc.opSessionRevertPreview(ctx, args)
 	case "session.unrevert":
 		return mc.opSessionUnrevert(ctx, args)
 	case "session.compact":
@@ -740,7 +742,7 @@ func (mc *machine) opSessionCreate(ctx context.Context, args json.RawMessage) (a
 	if err := mc.checkSend(ctx, w.Path); err != nil {
 		return nil, backendErr(err)
 	}
-	s, err := mc.back.CreateSession(ctx, w.Path, backend.CreateSessionOptions{Title: a.Title, ModeID: a.ModeID, ModelID: a.ModelID})
+	s, err := mc.createSession(ctx, w.Path, backend.CreateSessionOptions{Title: a.Title, ModeID: a.ModeID, ModelID: a.ModelID})
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -848,9 +850,20 @@ func (mc *machine) opSessionFork(ctx context.Context, args json.RawMessage) (any
 	if status, known := mc.mat.Status(a.SessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
 		return nil, opErrf("invalid", "the session is mid-turn; stop it before forking")
 	}
+	// The fork of a session on Plan stays on Plan, where Plan is all there is of it.
+	_, ownModes := mc.back.(backend.OwnModes)
+	onPlan := ownModes && mc.permissionMode(a.SessionID) == string(permrules.Deny)
 	s, err := forker.Fork(ctx, dir, a.SessionID, a.MessageID, a.Title)
 	if err != nil {
 		return nil, backendErr(err)
+	}
+	if onPlan {
+		if err := mc.holdOnPlan(ctx, dir, s.ID); err != nil {
+			if derr := mc.back.DeleteSession(ctx, dir, s.ID); derr != nil {
+				logf("warning: the fork %s, which could not be put on Plan, was not deleted: %v", s.ID, derr)
+			}
+			return nil, backendErr(err)
+		}
 	}
 	if w, ok := mc.workspaces.Get(workspaceID); ok {
 		mc.trackNewSession(w, s)
@@ -1011,7 +1024,7 @@ func (mc *machine) opSessionSetMode(ctx context.Context, args json.RawMessage) (
 	if operr != nil {
 		return nil, operr
 	}
-	s, err := mc.back.SetMode(ctx, dir, a.SessionID, a.ModeID)
+	s, err := mc.setSessionMode(ctx, dir, a.SessionID, a.ModeID)
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -1342,21 +1355,55 @@ func (mc *machine) opSessionChildren(ctx context.Context, args json.RawMessage) 
 	return map[string]any{"sessions": orEmpty(out)}, nil
 }
 
-// opSessionRevert rolls a session back to just before messageId (PROTOCOL.md
-// §6 session.revert), then drops the materializer's copy of its history so a
-// fresh session.sync re-reads the rolled-back transcript.
-func (mc *machine) opSessionRevert(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+// revertTarget is the checked arguments of session.revert and session.revertPreview.
+func (mc *machine) revertTarget(args json.RawMessage) (dir, sessionID, messageID string, operr *link.OpError) {
 	var a struct {
 		SessionID string `json:"sessionId"`
 		MessageID string `json:"messageId"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
-		return nil, invalidArgs(err)
+		return "", "", "", invalidArgs(err)
 	}
 	if a.MessageID == "" {
-		return nil, opErrf("invalid", "messageId is required")
+		return "", "", "", opErrf("invalid", "messageId is required")
 	}
-	dir, _, operr := mc.resolveSession(a.SessionID)
+	dir, _, operr = mc.resolveSession(a.SessionID)
+	return dir, a.SessionID, a.MessageID, operr
+}
+
+// midTurn refuses a rollback under a running turn.
+func (mc *machine) midTurn(sessionID string) *link.OpError {
+	if status, known := mc.mat.Status(sessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
+		return opErrf("invalid", "the session is mid-turn; stop it before rolling back")
+	}
+	return nil
+}
+
+// opSessionRevertPreview lists the files session.revert would restore, changing nothing.
+func (mc *machine) opSessionRevertPreview(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+	dir, sessionID, messageID, operr := mc.revertTarget(args)
+	if operr != nil {
+		return nil, operr
+	}
+	previewer, ok := mc.back.(backend.RevertPreviewer)
+	if !ok || !mc.back.Capabilities().RevertPreview {
+		return nil, opErrf("unsupported", "backend %s cannot preview a rollback", mc.back.ID())
+	}
+	if operr := mc.midTurn(sessionID); operr != nil {
+		return nil, operr
+	}
+	files, err := previewer.RevertPreview(ctx, dir, sessionID, messageID)
+	if err != nil {
+		return nil, backendErr(err)
+	}
+	return map[string]any{"files": orEmpty(files)}, nil
+}
+
+// opSessionRevert rolls a session back to just before messageId (PROTOCOL.md
+// §6 session.revert), then drops the materializer's copy of its history so a
+// fresh session.sync re-reads the rolled-back transcript.
+func (mc *machine) opSessionRevert(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+	dir, sessionID, messageID, operr := mc.revertTarget(args)
 	if operr != nil {
 		return nil, operr
 	}
@@ -1364,20 +1411,20 @@ func (mc *machine) opSessionRevert(ctx context.Context, args json.RawMessage) (a
 	if !ok || !mc.back.Capabilities().Revert {
 		return nil, opErrf("unsupported", "backend %s has no revert capability", mc.back.ID())
 	}
-	if status, known := mc.mat.Status(a.SessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
-		return nil, opErrf("invalid", "the session is mid-turn; stop it before rolling back")
+	if operr := mc.midTurn(sessionID); operr != nil {
+		return nil, operr
 	}
-	if err := reverter.Revert(ctx, dir, a.SessionID, a.MessageID); err != nil {
+	if err := reverter.Revert(ctx, dir, sessionID, messageID); err != nil {
 		var partial *backend.PartialRevertError
 		if errors.As(err, &partial) {
 			// the history is back though some files are not: the client must still re-sync,
 			// and the person is told which files remain
-			mc.mat.Reseed(a.SessionID)
+			mc.mat.Reseed(sessionID)
 			return nil, opErrf("backend", "%v", partial)
 		}
 		return nil, backendErr(err)
 	}
-	mc.mat.Reseed(a.SessionID)
+	mc.mat.Reseed(sessionID)
 	return map[string]any{}, nil
 }
 

@@ -51,6 +51,7 @@ describe("the dialog's defaults", () => {
 			projectConfig: "denied",
 			backgroundSubagents: "allowed",
 			opencodeBuiltinProviders: false,
+			noVibeSearch: false,
 		});
 	});
 });
@@ -70,6 +71,21 @@ describe("each control emits exactly its flag", () => {
 		[
 			"opencode provider",
 			{ allowOpencodeProvider: true },
+			["--default-group", "--allow-opencode-provider"],
+		],
+		[
+			"Vibe's web search off",
+			{ engine: "vibe", allowOpencodeProvider: true, noVibeSearch: true },
+			["--engine", "vibe", "--default-group", "--allow-opencode-provider", "--no-vibe-search"],
+		],
+		[
+			"web search off without Vibe's own providers",
+			{ engine: "vibe", noVibeSearch: true },
+			["--engine", "vibe", "--default-group"],
+		],
+		[
+			"web search off on opencode",
+			{ allowOpencodeProvider: true, noVibeSearch: true },
 			["--default-group", "--allow-opencode-provider"],
 		],
 		["no files", { noFiles: true }, ["--default-group", "--no-files"]],
@@ -320,6 +336,7 @@ describe("the promised policy.json", () => {
 			projectConfig: "allowed",
 			backgroundSubagents: "allowed",
 			opencodeBuiltinProviders: true,
+			noVibeSearch: false,
 		});
 	});
 });

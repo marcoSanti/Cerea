@@ -33,6 +33,14 @@ func TestEnrollEngineIsRecordedKeptAndValidated(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(creds), "opencode.json")); err == nil {
 		t.Error("a goose enroll wrote opencode.json")
 	}
+	// goose has no providers of its own to keep, so none is recorded.
+	pol, err := policy.Load(policyPathFor(creds))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pol.AllowEngineProviders != nil {
+		t.Errorf("a goose enroll recorded allowEngineProviders %v", *pol.AllowEngineProviders)
+	}
 	root := gooseRootFor(creds)
 	for _, f := range []string{"config/config.yaml", "config/custom_providers/galopin.json"} {
 		if _, err := os.Stat(filepath.Join(root, f)); err != nil {

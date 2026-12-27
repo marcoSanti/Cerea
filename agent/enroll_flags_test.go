@@ -140,7 +140,7 @@ func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 	want := []string{
 		"allow-free-models", "allow-opencode-provider", "allow-project-config", "default-group", "engine", "file-deny",
 		"max-terminals", "no-agent-tools", "no-background-subagents", "no-command-shell",
-		"no-default-file-deny", "no-file-write", "no-files", "no-terminal",
+		"no-default-file-deny", "no-file-write", "no-files", "no-terminal", "no-vibe-search",
 		"workspace-root",
 	}
 	var got []string

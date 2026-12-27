@@ -520,13 +520,24 @@ export const revertAgentEndpoint = defineEndpoint({
 	response: z.undefined(),
 });
 
+export const previewRevertAgentEndpoint = defineEndpoint({
+	...common,
+	name: "previewRevertAgent",
+	method: "POST",
+	path: "/api/v3/agents/revert/preview",
+	summary: `The files a revert to before that user message would restore, as paths in the workspace. Changes nothing. \`invalid_request\` during a turn, \`upstream_error\` when the revert would restore files outside the workspace (the detail says so), \`not_supported_by_computer\` when the engine cannot tell.`,
+	body: z.object({ ...ofAgent, messageId: agentsRevert.body.shape.messageId }),
+	errors: COMPUTER_CALL_ERRORS,
+	response: z.object({ files: z.array(z.string()) }),
+});
+
 export const handOffAgentEndpoint = defineEndpoint({
 	...common,
 	name: "handOffAgent",
 	method: "POST",
 	path: "/api/v3/agents/handoff",
 	summary:
-		"Starts a new session from this one, here or on another of the user's computers, and sends it `prompt`. Its title is the old one with `Fork: ` before it. It takes the old one's mode unless `modeId` says otherwise. Without `native`, its model, thinking effort and permissions are not carried over (so a session whose permissions are `deny` gives one that has the computer's default), and the conversation only with `carry`. After `computer_did_not_answer`, or a failure after the session was made, look for such a session on the target computer before trying again.",
+		"Starts a new session from this one, here or on another of the user's computers, and sends it `prompt`. Its title is the old one with `Fork: ` before it. It takes the old one's mode unless `modeId` says otherwise. Without `native`, its model, thinking effort and permissions are not carried over, and the conversation only with `carry`; the exception is a session whose permissions are `deny` on an engine other than opencode, which gives one on `deny` when the mode is kept. After `computer_did_not_answer`, or a failure after the session was made, look for such a session on the target computer before trying again.",
 	status: 201,
 	body: z.object({
 		...ofAgent,
@@ -705,6 +716,7 @@ export const agentSessionEndpoints: readonly Endpoint[] = [
 	stopAgentEndpoint,
 	compactAgentEndpoint,
 	revertAgentEndpoint,
+	previewRevertAgentEndpoint,
 	handOffAgentEndpoint,
 	listAgentConversationsEndpoint,
 	detachAgentEndpoint,

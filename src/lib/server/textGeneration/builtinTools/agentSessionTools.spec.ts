@@ -742,7 +742,7 @@ describe("agent_start", () => {
 					modelId: "opencode/coder",
 				})
 			)
-		).toContain("--allow-free-models");
+		).toContain("only the gateway's models");
 		// Not offered at all: its own, honest reason.
 		expect(
 			errorOf(
@@ -989,6 +989,19 @@ describe("agent_read", () => {
 			openQuestions: ["Which branch?"],
 		});
 		expect(out).not.toHaveProperty("transcript");
+	});
+
+	it("gives a failed turn's reason rather than an earlier turn's answer", async () => {
+		const session = addSession(machine);
+		say(machine, session.id, "user", "do it");
+		say(machine, session.id, "assistant", "first thing");
+		say(machine, session.id, "user", "again");
+		say(machine, session.id, "assistant", "");
+		const last = machine.model.transcripts.get(session.id)?.messages.at(-1);
+		if (!last) throw new Error("no transcript");
+		last.message.error = "Internal error";
+		const out = parse(await run(AGENT_READ_TOOL_NAME, { deviceId, sessionId: session.id }));
+		expect(out).toMatchObject({ state: "error", lastAnswer: "", lastError: "Internal error" });
 	});
 
 	it("says what is still running in the background, and lets a prompt in", async () => {

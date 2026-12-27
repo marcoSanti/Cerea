@@ -880,6 +880,18 @@ export async function revertAgent(
 	return act("/agents/revert", deviceId, agentId, { messageId });
 }
 
+/** The files `revertAgent` to that message would restore (capability `revertPreview`). */
+export async function previewRevert(
+	deviceId: string,
+	agentId: string,
+	messageId: string
+): Promise<{ files: string[] }> {
+	return agentV3("/agents/revert/preview", {
+		method: "POST",
+		body: { computerId: deviceId, agentId, messageId },
+	});
+}
+
 /** Undo the last rollback, before any new prompt. */
 export async function unrevertAgent(deviceId: string, agentId: string): Promise<{ ok: boolean }> {
 	return act("/agents/revert", deviceId, agentId, { messageId: null });
