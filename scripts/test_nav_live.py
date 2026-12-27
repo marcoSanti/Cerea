@@ -272,7 +272,7 @@ with httpx.Client(follow_redirects=True, timeout=90) as c:
     print("\nthe manager is what ships:")
     # The workspace page renders the models manager server-side, so the markup
     # ships in the route's own chunks.
-    for marker in ("Set as default", "Every model available to you", "is the default"):
+    for marker in ("Every model available to you", "Your custom models"):
         found = subprocess.run(
             [
                 "docker", "exec", "llm-platform-chat-1", "sh", "-lc",

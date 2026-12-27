@@ -58,7 +58,7 @@ needed is deleted; an address needs no store.
 Two things worth knowing:
 
 - **"Default" is what a _new_ chat starts on.** An open conversation keeps the
-  model it was started with, so the button says "Set as default" and the pill
+  model it was started with, so the button says "Set as default" and its row
   says "Default", not "Active";
 - **There is no inference-provider choice.** Every call goes to the gateway,
   and which upstream serves a model is the gateway's decision (ADR 0032).

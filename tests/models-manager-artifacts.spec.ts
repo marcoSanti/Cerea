@@ -18,9 +18,9 @@ test("@smoke the Artifacts switch shows on by default for a tool-capable model",
 	// contains "test", "org" and "model") — harmless: filtering preserves the
 	// underlying array order, and the fixture lists this model first.
 	await page.getByPlaceholder("Search by name").fill("test-org/test-model");
-	await page.getByRole("button", { name: "Edit" }).first().click();
+	await page.getByTestId("model-row").first().click();
 
-	// Confirms Edit opened the intended model, not the other fuzzy match.
+	// Confirms the row opened the intended model, not the other fuzzy match.
 	await expect(page.locator("code", { hasText: "test-org/test-model" })).toBeVisible();
 
 	const artifactsSwitch = page.locator('input[name="model-artifacts"]');

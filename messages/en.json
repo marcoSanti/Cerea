@@ -1360,7 +1360,7 @@
 	"app.update_banner.reload": "Reload",
 	"app.web_search.needs_tools": "This model cannot use tools, so it cannot search the web. Pick a model that supports tools.",
 	"app.web_search.unavailable": "Web search isn't set up here yet.",
-	"app.web_search.unavailable_admin": "Web search isn't set up here yet. An administrator can set it up in Admin → Web search.",
+	"app.web_search.unavailable_admin": "Web search isn't set up here yet. An administrator can set it up in Administration → Web.",
 	"chat.annotate.add": "Add to chat",
 	"chat.annotate.clear": "Clear all marks",
 	"chat.annotate.colour": "Draw in this colour",
@@ -3328,18 +3328,7 @@
 	"knowledge.manager.add.title": "Add to it",
 	"knowledge.manager.advanced": "Advanced",
 	"knowledge.manager.add_failed": "Could not add that. Try again.",
-	"knowledge.manager.card.documents": "{count} documents",
 	"knowledge.manager.card.shared": "shared · {role}",
-	"knowledge.manager.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} knowledge base",
-				"countPlural=other": "{count} knowledge bases"
-			}
-		}
-	],
 	"knowledge.manager.create_failed": "Could not create it. Try again.",
 	"knowledge.manager.create_subtitle": "Name it and drop the files in.",
 	"knowledge.manager.created_partial": "The knowledge base was created, but some files could not be added.",
@@ -3411,26 +3400,6 @@
 	"knowledge.manager.progress.adding_note": "Adding the note…",
 	"knowledge.manager.progress.creating": "Creating…",
 	"knowledge.manager.progress.uploading": "Uploading {index} of {total}: {name}",
-	"knowledge.manager.ready": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} document ready",
-				"countPlural=other": "{count} documents ready"
-			}
-		}
-	],
-	"knowledge.manager.ready_working": [
-		{
-			"declarations": ["input count", "input working", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} document ready, {working} in progress",
-				"countPlural=other": "{count} documents ready, {working} in progress"
-			}
-		}
-	],
 	"knowledge.manager.rejected.file": "{name} — {reason}",
 	"knowledge.manager.rejected.note": "the note — {reason}",
 	"knowledge.manager.rejected.note_failed": "could not be added",
@@ -3450,14 +3419,11 @@
 	"knowledge.manager.shared_notice": "Shared. They can read it; only you can change it.",
 	"knowledge.manager.some_failed": "Some files could not be added.",
 	"knowledge.manager.subtitle": "Documents the assistant can search. They are yours, and you can share them.",
-	"knowledge.manager.tips.project": "• Attach a knowledge base to a project and it is searched in every chat there.",
-	"knowledge.manager.tips.scan": "• A scan with no real text in it cannot be read here unless an administrator sets up a scan reader.",
-	"knowledge.manager.tips.sharing": "• Sharing lets someone read a knowledge base. Only you can change it.",
-	"knowledge.manager.tips.title": "Quick tips",
-	"knowledge.manager.tone.empty": "empty",
+	"knowledge.manager.tips.project": "Attach a knowledge base to a project and it is searched in every chat there.",
+	"knowledge.manager.tips.scan": "A scan with no real text in it cannot be read here unless an administrator sets up a scan reader.",
+	"knowledge.manager.tips.sharing": "Sharing lets someone read a knowledge base. Only you can change it.",
 	"knowledge.manager.tone.failed": "{count} failed",
 	"knowledge.manager.tone.indexing": "{count} indexing",
-	"knowledge.manager.tone.ready": "{count} ready",
 	"knowledge.manager.unreachable": "Could not reach the service. Try again.",
 	"knowledge.manager.update_failed": "Could not update it. Try again.",
 	"knowledge.manager.older_model": "Prepared with an older search model. Reindex to use the current one: if the older one is removed, search finds less until you do.",
@@ -3536,21 +3502,11 @@
 	"models.custom.card.cancel": "Cancel",
 	"models.custom.card.default": "Default",
 	"models.custom.card.delete": "Delete",
-	"models.custom.card.delete_confirm": "Delete “{name}”? Chats on it move to the original model.",
-	"models.custom.card.edit": "Edit",
-	"models.custom.card.is_default": "Is the default",
+	"models.custom.card.delete_confirm": "Chats on it move to the original model.",
+	"models.custom.card.delete_title": "Delete “{name}”?",
+	"models.custom.card.not_available": "Unavailable",
 	"models.custom.card.set_default": "Set as default",
 	"models.custom.card.unavailable": "{id} is unavailable",
-	"models.custom.count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} custom model",
-				"countPlural=other": "{count} custom models"
-			}
-		}
-	],
 	"models.custom.delete_failed": "Could not delete that custom model. Try again.",
 	"models.custom.edit_title": "Edit {name}",
 	"models.custom.empty.detail": "Pick a model, write its instructions, and it shows up when you choose a model.",
@@ -3579,17 +3535,14 @@
 	"models.custom.global.hint": "Used in every chat, before a custom model's own instructions and a project's. Not used by Agents, or to name a chat.",
 	"models.custom.global.placeholder": "Instructions every chat starts with, whatever the model.",
 	"models.custom.global.title": "Instructions for every chat",
-	"models.custom.global_set": "Instructions for every chat are set",
-	"models.custom.global_unset": "No instructions for every chat",
 	"models.custom.list_heading": "Custom models ({count})",
 	"models.custom.new": "New custom model",
 	"models.custom.new_title": "New custom model",
 	"models.custom.save_failed": "Could not save that custom model. Try again.",
 	"models.custom.subtitle": "Tell the assistant how to behave: once for every chat, or as a model of your own.",
-	"models.custom.tips.delete": "• Delete one and its chats carry on, on the base model.",
-	"models.custom.tips.inherits": "• A custom model {#strong}inherits everything{/strong} from the original model: images, tools, reasoning and effort. Only the instructions are yours.",
-	"models.custom.tips.private": "• Only you can use your custom models. The company behind the model only ever sees the original model.",
-	"models.custom.tips.title": "Quick tips",
+	"models.custom.tips.delete": "Delete one and its chats carry on, on the base model.",
+	"models.custom.tips.inherits": "A custom model {#strong}inherits everything{/strong} from the original model: images, tools, reasoning and effort. Only the instructions are yours.",
+	"models.custom.tips.private": "Only you can use your custom models. The company behind the model only ever sees the original model.",
 	"models.custom.title": "Your custom models",
 	"models.list.active": "Active",
 	"models.list.can_see_images": "This model can look at images.",
@@ -3602,16 +3555,6 @@
 	"models.list.settings_label": "Model settings for {name}",
 	"models.list.subtitle": "All models available",
 	"models.list.title": "Models",
-	"models.manager.available_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} model available",
-				"countPlural=other": "{count} models available"
-			}
-		}
-	],
 	"models.manager.available_heading": "Available ({count})",
 	"models.manager.byok_link": "Your providers and models",
 	"models.manager.cap.artifacts.detail": "Show longer results in a side panel instead of in the chat.",
@@ -3622,8 +3565,6 @@
 	"models.manager.cap.reasoning.label": "Reasoning",
 	"models.manager.cap.tools.detail": "Let it use tools: your connectors and the built-in ones.",
 	"models.manager.cap.tools.label": "Use tools",
-	"models.manager.card.edit": "Edit",
-	"models.manager.card.is_default": "Is the default",
 	"models.manager.card.set_default": "Set as default",
 	"models.manager.detail.hint": "By default these follow what the model says it can do. Use the switches to change that, either way, if the information is wrong or missing.",
 	"models.manager.detail.is_default": "The default for new chats",
@@ -3634,21 +3575,15 @@
 	"models.manager.empty.clear": "Clear the search",
 	"models.manager.empty.detail": "Try a shorter search, or clear it to see everything.",
 	"models.manager.empty.title": "Nothing matches “{filter}”",
-	"models.manager.is_default": "{name} is the default",
-	"models.manager.no_default": "no default chosen yet",
-	"models.manager.pill.custom": "custom",
 	"models.manager.pill.default": "Default",
 	"models.manager.search_label": "Search models by name",
 	"models.manager.search_placeholder": "Search by name",
 	"models.manager.subtitle": "Every model available to you. The default is what a new chat starts on; an open chat keeps its own.",
-	"models.manager.tips.custom": "• {#strong}Custom{/strong} models are yours: a base model with its own instructions, made under {#strong}Your custom models{/strong}, further down this page.",
+	"models.manager.tips.custom": "{#strong}Custom{/strong} models are yours: a base model with its own instructions, made under {#strong}Your custom models{/strong}, further down this page.",
 	"models.manager.tips.next_message": "• They apply to your next message, including in chats that are already open.",
-	"models.manager.tips.router": "• A router picks a model for each message instead of always using the same one.",
+	"models.manager.tips.router": "A router picks a model for each message instead of always using the same one.",
 	"models.manager.tips.title": "Quick tips",
 	"models.manager.tips.yours": "• These are {#strong}your{/strong} settings for this model, not everyone's.",
-	"models.manager.trait.images": "images",
-	"models.manager.trait.reasoning": "reasoning",
-	"models.manager.trait.tools": "tools",
 	"projects.documents.add": "Add files",
 	"projects.documents.added_by": "added by {who}",
 	"projects.documents.added_by_assistant": "added by the assistant in {who}’s chat",
