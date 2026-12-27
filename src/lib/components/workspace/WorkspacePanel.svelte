@@ -139,11 +139,19 @@
 				/>
 			</section>
 		{:else if tab === "mcp"}
-			<MCPServerManager />
+			<!-- An open connector has the screen to itself. -->
+			<div hidden={topicItem.current?.key === "local-connector"}>
+				<MCPServerManager />
+			</div>
 			<!-- Connectors on the user's own machines, offered over the machine link
 				     (LOCAL_CONNECTORS_ENABLED: off, the endpoints answer 404 and the section is not drawn). -->
 			{#if data.localConnectorsEnabled === true}
-				<section id={ON_YOUR_MACHINES_ID} class="mt-8 scroll-mt-2" data-testid="on-your-machines">
+				<section
+					id={ON_YOUR_MACHINES_ID}
+					class="scroll-mt-2 {topicItem.current ? '' : 'mt-8'}"
+					hidden={topicItem.current?.key === "connector"}
+					data-testid="on-your-machines"
+				>
 					<LocalConnectors />
 				</section>
 			{/if}

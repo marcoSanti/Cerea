@@ -31,8 +31,10 @@
 	import LucideEye from "~icons/lucide/eye";
 	import LucideFileText from "~icons/lucide/file-text";
 	import LucideUpload from "~icons/lucide/upload";
-	import LucideFolder from "~icons/lucide/folder";
 	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import Switch from "#lib/components/Switch.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	type UserSkill = SkillRow;
@@ -105,8 +107,18 @@
 	// Two-step delete: the first click arms, the second confirms.
 	let deleteArmed = $state<string | null>(null);
 
-	const enabledCount = $derived(userSkills.filter((skill) => skill.enabled).length);
-	const deploymentEnabledCount = $derived(adminSkills.filter((skill) => skill.enabled).length);
+	/** The open skill, where it is this screen's to change. */
+	const mine = $derived(
+		view === "detail" && !detailReadOnly
+			? (admin ? adminSkills : userSkills).find((skill) => skill.id === detailId)
+			: undefined
+	);
+	const stateOf = (skill: UserSkill) =>
+		!skill.enabled
+			? { label: m["skills.manager.off"]() }
+			: skill.builtin?.changed
+				? { label: m["skills.manager.changed_here"]() }
+				: null;
 
 	const PLACEHOLDER = m["skills.manager.form.placeholder"]();
 
@@ -213,6 +225,7 @@
 		try {
 			const restored = await deploymentSkills.restore(skill.id);
 			adminSkills = adminSkills.map((entry) => (entry.id === skill.id ? restored : entry));
+			if (detailId === skill.id) await openDetail(skill.id);
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["skills.manager.restore_failed"]();
 		}
@@ -228,6 +241,7 @@
 			try {
 				await skillsApi.remove(skill.id);
 				adminSkills = adminSkills.filter((entry) => entry.id !== skill.id);
+				if (detailId === skill.id) back();
 				if (editing?.id === skill.id) {
 					editing = null;
 					editingDeployment = false;
@@ -246,6 +260,7 @@
 		try {
 			await skillsApi.remove(skill.id);
 			userSkills = userSkills.filter((entry) => entry.id !== skill.id);
+			if (detailId === skill.id) back();
 			if (editing?.id === skill.id) {
 				editing = null;
 				view = "list";
@@ -401,37 +416,15 @@
 
 		{#if view === "list"}
 			{#if admin}
-				<div
-					class="mb-6 flex justify-between rounded-lg p-4 max-sm:flex-col max-sm:gap-4 sm:items-center {adminSkills.length
-						? 'bg-sunken'
-						: 'bg-sunken'}"
-				>
-					<div class="flex items-center gap-3">
-						<div
-							class="flex size-10 items-center justify-center rounded-md border border-line bg-surface"
-							class:grayscale={!adminSkills.length}
-						>
-							<LucideFileText class="size-8 text-accent" />
-						</div>
-						<div>
-							<p class="text-sm font-semibold text-ink">
-								{m["skills.manager.admin.count"]({ count: adminSkills.length })}
-							</p>
-							<p class="text-xs text-ink-muted">
-								{m["skills.manager.admin.enabled"]({ count: deploymentEnabledCount })}
-							</p>
-						</div>
-					</div>
-					<div class="flex flex-wrap gap-2">
-						<button onclick={openImport} class={s.SECONDARY}>
-							<LucideUpload class="size-4" />
-							{m["skills.manager.import_zip"]()}
-						</button>
-						<button onclick={openCreate} class={s.PRIMARY}>
-							<LucidePlus class="size-4" />
-							{m["skills.manager.new_builtin"]()}
-						</button>
-					</div>
+				<div class="mb-6 flex flex-wrap justify-end gap-2">
+					<button onclick={openImport} class={s.SECONDARY}>
+						<LucideUpload class="size-4" />
+						{m["skills.manager.import_zip"]()}
+					</button>
+					<button onclick={openCreate} class={s.PRIMARY}>
+						<LucidePlus class="size-4" />
+						{m["skills.manager.new_builtin"]()}
+					</button>
 				</div>
 
 				<div class="space-y-5">
@@ -454,123 +447,36 @@
 							</button>
 						</div>
 					{:else}
-						<div class={s.GRID}>
+						<ul class={ROWS}>
 							{#each adminSkills as skill (skill.id)}
-								<div class={s.card(skill.enabled)}>
-									<div class={s.CARD_BODY}>
-										<div class="flex items-start justify-between gap-2">
-											<div class="min-w-0">
-												<p class={s.CARD_TITLE}>{skill.name}</p>
-												<p class={s.CARD_SUBTITLE}>{skill.description}</p>
-												{#if skill.files.length > 0}
-													<p class="mt-0.5 flex items-center gap-1 text-xs text-ink-faint">
-														<LucideFolder class="size-3.5" />
-														{m["skills.manager.bundled_files"]({ count: skill.files.length })}
-													</p>
-												{/if}
-											</div>
-											<div class="flex shrink-0 flex-wrap justify-end gap-1">
-												{#if skill.builtin}
-													<span class="{s.PILL} {s.PILL_TONES.neutral}"
-														>{m["skills.manager.builtin.pill"]()}</span
-													>
-												{/if}
-												{#if skill.builtin?.changed}
-													<span class="{s.PILL} {s.PILL_TONES.warn}"
-														>{m["skills.manager.changed_here"]()}</span
-													>
-												{/if}
-												<span class="{s.PILL} {s.PILL_TONES[skill.enabled ? 'good' : 'neutral']}">
-													{skill.enabled ? m["skills.manager.on"]() : m["skills.manager.off"]()}
-												</span>
-											</div>
-										</div>
-										{#if skill.builtin?.changed}
-											<p class="mt-2 text-xs text-ink-muted">
-												{m["skills.manager.changed_here_note"]()}
-												{#if skill.builtin.newerAvailable}
-													{m["skills.manager.newer_version_note"]()}
-												{/if}
-											</p>
-										{/if}
-										<div class="mt-3 flex flex-wrap gap-1.5">
-											<button onclick={() => void openDetail(skill.id)} class={s.CARD_ACTION}>
-												<LucideEye class="size-3.5" />
-												{m["skills.manager.view"]()}
-											</button>
-											{#if skill.builtin?.changed}
-												<button onclick={() => void restore(skill)} class={s.CARD_ACTION}>
-													{m["skills.manager.restore"]()}
-												</button>
-											{/if}
-											<button onclick={() => void toggle(skill, true)} class={s.CARD_ACTION}>
-												{skill.enabled
-													? m["skills.manager.disable"]()
-													: m["skills.manager.enable"]()}
-											</button>
-											<button onclick={() => void openEdit(skill, true)} class={s.CARD_ACTION}
-												>{m["skills.manager.edit"]()}</button
-											>
-											<button
-												onclick={() => void confirmDelete(skill, true)}
-												class={s.CARD_DESTRUCTIVE}
-											>
-												<LucideTrash2 class="size-3.5" />
-												{m["skills.manager.delete"]()}
-											</button>
-										</div>
-									</div>
-								</div>
+								<ItemRow
+									title={skill.name}
+									detail={skill.description}
+									state={stateOf(skill)}
+									testid="skill-row"
+									onclick={() => void openDetail(skill.id)}
+								/>
 							{/each}
-						</div>
+						</ul>
 					{/if}
 
-					<div class={s.TIPS}>
-						<h4 class={s.TIPS_TITLE}>{m["skills.manager.tips.title"]()}</h4>
-						<ul class={s.TIPS_LIST}>
-							<li>{m["skills.manager.tips.admin.off"]()}</li>
-							<li>{m["skills.manager.tips.admin.override"]()}</li>
-							<li>{m["skills.manager.tips.python"]()}</li>
-							<li>{m["skills.manager.tips.import"]()}</li>
-						</ul>
-					</div>
+					<LearnMore>
+						<p>{m["skills.manager.tips.admin.off"]()}</p>
+						<p>{m["skills.manager.tips.admin.override"]()}</p>
+						<p>{m["skills.manager.tips.python"]()}</p>
+						<p>{m["skills.manager.tips.import"]()}</p>
+					</LearnMore>
 				</div>
 			{:else}
-				<div
-					class="mb-6 flex justify-between rounded-lg p-4 max-sm:flex-col max-sm:gap-4 sm:items-center {enabledCount ||
-					adminSkills.length
-						? 'bg-sunken'
-						: 'bg-sunken'}"
-				>
-					<div class="flex items-center gap-3">
-						<div
-							class="flex size-10 items-center justify-center rounded-md border border-line bg-surface"
-							class:grayscale={!enabledCount && !adminSkills.length}
-						>
-							<LucideFileText class="size-8 text-accent" />
-						</div>
-						<div>
-							<p class="text-sm font-semibold text-ink">
-								{m["skills.manager.user.count"]({ count: userSkills.length })}
-							</p>
-							<p class="text-xs text-ink-muted">
-								{m["skills.manager.user.enabled"]({
-									enabled: enabledCount,
-									builtin: adminSkills.length,
-								})}
-							</p>
-						</div>
-					</div>
-					<div class="flex gap-2">
-						<button onclick={openImport} class={s.SECONDARY}>
-							<LucideUpload class="size-4" />
-							{m["skills.manager.import_zip"]()}
-						</button>
-						<button onclick={openCreate} class={s.PRIMARY}>
-							<LucidePlus class="size-4" />
-							{m["skills.manager.new_skill"]()}
-						</button>
-					</div>
+				<div class="mb-6 flex flex-wrap justify-end gap-2">
+					<button onclick={openImport} class={s.SECONDARY}>
+						<LucideUpload class="size-4" />
+						{m["skills.manager.import_zip"]()}
+					</button>
+					<button onclick={openCreate} class={s.PRIMARY}>
+						<LucidePlus class="size-4" />
+						{m["skills.manager.new_skill"]()}
+					</button>
 				</div>
 
 				<div class="space-y-5">
@@ -598,52 +504,17 @@
 								<h3 class={s.SECTION_TITLE}>
 									{m["skills.manager.user.heading"]({ count: userSkills.length })}
 								</h3>
-								<div class={s.GRID}>
+								<ul class={ROWS}>
 									{#each userSkills as skill (skill.id)}
-										<div class={s.card(skill.enabled)}>
-											<div class={s.CARD_BODY}>
-												<div class="flex items-start justify-between gap-2">
-													<div class="min-w-0">
-														<p class={s.CARD_TITLE}>{skill.name}</p>
-														<p class={s.CARD_SUBTITLE}>{skill.description}</p>
-														{#if skill.files.length > 0}
-															<p class="mt-0.5 flex items-center gap-1 text-xs text-ink-faint">
-																<LucideFolder class="size-3.5" />
-																{m["skills.manager.bundled_files"]({ count: skill.files.length })}
-															</p>
-														{/if}
-													</div>
-													<span class="{s.PILL} {s.PILL_TONES[skill.enabled ? 'good' : 'neutral']}">
-														{skill.enabled ? m["skills.manager.on"]() : m["skills.manager.off"]()}
-													</span>
-												</div>
-												<div class="mt-3 flex flex-wrap gap-1.5">
-													<button onclick={() => void openDetail(skill.id)} class={s.CARD_ACTION}>
-														<LucideEye class="size-3.5" />
-														{m["skills.manager.view"]()}
-													</button>
-													<button onclick={() => void toggle(skill)} class={s.CARD_ACTION}>
-														{skill.enabled
-															? m["skills.manager.disable"]()
-															: m["skills.manager.enable"]()}
-													</button>
-													<button onclick={() => void openEdit(skill)} class={s.CARD_ACTION}
-														>{m["skills.manager.edit"]()}</button
-													>
-													<button
-														onclick={() => void confirmDelete(skill)}
-														class={s.CARD_DESTRUCTIVE}
-													>
-														<LucideTrash2 class="size-3.5" />
-														{deleteArmed === skill.id
-															? m["skills.manager.confirm_delete"]()
-															: m["skills.manager.delete"]()}
-													</button>
-												</div>
-											</div>
-										</div>
+										<ItemRow
+											title={skill.name}
+											detail={skill.description}
+											state={stateOf(skill)}
+											testid="skill-row"
+											onclick={() => void openDetail(skill.id)}
+										/>
 									{/each}
-								</div>
+								</ul>
 							</div>
 						{/if}
 
@@ -652,43 +523,28 @@
 								<h3 class={s.SECTION_TITLE}>
 									{m["skills.manager.builtin.heading"]({ count: adminSkills.length })}
 								</h3>
-								<div class={s.GRID}>
+								<ul class={ROWS}>
 									{#each adminSkills as skill (skill.id)}
-										<div class={s.card(false)}>
-											<div class={s.CARD_BODY}>
-												<div class="flex items-start justify-between gap-2">
-													<div class="min-w-0">
-														<p class={s.CARD_TITLE}>{skill.name}</p>
-														<p class={s.CARD_SUBTITLE}>{skill.description}</p>
-													</div>
-													<span class="{s.PILL} {s.PILL_TONES.neutral}"
-														>{m["skills.manager.builtin.pill"]()}</span
-													>
-												</div>
-												<div class="mt-3 flex flex-wrap gap-1.5">
-													<button onclick={() => void openAdmin(skill.id)} class={s.CARD_ACTION}>
-														<LucideEye class="size-3.5" />
-														{m["skills.manager.view"]()}
-													</button>
-												</div>
-											</div>
-										</div>
+										<ItemRow
+											title={skill.name}
+											detail={skill.description}
+											state={null}
+											testid="skill-row"
+											onclick={() => void openAdmin(skill.id)}
+										/>
 									{/each}
-								</div>
+								</ul>
 							</div>
 						{/if}
 					{/if}
 
-					<div class={s.TIPS}>
-						<h4 class={s.TIPS_TITLE}>{m["skills.manager.tips.title"]()}</h4>
-						<ul class={s.TIPS_LIST}>
-							<li>{m["skills.manager.tips.mention"]()}</li>
-							<li>{m["skills.manager.tips.auto"]()}</li>
-							<li>{m["skills.manager.tips.python"]()}</li>
-							<li>{m["skills.manager.tips.builtin"]()}</li>
-							<li>{m["skills.manager.tips.import"]()}</li>
-						</ul>
-					</div>
+					<LearnMore>
+						<p>{m["skills.manager.tips.mention"]()}</p>
+						<p>{m["skills.manager.tips.auto"]()}</p>
+						<p>{m["skills.manager.tips.python"]()}</p>
+						<p>{m["skills.manager.tips.builtin"]()}</p>
+						<p>{m["skills.manager.tips.import"]()}</p>
+					</LearnMore>
 				</div>
 			{/if}
 		{:else if view === "create" || view === "edit"}
@@ -791,6 +647,46 @@
 				>
 			{/if}
 			<p class="mb-4 text-sm text-ink-muted">{detailDescription}</p>
+			{#if mine}
+				{@const skill = mine}
+				<div
+					class="mb-4 flex min-h-13 items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2.5"
+				>
+					<span class="text-ink"
+						>{admin ? m["skills.manager.use_admin"]() : m["skills.manager.use"]()}</span
+					>
+					<Switch
+						name="skill-enabled"
+						label={admin ? m["skills.manager.use_admin"]() : m["skills.manager.use"]()}
+						bind:checked={() => skill.enabled, () => void toggle(skill, admin)}
+					/>
+				</div>
+				{#if skill.builtin}
+					<p class="mb-3 text-xs text-ink-faint">{m["skills.manager.builtin.pill"]()}</p>
+				{/if}
+				{#if skill.builtin?.changed}
+					<p class="mb-3 text-sm text-ink-muted">
+						{m["skills.manager.changed_here_note"]()}
+						{#if skill.builtin.newerAvailable}{m["skills.manager.newer_version_note"]()}{/if}
+					</p>
+				{/if}
+				<div class="mb-4 flex flex-wrap gap-1.5">
+					<button onclick={() => void openEdit(skill, admin)} class={s.CARD_ACTION}
+						>{m["skills.manager.edit"]()}</button
+					>
+					{#if skill.builtin?.changed}
+						<button onclick={() => void restore(skill)} class={s.CARD_ACTION}>
+							{m["skills.manager.restore"]()}
+						</button>
+					{/if}
+					<button onclick={() => void confirmDelete(skill, admin)} class={s.CARD_ACTION_DANGER}>
+						<LucideTrash2 class="size-3.5" />
+						{deleteArmed === skill.id
+							? m["skills.manager.confirm_delete"]()
+							: m["skills.manager.delete"]()}
+					</button>
+				</div>
+			{/if}
 			<pre
 				class="scrollbar-custom max-h-[32rem] overflow-auto rounded-lg border border-line bg-sunken p-4 font-mono text-xs whitespace-pre-wrap text-ink">{detailContent}</pre>
 

@@ -6,21 +6,23 @@
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { m } from "#lib/paraglide/messages.js";
-	import { onMount } from "svelte";
+	import { onMount, type Snippet } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import LucideClock from "~icons/lucide/clock";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import { listScheduleRuns, type ScheduleRunView, type ScheduleView } from "#lib/codeApi.ts";
 	import { formatWhenLong, RUN_STATUS_TONE } from "#lib/utils/scheduleFormat.ts";
-	import { recurrenceLabel, runStatusLabel } from "./scheduleLabels";
+	import { runStatusLabel } from "./scheduleLabels";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface Props {
 		scheduleId: string;
 		onback: () => void;
+		/** The schedule itself, above its runs. */
+		children?: Snippet;
 	}
 
-	let { scheduleId, onback }: Props = $props();
+	let { scheduleId, onback, children }: Props = $props();
 
 	let schedule = $state<ScheduleView | null>(null);
 	let runs = $state<ScheduleRunView[]>([]);
@@ -70,12 +72,9 @@
 				<h2 class="{s.TITLE} break-words">
 					{schedule?.name ?? m["code.schedule_history.heading"]()}
 				</h2>
-				{#if schedule}
-					<p class="{s.SUBTITLE} break-words">
-						{schedule.targetLabel} · {recurrenceLabel(schedule.recurrence)} ({schedule.timezone})
-					</p>
-				{/if}
 			</div>
+
+			{#if children}<div class="mb-6">{@render children()}</div>{/if}
 
 			{#if failure}
 				<div class={s.ERROR} role="alert">{failure}</div>

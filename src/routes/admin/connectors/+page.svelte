@@ -20,6 +20,9 @@
 	import ScopesField from "#lib/components/mcp/ScopesField.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import { getMcpServerFaviconUrl, hostOf } from "#lib/utils/favicon.ts";
 	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
@@ -261,6 +264,43 @@
 			failure = err instanceof Error ? err.message : m["admin.connectors.mode.save_failed"]();
 		}
 	}
+
+	/** The connector whose own screen is open. One removed meanwhile is closed. */
+	let openId = $state<string | null>(null);
+	const opened = $derived.by(() => {
+		const own = shared.find((entry) => entry.id === openId);
+		if (own) return { kind: "shared", name: own.name };
+		const env = envServers.find((entry) => entry.id === openId);
+		return env ? { kind: "env", name: env.name } : null;
+	});
+	function closeItem() {
+		openId = null;
+		cancelEdit();
+		detailsFor = null;
+		failure = null;
+	}
+	offerItem(() =>
+		opened
+			? {
+					title: opened.name,
+					close: closeItem,
+					dirty:
+						(editing !== null &&
+							(editName !== editing.name ||
+								editUrl !== editing.url ||
+								editDescription !== (editing.description ?? "") ||
+								editToken !== "")) ||
+						(detailsFor !== null && (rowClientId !== "" || rowClientSecret !== "")),
+				}
+			: null
+	);
+	/** How it is offered, for its row: said only when it is not simply on. */
+	const offered = (mode: string | undefined) =>
+		mode === "off"
+			? { label: m["skills.manager.off"]() }
+			: mode === "locked"
+				? { label: m["mcp.card.locked"]() }
+				: null;
 
 	onMount(() => {
 		void loadAppsMode();
@@ -581,17 +621,19 @@
 {/snippet}
 
 <section class="flex max-w-3xl flex-col gap-5">
-	<div class="flex items-start justify-between gap-3 max-sm:flex-col">
-		<p class="text-sm text-ink-muted">{m["admin.connectors.description"]()}</p>
-		<button
-			type="button"
-			onclick={() => (adding = !adding)}
-			class="btn flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-solid py-1.5 pr-3 pl-2 text-sm font-medium text-white hover:bg-accent-solid-hover"
-		>
-			<LucidePlus class="size-4" />
-			{m["admin.connectors.add"]()}
-		</button>
-	</div>
+	{#if !opened}
+		<div class="flex items-start justify-between gap-3 max-sm:flex-col">
+			<p class="text-sm text-ink-muted">{m["admin.connectors.description"]()}</p>
+			<button
+				type="button"
+				onclick={() => (adding = !adding)}
+				class="btn flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-solid py-1.5 pr-3 pl-2 text-sm font-medium text-white hover:bg-accent-solid-hover"
+			>
+				<LucidePlus class="size-4" />
+				{m["admin.connectors.add"]()}
+			</button>
+		</div>
+	{/if}
 
 	{#if failure}
 		<p class={s.ERROR}>
@@ -599,29 +641,31 @@
 		</p>
 	{/if}
 
-	<div class="flex flex-col gap-1">
-		<label class="flex flex-wrap items-center gap-2 text-xs font-medium">
-			{m["admin.connectors.apps.label"]()}
-			<select
-				name="apps-mode"
-				aria-describedby="apps-mode-hint"
-				class={s.SELECT_NATIVE}
-				value={appsMode}
-				disabled={!appsConfigurable}
-				onchange={(event) => saveAppsMode(event.currentTarget.value as AppsMode)}
-			>
-				{#each APPS_OPTIONS as option (option)}
-					<option value={option}>{appsLabel(option)}</option>
-				{/each}
-			</select>
-		</label>
-		<p id="apps-mode-hint" class="text-xs text-ink-faint">
-			{m["admin.connectors.apps.hint"]()}
-			{#if !appsConfigurable}{m["admin.connectors.apps.env_only"]()}{/if}
-		</p>
-	</div>
+	{#if !opened}
+		<div class="flex flex-col gap-1">
+			<label class="flex flex-wrap items-center gap-2 text-xs font-medium">
+				{m["admin.connectors.apps.label"]()}
+				<select
+					name="apps-mode"
+					aria-describedby="apps-mode-hint"
+					class={s.SELECT_NATIVE}
+					value={appsMode}
+					disabled={!appsConfigurable}
+					onchange={(event) => saveAppsMode(event.currentTarget.value as AppsMode)}
+				>
+					{#each APPS_OPTIONS as option (option)}
+						<option value={option}>{appsLabel(option)}</option>
+					{/each}
+				</select>
+			</label>
+			<p id="apps-mode-hint" class="text-xs text-ink-faint">
+				{m["admin.connectors.apps.hint"]()}
+				{#if !appsConfigurable}{m["admin.connectors.apps.env_only"]()}{/if}
+			</p>
+		</div>
+	{/if}
 
-	{#if adding}
+	{#if adding && !opened}
 		<form class="space-y-2 rounded-lg border border-line p-3" onsubmit={add}>
 			<div class="flex flex-wrap gap-2">
 				<label class="flex flex-1 flex-col gap-1">
@@ -794,7 +838,7 @@
 		</form>
 	{/if}
 
-	{#if envServers.length > 0}
+	{#if envServers.length > 0 && (!opened || opened.kind === "env")}
 		<div class="flex flex-col gap-2" data-testid="env-servers">
 			<p class="text-xs text-ink-faint">
 				<Rich
@@ -805,14 +849,34 @@
 					tags={{ code }}
 				/>
 			</p>
+			{#if !opened}
+				<ul class={ROWS}>
+					{#each envServers as server (server.id)}
+						<ItemRow
+							title={server.name}
+							detail={hostOf(server.url)}
+							facts={[
+								!!server.tools?.length && m["mcp.card.tools_count"]({ count: server.tools.length }),
+								m["admin.connectors.env.badge"](),
+							]}
+							problem={server.errorMessage || server.status === "error"
+								? { label: m["admin.connectors.env.status.unreachable"](), tone: "bad" }
+								: null}
+							state={offered(server.mode)}
+							logoUrl={getMcpServerFaviconUrl(server.url)}
+							testid="env-row"
+							onclick={() => (openId = server.id)}
+						/>
+					{/each}
+				</ul>
+			{/if}
 			<ul class="flex flex-col gap-2">
-				{#each envServers as server (server.id)}
+				{#each envServers.filter((entry) => entry.id === openId) as server (server.id)}
 					<li data-testid="env-server" class="rounded-lg border border-line p-3">
 						<div
 							class="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch"
 						>
 							<div class="min-w-0">
-								<p class="truncate text-sm font-medium">{server.name}</p>
 								<p class="truncate text-xs text-ink-faint" title={server.url}>
 									{server.url}
 								</p>
@@ -874,12 +938,44 @@
 			{m["admin.connectors.none"]()}
 		</p>
 	{:else if shared.length > 0}
+		{#if !opened}
+			<ul class={ROWS}>
+				{#each shared as connector (connector.id)}
+					<ItemRow
+						title={connector.name}
+						detail={connector.description || hostOf(connector.url)}
+						facts={[
+							connector.auth === "oauth"
+								? m["admin.connectors.auth.oauth"]()
+								: connector.auth === "token"
+									? m["admin.connectors.auth.token"]()
+									: connector.auth === "user-key"
+										? m["admin.connectors.auth.user_key"]()
+										: null,
+							!!connector.tools?.length &&
+								m["mcp.card.tools_count"]({ count: connector.tools.length }),
+						]}
+						problem={connector.lastError
+							? {
+									label: connector.tools?.length
+										? m["mcp.card.status.problem"]()
+										: m["mcp.card.tools_failed"](),
+									tone: "bad",
+								}
+							: null}
+						state={offered(connector.mode)}
+						logoUrl={getMcpServerFaviconUrl(connector.url)}
+						testid="shared-row"
+						onclick={() => (openId = connector.id)}
+					/>
+				{/each}
+			</ul>
+		{/if}
 		<ul class="flex flex-col gap-2">
-			{#each shared as connector (connector.id)}
+			{#each shared.filter((entry) => entry.id === openId) as connector (connector.id)}
 				<li data-testid="shared-connector" class="rounded-lg border border-line p-3">
 					<div class="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
 						<div class="min-w-0">
-							<p class="truncate text-sm font-medium">{connector.name}</p>
 							<p class="truncate text-xs text-ink-faint" title={connector.url}>
 								{connector.url}
 							</p>
