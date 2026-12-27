@@ -7,6 +7,7 @@
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Editor } from "@milkdown/kit/core";
 import type { Node as ProseNode, NodeType } from "@milkdown/kit/prose/model";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { GapCursor } from "@milkdown/kit/prose/gapcursor";
 import {
 	AllSelection,
@@ -34,6 +35,11 @@ interface Mark {
 interface Range {
 	from: number;
 	to: number;
+	/**
+	 * Where the paste left the cursor. After selecting everything this is inside the range, yet what
+	 * goes in there (typed text, another paste's picture) is new and stays: it ends the range.
+	 */
+	caret: number;
 }
 
 type Marks = ReadonlyMap<object, Mark>;
@@ -43,19 +49,29 @@ const key = new PluginKey<Marks>("cereaPicturePlace");
  * `range` after `tr`, or nothing once the user has edited inside it or selected in it again: what is
  * there then stays, and the picture only goes in beside it.
  */
-function keptRange(range: Range, tr: Transaction, selection?: Selection): Range | undefined {
-	let { from, to } = range;
+function keptRange(
+	range: Range,
+	tr: Transaction,
+	picture: boolean,
+	selection?: Selection
+): Range | undefined {
+	let { from, to, caret } = range;
 	for (const map of tr.mapping.maps) {
 		let inside = false;
-		map.forEach((start, end) => {
-			if (start < to && end > from) inside = true;
+		let end = to;
+		map.forEach((start, stop) => {
+			// A picture of another paste ends the range where it goes, typed text at the cursor.
+			if (picture && start < end && stop > from) end = start;
+			else if (start >= caret && start < to) end = Math.min(end, caret);
+			else if (start < to && stop > from) inside = true;
 		});
 		if (inside) return undefined;
 		from = map.map(from, 1);
-		to = map.map(to, -1);
+		to = map.map(end, -1);
+		caret = map.map(caret, -1);
 	}
 	if (selection && selection.from < to && selection.to > from) return undefined;
-	return from < to ? { from, to } : undefined;
+	return from < to ? { from, to, caret } : undefined;
 }
 
 export const picturePlaces = () =>
@@ -78,8 +94,10 @@ export const picturePlaces = () =>
 					next.set(id, {
 						at: tr.mapping.map(mark.at, -1),
 						untouched: mark.untouched && !touched,
+						// Only putting a picture in, or forgetting a place, carries `set` here.
 						replace:
-							mark.replace && keptRange(mark.replace, tr, selected ? state.selection : undefined),
+							mark.replace &&
+							keptRange(mark.replace, tr, !!set, selected ? state.selection : undefined),
 					});
 				}
 				for (const [id, mark] of set ?? []) {
@@ -218,9 +236,12 @@ export function takePlace(editor: Editor, drop?: DragEvent): Place {
 		}
 		const dropped = drop && view.posAtCoords({ left: drop.clientX, top: drop.clientY })?.pos;
 		const mark: Mark = {
-			at: dropped ?? selection.to,
+			// Later pastes are made at the cursor set here: they must find this place to keep their order.
+			at: dropped ?? (replaces ? tr.selection.to : selection.to),
 			untouched: true,
-			replace: replaces ? { from: selection.from, to: selection.to } : undefined,
+			replace: replaces
+				? { from: selection.from, to: selection.to, caret: tr.selection.to }
+				: undefined,
 		};
 		view.dispatch(tr.setMeta(key, [[id, mark]]));
 	});
@@ -234,7 +255,15 @@ export function takePlace(editor: Editor, drop?: DragEvent): Place {
 			const replace = mark?.replace;
 			const caretInside = !replace && !untouched && empty && from === mark?.at;
 			if (replace) tr.deleteRange(replace.from, replace.to);
-			const at = replace ? tr.mapping.map(replace.from, -1) : (mark?.at ?? to);
+			let at = replace ? tr.mapping.map(replace.from, -1) : (mark?.at ?? to);
+			if (replace) {
+				// Between list items no picture fits: the next place that has text, not behind the list.
+				const $at = tr.doc.resolve(at);
+				const index = $at.index();
+				if (!$at.parent.isTextblock && !$at.parent.canReplaceWith(index, index, node.type)) {
+					at = Selection.near($at, 1).from;
+				}
+			}
 			const start = insert(tr, at, node, caretInside);
 			const after = start + node.nodeSize;
 			if (untouched) cursorBehind(tr, after);
@@ -248,7 +277,9 @@ export function takePlace(editor: Editor, drop?: DragEvent): Place {
 				else if (tr.mapping.map(its.at, -1) > start) moved.push([other, { at: start }]);
 			}
 			const refocus = keepFormula(view, tr);
-			view.dispatch(untouched ? tr.setMeta(key, moved).scrollIntoView() : tr.setMeta(key, moved));
+			// An undo of its own: it must not take along what was typed just before.
+			closeHistory(tr).setMeta(key, moved);
+			view.dispatch(untouched ? tr.scrollIntoView() : tr);
 			refocus?.();
 		},
 		done() {

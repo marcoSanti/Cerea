@@ -664,6 +664,127 @@ describe("pictures added by hand", () => {
 		}
 	}
 
+	/** Selects everything, then pastes `count` times. */
+	const pasteOverAll = async (pm: HTMLElement, count: number) => {
+		await userEvent.click(pm);
+		await userEvent.keyboard("{Control>}a{/Control}");
+		for (let i = 0; i < count; i++) paste();
+	};
+
+	for (const [what, text] of [
+		["paragraphs", "First line.\n\nLast.\n"],
+		["a list at the end", "First line.\n\n- one\n- two\n"],
+	]) {
+		for (const order of [
+			[0, 1],
+			[1, 0],
+		]) {
+			it(`keeps two pastes over ${what}, all selected, in order (upload ${order[0] + 1} ends first)`, async () => {
+				const opened = await editorWith(text);
+				const { pm, editor } = opened;
+				await pasteOverAll(pm, 2);
+				const after = await arriveInOrder(opened, order);
+				expect(after).not.toMatch(/First|Last|one|two/);
+				expect(after.indexOf(ref(1))).toBeLessThan(after.indexOf(ref(2)));
+				if (what === "paragraphs") expect(after).toBe(`${image(1)}\n\n![1](${ref(2)})\n`);
+				await editor.destroy();
+			});
+		}
+	}
+
+	it("replaces everything and keeps what was typed after the paste", async () => {
+		for (const [typed, kept] of [
+			["x", "x"],
+			["{Enter}new words", "new words"],
+			["ab{Backspace}c", "ac"],
+		]) {
+			const opened = await editorWith("First line.\n\nLast.\n");
+			const { pm, editor } = opened;
+			await pasteOverAll(pm, 1);
+			await userEvent.keyboard(typed);
+			const after = await arrive(opened);
+			expect(after).not.toMatch(/First|Last/);
+			expect(after).toMatch(new RegExp(`^!\\[1\\]\\([^)]*\\)\\n\\n(<br />\\n\\n)?${kept}\\n$`));
+			await editor.destroy();
+		}
+	});
+
+	it("puts the picture in place of selected list items, not behind the list", async () => {
+		const opened = await editorWith("- zero\n- one\n- two\n\n  sub\n- three\n\nEnd\n");
+		const { root, editor } = opened;
+		await typeAfter(root, "one", "{Home}");
+		await userEvent.keyboard("{Shift>}{ArrowDown}{End}{/Shift}");
+		expect(window.getSelection()?.toString().replace(/\s+/g, " ")).toBe("one two");
+		paste();
+		const after = await arrive(opened);
+		expect(after).not.toMatch(/one|two/);
+		expect(after.indexOf("zero")).toBeLessThan(after.indexOf(ref(1)));
+		expect(after.indexOf(ref(1))).toBeLessThan(after.indexOf("three"));
+		await editor.destroy();
+	});
+
+	it("is undone by itself, without what was typed just before", async () => {
+		const opened = await editorWith("Text.\n");
+		const { root, editor, pending } = opened;
+		await end(root, "Text.");
+		paste();
+		await expect.poll(() => pending.length).toBe(1);
+		await userEvent.keyboard("!"); // right where the picture will split the line
+		await arrive(opened);
+		await userEvent.keyboard("{Control>}z{/Control}");
+		expect(editor.getMarkdown()).toBe("Text.!\n");
+		await editor.destroy();
+	});
+
+	const input = () =>
+		cdp() as unknown as { send(method: string, params: object): Promise<unknown> };
+	const compose = (text: string) =>
+		input().send("Input.imeSetComposition", {
+			text,
+			selectionStart: text.length,
+			selectionEnd: text.length,
+		});
+
+	/** Opens the formula of `Sum $a$ here.` with the caret in its own editor. */
+	const openFormula = async (root: HTMLElement) => {
+		await userEvent.click(root.querySelector("[data-type=math_inline]") as HTMLElement);
+		const formula = ".milkdown-latex-inline-edit .ProseMirror";
+		await expect.poll(() => root.querySelector(formula)).not.toBeNull();
+		await userEvent.click(root.querySelector(formula) as HTMLElement);
+		await userEvent.keyboard("{End}");
+	};
+
+	it("waits for an input method in an open formula", async () => {
+		const opened = await editorWith("First line.\n\nSum $a$ here.\n");
+		const { root, editor, pending } = opened;
+		await end(root, "First line.");
+		paste();
+		await expect.poll(() => pending.length).toBe(1);
+		await openFormula(root);
+		await compose("ni");
+		pending[0].resolve(ref(1));
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(editor.getMarkdown()).not.toContain(ref(1));
+		await input().send("Input.insertText", { text: "nihao" });
+		await expect.poll(() => editor.getMarkdown()).toContain(ref(1));
+		await userEvent.keyboard("{Enter}");
+		await expect.poll(() => editor.getMarkdown()).toContain("$anihao$");
+		await editor.destroy();
+	});
+
+	it("does not wait for an input method once the document is read-only", async () => {
+		const opened = await editorWith("Text.\n");
+		const { root, editor, pending } = opened;
+		await end(root, "Text.");
+		paste();
+		await expect.poll(() => pending.length).toBe(1);
+		await compose("ni");
+		editor.setReadonly(true);
+		pending[0].resolve(ref(1));
+		await expect.poll(() => editor.getMarkdown()).toContain(ref(1));
+		await editor.destroy();
+	});
+
 	it("waits for an input method to finish its word", async () => {
 		const opened = await editorWith("Text.\n");
 		const { root, editor, pending } = opened;
@@ -884,6 +1005,19 @@ describe("pictures added by hand", () => {
 		editor.setReadonly(true);
 		expect(await arrive(opened)).toBe(`Text.\n\n${image(1)}\n`);
 		await editor.destroy();
+	});
+
+	it("uploads nothing more when an upload fails after the editor is gone", async () => {
+		const opened = await editorWith("Text.\n");
+		const { root, editor, pending, problems } = opened;
+		await end(root, "Text.");
+		paste(2);
+		await expect.poll(() => pending.length).toBe(1);
+		await editor.destroy();
+		pending[0].reject(new Error("offline"));
+		await expect.poll(() => problems).toEqual(["failed"]);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(pending).toHaveLength(1);
 	});
 
 	it("drops a picture that arrives after the editor is gone", async () => {

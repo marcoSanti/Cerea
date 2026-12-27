@@ -260,6 +260,21 @@ export async function createMarkdownEditor(
 	// Pictures pasted or dropped into the text are stored the same way (Crepe handles neither).
 	// They arrive later: where they go is taken now (`picturePlace.ts`).
 	let destroyed = false;
+	// The open formula is an editor of its own: the text's `composing` does not tell of it.
+	let composingFormula: Element | null = null;
+	const onCompositionStart = (event: CompositionEvent) => {
+		const target = event.target as Element;
+		if (target.closest(".milkdown-latex-inline-edit")) composingFormula = target;
+	};
+	const onCompositionOver = (event: Event) => {
+		if (event.target === composingFormula) composingFormula = null;
+	};
+	const composing = () =>
+		builder.editor.action((ctx) => {
+			const view = ctx.get(core.editorViewCtx);
+			// A read-only document ends no composition, so it is not waited for.
+			return view.editable && (view.composing || !!composingFormula?.isConnected);
+		});
 	const insertPictures = async (files: File[], drop?: DragEvent) => {
 		// Files that will all be refused take no place, so the selection stays.
 		const place = files.some((f) => IMAGE_TYPES.has(f.type) && f.size <= MAX_IMAGE_BYTES)
@@ -274,11 +289,11 @@ export async function createMarkdownEditor(
 			try {
 				src = await uploadChecked(file);
 			} catch {
+				if (destroyed) return;
 				continue;
 			}
 			// A change to the text in the middle of an input method's word writes that word twice.
-			while (!destroyed && builder.editor.action((ctx) => ctx.get(core.editorViewCtx).composing))
-				await new Promise((resolve) => setTimeout(resolve, 50));
+			while (!destroyed && composing()) await new Promise((resolve) => setTimeout(resolve, 50));
 			if (destroyed) return;
 			builder.editor.action((ctx) => {
 				const view = ctx.get(editorViewCtx);
@@ -324,6 +339,9 @@ export async function createMarkdownEditor(
 	root.addEventListener("paste", onPaste, true);
 	root.addEventListener("dragover", onDragOver, true);
 	root.addEventListener("drop", onDrop, true);
+	root.addEventListener("compositionstart", onCompositionStart, true);
+	root.addEventListener("compositionend", onCompositionOver, true);
+	root.addEventListener("focusout", onCompositionOver, true);
 
 	return {
 		getMarkdown: () => front + builder.getMarkdown(),
@@ -334,6 +352,9 @@ export async function createMarkdownEditor(
 			root.removeEventListener("paste", onPaste, true);
 			root.removeEventListener("dragover", onDragOver, true);
 			root.removeEventListener("drop", onDrop, true);
+			root.removeEventListener("compositionstart", onCompositionStart, true);
+			root.removeEventListener("compositionend", onCompositionOver, true);
+			root.removeEventListener("focusout", onCompositionOver, true);
 			await builder.destroy();
 		},
 		onChange: (fn) => void listeners.push(fn),
