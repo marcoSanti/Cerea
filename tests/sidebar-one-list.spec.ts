@@ -235,9 +235,11 @@ test("opening another page during a rename saves it and gives the message box th
 	await link.click();
 	await expect(page.getByText("seeded answer")).toBeVisible();
 	await page.evaluate(() => {
-		const counted = window as { renameFocus?: number };
+		const counted = window as { renameFocus?: number; bodyFocus?: number };
 		counted.renameFocus = 0;
+		counted.bodyFocus = 0;
 		document.addEventListener("focusin", (event) => {
+			if (event.target === document.body) counted.bodyFocus = (counted.bodyFocus ?? 0) + 1;
 			if (!(event.target as Element).matches(".app-sidebar input")) return;
 			counted.renameFocus = (counted.renameFocus ?? 0) + 1;
 		});
@@ -246,6 +248,8 @@ test("opening another page during a rename saves it and gives the message box th
 	// The click's own navigation starts a moment later and would win over a shortcut pressed before
 	// it. The box takes the focus when the edit opens, and again when that navigation is over.
 	await page.waitForFunction(() => (window as { renameFocus?: number }).renameFocus === 2);
+	// The router clears the selection just after it puts the focus on the body: a key was lost then.
+	expect(await page.evaluate(() => (window as { bodyFocus?: number }).bodyFocus)).toBe(0);
 	await page.keyboard.type("Train fares");
 	await page.keyboard.press("ControlOrMeta+Shift+O");
 	await expect(list.getByRole("link", { name: "Train fares" })).toBeVisible();
