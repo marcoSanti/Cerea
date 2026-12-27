@@ -160,30 +160,30 @@ The options below set what **the computer** allows. The chat cannot loosen them.
 What a session may do within them is its
 [Plan, Ask, Auto or Allow setting](agent-permissions.md).
 
-| Flag                                 | Default            | What it does                                                                                              |
-| ------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------- |
-| `--engine goose` or `vibe`           | opencode           | which [coding engine](agent-engines.md) runs                                                              |
-| `--default-group`                    | off (dialog: on)   | bill to your default group in the gateway console                                                         |
-| `--group NAME`                       | asked              | bill to this group                                                                                        |
-| `--no-terminal`                      | terminals on       | no shell from the panel                                                                                   |
-| `--max-terminals N`                  | 8                  | most terminals open at once                                                                               |
-| `--no-command-shell`                 | allowed            | refuse slash commands that run shell snippets                                                             |
-| `--no-background-subagents`          | allowed            | remove the subagent tool                                                                                  |
-| `--no-agent-tools`                   | installed          | none of galopin's own tools: sessions, schedules, showing files, transcribing                             |
-| `--allow-free-models`                | off                | allow models that do not go through your gateway                                                          |
-| `--allow-opencode-provider`          | off                | keep the engine's own providers (opencode or Mistral Vibe)                                                |
-| `--allow-project-config`             | off                | load a [repository's own opencode setup](agent-engines.md#opencode); not with `--allow-opencode-provider` |
-| `--workspace-root PATH` (repeatable) | anywhere           | workspaces only under these folders; the **Add a workspace** field leads you to them                      |
-| `--no-files`                         | read-only browsing | no file browser                                                                                           |
-| `--no-file-write`                    | saving allowed     | the file browser cannot save                                                                              |
-| `--file-deny GLOB` (repeatable)      | secrets hidden     | also hide matching files in the file browser                                                              |
-| `--no-default-file-deny`             | secrets hidden     | stop hiding keys and credential files                                                                     |
-| `--deny CLASS` (repeatable)          | none               | always refuse a class: see below                                                                          |
-| `--safe-dir PATH` (repeatable)       | caches and `/tmp`  | outside folders that count as inside; replaces the list                                                   |
-| `--no-safe-dirs`                     | caches and `/tmp`  | every outside folder asks                                                                                 |
-| `--no-remote-upgrade`                | upgrade allowed    | no **Upgrade** button for this computer                                                                   |
-| `--allow-remote-upgrade`             | allowed            | turns the button back on                                                                                  |
-| `--connectors-only`                  | off                | no coding agent, only [local connectors](local-connectors.md)                                             |
+| Flag                                 | Default            | What it does                                                                                                |
+| ------------------------------------ | ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `--engine goose` or `vibe`           | opencode           | which [coding engine](agent-engines.md) runs                                                                |
+| `--default-group`                    | off (dialog: on)   | bill to your default group in the gateway console                                                           |
+| `--group NAME`                       | asked              | bill to this group                                                                                          |
+| `--no-terminal`                      | terminals on       | no shell from the panel                                                                                     |
+| `--max-terminals N`                  | 8                  | most terminals open at once                                                                                 |
+| `--no-command-shell`                 | allowed            | refuse slash commands that run shell snippets                                                               |
+| `--no-background-subagents`          | allowed            | remove the subagent tool                                                                                    |
+| `--no-agent-tools`                   | installed          | none of galopin's own tools: sessions, schedules, showing files, transcribing                               |
+| `--allow-opencode-provider`          | off                | keep the engine's own providers (opencode or Mistral Vibe) and allow their models, opencode's free ones too |
+| `--no-vibe-search`                   | search on          | with Vibe's own providers, do not let Vibe search the web with your Mistral account                         |
+| `--allow-project-config`             | off                | load a [repository's own opencode setup](agent-engines.md#opencode); not with `--allow-opencode-provider`   |
+| `--workspace-root PATH` (repeatable) | anywhere           | workspaces only under these folders; the **Add a workspace** field leads you to them                        |
+| `--no-files`                         | read-only browsing | no file browser                                                                                             |
+| `--no-file-write`                    | saving allowed     | the file browser cannot save                                                                                |
+| `--file-deny GLOB` (repeatable)      | secrets hidden     | also hide matching files in the file browser                                                                |
+| `--no-default-file-deny`             | secrets hidden     | stop hiding keys and credential files                                                                       |
+| `--deny CLASS` (repeatable)          | none               | always refuse a class: see below                                                                            |
+| `--safe-dir PATH` (repeatable)       | caches and `/tmp`  | outside folders that count as inside; replaces the list                                                     |
+| `--no-safe-dirs`                     | caches and `/tmp`  | every outside folder asks                                                                                   |
+| `--no-remote-upgrade`                | upgrade allowed    | no **Upgrade** button for this computer                                                                     |
+| `--allow-remote-upgrade`             | allowed            | turns the button back on                                                                                    |
+| `--connectors-only`                  | off                | no coding agent, only [local connectors](local-connectors.md)                                               |
 
 !!! warning
 
@@ -208,6 +208,26 @@ sign-in method), `--device-endpoint`, `--output` (the opencode config file,
 **replaced whole**, so never your own `opencode.json`), `--creds`,
 `--shim-port` (default 41871), `--no-discover`, `--group-choice-cmd` and `--yes`
 (never prompt).
+
+### A Mac with the Cerea app
+
+The Cerea app for Mac has its own pairing for the Mac. If galopin has none of
+its own there, or only one that was removed in Cerea, `galopin enroll <Cerea>`
+in Terminal adds coding agents to the app's entry, so the Mac stays one computer
+in Cerea. For a separate entry, pass `--creds` with another file.
+
+Sign in with the account the app uses; another account is refused, because the
+app's shared folders belong to that entry. If the app is running galopin,
+`enroll` asks to stop it while you sign in (with `--yes` it does not ask).
+Afterwards, open the app, which runs galopin (press **Start** or **Try
+Again** if the Mac stays offline), and confirm the computer under **Computers**. If the app has more than
+one account or server for the same Cerea, `enroll` lists their files: pass the
+one you want with `--creds`.
+
+Later `galopin` commands without `--creds` use the app's pairing too, as long
+as it is the only one there with coding agents. The app runs galopin itself, so
+`galopin run`, `serve` and `service install` refuse. If the app's entry already
+has coding agents, change them in the app, under **This Mac**.
 
 ### Changing the policy later
 

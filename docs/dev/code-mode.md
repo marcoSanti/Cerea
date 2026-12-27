@@ -63,7 +63,7 @@ Manager API (the chat's client is `src/lib/server/sandbox/client.ts`). All calls
 | Call                                      | Notes                                                                            |
 | ----------------------------------------- | -------------------------------------------------------------------------------- |
 | `GET /v1/health`                          | no token: status, runtime, `exec`, `sweep`, machines and network state           |
-| `GET /v1/limits`                          | per-sandbox defaults, so the chat can tell the model its share                   |
+| `GET /v1/limits`                          | per-sandbox defaults for the model; `machinesPerOwner` when it hosts machines    |
 | `POST /v1/leases`                         | `{kind: "exec", owner, conversation?, limits?}`                                  |
 | `GET` / `DELETE /v1/leases/:id`           | status, usage; release                                                           |
 | `POST /v1/leases/:id/exec`                | `cmd` or `command`, `timeout_seconds`, `cwd`, `env`, `stdin`, `max_output_bytes` |

@@ -60,7 +60,8 @@ export const isLocalKey = (key: string) => key.startsWith("local:");
  *
  * Those two start off on a computer that paired itself at its first hello (`pairedVia: "hello"`,
  * `helloPaired`): nobody looked at that computer, so its shared folders and browser reach no chat
- * until the user turns them on.
+ * until the user turns them on. A browser connected with the Cerea extension is not one of those
+ * (`pairedVia: "extension"`): connecting it is asking for it to be used (owner, 2026-12-26).
  */
 export const isDefaultOn = (key: string, helloPaired?: ReadonlySet<string>) => {
 	if (!isLocalKey(key)) return true;

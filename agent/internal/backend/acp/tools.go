@@ -71,12 +71,16 @@ func (b *Backend) mcpServers() ([]any, backend.MCPEndpoint) {
 		return []any{}, nil
 	}
 	ep := issuer.Mint()
+	return mcpEntry(ep), ep
+}
+
+func mcpEntry(ep backend.MCPEndpoint) []any {
 	return []any{map[string]any{
 		"type":    "http",
 		"name":    "galopin",
 		"url":     ep.URL(),
 		"headers": []any{map[string]any{"name": "Authorization", "value": "Bearer " + ep.Token()}},
-	}}, ep
+	}}
 }
 
 // adoptMCP binds a minted endpoint to the session it was made for, and keeps

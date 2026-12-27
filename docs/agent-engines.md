@@ -19,7 +19,8 @@ Mistral Vibe, or Claude Code with your own subscription.
 | Docker image       | yes             | no               | no                                    | no                              |
 
 Plan, Ask, Auto and Allow work with all of them (see [Permissions](agent-permissions.md)).
-With goose and Vibe, their own modes that skip asking are not offered.
+With goose and Vibe, their own modes that skip asking are not offered. Neither has a plan
+agent: on them **Plan** is the permission step alone, and galopin refuses every change.
 
 ## Choosing an engine
 
@@ -43,8 +44,8 @@ testing), set `GALOPIN_GOOSE_BIN` or `GALOPIN_VIBE_BIN`; `run` warns each time.
 
 galopin writes its own `opencode.json` for the gateway, so your
 `~/.config/opencode` is left alone, though your global config still applies. Only
-your gateway's models are offered, unless you add `--allow-free-models` or
-`--allow-opencode-provider`.
+your gateway's models are offered. `--allow-opencode-provider` keeps opencode's own
+providers and offers their models too, including opencode's free models.
 
 Every agent and tool follows the session's [permission step](agent-permissions.md),
 including custom agents and tools added by plugins. If galopin cannot confirm
@@ -126,14 +127,16 @@ For a goose in a terminal that needs nothing running, use
 
 **Needs:** [uv](https://docs.astral.sh/uv/) and the pinned release (the
 installer's `-s -- --engine vibe`). Every package is checked against a hash.
+Mistral Vibe can't be installed on Intel Macs: a package it needs has no ready-made build for them.
 
 Vibe runs with its own home, never your `~/.vibe`, on your gateway's chat models.
 Telemetry, update checks and Vibe's own connectors are off.
 
 **What works:** approvals, changes, history, model choice, connectors, the task
-list, `ask_user` questions, **thinking effort** (low, medium, high, for reasoning
-models), rollback (`/undo`, retry), **Fork from here**, and subagents as task
-cards.
+list, `ask_user` questions, **thinking effort** (for reasoning models: the levels
+the gateway declares for the model among low, medium, high and max, or low, medium
+and high when it declares none; the level you choose is kept for each session), rollback (`/undo`,
+retry, which list the files to be restored first), **Fork from here**, and subagents as task cards.
 
 **What differs:**
 
@@ -141,7 +144,13 @@ cards.
 - Rollback is final: there is no `/redo`.
 - A subagent shows its task and, if Vibe reports it, its answer, but no timeline.
 - Sessions live apart from your own Vibe's.
-- A chosen effort is forgotten when galopin restarts.
+
+Vibe sessions see the skills in your `~/.agents/skills/`, `~/.claude/skills/` and `~/.vibe/skills/`
+(or `skills/` in your `VIBE_HOME`). For a name used twice, `~/.agents/skills/` wins. A repository's
+skills (`.vibe/`, `.agents/`, `.claude/`) are not loaded.
+
+A Vibe session can read the files bundled with a skill in `~/.vibe/skills/`, one file at a time; a
+command cannot use them, and opencode sessions cannot read them. Put a skill with scripts to run in `~/.agents/skills/` or `~/.claude/skills/`.
 
 A repository's own `.vibe/` is never loaded. Its `AGENTS.md` (or `CLAUDE.md`, up
 to 32 KiB) is read only with `--allow-project-config`, and a change to it reaches
@@ -149,9 +158,11 @@ the next session.
 
 ### Using your own Mistral plan
 
-You can run a Vibe session on your own Mistral subscription. Vibe's Mistral models
-(Mistral Large 4 and Mistral Medium 3.5) then appear next to your gateway's, and
-you choose per session.
+You can run a Vibe session on your own Mistral subscription. Four Mistral models
+(Mistral Large 4, Mistral Medium 3.5, Mistral 5 Flash and Mistral 5 Nano) then appear
+next to your gateway's, each marked **(your Mistral account)**, and you choose per
+session. A gateway model with the same name stays a separate entry, billed to the
+gateway.
 
 **Needs:** a Mistral account, and galopin installed from the command line on a
 computer with a **system keyring** (macOS Keychain, or GNOME Keyring or KWallet on
@@ -159,15 +170,15 @@ Linux). The desktop app does not offer these options, and most headless Linux
 machines have no keyring.
 
 1. **Not paired yet:** in **Pair a computer**, open **Advanced**, choose **Mistral
-   Vibe** as the coding engine, tick **Keep Vibe's own providers** and **Allow free
-   models**, and run the command it prints.
+   Vibe** as the coding engine, tick **Keep Vibe's own providers**, and run the command
+   it prints.
 
    **Already paired:** stop galopin first (Ctrl-C, or `galopin service uninstall`),
    then run:
 
    ```sh
    galopin engine install vibe
-   galopin enroll --engine vibe --allow-opencode-provider --allow-free-models
+   galopin enroll --engine vibe --allow-opencode-provider
    ```
 
 2. Sign in to Mistral with the Vibe that galopin installed. It is not on your
@@ -184,8 +195,8 @@ machines have no keyring.
 3. Start galopin again with `galopin run` or `galopin service install`, which also
    restarts a service that is running. Give any options you had after `--` again.
 4. In the panel, click **Confirm this computer** if it is pending. Then start a
-   **New session** on it and pick **Mistral Large 4** or **Mistral Medium 3.5** in
-   the model picker. Your gateway's model stays the default.
+   **New session** on it and pick a model marked **(your Mistral account)** in the
+   model picker. Your gateway's model stays the default.
 
 **What it uses.** Requests go from your computer straight to Mistral. They are
 billed to your Mistral account, and your gateway's quotas, usage reports and
@@ -207,9 +218,10 @@ turned on pay-as-you-go.
 
 | What you see                          | What to do                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| The Mistral models are not listed     | Enroll again with both options                                                              |
+| The Mistral models are not listed     | Enroll again with `--allow-opencode-provider`                                               |
 | "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
 | Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
+| "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |
 | It worked until you enrolled again    | Every enroll reads `--allow-opencode-provider`: leave it out and the provider is turned off |
 
 **Good to know:**
@@ -223,7 +235,11 @@ turned on pay-as-you-go.
 - To change from your account to an API key, sign out first with
   `~/.local/bin/galopin-vibe/venv/bin/vibe logout`: while both are in the keyring,
   galopin's Vibe uses the account. After any change, restart galopin.
-- Vibe's web search, which spends on Mistral, is available only with both options.
+- **Web search.** With your own providers kept, Vibe can search the web with your Mistral
+  account, whichever model the session uses. Each search follows the
+  [**Fetch or search the web**](agent-permissions.md) rule: Plan refuses it, Ask shows you the
+  query, Allow runs it, and Auto does what that row says. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
+  enroll with `--no-vibe-search`.
 
 ## Claude Code with your own subscription
 

@@ -122,7 +122,7 @@ interface Enrolled {
 			rules?: Record<string, string>;
 		};
 	};
-	opencode: { enabled_providers?: string[] };
+	opencode: { enabled_providers?: string[] } | undefined;
 }
 
 /** Runs the dialog's enroll step as the person's shell would, and reads back
@@ -167,7 +167,10 @@ async function enrollWith(choices: EnrollPolicyChoices): Promise<Enrolled> {
 	});
 	return {
 		policy: JSON.parse(readFileSync(join(dir, "policy.json"), "utf8")),
-		opencode: JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8")),
+		// Vibe writes its own config, not opencode.json.
+		opencode: existsSync(join(dir, "opencode.json"))
+			? JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8"))
+			: undefined,
 	};
 }
 
@@ -189,7 +192,10 @@ function actualOf(enrolled: Enrolled) {
 		agentTools: word("agentTools", "allowed"),
 		projectConfig: word("projectConfig", "denied"),
 		backgroundSubagents: word("backgroundSubagents", "denied"),
-		opencodeBuiltinProviders: opencode.enabled_providers === undefined,
+		opencodeBuiltinProviders: opencode
+			? opencode.enabled_providers === undefined
+			: policy.allowEngineProviders === true,
+		noVibeSearch: policy.noVibeSearch === true,
 	};
 }
 
@@ -219,7 +225,6 @@ describe.skipIf(!HAVE_BINARY)(
 					allowCommandShell: false,
 					allowBackgroundSubagents: false,
 					noAgentTools: true,
-					allowFreeModels: true,
 					allowOpencodeProvider: true,
 				}),
 			],
@@ -231,6 +236,10 @@ describe.skipIf(!HAVE_BINARY)(
 				}),
 			],
 			["files off, secret list dropped", choose({ noFiles: true, noDefaultFileDeny: true })],
+			[
+				"Vibe with its own providers and no web search",
+				choose({ engine: "vibe", allowOpencodeProvider: true, noVibeSearch: true }),
+			],
 			["file writes unticked", choose({ allowFileWrite: false })],
 			["file writes unticked with files off", choose({ noFiles: true, allowFileWrite: false })],
 			[
@@ -242,7 +251,6 @@ describe.skipIf(!HAVE_BINARY)(
 					allowCommandShell: true,
 					allowBackgroundSubagents: true,
 					noAgentTools: true,
-					allowFreeModels: true,
 					// not allowOpencodeProvider: galopin refuses it together with project config
 					workspaceRoots: ["/a b"],
 					noFiles: false,

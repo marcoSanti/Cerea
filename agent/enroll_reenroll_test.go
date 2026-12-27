@@ -65,7 +65,7 @@ func TestReEnrollKeepsEverythingExceptTheOptionsPassed(t *testing.T) {
 	if err := runEnroll(enrollArgs(srv.URL, creds,
 		"--deny", "command", "--deny", "outside", "--limit", "edit=never", "--safe-dir", "/srv/safe", "--file-deny", "*.secret",
 		"--no-terminal", "--max-terminals", "3", "--workspace-root", root, "--no-file-write",
-		"--no-agent-tools", "--allow-free-models", "--no-command-shell", "--allow-project-config",
+		"--no-agent-tools", "--no-command-shell", "--allow-project-config",
 	)); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,6 @@ func TestReEnrollKeepsEverythingExceptTheOptionsPassed(t *testing.T) {
 		"workspace root": len(after.WorkspaceRoots) == 1,
 		"file editor":    !after.FileWriteAllowed(),
 		"agent tools":    !after.AgentToolsAllowed(),
-		"free models":    after.AllowFreeModels,
 		"command shell":  !after.CommandShellAllowed(),
 		"project config": after.ProjectConfigAllowed(),
 	} {

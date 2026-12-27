@@ -826,7 +826,8 @@ describe("per-class switches (ADR 0134): one manager can serve either class or b
 			const lease = await api.call("POST", "/v1/leases", { kind: "exec", owner: "u1" });
 			assert.equal(lease.status, 403);
 			assert.match(JSON.stringify(await lease.json()), /exec_disabled/);
-			assert.equal((await api.call("GET", "/v1/limits")).status, 403);
+			// No execute_code numbers, only how many machines one owner may have.
+			assert.deepEqual(await (await api.call("GET", "/v1/limits")).json(), { machinesPerOwner: 3 });
 			const health = (await (await api.call("GET", "/v1/health")).json()) as any;
 			assert.equal(health.exec, false);
 			assert.equal(health.machines, true);
@@ -841,6 +842,27 @@ describe("per-class switches (ADR 0134): one manager can serve either class or b
 		} finally {
 			api.close();
 		}
+	});
+	it("says how many machines one owner may have: the lower of the two limits, or nothing without machines", async () => {
+		const said = async (env: Record<string, string>) => {
+			const api = await serve(setup(env) as any);
+			try {
+				const res = await api.call("GET", "/v1/limits");
+				return { status: res.status, body: (await res.json()) as any };
+			} finally {
+				api.close();
+			}
+		};
+		const one = await said({ SANDBOX_MACHINES_PER_USER: "1" });
+		assert.equal(one.body.machinesPerOwner, 1);
+		assert.equal(typeof one.body.cpus, "number");
+		assert.equal((await said({ SANDBOX_MACHINES_MAX: "2" })).body.machinesPerOwner, 2);
+		assert.equal((await said({ SANDBOX_MACHINES_PER_USER: "1.5" })).body.machinesPerOwner, 2);
+		const execOnly = await said({ SANDBOX_MACHINES_ENABLED: "" });
+		assert.equal(execOnly.status, 200);
+		assert.ok(!("machinesPerOwner" in execOnly.body));
+		const neither = await said({ SANDBOX_MACHINES_ENABLED: "", SANDBOX_EXEC_ENABLED: "false" });
+		assert.equal(neither.status, 403);
 	});
 	it("an exec-only instance (machines off) still leases execute_code sandboxes", async () => {
 		const s = setup({ SANDBOX_MACHINES_ENABLED: "" });

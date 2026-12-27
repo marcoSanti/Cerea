@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -88,6 +89,8 @@ type sessionState struct {
 	draining bool
 	// rewinding is held for a whole rewind or fork: prompts queue behind it, commands wait.
 	rewinding bool
+	// previewing is non-nil while the rewind held is only a preview; closed when it is done.
+	previewing chan struct{}
 	// recentIDs are the clientMessageIds of prompts already sent (oldest first), so a retry
 	// of one is not sent twice.
 	recentIDs []string
@@ -100,7 +103,11 @@ type sessionState struct {
 	// (created, loaded or resumed since the agent last started); a listed or
 	// restart-orphaned session must be reopened before it can be prompted.
 	active bool
-	usage  *backend.Usage
+	// agentHolds is set when galopin dropped a session the agent process still holds
+	// (history.go trimReplays): its reload offers the same MCP endpoint, because the
+	// agent may ignore the servers of a session it has.
+	agentHolds bool
+	usage      *backend.Usage
 	// reasserting is non-nil while a hidden mode is being put back (modeguard.go);
 	// closed when it is done. Permission answers wait on it.
 	reasserting chan struct{}
@@ -214,6 +221,17 @@ func (s *sessionState) appendDelta(partID, text string) {
 	}
 }
 
+// toSession is st on the wire (st.mu held).
+func (b *Backend) toSession(st *sessionState) backend.Session {
+	sess := st.toSession(b.ID())
+	// A kept level the model does not offer is not what the agent runs on (effortTarget).
+	// The model is unknown until the session is opened.
+	if st.modelID != "" && !slices.Contains(b.offeredEfforts(st), st.effort) {
+		sess.Effort = ""
+	}
+	return sess
+}
+
 func (s *sessionState) toSession(backendID string) backend.Session {
 	return backend.Session{
 		ID: s.id, Backend: backendID, Title: s.title, Status: s.status,
@@ -225,6 +243,13 @@ func (s *sessionState) toSession(backendID string) backend.Session {
 func (s *sessionState) toTranscript() backend.Transcript {
 	tr := backend.Transcript{Status: s.status, Todos: append([]backend.Todo{}, s.todos...)}
 	tr.Messages = append(tr.Messages, s.messages...)
+	// An idle session whose last message failed reads as failed, as opencode's does.
+	// Only the last one: a later turn does not carry an older error.
+	if n := len(s.messages); tr.Status == backend.StatusIdle && n > 0 {
+		if m := s.messages[n-1].Message; m.Role == "assistant" && m.Error != "" {
+			tr.Status = backend.StatusError
+		}
+	}
 	for _, p := range s.pending {
 		tr.Permissions = append(tr.Permissions, p.request)
 	}
@@ -243,6 +268,8 @@ type registry struct {
 	// gone holds ids deleted through galopin: an agent without session/delete
 	// would otherwise list them again.
 	gone map[string]bool
+	// efforts is the stored thinking level a new state starts with (efforts.go).
+	efforts *effortStore
 
 	capsMu sync.Mutex
 	caps   map[string]workspaceCaps
@@ -301,6 +328,7 @@ func (r *registry) getOrCreateLocked(id, workspaceDir string) *sessionState {
 		return st
 	}
 	st := newSessionState(id, workspaceDir)
+	st.effort = r.efforts.get(id)
 	r.sessions[id] = st
 	return st
 }
@@ -406,7 +434,7 @@ func (r *registry) ownCaps(workspaceDir string) workspaceCaps {
 func (r *registry) deactivateAll() {
 	for _, st := range r.all() {
 		st.mu.Lock()
-		st.active = false
+		st.active, st.agentHolds = false, false
 		st.mu.Unlock()
 	}
 }

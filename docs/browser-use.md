@@ -54,8 +54,8 @@ assistant.
 
 ## Use it in a chat
 
-1. In **Resources**, **Connectors**, switch on **Use in my chats** for the browser. It is called
-   **Browser · on** followed by the computer or browser name. The desktop app's is on already.
+1. In **Resources**, **Connectors**, check that **Use in my chats** is on for the browser. It is called
+   **Browser · on** followed by the computer or browser name. A newly connected one is on already.
 2. Ask for the task, for example "Find the cheapest train to Milan on Friday on this site".
 
 ![Resources, Connectors, with a connected browser listed.](assets/screenshots/connectors-browser.webp){ loading=lazy }
@@ -92,6 +92,11 @@ order or booking). This works in English, Italian, Spanish, French and German.
   filters** in a form asks too.
 - Pressing Enter in a field asks when the button it would press would ask, except in a search box or a
   form that only fetches.
+- Clicking a text field, opening a list, changing tab, or the minus of a passenger or guest counter
+  ("Remove adult") does not ask, even when its name has one of those words.
+- Enter on a suggestion highlighted in a list picks it. It asks when the suggestion has one of those
+  words or holds a link, or when the field is in a form that submits.
+- If the page changed and the element is gone, nothing is asked: the assistant looks at the page again.
 - A button that is only a symbol (an arrow, a chevron, a `⋯` menu) does not ask unless it submits a
   form, downloads, leads to another site or is titled with one of those words.
 - Dragging, closing one of your own tabs, a script, and anything the browser cannot identify also ask.

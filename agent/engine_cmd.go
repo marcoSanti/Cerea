@@ -89,6 +89,7 @@ type engineInstaller struct {
 	client    *http.Client
 	idle      time.Duration // no byte of a download for this long ends it
 	findUv    func() (string, error)
+	intelMac  func() bool
 }
 
 func newEngineInstaller(dir string, out io.Writer) *engineInstaller {
@@ -100,7 +101,21 @@ func newEngineInstaller(dir string, out io.Writer) *engineInstaller {
 		client:    downloadClient(),
 		idle:      downloadIdle,
 		findUv:    findUv,
+		intelMac:  intelMac,
 	}
+}
+
+// Vibe's pinned cryptography has no Intel Mac wheel, and nothing is built here.
+const vibeNoIntelMac = "Mistral Vibe can't be installed on Intel Macs: a package it needs has no ready-made build for them, so use opencode or goose on this computer."
+
+// intelMac says this is an Intel Mac. An amd64 galopin under Rosetta is on an Apple
+// Silicon one, where uv installs the native build, so it is left to try.
+func intelMac() bool {
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "amd64" {
+		return false
+	}
+	out, err := exec.Command("/usr/sbin/sysctl", "-n", "sysctl.proc_translated").Output()
+	return err != nil || strings.TrimSpace(string(out)) != "1"
 }
 
 // downloadClient is the default transport (its proxy settings, its connect and
@@ -126,6 +141,13 @@ func (in *engineInstaller) install(ctx context.Context, id string) error {
 	}
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		return fmt.Errorf("installing %s is not supported on %s", m.DisplayName, runtime.GOOS)
+	}
+	// Said before anything starts; a Vibe already there is left to run.
+	if id == "vibe" && in.intelMac() {
+		bin := filepath.Join(in.dir, m.Binary.InstallDir, filepath.FromSlash(m.Binary.Path))
+		if !in.current(ctx, id, bin, enginePins[m.Pin]()) {
+			return errors.New(vibeNoIntelMac)
+		}
 	}
 	// One install at a time: the desktop app's profiles share one directory.
 	unlock, err := lockCredsFile(filepath.Join(in.dir, ".engine-install"))

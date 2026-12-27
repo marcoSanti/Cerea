@@ -72,6 +72,7 @@ function engine({ id, version, capabilities: c }: Backend): Detail["engines"][nu
 			compact: c.compact,
 			revert: c.revert === true,
 			revertFiles: c.revertFiles === true,
+			revertPreview: c.revertPreview === true,
 			// An older machine leaves it out, and had it with `revert`.
 			unrevert: c.unrevert ?? c.revert === true,
 			fork: c.fork === true,

@@ -52,7 +52,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	cfg := string(b)
 	for _, want := range []string{
 		`active_model = "alpha"`, // the gateway default stays the active model
-		`allowed_models = ["alpha", "beta", "mistral-large-4-0", "mistral-vibe-cli-latest"]`,
+		`allowed_models = ["alpha", "beta", "mistral-large-4-0", "mistral-vibe-cli-latest", "mistral-5-flash", "mistral-5-nano"]`,
 		"[[providers]]\nname = \"mistral\"\napi_base = \"https://api.mistral.ai/v1\"\napi_key_env_var = \"MISTRAL_API_KEY\"\nbrowser_auth_base_url = \"https://console.mistral.ai\"\nbrowser_auth_api_base_url = \"https://console.mistral.ai/api\"\nbackend = \"mistral\"",
 		"name = \"mistral-large-4-0\"\nprovider = \"mistral\"\nalias = \"mistral-large-4-0\"",
 		"name = \"mistral-vibe-cli-latest\"\nprovider = \"mistral\"\nalias = \"mistral-medium-3.5\"",
@@ -74,8 +74,8 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 	}
 }
 
-// A gateway model that already has one of Mistral's aliases wins: Vibe refuses duplicates.
-func TestVibeMistralModelWithAGatewayAliasIsLeftOut(t *testing.T) {
+// A gateway model that already has one of Mistral's aliases keeps it: Vibe refuses duplicates.
+func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}}, true, true); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestVibeMistralModelWithAGatewayAliasIsLeftOut(t *testing.T) {
 }
 
 // ADR 0125: only entries under galopin's provider are gateway models. Mistral's are free
-// models: not stamped, so the gate refuses them without --allow-free-models and offers them with it.
+// models: not stamped, so the gate refuses them when models outside the gateway are not allowed and offers them when they are.
 func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true, true); err != nil {
@@ -100,7 +100,7 @@ func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	if got := prov("gw"); got != policy.GatewayProviderID {
 		t.Errorf("gateway model stamped %q", got)
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
 		if got := prov(id); got != "" {
 			t.Errorf("%s stamped %q: a user's own plan is not a gateway model", id, got)
 		}
@@ -110,8 +110,8 @@ func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != 1 || models[0].ID != "gw" || hidden != 2 {
-		t.Errorf("closed machine offers %+v hidden %d, want only gw and 2 hidden", models, hidden)
+	if len(models) != 1 || models[0].ID != "gw" || hidden != 4 {
+		t.Errorf("closed machine offers %+v hidden %d, want only gw and 4 hidden", models, hidden)
 	}
 	pol := policy.Default()
 	pol.AllowFreeModels = true
@@ -120,7 +120,7 @@ func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hidden != 0 || len(models) != 3 {
+	if hidden != 0 || len(models) != 5 {
 		t.Fatalf("open machine offers %d hidden %d: %+v", len(models), hidden, models)
 	}
 	for _, m := range models {
@@ -200,7 +200,7 @@ func TestVibeChildEnvNeverCarriesTheMistralKey(t *testing.T) {
 func TestVibeErrorHintOnlyWithEngineProviders(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		pol := policy.Default()
-		pol.AllowEngineProviders = on
+		pol.AllowEngineProviders = &on
 		var cfg backendacp.Config
 		if err := vibeManifest.prepare(&cfg, t.TempDir(), pol, nil, t.Logf); err != nil {
 			t.Fatal(err)
@@ -290,23 +290,48 @@ func TestVibeAllowedModelsAreModelNames(t *testing.T) {
 	}
 }
 
-// web_search calls Mistral with whatever key Vibe finds: off unless the engine's own providers are kept.
-func TestVibeWebSearchIsDisabledUnlessEngineProvidersAreKept(t *testing.T) {
+// web_search calls Mistral with whatever key Vibe finds: on only with Vibe's own
+// providers kept and no --no-vibe-search, and "never" written out when off.
+func TestVibeWebSearchFollowsOwnProviders(t *testing.T) {
 	off, _ := os.ReadFile("testdata/vibe-config-off.golden.toml")
-	if !strings.Contains(string(off), `disabled_tools = ["web_search"]`) {
-		t.Error("the flag-off config does not disable web_search")
+	if !strings.Contains(string(off), `disabled_tools = ["web_search"]`) || !strings.Contains(string(off), "[tools.web_search]\npermission = \"never\"") {
+		t.Error("the flag-off config does not turn web_search off")
 	}
-	// web_search stays on only with BOTH the engine-providers flag and allow-free-models.
-	for _, c := range []struct{ providers, free, disabled bool }{
-		{false, false, true}, {false, true, true}, {true, false, true}, {true, true, false},
+	for _, c := range []struct{ providers, noSearch, on bool }{
+		{false, false, false}, {false, true, false}, {true, false, true}, {true, true, false},
 	} {
+		pol := policy.Policy{AllowFreeModels: true, AllowEngineProviders: &c.providers, NoVibeSearch: c.noSearch}
 		home := filepath.Join(t.TempDir(), "vibe")
-		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, c.providers, c.free); err != nil {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
-		if got := strings.Contains(string(b), `disabled_tools = ["web_search"]`); got != c.disabled {
-			t.Errorf("providers=%v free=%v: web_search disabled = %v, want %v:\n%s", c.providers, c.free, got, c.disabled, b)
+		want := "[tools.web_search]\npermission = \"never\""
+		if c.on {
+			want = "[tools.web_search]\npermission = \"ask\""
+		}
+		if !strings.Contains(string(b), want) || strings.Contains(string(b), `disabled_tools = ["web_search"]`) == c.on {
+			t.Errorf("providers=%v noSearch=%v: want %q:\n%s", c.providers, c.noSearch, want, b)
+		}
+	}
+}
+
+// A start with search off turns it off in a config a skipped model refresh left on.
+func TestVibeStartTurnsSearchOffInAStaleConfig(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true, true); err != nil {
+		t.Fatal(err)
+	}
+	own := true
+	for _, noSearch := range []bool{false, true} {
+		pol := policy.Policy{AllowEngineProviders: &own, NoVibeSearch: noSearch}
+		var cfg backendacp.Config
+		if err := vibeManifest.prepare(&cfg, home, pol, nil, t.Logf); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+		if got := strings.Contains(string(b), "[tools.web_search]\npermission = \"never\""); got != noSearch {
+			t.Errorf("noSearch=%v: off = %v:\n%s", noSearch, got, b)
 		}
 	}
 }
@@ -339,7 +364,7 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.AllowEngineProviders {
+	if p := loadPol(t, creds); p.OwnProviders() {
 		t.Fatal("the engine's own providers are kept by default")
 	}
 	cfgPath := filepath.Join(vibeHomeFor(creds), "config.toml")
@@ -347,24 +372,23 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 		t.Fatalf("default enroll wrote Mistral:\n%s", b)
 	}
 
-	// The two flags are independent: the provider alone is accepted (the models are then
-	// filtered as non-gateway models), exactly as on opencode.
+	// Keeping the provider writes no allowFreeModels.
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
 	p := loadPol(t, creds)
-	if !p.AllowEngineProviders || p.AllowFreeModels {
+	if !p.OwnProviders() || p.AllowFreeModels {
 		t.Fatalf("policy = %+v", p)
 	}
-	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) || !strings.Contains(string(b), `display_name = "Mistral Large 4"`) {
+	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `provider = "mistral"`) || !strings.Contains(string(b), `display_name = "Mistral Large 4 (your Mistral account)"`) {
 		t.Fatalf("no Mistral in the config:\n%s", b)
 	}
 	// Like opencode (which rebuilds opencode.json from the flag on every enroll), the flag
 	// is read on each enroll: a re-enroll that repeats it keeps the choice...
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider", "--allow-free-models")); err != nil {
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); !p.AllowEngineProviders || !p.AllowFreeModels {
+	if p := loadPol(t, creds); !p.OwnProviders() || p.AllowFreeModels {
 		t.Errorf("re-enroll with the flag lost the choice: %+v", p)
 	}
 	out, err := captureStdout(t, func() error { return runPolicyShow([]string{"--creds", creds}) })
@@ -378,8 +402,8 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds)); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.AllowEngineProviders || !p.AllowFreeModels {
-		t.Errorf("re-enroll without the flag: %+v, want it off and allowFreeModels kept", p)
+	if p := loadPol(t, creds); p.OwnProviders() || p.AllowFreeModels {
+		t.Errorf("re-enroll without the flag: %+v, want it off", p)
 	}
 	if b, _ := os.ReadFile(cfgPath); strings.Contains(string(b), "mistral") {
 		t.Errorf("re-enroll without the flag kept Mistral in the config:\n%s", b)
@@ -388,42 +412,41 @@ func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) 
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); !p.AllowEngineProviders {
+	if p := loadPol(t, creds); !p.OwnProviders() {
 		t.Fatalf("not back on: %+v", p)
 	}
 	// Switching the machine to another engine drops it (goose has no built-in providers here).
 	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "goose")); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); p.AllowEngineProviders {
+	if p := loadPol(t, creds); p.OwnProviders() {
 		t.Errorf("the choice survived a switch to goose: %+v", p)
 	}
 }
 
-// On opencode the flag changes opencode.json only (enabled_providers) and writes nothing
-// new to policy.json, exactly as before.
-func TestEnrollAllowOpencodeProviderOnOpencodeLeavesThePolicyAlone(t *testing.T) {
+// On opencode the choice is in opencode.json (enabled_providers) and in policy.json, so
+// that run knows it.
+func TestEnrollAllowOpencodeProviderOnOpencodeRecordsIt(t *testing.T) {
 	srv := fakeEnrollServer(t)
 	t.Setenv("HOME", t.TempDir())
 	creds := filepath.Join(t.TempDir(), "credentials.json")
 	out := filepath.Join(t.TempDir(), "opencode.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--output", out, "--allow-opencode-provider")); err != nil {
-		t.Fatal(err)
-	}
-	if p := loadPol(t, creds); p.AllowEngineProviders {
-		t.Errorf("opencode machine recorded the engine-provider choice: %+v", p)
-	}
-	cfg, _ := os.ReadFile(out)
-	if strings.Contains(string(cfg), "enabled_providers") {
-		t.Errorf("opencode.json still allowlists pystino with the flag on:\n%s", cfg)
-	}
-	out2 := filepath.Join(t.TempDir(), "opencode2.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--output", out2)); err != nil {
-		t.Fatal(err)
-	}
-	cfg2, _ := os.ReadFile(out2)
-	if !strings.Contains(string(cfg2), `"enabled_providers"`) {
-		t.Errorf("opencode.json lacks enabled_providers with the flag off:\n%s", cfg2)
+	for _, on := range []bool{true, false} {
+		args := []string{"--output", out}
+		if on {
+			args = append(args, "--allow-opencode-provider")
+		}
+		if err := runEnroll(enrollArgs(srv.URL, creds, args...)); err != nil {
+			t.Fatal(err)
+		}
+		p := loadPol(t, creds)
+		if p.AllowEngineProviders == nil || p.OwnProviders() != on || p.OutsideModelsAllowed() != on {
+			t.Errorf("flag %v: policy = %+v", on, p)
+		}
+		cfg, _ := os.ReadFile(out)
+		if strings.Contains(string(cfg), `"enabled_providers"`) == on {
+			t.Errorf("flag %v: opencode.json:\n%s", on, cfg)
+		}
 	}
 }
 
@@ -433,7 +456,7 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("VIBE_HOME", "")
 	creds := filepath.Join(t.TempDir(), "credentials.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe", "--allow-free-models", "--allow-opencode-provider")); err != nil {
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe", "--allow-opencode-provider")); err != nil {
 		t.Fatal(err)
 	}
 	rec, err := loadCredentials(creds)
@@ -448,6 +471,10 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	if !strings.Contains(string(cfg), `name = "gw-model"`) || !strings.Contains(string(cfg), `alias = "mistral-large-4-0"`) {
 		t.Errorf("refreshed config:\n%s", cfg)
 	}
+	// a computer paired with own providers before the search existed gets it here
+	if !strings.Contains(string(cfg), "[tools.web_search]\npermission = \"ask\"") {
+		t.Errorf("the refreshed config leaves search off:\n%s", cfg)
+	}
 	// The choice off (policy reset to the defaults): the refresh drops Mistral again.
 	if err := policy.Save(policyPathFor(creds), policy.Default()); err != nil {
 		t.Fatal(err)
@@ -458,5 +485,59 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	cfg, _ = os.ReadFile(filepath.Join(vibeHomeFor(creds), "config.toml"))
 	if strings.Contains(string(cfg), "mistral") {
 		t.Errorf("Mistral stayed after the choice went away:\n%s", cfg)
+	}
+}
+
+// A gateway model under one of Mistral's aliases keeps it, and the user's own moves to
+// "own-account-<alias>"; the two Mistral 5 models never take a gateway's id.
+func TestVibeOwnModelsNeverShareAGatewayModelsID(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	gw := []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}, {ID: "mistral-5-flash", ContextWindow: 40000}}
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true, true); err != nil {
+		t.Fatal(err)
+	}
+	prov := vibeModelProvider(home)
+	for _, id := range []string{"mistral-large-4-0", "mistral-5-flash"} {
+		if prov(id) != policy.GatewayProviderID {
+			t.Errorf("%s is not the gateway's", id)
+		}
+	}
+	labels := map[string]string{}
+	entries, _ := vibeConfigEntries(home)
+	for _, e := range entries {
+		if labels[e.alias] != "" {
+			t.Errorf("alias %s twice", e.alias)
+		}
+		labels[e.alias] = e.label
+		if e.provider == vibeMistralProvider && !strings.HasSuffix(e.label, " (your Mistral account)") {
+			t.Errorf("%s is labelled %q", e.alias, e.label)
+		}
+	}
+	for _, id := range []string{"own-account-mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
+		if labels[id] == "" || prov(id) != "" {
+			t.Errorf("own model %s: label %q provider %q", id, labels[id], prov(id))
+		}
+	}
+	cfg, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+	if !strings.Contains(string(cfg), "allowed_models = [\"mistral-5-flash\", \"mistral-large-4-0\", \"mistral-vibe-cli-latest\", \"mistral-5-nano\"]") {
+		t.Errorf("allowed_models:\n%s", cfg)
+	}
+}
+
+func TestVibeModelErrorHintOnlyForOwnModels(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "vibe")
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true, true); err != nil {
+		t.Fatal(err)
+	}
+	hint := vibeModelErrorHint(home)
+	const refused = "The model provider refused this request: nope."
+	if got := hint("own-account-mistral-5-nano", refused); !strings.HasPrefix(got, "The model provider refused this request: nope. ") || !strings.Contains(got, "may not include this model") {
+		t.Errorf("own model: %q", got)
+	}
+	if got := hint("gw", refused); got != "" {
+		t.Errorf("gateway model: %q", got)
+	}
+	if got := hint("own-account-mistral-5-nano", "Rate limit exceeded"); got != "" {
+		t.Errorf("another error: %q", got)
 	}
 }

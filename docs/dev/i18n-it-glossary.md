@@ -14,7 +14,7 @@ English is a bare verb and the app already uses the imperative ("Annulla").
 
 **Never translated:** Cerea, Pystino, galopin, opencode, Claude Code, MCP,
 reveal.js, Pyodide, OAuth, Markdown, and anything in `{placeholders}`, `code`
-markup, commands, paths, env var names, flags (`--allow-free-models`) and URLs.
+markup, commands, paths, env var names, flags (`--allow-opencode-provider`) and URLs.
 
 | English (as the UI says it)            | Italian                                         | Why                                                                                                                                                                                                                                                             |
 | -------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -53,6 +53,8 @@ export interface PanelCommandFlags {
 	/** Whether a rollback can be undone (`/redo`); absent reads as true where `revert` is. */
 	unrevert?: boolean;
 	efforts: boolean;
+	/** False where the composer offers no modes; absent reads as true. */
+	mode?: boolean;
 }
 
 /**
@@ -91,12 +93,16 @@ export function panelCommands(flags: PanelCommandFlags): SlashCommand[] {
 			hint: "[model]",
 			group: "panel" as const,
 		},
-		{
-			name: "mode",
-			description: m["chat.slash.cmd.mode"](),
-			hint: "[mode]",
-			group: "panel" as const,
-		},
+		...(flags.mode === false
+			? []
+			: [
+					{
+						name: "mode",
+						description: m["chat.slash.cmd.mode"](),
+						hint: "[mode]",
+						group: "panel" as const,
+					},
+				]),
 		...(flags.efforts
 			? [
 					{

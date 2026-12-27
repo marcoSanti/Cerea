@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -146,7 +147,7 @@ func TestBuildOpencodeConfigAllowOpencodeProvider(t *testing.T) {
 }
 
 // TestBuildOpencodeConfigFreeModels pins the day-1 decision (PROTOCOL.md
-// §6): with --allow-free-models the allowlist names pystino and opencode —
+// §6): for a machine paired with free models allowed the allowlist names pystino and opencode —
 // the opencode provider's own models are the free ones a machine may run —
 // and only --allow-opencode-provider omits it.
 func TestBuildOpencodeConfigFreeModels(t *testing.T) {
@@ -176,6 +177,62 @@ func TestBuildOpencodeConfigGivesReasoningModelsEffortVariants(t *testing.T) {
 	}
 	if got := models["plain"].Variants; got != nil {
 		t.Errorf("plain variants = %v, want none", got)
+	}
+}
+
+func TestEffortLevels(t *testing.T) {
+	def := []string{"low", "medium", "high"}
+	for _, c := range []struct {
+		name     string
+		declared []string
+		want     []string
+	}{
+		{"absent", nil, def},
+		{"empty", []string{}, def},
+		{"no known word", []string{"turbo", ""}, def},
+		{"declared", []string{"low", "high", "max"}, []string{"low", "high", "max"}},
+		{"cleaned and ordered", []string{" MAX", "xhigh", "minimal", "max", "bogus"}, []string{"minimal", "xhigh", "max"}},
+		{"off left out", []string{"off", "none", "high"}, []string{"high"}},
+		{"only off", []string{"off"}, nil},
+		{"only none", []string{"none", "bogus"}, nil},
+	} {
+		got := effortLevels(gatewayModel{SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: c.declared})
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q = %q, want %q", c.name, c.declared, got, c.want)
+		}
+	}
+	if got := effortLevels(gatewayModel{ReasoningEfforts: []string{"high"}}); got != nil {
+		t.Errorf("without the reasoning feature = %q, want none", got)
+	}
+}
+
+// The declared levels, read from the gateway's card, are the model's variants;
+// a model left with none has no variants key.
+func TestModelEntriesFollowDeclaredEfforts(t *testing.T) {
+	var models []gatewayModel
+	if err := json.Unmarshal([]byte(`[
+		{"id":"nano","supported_features":["reasoning"],"reasoning_efforts":["low","high","max"]},
+		{"id":"offonly","supported_features":["reasoning"],"reasoning_efforts":["off"]},
+		{"id":"unknown","supported_features":["reasoning"],"reasoning_efforts":null}]`), &models); err != nil {
+		t.Fatal(err)
+	}
+	entries := modelEntries(models)
+	for id, want := range map[string][]string{"nano": {"high", "low", "max"}, "offonly": nil, "unknown": {"high", "low", "medium"}} {
+		var got []string
+		for level, v := range entries[id].Variants {
+			if v["reasoningEffort"] != level {
+				t.Errorf("%s: variant %s = %v", id, level, v)
+			}
+			got = append(got, level)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s variants = %v, want %v", id, got, want)
+		}
+	}
+	b, _ := json.Marshal(entries["offonly"])
+	if strings.Contains(string(b), "variants") {
+		t.Errorf("offonly entry = %s, want no variants key", b)
 	}
 }
 

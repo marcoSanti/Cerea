@@ -93,6 +93,7 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 			return nil, fmt.Errorf("galopin's %s config is missing under %s: re-run 'galopin enroll --engine %s'", m.DisplayName, home, m.ID)
 		}
 		cfg.Env = m.environ(home, os.Environ())
+		cfg.PlanPath = filepath.Join(home, planSessionsFile)
 		if err := m.prepare(&cfg, home, pol, protect, logf); err != nil {
 			return nil, err
 		}
@@ -104,6 +105,8 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 		if cfg.Env, err = m.wiringEnv(os.Environ(), creds); err != nil {
 			return nil, err
 		}
+		// No home of its own here: kept in galopin's state directory, one file per engine.
+		cfg.PlanPath = filepath.Join(filepath.Dir(credsPath), m.ID+"-"+planSessionsFile)
 	}
 	acpBackend := backendacp.New(cfg)
 	if err := acpBackend.Start(ctx); err != nil {
@@ -127,8 +130,18 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		// a gateway model (engine list and session-reported models alike).
 		cfg.ModelProvider = vibeModelProvider(home)
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
-		if pol.AllowEngineProviders {
+		// a skipped or failed model refresh leaves an older config.toml
+		if err := pinVibeShellTools(home); err != nil {
+			return fmt.Errorf("turning Vibe's managed shell tools off: %w", err)
+		}
+		if !pol.VibeSearchAllowed() {
+			if err := disableVibeSearch(home); err != nil {
+				return fmt.Errorf("turning Vibe's web search off: %w", err)
+			}
+		}
+		if pol.OwnProviders() {
 			cfg.ErrorHint = vibeErrorHint
+			cfg.ModelErrorHint = vibeModelErrorHint(home)
 		}
 	}
 	for _, e := range m.Extensions {
@@ -155,6 +168,7 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		case "vibe-efforts":
 			efforts := readVibeEfforts(home)
 			cfg.ModelEfforts = func() map[string][]string { return efforts }
+			cfg.EffortsPath = filepath.Join(home, vibeSessionEffortsFile)
 		case "vibe-instructions":
 			removeVibeInstructions(home, logf)
 			cfg.BeforeSession = vibeBeforeSession(home, pol.ProjectConfigAllowed(), protect, logf)

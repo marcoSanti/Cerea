@@ -212,7 +212,7 @@ describe("validateTarget", () => {
 			message: "This computer does not offer that model.",
 		});
 		await expect(make({}, { modelId: "opencode/coder" })).rejects.toMatchObject({
-			message: "This computer was enrolled without --allow-free-models.",
+			message: "This computer offers only the gateway's models.",
 		});
 		await expect(make({}, { permissionMode: "yolo" })).rejects.toMatchObject({ status: 400 });
 	});
@@ -417,6 +417,87 @@ describe("always this session", () => {
 			'The session "Long-running" could not be checked: the computer could not list all its sessions.'
 		);
 		expect(ops("session.prompt")).toHaveLength(0);
+	});
+});
+
+describe("Plan on an engine without a plan agent", () => {
+	/** A galopin that ignores the word: the session takes the engine's own mode, on Ask. */
+	function otherEngine(usual: string) {
+		machine.onOp<{ workspaceId: string; title?: string }>("session.create", (args) => {
+			const session = sessionRow(`s-${usual}`, args.workspaceId, args.title ?? "t", {
+				backend: `acp:${usual === "approve" ? "goose" : "vibe"}`,
+				modeId: usual,
+				permissionMode: "ask",
+			});
+			machine.model.sessions.push(session);
+			return { session };
+		});
+		machine.onOp<{ sessionId: string }>("session.setMode", ({ sessionId }) => ({
+			session: { ...machine.model.sessions.find((s) => s.id === sessionId) },
+		}));
+	}
+
+	const words = () =>
+		ops("session.setPermissionMode").map((o) => (o.args as { mode: string }).mode);
+
+	it.each(["ask", "approve"])("holds a new session on Deny (usual mode %s)", async (usual) => {
+		otherEngine(usual);
+		const row = await make({}, { modeId: "plan", permissionMode: "allow" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+		expect(ops("session.prompt")).toHaveLength(1);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
+			"with Deny permissions"
+		);
+	});
+
+	it("holds a reused session when the schedule says Plan", async () => {
+		otherEngine("ask");
+		machine.model.sessions.push(
+			sessionRow("s1", "ws1", "Pinned", { backend: "acp:vibe", modeId: "ask" })
+		);
+		const row = await make(
+			{},
+			{ sessionMode: "existing", sessionId: "s1", modeId: "plan", permissionMode: "ask" }
+		);
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+		expect(ops("session.prompt")).toHaveLength(1);
+	});
+
+	it("keeps the step of a schedule stored with the engine's own mode", async () => {
+		otherEngine("ask");
+		const row = await make({}, { modeId: "ask", permissionMode: "allow" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["ask"]);
+	});
+
+	it("runs a schedule with no stored mode on its step, not on Plan", async () => {
+		otherEngine("ask");
+		await collections.codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { "backends.0.id": "acp:vibe" } }
+		);
+		const row = await make({}, { modeId: undefined, permissionMode: "ask" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		// no mode goes to the computer, so it has no reason to hold the session on Deny
+		expect(ops("session.create")[0].args).not.toHaveProperty("modeId");
+		expect(words()).not.toContain("deny");
+		expect(ops("session.prompt")).toHaveLength(1);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
+			"with Ask permissions"
+		);
+	});
+
+	it("sends nothing when Deny cannot be set", async () => {
+		otherEngine("ask");
+		machine.onOp("session.setPermissionMode", () => {
+			throw new OpError("unsupported", "no selector");
+		});
+		const row = await make({}, { modeId: "plan", permissionMode: "ask" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(ops("session.prompt")).toHaveLength(0);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].status).toBe("failed");
 	});
 });
 
@@ -678,7 +759,12 @@ describe("the deployment switch for /code", () => {
 	});
 });
 
-function sessionRow(id: string, workspaceId: string, title: string) {
+function sessionRow(
+	id: string,
+	workspaceId: string,
+	title: string,
+	over: Record<string, unknown> = {}
+) {
 	const now = new Date().toISOString();
 	return {
 		id,
@@ -694,5 +780,6 @@ function sessionRow(id: string, workspaceId: string, title: string) {
 		createdAt: now,
 		updatedAt: now,
 		usage: null,
+		...over,
 	};
 }

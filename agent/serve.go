@@ -764,6 +764,9 @@ func runServe(args []string) error {
 		if err != nil {
 			return err
 		}
+		if err := refuseBesideApp(path); err != nil {
+			return err
+		}
 		credsPath = path
 	}
 	if err := requirePaired(credsPath); err != nil {

@@ -47,6 +47,7 @@ const engineCapabilities = z
 		compact: z.boolean().describe("A session can be compacted."),
 		revert: z.boolean().describe("A session can be taken back to before a message."),
 		revertFiles: z.boolean().describe("Doing so restores files too, in a git repository."),
+		revertPreview: z.boolean().describe("It can name the files a rollback would restore."),
 		unrevert: z.boolean().describe("It can be undone."),
 		fork: z.boolean().describe("A handoff can copy the session up to a turn."),
 		efforts: z.boolean().describe("A thinking effort can be set."),
@@ -95,6 +96,15 @@ const policy = z
 	})
 	.meta({ id: "ComputerPolicy" });
 
+const runMode = openEnum([
+	"service",
+	"system_service",
+	"terminal",
+	"mac_app",
+	"desktop_app",
+	"docker",
+]).optional();
+
 const agentDetail = z
 	.object({
 		machineId: z
@@ -108,9 +118,7 @@ const agentDetail = z
 			"The computer's own say over what may be done there. It enforces this itself."
 		),
 		credential: openEnum(["ok", "expiring", "expired"]).describe("Its sign-in to this server."),
-		runMode: openEnum(["service", "system_service", "terminal", "mac_app", "desktop_app", "docker"])
-			.optional()
-			.describe("How galopin is kept running there, when it says."),
+		runMode: runMode.describe("How galopin is kept running there, when it says."),
 		cloudEnvironmentId: z.string().optional(),
 		web: z
 			.object({
@@ -199,6 +207,9 @@ const computer = z
 			.string()
 			.nullable()
 			.describe("Such as `linux`, `darwin` or `windows`. Null until the computer has said."),
+		runMode: runMode.describe(
+			"How galopin is kept running there, when it says; `desktop_app` is the Cerea desktop app. The computer's own word: show it, decide nothing by it."
+		),
 		pending: z
 			.boolean()
 			.describe(

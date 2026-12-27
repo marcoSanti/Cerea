@@ -29,22 +29,25 @@ page.
 
 ![The extension asking for the address of your Cerea.](assets/screenshots/browser-extension-setup.webp){ loading=lazy width=360 }
 
-Click the Cerea button in the toolbar. A side panel opens. Type the address of your Cerea, allow the
-extension to reach it when the browser asks, and sign in in the tab that opens. The sign-in page may ask
+Click the Cerea button in the toolbar. A side panel opens. Type the address of your Cerea (if it ends in
+`/chat`, you can leave that out), allow the extension to reach it when the browser asks, and sign in in
+the tab that opens. The sign-in page may ask
 you to approve this browser. The panel shows a code: if the page asks for one, enter it, and if the
 page shows one, check that they match. For a Cerea on the same computer, type `localhost` or
 `127.0.0.1`: `[::1]` is not accepted. The browser then
 appears in Cerea under **Resources**, **Connectors**, by its name, for example **Chrome on Windows**.
 There is nothing to approve in Cerea.
 
-It starts switched off. Turn on **Use in my chats** on its card. The assistant then knows it as
+It is on from the start: the assistant can use its Cerea tab group in any of your chats. To stop that,
+turn off **Use in my chats** on its card. The assistant knows it as
 **Browser · on** followed by its name. If you sign out and sign in again to the same Cerea with the
-same account, it is the same entry, still switched on. After you **Remove** it, signing in again adds
-a new one, switched off. Some identity providers give no way to recognise you at the next sign-in:
+same account, it is the same entry, on or off as you left it. After you **Remove** it, signing in again adds
+a new one, switched on. Some identity providers give no way to recognise you at the next sign-in:
 with those the browser appears as a new entry each time, and you can **Remove** the old one.
 
-To chat in the side panel, you also need to be signed in to Cerea in this browser. The panel offers to
-open Cerea in a tab when you are not.
+To chat in the side panel, you also need to be signed in to Cerea in this browser. The tab you signed in
+with goes on to Cerea for that by itself. If you are signed out of Cerea later, the panel offers to sign
+in.
 
 ## The Cerea tab group
 

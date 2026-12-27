@@ -15,8 +15,8 @@ a chat title, reading a document, a search) is charged to you and your billing g
 
 ![A new chat: the logo and name above the composer, with the starter suggestions.](assets/screenshots/chat-new-chat.webp)
 
-The sidebar has the logo at the top (it goes home) and a **New chat** button. Where
-[coding agents](agent-machines.md) are on, the arrow beside it also offers **New session**. Below
+The sidebar has the logo at the top (it goes home) with **New chat** beside it. Where
+[coding agents](agent-machines.md) are on, the arrow at the end of that line also offers **New session**. Below
 are **All chats**, **Tools** and **Resources**, then **Projects** and **Computers** (with agents):
 click a name for the full page, and the arrow at the end of its row to open or close the list. Then
 comes one list of your chats and agent sessions, newest first, under date headings. Your name is at

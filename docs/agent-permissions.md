@@ -16,6 +16,10 @@ tool call follows it, even in the middle of a turn. The selector shows what the 
 | **Auto**  | Each kind of action runs, is judged by your reviewer model or comes to you, as you set                       |
 | **Allow** | Never asks. Everything runs, except what is listed under [Limits that always hold](#limits-that-always-hold) |
 
+**Plan** works on every engine. opencode also switches to its plan agent. goose and Mistral
+Vibe have no plan agent: there galopin itself refuses every change, the session keeps its
+engine's own mode, and it stays on Plan after galopin restarts (other steps go back to Ask).
+
 New sessions start on **Ask**. To start on another step, set **Begin in** under
 **Resources → Agents → New coding sessions**.
 
@@ -46,6 +50,9 @@ New sessions start on **Ask**. To start on another step, set **Begin in** under
 | Connector, plugin and other tools                           | Refused     | Asks     | Row                   | Runs  |
 | The agent repeating the same action                         | Refused     | Asks     | Asks                  | Runs  |
 
+Mistral Vibe's own web search follows this rule too, and the card shows the query. It is on
+only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-own-mistral-plan).
+
 [^1]: Plan files under `.opencode/plans/` can be written.
 
 [^2]: Reading in the [safe directories](#limits-that-always-hold) runs.
@@ -65,6 +72,10 @@ you a file and starting a subagent need no approval: the subagent's own actions 
 
 - **galopin's own state and configuration** (its settings, credentials, connector file and the engine
   configuration it owns, including your own opencode, goose and Vibe folders) are refused in every step.
+  One exception: a Mistral Vibe session can read the files in the `skills` folder of your own Vibe
+  folder (`~/.vibe/skills`, or `skills` in your `VIBE_HOME`), like any other file outside the
+  project. Files only: listing or searching those folders, changing them, running a command that
+  names them and sending them off the computer stay refused.
 - **A local deny.** The computer's owner can refuse a kind of action on that computer whatever the step:
   `galopin policy set --deny command` (or `edit`, `web`, `outside`, `secrets`, `agents`, `tools`),
   lifted with `--no-deny`. It can also be set with `enroll --deny`. It is never settable from Cerea.
@@ -326,13 +337,28 @@ it. **Show details** holds the exact command. When Cerea cannot describe all of 
 what the command asks for, not what a script, test or program it starts goes on to do.
 
 **Always allow** adds an exception for this session only, limited to what the card shows: an edit to
-that file, that exact command (never a broad form such as `git *`), or reading an outside folder. For
-some other tools it covers the whole tool: read the card. On a card tagged
-**Deletes**, **Internet** or **Secrets**, it also asks **Always allow this?** first. It is not offered when there is
-nothing exact to remember, for a secret's value, for calls to connectors, other sessions or other
-computers, or for a repeating agent. An edit to `.git` or CI files asks every time, and a
-command with a redirect, substitution or background job is not covered by an exception. On Plan,
-exceptions are held back and return on Ask.
+that file, that exact command line or address (never a broad form such as `git *`; a `?` in it means
+itself), or reading an outside folder. For some other tools it covers the whole tool: read the card.
+A command is remembered as the whole line: allowing `cd build && make` does not allow `make` alone,
+or the same commands joined another way. A line that holds a `*` is not remembered.
+On a card tagged **Deletes**, **Internet** or **Secrets**, it also asks **Always allow this?** first.
+It is not offered when there is nothing exact to remember, for a secret's value, for calls to
+connectors, other sessions or other computers, or for a repeating agent. An edit to `.git` or CI
+files asks every time, and a command with a redirect to a file, substitution or background job is not
+covered by an exception. On Plan, exceptions are held back and return on Ask.
+
+An exception covers the same thing only in the same conditions:
+
+- A command is remembered for the session's own folder. A call that runs it in another folder, or
+  with environment variables of its own, asks. The card shows those variables in front of the
+  command, as `export NAME='value'; …`.
+- An edit, or reading a file of the project, is not covered once the file leads outside the project
+  (a link, say).
+- With Mistral Vibe, goose and other agents connected the same way, deleting or moving a file asks
+  every time.
+
+When **Always allow** can't cover the next ask for one of these reasons, the call is allowed once and
+nothing is added to the session's **Exceptions**.
 
 ## The shield
 

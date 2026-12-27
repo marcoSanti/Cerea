@@ -306,6 +306,7 @@ export const OP_NAMES = [
 	"session.compact",
 	"session.attachment",
 	"session.revert",
+	"session.revertPreview",
 	"browser.stage",
 	"browser.stageShared",
 	"browser.unstage",
@@ -456,6 +457,8 @@ export function opDeadlineMs(op: OpName): number {
 	if (op === "session.sync") return 20_000;
 	// Relayed coordination (ADR 0121): a list is bounded at 5 s, the rest at 20 s.
 	if (op === "coord.list") return 5_000;
+	// A rollback and its preview may load the session and wait for the engine.
+	if (op === "session.revert" || op === "session.revertPreview") return 60_000;
 	// machine.upgrade answers once the installer has fetched itself and detached.
 	if (op === "machine.upgrade") return 60_000;
 	// A search runs 5 s machine-side (§9.3); Cerea gives it 10 s.
@@ -624,6 +627,8 @@ export const backendSchema = def(
 			revert: z.boolean().optional(),
 			/** Whether a revert also restores files (opencode: in a git repository). */
 			revertFiles: z.boolean().optional(),
+			/** `session.revertPreview` names the files a revert would restore. */
+			revertPreview: z.boolean().optional(),
 			/** A per-session thinking effort (session.setEffort). */
 			efforts: z.boolean().optional(),
 			/** Tool calls list their images on the part (`attachments`) and `session.attachment`
@@ -945,6 +950,8 @@ export const messageSchema = def(
 		modelId: z.string().optional(),
 		completedAt: z.string().optional(),
 		error: z.string().optional(),
+		/** `error` says what happened as it is, not a provider's refusal to frame as one. */
+		errorVerbatim: z.boolean().optional(),
 		/** Echoed back on the user message the machine creates from a `session.prompt` call. The
 		 * key later attachments (images/files) key off. */
 		clientMessageId: z.string().optional(),

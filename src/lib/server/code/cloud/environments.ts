@@ -242,6 +242,29 @@ async function managerHealth(): Promise<NonNullable<Availability["manager"]>> {
 	}
 }
 
+/** What each manager last said, for while it does not answer. */
+const heardLimits = new Map<string, number>();
+
+/**
+ * How many environments one user may have: what the manager enforces, since it may be on another
+ * host with a SANDBOX_MACHINES_PER_USER of its own. While it does not answer, what it last said;
+ * the chat's own setting for a manager that does not say (an older one) or was never heard.
+ */
+export async function cloudEnvironmentLimit(): Promise<number> {
+	const url = cloudEnvironmentsEnabled() ? cloudSettings().config?.url : undefined;
+	if (!url) return cloudEnvironmentsPerUser();
+	try {
+		const { machinesPerOwner } = await manager().limits();
+		if (machinesPerOwner != null) heardLimits.set(url, machinesPerOwner);
+		else heardLimits.delete(url);
+	} catch (err) {
+		// An older manager with code execution off refuses the call. Any other failure, a proxy's own
+		// 403 or 404 included, says nothing about the limit.
+		if (err instanceof SandboxError && err.code === "exec_disabled") heardLimits.delete(url);
+	}
+	return heardLimits.get(url) ?? cloudEnvironmentsPerUser();
+}
+
 /** How long a polled answer waits for a manager that hangs: as long as for its health. */
 const POLL_WAIT_MS = 5_000;
 
@@ -252,7 +275,6 @@ export async function availabilityFor(
 ): Promise<Availability> {
 	const enabled = cloudEnvironmentsEnabled();
 	const reason = cloudEnvironmentsOffReason();
-	const limit = cloudEnvironmentsPerUser();
 	if (!enabled) {
 		// Existing environments are still listed (stopped, with the note): their owner can delete them.
 		const environments = await listFor(userId, { live: false });
@@ -261,13 +283,14 @@ export async function availabilityFor(
 			reason,
 			manager: null,
 			gatewayAccess: { available: false, reason: null },
-			limit,
+			limit: cloudEnvironmentsPerUser(),
 			used: environments.length,
 			environments,
 		};
 	}
-	const [health, grant, environments] = await Promise.all([
+	const [health, limit, grant, environments] = await Promise.all([
 		managerHealth(),
+		cloudEnvironmentLimit(),
 		hasGrant(userId),
 		listFor(userId, { live, timeoutMs: POLL_WAIT_MS }),
 	]);
@@ -495,19 +518,18 @@ async function machineIsGone(userId: ObjectId, id: ObjectId): Promise<boolean> {
 export async function createFor(userId: ObjectId, rawName?: string): Promise<EnvironmentView> {
 	const { cerea } = requireDeployable();
 	const name = rawName === undefined ? undefined : cleanName(rawName);
-	const limit = cloudEnvironmentsPerUser();
-	const limitError = () =>
+	// Asked together: a manager that hangs is waited for once.
+	const [limit, health] = await Promise.all([cloudEnvironmentLimit(), managerHealth()]);
+	const limitError = (used: number) =>
 		new CloudError(
 			409,
 			"limit",
-			`You have ${limit} of ${limit} cloud environments: delete one to make another.`
+			`You have ${used} of ${limit} cloud environments: delete one to make another.`
 		);
-	if (
-		(await collections.cloudEnvironments.countDocuments({
-			userId: await ownerFilterValue(userId),
-		})) >= limit
-	)
-		throw limitError();
+	const used = await collections.cloudEnvironments.countDocuments({
+		userId: await ownerFilterValue(userId),
+	});
+	if (used >= limit) throw limitError(used);
 	// Without a background grant the container could enrol but never reach the gateway: say so now.
 	if (!(await hasGrant(userId))) {
 		throw new CloudError(
@@ -516,7 +538,6 @@ export async function createFor(userId: ObjectId, rawName?: string): Promise<Env
 			"Sign in again to Cerea, then create the environment: it reaches the gateway through your sign-in."
 		);
 	}
-	const health = await managerHealth();
 	if (!health.reachable)
 		throw new CloudError(503, "manager_unavailable", "The sandbox manager did not answer.");
 	if (!health.runscRegistered) {
@@ -534,7 +555,7 @@ export async function createFor(userId: ObjectId, rawName?: string): Promise<Env
 		const rows = await collections.cloudEnvironments
 			.find({ userId: await ownerFilterValue(userId) }, { projection: { slot: 1 } })
 			.toArray();
-		if (rows.length >= limit) throw limitError();
+		if (rows.length >= limit) throw limitError(rows.length);
 		const taken = new Set(rows.map((r) => r.slot));
 		let slot = 1;
 		while (taken.has(slot)) slot++;
@@ -558,7 +579,7 @@ export async function createFor(userId: ObjectId, rawName?: string): Promise<Env
 			if ((err as { code?: number }).code !== 11000) throw err;
 		}
 	}
-	if (!env) throw limitError();
+	if (!env) throw limitError(limit);
 	const _id = env._id;
 	try {
 		await manager().createMachine(owner(userId), _id.toHexString(), { code, url: cerea });

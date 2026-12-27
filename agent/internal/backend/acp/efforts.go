@@ -6,11 +6,17 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"galopin/internal/backend"
+	"galopin/internal/fsutil"
 )
 
 // SetEffort implements backend.EffortSetter: effort is a level the session's option
@@ -43,8 +49,9 @@ func (b *Backend) SetEffort(ctx context.Context, workspaceDir, sessionID, effort
 	}
 	st.mu.Lock()
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
+	b.reg.efforts.set(sessionID, effort)
 	b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventSession, Session: &sess})
 	return sess, nil
 }
@@ -56,8 +63,9 @@ func (b *Backend) effortTarget(st *sessionState) string {
 	defer st.mu.Unlock()
 	want := st.effort
 	if want != "" && !slices.Contains(b.offeredEfforts(st), want) {
-		// the model changed to one that does not offer it: back to the default
-		want, st.effort = "", ""
+		// not offered now: the default. The choice is kept, because the model list can
+		// be incomplete just after a start (dropEffort forgets it on a model change).
+		want = ""
 	}
 	if want == "" {
 		want = b.cfg.EffortDefault
@@ -89,6 +97,86 @@ func (b *Backend) pushEffort(ctx context.Context, workspaceDir string, st *sessi
 	}
 	b.applyConfigResult(workspaceDir, st, raw)
 	return nil
+}
+
+// dropEffort forgets a chosen level the session's model, just changed, does not offer.
+func (b *Backend) dropEffort(st *sessionState) {
+	st.mu.Lock()
+	drop := st.effort != "" && !slices.Contains(b.offeredEfforts(st), st.effort)
+	if drop {
+		st.effort = ""
+	}
+	st.mu.Unlock()
+	if drop {
+		b.reg.efforts.set(st.id, "")
+	}
+}
+
+// effortStore is the chosen level of each session, in Config.EffortsPath. mu is a leaf
+// lock: it is taken under reg.sessionMu, and nothing is locked inside it.
+type effortStore struct {
+	mu     sync.Mutex
+	path   string
+	levels map[string]string
+	logf   func(string, ...any)
+}
+
+func loadEfforts(path string, logf func(string, ...any)) *effortStore {
+	s := &effortStore{path: path, levels: map[string]string{}, logf: logf}
+	if path == "" {
+		return s
+	}
+	body, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(body, &s.levels)
+	}
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			logf("acp: reading the chosen thinking levels: %v", err)
+		}
+		s.levels = map[string]string{}
+	}
+	if s.levels == nil { // a file holding "null"
+		s.levels = map[string]string{}
+	}
+	return s
+}
+
+func (s *effortStore) get(id string) string {
+	if s == nil { // a bare registry (tests)
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.levels[id]
+}
+
+// set records level for id ("" removes it). A failed write is logged: the running
+// session keeps its level anyway.
+func (s *effortStore) set(id, level string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.levels[id] == level {
+		return
+	}
+	if level == "" {
+		delete(s.levels, id)
+	} else {
+		s.levels[id] = level
+	}
+	if s.path == "" {
+		return
+	}
+	body, err := json.Marshal(s.levels)
+	if err == nil {
+		err = fsutil.WriteFileAtomic(s.path, body, 0o600)
+	}
+	if err != nil {
+		s.logf("acp: keeping the chosen thinking level: %v", err)
+	}
 }
 
 // syncEffort puts a session that was just created, reopened or moved to another model

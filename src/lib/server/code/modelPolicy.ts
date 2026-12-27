@@ -6,8 +6,9 @@ import { isCustomModelId } from "#lib/utils/customModelId.ts";
  *
  * Gateway models (`pystino/*`) bill through Pystino's ledger and policy; anything else
  * (opencode's free catalog, a provider key on the machine) bypasses both. A machine
- * therefore offers non-gateway models only when it was enrolled with
- * `--allow-free-models`, which it reports in its hello's policy. The agent enforces this
+ * therefore offers non-gateway models only when it keeps the engine's own providers
+ * (`--allow-opencode-provider`) or was paired when free models could still be allowed;
+ * its hello's policy says either as `allowFreeModels`. The agent enforces this
  * too; Cerea enforces it again here so a machine reporting a list it should not have
  * (an older or modified agent) still cannot be driven onto one from the panel.
  */

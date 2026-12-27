@@ -1,3 +1,4 @@
+import { runWithLocale } from "#lib/server/requestLocale.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import type { ApprovalAsk, ApprovalOutcome } from "./approvals";
 import {
 	enterPlaywright,
 	FACTS_FUNCTION,
+	FOCUS_FACTS_FUNCTION,
 	insideShared,
 	judgePlaywrightCall,
 	observePlaywrightResult,
@@ -3129,5 +3131,309 @@ describe("the user stops browser control while the card is open", () => {
 			return { verdict: "approved", id: "a" };
 		};
 		expect(await click()).toEqual({ allow: false, message: TAKEN });
+	});
+});
+
+// ----- fewer cards (ADR 0131, amended) ------------------------------------------
+
+describe("an element that is not there", () => {
+	const answers = (text: string) => {
+		const h = harness();
+		const call = h.deps.call;
+		h.deps.call = async (tool, args) =>
+			tool === "browser_evaluate" ? { text, isError: true } : call(tool, args);
+		return h;
+	};
+	it.each([
+		"### Error\nError: Ref e166 not found in the current page snapshot. Try capturing new snapshot.",
+		`### Error\nstrict mode violation: locator('[aria-label="Partenza"]') resolved to 2 elements`,
+		'### Error\nError: "#nope" does not match any elements.',
+		'### Error\nError: Tool "browser_evaluate" does not handle the modal state.',
+	])("is told to the assistant, with no card and nothing run: %s", async (text) => {
+		const h = answers(text);
+		const verdict = await h.judge("browser_click", { target: "e166", element: "Partenza" });
+		expect(verdict).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("Nothing was done"),
+		});
+		// The browser's own words quote the page.
+		expect(verdict).not.toMatchObject({ message: expect.stringContaining("Partenza") });
+		expect(h.asks).toHaveLength(0);
+	});
+	it("any other failed read still asks", async () => {
+		const h = answers("### Error\nTimeout 5000ms exceeded.");
+		await h.judge("browser_click", { target: "e6" });
+		expect(h.asks.map((a) => a.reason)).toEqual(["unknown-element"]);
+	});
+	it("an element that went away while the card was open is a changed page", async () => {
+		const h = harness({}, { e5: { tag: "button" } });
+		const call = h.deps.call;
+		let reads = 0;
+		h.deps.call = async (tool, args) =>
+			tool === "browser_evaluate" && ++reads > 1
+				? { text: "Ref e5 not found in the current page snapshot.", isError: true }
+				: call(tool, args);
+		expect(await h.judge("browser_click", { target: "e5" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("page changed"),
+		});
+	});
+});
+
+/** jsdom has no `isContentEditable`. */
+const EDITABLE =
+	'Object.defineProperty(HTMLElement.prototype, "isContentEditable", { configurable: true, get() { return !!this.closest("[contenteditable=true]"); } })';
+
+describe("clicks that do nothing by themselves", () => {
+	it("not inside a control across a shadow root", async () => {
+		const facts = factsOf(
+			'<div id="h" role="button" aria-label="Pay"></div>',
+			"#h >>> input",
+			FORMS,
+			false,
+			`document.getElementById("h").attachShadow({ mode: "open" }).innerHTML = '<input aria-label="Pay now">'`
+		);
+		expect(await cards(facts)).toHaveLength(1);
+	});
+	const tabs = '<div role="tablist"><button type="button" role="tab" id="x">Book</button></div>';
+	const counter = (minus: string, middle: string, plus: string) =>
+		`<div><button type="button" id="x" aria-label="${minus}">-</button>${middle}<button type="button" aria-label="${plus}">+</button></div>`;
+	it.each([
+		[
+			"a password field",
+			'<form method="post"><input id="x" type="password" aria-label="Confirm password"></form>',
+		],
+		[
+			"a post code field",
+			'<form method="post"><input id="x" aria-label="Post code"><button>Pay</button></form>',
+		],
+		["a date field", '<input id="x" type="date" aria-label="Book from">'],
+		["a native list", '<select id="x" aria-label="Order"><option>1</option></select>'],
+		["a text area", '<textarea id="x" aria-label="Reply"></textarea>'],
+		[
+			"an editor",
+			'<div id="x" contenteditable="true" role="textbox" aria-label="Post text"></div>',
+		],
+		[
+			"a custom list",
+			'<div id="x" role="combobox" aria-haspopup="listbox" aria-label="Order"></div>',
+		],
+		["a tab", tabs],
+		["a counter", counter("Remove adult", "<span>2</span>", "Add adult")],
+		[
+			"a counter with a tooltip",
+			counter(
+				"Rimuovi adulto",
+				'<i role="tooltip">Rimuovi adulto</i><i aria-live="polite">1 adulto</i><i>1</i>',
+				"Aggiungi adulto"
+			),
+		],
+		[
+			"a counter with a field",
+			counter("Remove adult", '<input type="text" value="2">', "Add adult"),
+		],
+	])("%s runs", async (_label, html) => {
+		expect(await cards(factsOf(html, "#x", FORMS, false, EDITABLE))).toHaveLength(0);
+	});
+	it.each([
+		[
+			"a submit named like a list",
+			'<form method="post"><button id="x" role="combobox" aria-haspopup="listbox">Order</button></form>',
+		],
+		["a field inside a button", '<div role="button"><input id="x" aria-label="Delete"></div>'],
+		["a list with no popup", '<div id="x" role="combobox" aria-label="Delete"></div>'],
+		["a tab outside a tab list", '<button type="button" role="tab" id="x">Pay</button>'],
+		[
+			"a tab that is a link",
+			'<div role="tablist"><a role="tab" href="/delete" id="x">Delete</a></div>',
+		],
+		["a submit input", '<form method="post"><input id="x" type="submit" value="Pay"></form>'],
+		[
+			"a button in an editor",
+			'<div contenteditable="true"><button type="button" id="x">Delete</button></div>',
+		],
+		["words in an editor", '<div contenteditable="true"><span id="x" title="">Delete</span></div>'],
+		[
+			"a toolbar's Remove user",
+			'<div><h2>Users</h2><span>3</span><button type="button">Add user</button><button type="button" id="x">Remove user</button></div>',
+		],
+		["Remove with no number", counter("Remove adult", "", "Add adult")],
+		[
+			"Remove among other buttons",
+			counter("Remove adult", "<span>3</span><button>Save</button>", "Add user"),
+		],
+		["Remove another thing", counter("Remove child", "<span>3</span>", "Add adult")],
+		["a member", counter("Remove member", "<span>3</span>", "Add member")],
+		[
+			"a row with more than a number",
+			counter("Remove guest", "<span>7</span><span>Bob</span>", "Add guest"),
+		],
+		[
+			"a tab holding a button",
+			'<div role="tablist"><div role="tab" id="x"><button type="button">Delete account</button></div></div>',
+		],
+		[
+			"a tab holding a link",
+			'<div role="tablist"><li role="tab" id="x"><a href="/account/delete">Delete account</a></li></div>',
+		],
+		[
+			"an editor holding a button",
+			'<div id="x" contenteditable="true" role="textbox"><div contenteditable="false"><button type="button">Send invoice</button></div></div>',
+		],
+		[
+			"an editor holding a custom element",
+			'<div id="x" contenteditable="true" aria-label="Post"><my-c>Send</my-c></div>',
+		],
+		[
+			"a list whose popup is false",
+			'<div id="x" role="combobox" aria-haspopup="false">Delete</div>',
+		],
+		["a field in a tree item", '<div role="treeitem"><input id="x" aria-label="Delete"></div>'],
+		[
+			"a list holding a button",
+			'<div id="x" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-label="Share with"><button>Delete Anna</button></div>',
+		],
+		[
+			"a read-only field wired as a button",
+			'<input id="x" readonly aria-label="Pay now" onclick="pay()">',
+		],
+		[
+			"an editable button",
+			'<button type="button" id="x" contenteditable="true" aria-label="Delete">x</button>',
+		],
+		["a field in an option", '<div role="option"><input id="x" aria-label="Delete"></div>'],
+	])("%s still asks", async (_label, html) => {
+		expect(await cards(factsOf(html, "#x", FORMS, false, EDITABLE))).toHaveLength(1);
+	});
+});
+
+describe("a key press goes by what has the focus", () => {
+	const focusOf = (html: string, id: string) => {
+		const dom = new JSDOM(html, { url: FORMS, runScripts: "outside-only" });
+		dom.window.eval(
+			'Object.defineProperty(HTMLElement.prototype, "innerText", { get() { return this.textContent; } })'
+		);
+		// jsdom has no layout either: everything not `hidden` shows.
+		dom.window.eval(
+			"Element.prototype.getClientRects = function () { return this.closest('[hidden]') ? [] : [1]; }"
+		);
+		if (id) dom.window.eval(`document.getElementById("${id}").focus()`);
+		return JSON.parse(
+			JSON.stringify((dom.window.eval(FOCUS_FACTS_FUNCTION) as () => unknown)())
+		) as Record<string, unknown> | null;
+	};
+	const press = async (html: string, id: string, key = "Enter") => {
+		const facts = focusOf(html, id);
+		const { h } = taskHarness(facts ? { "": facts } : {});
+		// The gate's own idea is out of date.
+		h.state.focus = undefined;
+		const verdict = await h.judge("browser_press_key", { key });
+		return { asks: h.asks, verdict };
+	};
+	const list = (option: string, attrs = "") =>
+		`<input id="x" role="combobox" aria-expanded="true" aria-activedescendant="o" aria-label="Where to" ${attrs}><ul role="listbox"><li role="option" id="o">${option}</li></ul>`;
+
+	it("Enter takes a highlighted suggestion, judged by its own name", async () => {
+		expect((await press(list("New York"), "x")).asks).toHaveLength(0);
+		expect((await press(list("Delete project"), "x")).asks).toMatchObject([{ reason: "verb" }]);
+		const labelled = list("Delete <b>acme</b>").replace('id="o"', 'id="o" aria-label="acme"');
+		expect((await press(labelled, "x")).asks).toMatchObject([{ reason: "verb" }]);
+		expect((await press(list('<a href="https://other.test/">Partner</a>'), "x")).asks).toHaveLength(
+			1
+		);
+	});
+	it.each([
+		["hidden", list("New York").replace("<ul ", "<ul hidden ")],
+		["disabled", list("No results").replace('id="o"', 'id="o" aria-disabled="true"')],
+		["in a link", list("Partner").replace("<ul", '<a href="https://other.test/"><ul')],
+		["holding a link role", list('<span role="link">Partner</span>')],
+		["named by a picture", list('<img alt="Delete"> acme')],
+		[
+			"named by another element",
+			`<b id="n">Delete</b>${list("acme").replace('id="o"', 'id="o" aria-labelledby="n"')}`,
+		],
+	])("Enter on a suggestion %s asks", async (_label, html) => {
+		expect((await press(html, "x")).asks).toHaveLength(1);
+	});
+	it("a focused button, checkbox or link is not judged by the page's facts alone", async () => {
+		for (const html of [
+			'<b id="l">Delete</b><button id="x" type="button" aria-labelledby="l"></button>',
+			'<button id="x" type="button"><img alt="Send"></button>',
+			'<form method="post"><input id="x" type="checkbox"><button>Pay</button></form>',
+		]) {
+			expect((await press(html, "x")).asks).toMatchObject([{ reason: "unknown-element" }]);
+		}
+	});
+	it.each([
+		'<form><input id="x" placeholder="Send a message"><button></button></form>',
+		'<form><input id="x" title="Reply to Anna"><button></button></form>',
+		'<form method="get" action="/pay"><textarea id="x" placeholder="Rispondi a Anna"></textarea><button></button></form>',
+	])("Enter in a field named only by its placeholder or title asks: %s", async (html) => {
+		expect((await press(html, "x")).asks).toHaveLength(1);
+		expect(
+			(await press(html.replace(/(placeholder|title)="[^"]*"/, 'placeholder="Search"'), "x")).asks
+		).toHaveLength(0);
+	});
+	it("Enter asks where it may send", async () => {
+		expect((await press(list("New York").replace('id="o"', ""), "x")).asks).toHaveLength(1);
+		expect((await press(`<form method="post">${list("New York")}</form>`, "x")).asks).toHaveLength(
+			1
+		);
+		expect((await press('<input id="x">', "x")).asks).toMatchObject([{ reason: "submit" }]);
+		const amount = '<form method="post"><input id="x" type="number"><button>Go</button></form>';
+		expect((await press(amount, "x")).asks).toMatchObject([{ reason: "submit" }]);
+		expect((await press('<button id="x">Pay</button>', "x", "Space")).asks).toHaveLength(1);
+	});
+	it("Enter on a list that takes no typing asks: it may run the highlighted choice", async () => {
+		const html =
+			'<div id="x" tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="true" aria-activedescendant="o" aria-label="Actions"></div><ul role="listbox"><li role="option" id="o">Delete project</li></ul>';
+		expect((await press(html, "x")).asks).toHaveLength(1);
+	});
+	it("Enter goes by the remembered focus when the page cannot say, and asks for a list", async () => {
+		const list = factsOf(
+			'<button type="button" id="x" role="combobox" aria-haspopup="dialog" aria-label="Choose card">x</button>',
+			"#x"
+		);
+		const { h } = taskHarness({ e1: list });
+		h.state.focus = "e1";
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks).toHaveLength(1);
+	});
+	it("Enter with nothing it can name focused still asks", async () => {
+		for (const [html, id] of [
+			["<p>x</p>", ""],
+			['<iframe id="x"></iframe>', "x"],
+			['<div id="x" tabindex="0">chat</div>', "x"],
+			['<my-pay id="x" tabindex="0"></my-pay>', "x"],
+		]) {
+			expect((await press(html, id)).asks).toMatchObject([{ reason: "unknown-element" }]);
+		}
+	});
+	it("an image named activeElement does not stand in for the focus", () => {
+		expect(focusOf('<img name="activeElement"><button id="x">Pay</button>', "x")).toMatchObject({
+			tag: "button",
+		});
+	});
+	it("a number field in a form that posts asks from the snapshot's focus too", async () => {
+		const h = harness(
+			{},
+			{
+				e9: factsOf(
+					'<form method="post"><input id="x" type="number"><button>Go</button></form>',
+					"#x"
+				),
+			}
+		);
+		h.see(page(SHOP, '- spinbutton "Amount" [active] [ref=e9]'));
+		await h.judge("browser_press_key", { key: "Enter" });
+		expect(h.asks).toMatchObject([{ reason: "submit" }]);
+	});
+});
+
+describe("the card's title", () => {
+	it("is in the user's language, with plain quotes", async () => {
+		const { h, click } = taskHarness({ e1: { tag: "button", label: 'Elimina "Partenza"' } });
+		await runWithLocale("it", FORMS, () => click());
+		expect(h.asks[0].sentence).toBe(`Clic su "Elimina 'Partenza'" in app.example.com`);
 	});
 });

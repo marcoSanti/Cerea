@@ -14,6 +14,7 @@ import {
 	listSessions,
 	renameSession,
 	setPermissionMode,
+	setSessionMode,
 	setSessionModel,
 } from "#lib/server/code/panel/sessions.ts";
 import { agentRoute } from "#lib/server/api/v3/agentRoute.ts";
@@ -69,7 +70,7 @@ export const PATCH = agentRoute(
 		if (name !== undefined) {
 			await renameSession(link, sessionId, name);
 		} else if (mode !== undefined) {
-			await callOp(() => link.sessionSetMode({ sessionId, modeId: mode }));
+			await setSessionMode(link, sessionId, mode);
 		} else if (model !== undefined) {
 			await setSessionModel(link, deviceId, device, sessionId, model);
 		} else if (effort !== undefined) {

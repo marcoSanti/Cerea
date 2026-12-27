@@ -69,7 +69,13 @@ environment** (where your deployment offers it) and **New session**, then:
 Start a session from a workspace, or with **New session**. The dialog asks for a **Mode** (the
 permission step, preset from your defaults), a model and an optional title. Set your defaults under
 **Resources → Agents → New coding sessions** (**Begin in** and **Model**). If the computer does not
-offer your default model, the session uses the computer's own and says so.
+offer your default model, the session uses the computer's own and says so. If the computer refuses
+the session, the dialog stays open with the reason until you try again.
+
+**Plan** only reads, whichever agent the computer runs. Where the agent has no plan agent of its own
+(Mistral Vibe, goose), Plan is set as the permission step, and if the computer cannot set it the
+session gets no prompt and you are told why. A schedule, or a chat starting a session, follows the
+same rule.
 
 An open session shows its own title at the top, with its workspace beside it where there is room.
 Each step the agent takes is named in words ("Read cart.py", "Ran a command: npm test"), a command
@@ -79,7 +85,8 @@ tool's own name, what it was given and what came back.
 A session reads like a chat. A long one opens on its newest messages and loads earlier ones as you
 scroll up. While a turn works, a model that is rate limited or overloaded shows "Retrying —" with
 the reason beside **Stop**, and a provider's refusal shows its own text on the failed turn. Both need
-a current galopin.
+a current galopin. The reason of a failed turn stays on it; an older galopin keeps some reasons only
+until you reload the page or send the next message.
 
 ### Commands left running
 
@@ -101,7 +108,9 @@ fork or answer a card there.
 ### The message box
 
 - **Model** and, where the agent has custom agents, **Mode**. They apply to the whole session, not
-  only to the next message. Models from outside your gateway are hidden unless the computer was set
+  only to the next message. Only opencode has custom agents. For another agent **Mode** appears only
+  while the session is in a mode other than its usual one (such as goose's chat mode), so you can
+  leave it. Models from outside your gateway are hidden unless the computer was set
   up to allow them.
 - **Plan · Ask · Auto · Allow**, the permission step, with a shield button for its details. See
   [Permissions](agent-permissions.md).
@@ -364,8 +373,10 @@ The ring in the message box shows how full the model's context is (or a token co
 - **Fork from here**, on a finished answer, starts a new session with your prompt and the chat up to that
   point as an attachment, on this or another of your computers, with its own mode and model.
 - **Retry** on an answer, or editing a prompt, rolls the session back to before it and sends again.
-  `/undo` and `/redo` do the same from the message box. The confirmation says whether files come back:
-  only in a git repository. Offered when the agent supports it.
+  `/undo` and `/redo` do the same from the message box. The confirmation says whether files come back.
+  With opencode, files come back only in a git repository. With Mistral Vibe, git is not needed: the
+  confirmation lists the files to be restored first, and there is no `/redo`. Offered when the agent
+  supports it.
 
 ## Rename, archive, delete, remove
 

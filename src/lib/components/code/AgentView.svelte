@@ -94,6 +94,7 @@
 		respondQuestion,
 		messageArrived,
 		sendFollowUp,
+		previewRevert,
 		revertAgent,
 	} from "#lib/codeApi.ts";
 	import type { CodeProviderMode, CodeProviderModel } from "#lib/codeApi.ts";
@@ -609,11 +610,26 @@
 			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
 		return Boolean(caps?.steer || caps?.queue);
 	});
+	/** The capability alone, whatever git says: for a computer that lists the files itself. */
+	let revertFilesSupported = $derived.by(() => {
+		const caps = codeDeviceList.devices
+			.find((d) => d.id === deviceId)
+			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
+		return Boolean(caps?.revertFiles);
+	});
 	let revertRestoresFiles = $derived.by(() => {
 		const caps = codeDeviceList.devices
 			.find((d) => d.id === deviceId)
 			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
 		return Boolean(caps?.revertFiles) && workspace?.isGitRepo === true;
+	});
+
+	/** The computer can name the files a rollback would restore (`revertPreview`). */
+	let revertPreviewSupported = $derived.by(() => {
+		const caps = codeDeviceList.devices
+			.find((d) => d.id === deviceId)
+			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
+		return Boolean(caps?.revertPreview);
 	});
 
 	/** Where the transcript's user files are served from: the session's own store. */
@@ -1186,6 +1202,40 @@
 	// (opencode drops the reverted turns on the next prompt).
 	let rollback = $state<{ userMessageId: string; text: string; files: string } | null>(null);
 
+	// What the open confirmation lists, when the computer can say: with or without git, its
+	// list is the truth. Null for a computer that cannot.
+	let restore = $state<
+		| { status: "loading" }
+		| { status: "ready"; files: string[] }
+		| { status: "failed"; error: string }
+		| null
+	>(null);
+	let restoreRequest = 0;
+
+	/** Ask for the list and answer the dialog's files sentence, empty when the list says it. */
+	function previewRestore(userMessageId: string): string {
+		// An answer for a dialog that was closed or replaced is dropped.
+		const request = ++restoreRequest;
+		if (!revertPreviewSupported) {
+			restore = null;
+			return revertRestoresFiles
+				? m["code.view.files_restored"]()
+				: m["code.view.files_not_restored"]();
+		}
+		restore = { status: "loading" };
+		previewRevert(deviceId, agentId, userMessageId).then(
+			({ files }) => {
+				if (request === restoreRequest) restore = { status: "ready", files };
+			},
+			(err: unknown) => {
+				if (request !== restoreRequest) return;
+				const error = err instanceof Error ? err.message : m["code.confirm.refused"]();
+				restore = { status: "failed", error };
+			}
+		);
+		return "";
+	}
+
 	// ── /undo — the composer's roll-back command ─────────────────────
 	// Shares the capability facts and the confirmation idiom the retry
 	// action uses (same dialog, same files sentence), but never re-sends:
@@ -1204,9 +1254,7 @@
 			undoTarget = {
 				userMessageId: user.machineMessageId,
 				text: user.content,
-				files: revertRestoresFiles
-					? m["code.view.files_restored"]()
-					: m["code.view.files_not_restored"](),
+				files: previewRestore(user.machineMessageId),
 			};
 			return;
 		}
@@ -1255,9 +1303,7 @@
 		rollback = {
 			userMessageId: user.machineMessageId,
 			text: payload.content ?? user.content,
-			files: revertRestoresFiles
-				? m["code.view.files_restored"]()
-				: m["code.view.files_not_restored"](),
+			files: previewRestore(user.machineMessageId),
 		};
 	}
 
@@ -2280,16 +2326,52 @@
 	/>
 {/if}
 
+{#snippet restoreList()}
+	{#if restore}
+		{#if restore.status === "failed" && revertFilesSupported}
+			<p class="mt-3 text-sm text-ink-muted">{m["code.view.files_restored"]()}</p>
+		{/if}
+		<p
+			id="code-restore-files"
+			class="mt-3 text-sm {restore.status === 'failed' ? 'text-danger' : 'text-ink-muted'}"
+			aria-live="polite"
+		>
+			{#if restore.status === "loading"}
+				{m["code.view.restore_loading"]()}
+			{:else if restore.status === "failed"}
+				{restore.error}
+			{:else if restore.files.length === 0}
+				{m["code.view.restore_none"]()}
+			{:else}
+				{m["code.view.restore_list"]()}
+			{/if}
+		</p>
+		{#if restore.status === "ready" && restore.files.length > 0}
+			<ul
+				aria-labelledby="code-restore-files"
+				class="mt-2 scrollbar-custom max-h-48 overflow-y-auto rounded-lg border border-line px-3 py-2 font-mono text-xs break-all text-ink"
+			>
+				{#each restore.files as file (file)}
+					<li class="py-0.5">{file}</li>
+				{/each}
+			</ul>
+		{/if}
+	{/if}
+{/snippet}
+
 {#if rollback}
 	<CodeConfirmDialog
 		title={m["code.view.retry_title"]()}
 		target={rollback.text.length > 80 ? `${rollback.text.slice(0, 80)}…` : rollback.text}
-		message={m["code.view.retry_message"]({ files: rollback.files })}
+		message={m["code.view.retry_message"]({ files: rollback.files }).trim()}
 		confirmLabel={m["code.view.retry_confirm"]()}
 		busyLabel={m["code.view.rolling_back"]()}
+		confirmDisabled={restore?.status === "loading"}
 		onconfirm={confirmRollback}
 		onclose={() => (rollback = null)}
-	/>
+	>
+		{@render restoreList()}
+	</CodeConfirmDialog>
 {/if}
 
 {#if undoTarget}
@@ -2298,12 +2380,15 @@
 	<CodeConfirmDialog
 		title={m["code.view.undo_title"]()}
 		target={undoTarget.text.length > 80 ? `${undoTarget.text.slice(0, 80)}…` : undoTarget.text}
-		message={m["code.view.undo_message"]({ files: undoTarget.files })}
+		message={m["code.view.undo_message"]({ files: undoTarget.files }).trim()}
 		confirmLabel={m["code.view.undo_confirm"]()}
 		busyLabel={m["code.view.rolling_back"]()}
+		confirmDisabled={restore?.status === "loading"}
 		onconfirm={confirmUndo}
 		onclose={() => (undoTarget = null)}
-	/>
+	>
+		{@render restoreList()}
+	</CodeConfirmDialog>
 {/if}
 
 {#if newAgentDialogOpen && workspace}

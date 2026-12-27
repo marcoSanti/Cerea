@@ -190,15 +190,16 @@ describe("NavMenu's foot", () => {
 		expect(host.querySelector("form")).toBeNull();
 	});
 
-	it("heads the panel with the logo and the app's name, a link home", async () => {
+	it("heads the panel with the logo alone, a link home that carries the app's name", async () => {
 		await mount({ username: "ada" });
 		const logo = host.querySelector('[data-testid="sidebar-logo"]') as HTMLAnchorElement;
-		expect(logo.textContent?.trim()).toBe("chat-ui");
+		expect(logo.textContent?.trim()).toBe("");
+		expect(logo.getAttribute("aria-label")).toBe("chat-ui");
 		expect(logo.getAttribute("href")).toMatch(/\/$/);
 		expect(host.querySelector('[data-testid="sidebar-switch"]')).toBeNull();
 	});
 
-	it("puts New chat under the logo, a link to the start page, with no arrow without agents", async () => {
+	it("puts New chat after the logo, a link to the start page, with no arrow without agents", async () => {
 		await mount({ username: "ada" });
 		const link = host.querySelector('[data-testid="new-chat"]') as HTMLAnchorElement;
 		expect(link.getAttribute("href")).toBe("/");
@@ -598,6 +599,21 @@ describe("NavMenu's computers", () => {
 		(document.querySelector('[data-testid="new-agent-session"]') as HTMLElement).click();
 		await vi.waitFor(() => expect(document.body.textContent).toContain("Pair"));
 		expect(document.querySelector('[data-testid="new-agent-machine"]')).toBeNull();
+	});
+
+	it("draws the logo, New chat and the arrow on one line, on a phone and on a desktop", async () => {
+		stubFetch();
+		await mount();
+		for (const width of [320, 390, 1200]) {
+			await browserPage.viewport(width, 800);
+			const [logo, chat, arrow] = ["sidebar-logo", "new-chat", "new-menu"].map((id) =>
+				(host.querySelector(`[data-testid="${id}"]`) as HTMLElement).getBoundingClientRect()
+			);
+			expect(chat.top).toBe(logo.top);
+			expect(chat.height).toBe(logo.height);
+			expect(chat.left).toBeGreaterThanOrEqual(logo.right);
+			expect(arrow.left).toBeGreaterThanOrEqual(chat.right);
+		}
 	});
 
 	it("keeps New chat and the arrow the same height, on a phone and on a desktop", async () => {

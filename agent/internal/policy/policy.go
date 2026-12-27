@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -31,13 +32,17 @@ type Policy struct {
 	Permission      Permission `json:"permission"`
 	WorkspaceRoots  []string   `json:"workspaceRoots"`
 	AllowFreeModels bool       `json:"allowFreeModels"`
-	// AllowEngineProviders (`enroll --allow-opencode-provider`, recorded here for Mistral
-	// Vibe machines only) keeps the engine's own built-in providers next to the gateway's:
-	// on Vibe, its Mistral provider and two default models, which the user signs in to with
-	// Vibe itself. They are not gateway models: the deployment neither bills nor tracks
-	// them (ADR 0089, 0125, 0158), so Cerea lists them only with AllowFreeModels. opencode keeps
-	// the same choice in its opencode.json (enabled_providers), not here.
-	AllowEngineProviders bool `json:"allowEngineProviders,omitempty"`
+	// AllowEngineProviders (`enroll --allow-opencode-provider`) keeps the engine's own
+	// built-in providers next to the gateway's: on Vibe its Mistral provider and default
+	// models, on opencode every provider (its opencode.json has no enabled_providers).
+	// Their models are not gateway models (the deployment neither bills nor tracks them,
+	// ADR 0089, 0125, 0158); keeping them is enough to list and accept them. Nil means the
+	// file does not say (paired before this was recorded): `run` then reads the choice from
+	// opencode.json. Never true for goose.
+	AllowEngineProviders *bool `json:"allowEngineProviders,omitempty"`
+	// NoVibeSearch (`--no-vibe-search`) keeps Vibe's web search off although its own
+	// providers are kept. It has no effect on anything else.
+	NoVibeSearch bool `json:"noVibeSearch,omitempty"`
 	// Files is the /code explorer's read access to workspace files: "read"
 	// (the default, confined and redacted) or "off" (`enroll --no-files`).
 	Files string `json:"files,omitempty"`
@@ -425,7 +430,7 @@ func (p Policy) EffectiveFileDeny() []string {
 }
 
 // GatewayProviderID is the provider id `enroll` writes into opencode.json
-// (store.go's buildOpencodeConfig). When AllowFreeModels is false, this is
+// (store.go's buildOpencodeConfig). Unless OutsideModelsAllowed, this is
 // the only provider whose models are ever listed or accepted — see
 // FilterModelIDs.
 const GatewayProviderID = "pystino"
@@ -508,6 +513,42 @@ func Save(path string, p Policy) error {
 	return fsutil.WriteFileAtomic(path, append(body, '\n'), 0o600)
 }
 
+// SaveKeepingUnknown is Save, keeping the top-level settings already in the
+// file that this version does not know: another program's newer galopin may use
+// the same file.
+func SaveKeepingUnknown(path string, p Policy) error {
+	existing, err := fsutil.ReadFileOrEmpty(path)
+	if err != nil {
+		return err
+	}
+	var old, next map[string]json.RawMessage
+	if existing != nil {
+		if err := json.Unmarshal(existing, &old); err != nil {
+			return fmt.Errorf("parsing %s: %w", path, err)
+		}
+	}
+	p.Permission.Normalize()
+	body, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, &next); err != nil {
+		return err
+	}
+	for _, f := range reflect.VisibleFields(reflect.TypeOf(p)) {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		delete(old, name)
+	}
+	for name, value := range old {
+		next[name] = value
+	}
+	body, err = json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(path, append(body, '\n'), 0o600)
+}
+
 // AllowsWorkspace reports whether path is permitted by p.WorkspaceRoots. No
 // roots configured means unrestricted (the enroll-time default: an operator
 // who never passed --workspace-root hasn't opted into confinement).
@@ -561,14 +602,31 @@ func ResolvePath(path string) (string, error) {
 	return filepath.Clean(resolved), nil
 }
 
-// FilterModelIDs applies AllowFreeModels to a list of "<providerId>/<model>"
+// OwnProviders reports whether the engine's own providers are kept.
+func (p Policy) OwnProviders() bool {
+	return p.AllowEngineProviders != nil && *p.AllowEngineProviders
+}
+
+// OutsideModelsAllowed reports whether models that do not go through the gateway are
+// listed and accepted: free models were allowed, or the engine's own providers kept.
+func (p Policy) OutsideModelsAllowed() bool {
+	return p.AllowFreeModels || p.OwnProviders()
+}
+
+// VibeSearchAllowed reports whether Vibe's own web search tool is on: it needs the
+// user's Mistral account, so only with Vibe's own providers kept.
+func (p Policy) VibeSearchAllowed() bool {
+	return p.OwnProviders() && !p.NoVibeSearch
+}
+
+// FilterModelIDs applies OutsideModelsAllowed to a list of "<providerId>/<model>"
 // ids: unrestricted when true, else only ids under GatewayProviderID.
 // Kept provider-agnostic (ids, not backend.Model) so this package never
 // needs to import internal/backend. This is a whitelist over ids alone and
 // deliberately does not call IsGatewayModel: it has no provider to read, and a
 // bare alias must stay out until the machine's offer stamps it.
 func (p Policy) FilterModelIDs(ids []string) []string {
-	if p.AllowFreeModels {
+	if p.OutsideModelsAllowed() {
 		return ids
 	}
 	prefix := GatewayProviderID + "/"

@@ -248,6 +248,22 @@ describe("GET /computers", () => {
 		});
 	});
 
+	it("says that the desktop app runs a computer, one for connectors only too", async () => {
+		const app = await connectorsMachine("app", []);
+		const plain = await connectorsMachine("plain", []);
+		const run = async (id: string, reason: string) =>
+			db().codeDevices.updateOne(
+				{ _id: new ObjectId(id) },
+				{ $set: { agentRunMode: "terminal", agentUpgrade: { inPlace: false, reason } } }
+			);
+		await run(app.id, "desktop_app");
+		await run(plain.id, "foreground");
+		expect((await items()).map((c) => [c.name, c.runMode])).toEqual([
+			["app", "desktop_app"],
+			["plain", "terminal"],
+		]);
+	});
+
 	it("pages with a cursor", async () => {
 		await machine("one");
 		await machine("two");
@@ -310,6 +326,7 @@ describe("GET /computers?include=agents", () => {
 						compact: true,
 						revert: false,
 						revertFiles: false,
+						revertPreview: false,
 						unrevert: false,
 						fork: false,
 						efforts: false,

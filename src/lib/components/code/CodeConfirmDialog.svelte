@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { onDestroy, onMount } from "svelte";
+	import { onDestroy, onMount, type Snippet } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -29,6 +29,10 @@
 		 * worktree" — unset when the question has nothing beyond the removal
 		 * itself. `onconfirm` receives whatever it was last set to. */
 		checkboxLabel?: string;
+		/** More of the question, under `message`. */
+		children?: Snippet;
+		/** The answer cannot be given yet: the question is still being put together. */
+		confirmDisabled?: boolean;
 		onconfirm: (checked: boolean) => Promise<void>;
 		onclose: () => void;
 	}
@@ -41,6 +45,8 @@
 		busyLabel,
 		icon: Icon = LucideTrash2,
 		checkboxLabel,
+		children,
+		confirmDisabled = false,
 		onconfirm,
 		onclose,
 	}: Props = $props();
@@ -54,6 +60,13 @@
 	// dialog by then, and closing would take that one down.
 	let gone = false;
 	onDestroy(() => (gone = true));
+
+	// A button that was disabled could not take the focus on opening: give it now, unless the
+	// person has moved on from the dialog's surface.
+	$effect(() => {
+		if (confirmDisabled) return;
+		if (document.activeElement?.getAttribute("role") === "dialog") confirmButtonEl?.focus();
+	});
 
 	async function confirm() {
 		if (busy) return;
@@ -106,6 +119,8 @@
 
 		<p class="text-sm text-ink-muted">{message}</p>
 
+		{@render children?.()}
+
 		{#if checkboxLabel}
 			<label class="mt-3 flex items-center gap-2 text-sm text-ink-muted">
 				<input type="checkbox" bind:checked disabled={busy} />
@@ -123,7 +138,7 @@
 				bind:this={confirmButtonEl}
 				type="button"
 				class="btn flex items-center gap-1.5 rounded-lg border border-danger/25 bg-danger-subtle px-3 py-1.5 text-sm font-medium text-danger hover:border-danger/50 disabled:opacity-50"
-				disabled={busy}
+				disabled={busy || confirmDisabled}
 				onclick={() => void confirm()}
 			>
 				{busy ? (busyLabel ?? confirmLabel) : confirmLabel}

@@ -56,7 +56,7 @@ export type ModelRefusal = "policy" | "not-offered" | "unreachable";
 export function modelRefusalMessage(reason: ModelRefusal, subject = "This computer"): string {
 	switch (reason) {
 		case "policy":
-			return `${subject} was enrolled without --allow-free-models.`;
+			return `${subject} offers only the gateway's models.`;
 		case "not-offered":
 			return `${subject} does not offer that model.`;
 		case "unreachable":
@@ -100,7 +100,7 @@ export async function checkOwnedTarget(
  * Whether this machine may drive a model named by its id. The id must be one the machine
  * itself offers under the gateway provider (galopin stamps it on engines that reach their
  * models only through its proxy: Vibe's bare aliases), or a gateway id, or the machine
- * allows free models. A custom model is never driven. The offer is asked from the machine
+ * allows models outside the gateway. A custom model is never driven. The offer is asked from the machine
  * (with the workspace when one is named, else without, as the model lists do), so an id the
  * machine did not offer is refused. An unreachable machine is refused, and says so.
  */
@@ -205,6 +205,8 @@ export async function createOrReuseSession(
 		modeId?: string;
 		modelId?: string;
 		existing?: Session;
+		/** No mode means the engine's own, not `plan`. */
+		engineDefault?: boolean;
 	}
 ): Promise<Session> {
 	if (input.existing) {
@@ -222,7 +224,7 @@ export async function createOrReuseSession(
 	const { session } = await link.sessionCreate({
 		workspaceId: input.workspaceId,
 		title: input.title,
-		modeId: input.modeId ?? "plan",
+		...(input.modeId || !input.engineDefault ? { modeId: input.modeId ?? "plan" } : {}),
 		...(input.modelId ? { modelId: input.modelId } : {}),
 	});
 	await forgetEarlierSession(input.owner.userId, input.owner.deviceId, session.id);
@@ -262,6 +264,26 @@ export async function applyPermissionWord(
 		const unsupported = err instanceof OpError && err.code === "unsupported";
 		if (!(unsupported && step === "ask")) throw err;
 	}
+}
+
+/**
+ * Plan must only read, on every engine. A session that did not take the `plan` mode it was asked
+ * for has no plan agent, so it is held on Deny, whatever step the caller had in mind. A newer
+ * galopin says Deny itself; an older one ignores the word, and Cerea sets it here.
+ */
+export function planHeld(session: Pick<Session, "modeId">, askedMode: string | undefined): boolean {
+	return askedMode === "plan" && session.modeId !== "plan";
+}
+
+/** Holds such a session on Deny. Throws when that cannot be set: then nothing may be sent to it. */
+export async function holdPlan(
+	link: MachineLink,
+	session: Session,
+	askedMode: string | undefined
+): Promise<Session> {
+	if (!planHeld(session, askedMode)) return session;
+	await applyPermissionWord(link, session, "deny");
+	return { ...session, permissionMode: "deny", autoClasses: undefined };
 }
 
 /** Who is sending a prompt, and what kind of sender it is (ADR 0156). */
@@ -318,7 +340,9 @@ export async function startAgentSession(
 		throw new AgentStepError("create", err);
 	}
 	try {
-		await applyPermissionWord(link, session, input.permissionMode, input.autoClasses);
+		// No mode means Plan here, as in `createOrReuseSession`.
+		const step = planHeld(session, input.modeId ?? "plan") ? "deny" : input.permissionMode;
+		await applyPermissionWord(link, session, step, input.autoClasses);
 	} catch (err) {
 		throw new AgentStepError("permission", err, session.id);
 	}

@@ -1243,6 +1243,14 @@ export class MachineLink {
 	sessionRevert(args: { sessionId: string; messageId: string }): Promise<Record<string, never>> {
 		return this.rewrite("session.revert", args);
 	}
+	/** The files a revert to that message would restore, relative to the workspace (capability
+	 * `revertPreview`). Changes nothing. */
+	sessionRevertPreview(args: {
+		sessionId: string;
+		messageId: string;
+	}): Promise<{ files: string[] }> {
+		return this.call("session.revertPreview", args);
+	}
 	/** Undo the last rollback, before any new prompt. */
 	sessionUnrevert(args: { sessionId: string }): Promise<Record<string, never>> {
 		return this.rewrite("session.unrevert", args);
@@ -1946,6 +1954,11 @@ async function onHello(
 		!principal.cloudEnvironmentId && helloMode === "connectors" && !isBrowser
 			? await consumeAppPairing(principal.userId, principal.machineId, now)
 			: false;
+	const selfPairedVia = isBrowser
+		? ("extension" as const)
+		: appExpected
+			? ("app" as const)
+			: ("hello" as const);
 
 	let deviceId = "";
 	let status: CodeDevice["status"] = "pending";
@@ -2042,7 +2055,7 @@ async function onHello(
 								? {
 										status: "paired" as const,
 										pairedAt: now,
-										pairedVia: appExpected ? ("app" as const) : ("hello" as const),
+										pairedVia: selfPairedVia,
 									}
 								: {}),
 							name: principal.machineName,
@@ -2098,9 +2111,7 @@ async function onHello(
 			const pairedVia = principal.cloudEnvironmentId
 				? ("cloud" as const)
 				: connectorsOnly
-					? appExpected
-						? ("app" as const)
-						: ("hello" as const)
+					? selfPairedVia
 					: undefined;
 			try {
 				const inserted = await collections.codeDevices.insertOne({

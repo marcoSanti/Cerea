@@ -133,6 +133,8 @@ const managerLimitsSchema = z.object({
 	timeoutSeconds: z.number().nullish(),
 	maxLeases: z.number().nullish(),
 	maxLeasesPerOwner: z.number().nullish(),
+	/** Hosted machines one owner may have; absent from an older manager, and from one that hosts none. */
+	machinesPerOwner: z.number().nullish(),
 });
 export type SandboxLimits = z.infer<typeof managerLimitsSchema>;
 
@@ -272,7 +274,10 @@ export class SandboxClient {
 		);
 	}
 
-	/** The manager's per-sandbox defaults. Needs the token; an older manager has no such route (404). */
+	/**
+	 * The manager's per-sandbox defaults, and how many hosted machines one owner may have. Needs the
+	 * token; an older manager has no such route (404), or refuses it with code execution off (403).
+	 */
 	async limits(): Promise<SandboxLimits> {
 		return this.parsed(
 			await this.send("GET", "/v1/limits", { timeoutMs: 5_000 }),

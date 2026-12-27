@@ -33,6 +33,8 @@ type Capabilities struct {
 	// Unrevert says session.unrevert works: a rollback can be undone while no prompt has
 	// been sent since (opencode). An engine whose rollback is final (Vibe's rewind) says no.
 	Unrevert bool `json:"unrevert"`
+	// RevertPreview says session.revertPreview lists the files a rollback would restore.
+	RevertPreview bool `json:"revertPreview"`
 	// Fork says session.fork works: a new session that continues from a copy of this one,
 	// up to a message (Vibe's session/fork).
 	Fork bool `json:"fork"`
@@ -259,6 +261,13 @@ type Forker interface {
 	Fork(ctx context.Context, workspaceDir, sessionID, messageID, title string) (Session, error)
 }
 
+// RevertPreviewer is the optional "revertPreview" capability.
+type RevertPreviewer interface {
+	// RevertPreview lists the files Revert would restore, relative to the workspace,
+	// and changes nothing. It refuses what Revert would refuse.
+	RevertPreview(ctx context.Context, workspaceDir, sessionID, messageID string) ([]string, error)
+}
+
 // ErrUnrevertUnsupported is session.unrevert on an engine whose rollback cannot be undone.
 var ErrUnrevertUnsupported = errors.New("this engine's rollback cannot be undone")
 
@@ -446,6 +455,17 @@ type SavedApproval struct {
 	Patterns   []string `json:"patterns"`
 	Removable  bool     `json:"removable"`
 	GrantedAt  string   `json:"grantedAt,omitempty"`
+}
+
+// OwnModes is implemented by a backend whose modes are the engine's own, which may
+// include neither "plan" nor "build" (ACP). On such an engine the word is a matter of
+// the permission mode (PROTOCOL.md §6 "Modes"). opencode does not implement it: its
+// agents may not be listed yet, which does not mean they are missing.
+type OwnModes interface {
+	// LacksMode says whether the session's engine has no mode of this id.
+	LacksMode(ctx context.Context, workspaceDir, sessionID, modeID string) (bool, error)
+	// SafeMode is the engine's mode that asks before changing anything, "" if unknown.
+	SafeMode() string
 }
 
 // RuleHost is the optional "permissions" capability: a ROOT session's selector
