@@ -30,8 +30,6 @@
 	import LucideBot from "~icons/lucide/bot";
 	import LucideSearch from "~icons/lucide/search";
 	import MarkdownRenderer from "./MarkdownRenderer.svelte";
-	import { page } from "$app/state";
-	import { moveSubAgentToBackground } from "#lib/backgroundTasksApi.ts";
 	import LucideListChecks from "~icons/lucide/list-checks";
 
 	interface Props {
@@ -46,21 +44,6 @@
 
 	let isOpen = $state(false);
 	let stepsOpen = $state(false);
-
-	// "Continue in background" (ADR 0143): only while the call works in a chat that exists.
-	let moving = $state(false);
-	let moveError = $state<string | null>(null);
-	const conversationId = $derived(page.params?.id);
-	async function moveToBackground() {
-		if (!conversationId || moving) return;
-		moving = true;
-		moveError = null;
-		const result = await moveSubAgentToBackground(conversationId, update.uuid);
-		if (result === "gone") moveError = m["chat.subagent.to_background_gone"]();
-		else if (result === "limit") moveError = m["chat.subagent.to_background_limit"]();
-		else if (result === "failed") moveError = m["chat.subagent.to_background_failed"]();
-		moving = false;
-	}
 
 	const failure = $derived(subAgentFailure(tool));
 	const answer = $derived(subAgentAnswer(update.status, tool));
@@ -101,8 +84,7 @@
 	const preview = $derived(plain(answer ?? failure ?? ""));
 	const stepCount = $derived(update.steps.length);
 	const live = $derived(phase === "working" || phase === "waiting");
-	// The live status line, with the offer to move the call to the background.
-	const showActivity = $derived(live && Boolean(update.activity || (loading && conversationId)));
+	const showActivity = $derived(live && Boolean(update.activity));
 </script>
 
 <div
@@ -179,23 +161,13 @@
 	{#if canOpenTranscript || showActivity}
 		<div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2.5 pb-2">
 			{#if showActivity}
-				<p class="min-w-32 flex-1 truncate text-xs text-ink-faint" data-testid="subagent-activity">
-					{update.activity ?? ""}
-				</p>
-			{/if}
-			{#if showActivity && phase === "working" && loading && conversationId}
-				<button
-					type="button"
-					class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-accent hover:bg-accent-subtle disabled:opacity-50"
-					data-testid="subagent-to-background"
-					aria-label={m["chat.subagent.to_background_label"]({ title: update.title })}
-					title={m["chat.subagent.to_background_label"]({ title: update.title })}
-					disabled={moving}
-					onclick={moveToBackground}
+				<!-- Two lines: it may say why the user's message waits. -->
+				<p
+					class="line-clamp-2 min-w-32 flex-1 text-xs break-words text-ink-faint"
+					data-testid="subagent-activity"
 				>
-					<LucideListChecks class="size-3.5" />
-					{m["chat.subagent.to_background"]()}
-				</button>
+					{update.activity}
+				</p>
 			{/if}
 			{#if canOpenTranscript && subAgentMarks.isDeleted(update.uuid)}
 				<span
@@ -218,15 +190,6 @@
 				</button>
 			{/if}
 		</div>
-	{/if}
-	{#if showActivity && moveError}
-		<p
-			class="px-2.5 pb-2 text-xs text-warn"
-			role="alert"
-			data-testid="subagent-to-background-error"
-		>
-			{moveError}
-		</p>
 	{/if}
 
 	{#if isOpen}

@@ -60,6 +60,12 @@ const REPETITION_THRESHOLD = 3;
 /** Two cuts and the run reports what it has rather than looping on the limit. */
 const MAX_LENGTH_CUT_RETRIES = 2;
 
+/** What a run returns when it stopped to carry on elsewhere (`NestedAgentSpec.move`). */
+export const MOVED_AWAY: BuiltinToolResult = { error: "Moved to the background" };
+/** The answer to a call that would have asked the person when the run was told to move. */
+const NOT_RUN_MOVED =
+	"Error: Not run: you were moved to the background before this call was made. Make it again if you still need it.";
+
 /** One round of calls: what runs now, and what waits on the person's say (ADR 0147). */
 export interface SubAgentRound {
 	repeatCounts: Map<string, number>;
@@ -373,6 +379,9 @@ export function buildSubAgentPolicy(input: {
 	let startedAt = 0;
 	let deadlineSignal: AbortSignal | undefined;
 	let runSignal: AbortSignal | undefined;
+	/** `runSignal`, and the move: for what can be cut off and made again. */
+	let redoableSignal: AbortSignal | undefined;
+	const moving = () => spec.move?.aborted === true && !ctx.abortSignal?.aborted;
 	const startClock = () => {
 		startedAt = Date.now();
 		deadlineSignal = spec.deadlineMs
@@ -382,6 +391,8 @@ export function buildSubAgentPolicy(input: {
 			ctx.abortSignal && deadlineSignal
 				? AbortSignal.any([ctx.abortSignal, deadlineSignal])
 				: (ctx.abortSignal ?? deadlineSignal);
+		redoableSignal =
+			spec.move && runSignal ? AbortSignal.any([runSignal, spec.move]) : (spec.move ?? runSignal);
 	};
 	const baseActiveMs = resumed?.activeMs ?? 0;
 	const activeMs = () => baseActiveMs + (Date.now() - startedAt);
@@ -449,7 +460,8 @@ export function buildSubAgentPolicy(input: {
 		round: SubAgentRound,
 		calls: NormalizedToolCall[],
 		guard: ToolCallGuard,
-		refused: LoggedCall[] = []
+		refused: LoggedCall[] = [],
+		signal = runSignal
 	): AsyncGenerator<never, void> {
 		let toolMessages: ChatCompletionMessageParam[] = [];
 		if (calls.length > 0) {
@@ -472,7 +484,7 @@ export function buildSubAgentPolicy(input: {
 				parseArgs: parseToolArguments,
 				toPrimitive,
 				processToolOutput: (text) => ({ annotated: text, sources: [] }),
-				abortSignal: runSignal,
+				abortSignal: signal,
 				browserLeases,
 				builtinTools: allowedBuiltins,
 				...(freshToken ? { freshToken } : {}),
@@ -600,10 +612,29 @@ export function buildSubAgentPolicy(input: {
 	}): AsyncGenerator<never, Settled<BuiltinToolResult>> {
 		const { kept: round, thread, state, execute } = args;
 		const iteration = state.round;
-		yield* runCalls(execute, iteration, round, round.immediate, preflightGuard, round.refusedCalls);
-		if (round.reviewed.length > 0) {
-			yield* runCalls(execute, iteration, round, round.reviewed, approvedGuard);
+		// Cerea's own tools here only read, so a round of them alone is cut off for a move, and made
+		// again after it. A connector's call may have acted: its round finishes and is kept.
+		const redoable = [...round.immediate, ...round.reviewed, ...round.gated].every((call) =>
+			builtinNames.has(call.name)
+		);
+		const signal = redoable ? redoableSignal : runSignal;
+		try {
+			yield* runCalls(
+				execute,
+				iteration,
+				round,
+				round.immediate,
+				preflightGuard,
+				round.refusedCalls,
+				signal
+			);
+			if (round.reviewed.length > 0 && !(redoable && moving())) {
+				yield* runCalls(execute, iteration, round, round.reviewed, approvedGuard, [], signal);
+			}
+		} catch (err) {
+			if (!(redoable && moving())) throw err;
 		}
+		if (redoable && moving()) return { ended: MOVED_AWAY };
 		let queue = round.gated;
 		let decision = round.decision;
 		while (queue.length > 0) {
@@ -619,6 +650,14 @@ export function buildSubAgentPolicy(input: {
 				decision = undefined;
 				queue = rest;
 				continue;
+			}
+			if (moving()) {
+				// Nothing to ask here any more: the run makes these calls again where it goes on.
+				for (const { id, name, arguments: args } of queue) {
+					round.done.push({ role: "tool", tool_call_id: id, content: NOT_RUN_MOVED });
+					observer?.step?.({ id, name, arguments: args, outcome: "error", error: NOT_RUN_MOVED });
+				}
+				break;
 			}
 			const ask = callAsk(call);
 			if (!ask) {
@@ -717,7 +756,10 @@ export function buildSubAgentPolicy(input: {
 			if (!resumed) emitProgress(0, spec.progress.start);
 		},
 		abort: {
-			stopped: () => (ctx.abortSignal?.aborted ? { error: "Aborted by user" } : undefined),
+			stopped: () => {
+				if (ctx.abortSignal?.aborted) return { error: "Aborted by user" };
+				return moving() ? MOVED_AWAY : undefined;
+			},
 		},
 		budgets: {
 			rounds: {
@@ -783,7 +825,7 @@ export function buildSubAgentPolicy(input: {
 		model: {
 			// The last call gets the user's signal only: a run that ran out of time or budget still
 			// owes its answer, and the deadline would cancel that request too.
-			signal: (call) => (call === "round" ? runSignal : ctx.abortSignal),
+			signal: (call) => (call === "round" ? redoableSignal : ctx.abortSignal),
 			open: ({ messages, withTools, signal }) => {
 				refreshLoadedTools();
 				// A tool the run has used up is withdrawn. It may still be called, and then says why.
@@ -828,6 +870,7 @@ export function buildSubAgentPolicy(input: {
 				// The forced summary's failure is the ending's to report.
 				if (call === "last") throw err;
 				if (ctx.abortSignal?.aborted) return { result: { error: "Aborted by user" } };
+				if (moving()) return { result: MOVED_AWAY };
 				if (timedOut()) return { end: timeSummary(announceTime) };
 				const message = err instanceof Error ? err.message : String(err);
 				logger.warn(

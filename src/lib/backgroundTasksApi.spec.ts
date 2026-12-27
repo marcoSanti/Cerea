@@ -6,7 +6,6 @@ import {
 	getChatTask,
 	getSubAgentTranscript,
 	listChatTasks,
-	moveSubAgentToBackground,
 } from "./backgroundTasksApi.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -107,19 +106,6 @@ describe("sub-agents", () => {
 		expect(await getSubAgentTranscript("c", "s")).toBeNull();
 		stub(refusal(401));
 		await expect(getSubAgentTranscript("c", "s")).rejects.toThrow();
-	});
-
-	it("says why one was not moved to the background", async () => {
-		for (const [status, answer] of [
-			[404, "gone"],
-			[409, "limit"],
-			[401, "failed"],
-		] as const) {
-			stub(refusal(status));
-			expect(await moveSubAgentToBackground("c", "s")).toBe(answer);
-		}
-		stub(() => new Response(null, { status: 204 }));
-		expect(await moveSubAgentToBackground("c", "s")).toBe("ok");
 	});
 
 	it("is archived with a PATCH", async () => {

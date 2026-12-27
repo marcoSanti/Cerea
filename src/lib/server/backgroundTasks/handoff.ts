@@ -1,7 +1,8 @@
 /**
  * Making a background task out of a sub-agent call (ADR 0143): from `task_start`, from a
- * `delegate` or `research` call that asked for the background, and from a running one the user
- * moved there ("Continue in background"), which keeps the thread it had.
+ * `delegate` or `research` call that asked for the background, and from a running one that moved
+ * there because the user sent a message (`moveForMessage.ts`) or an app asked, which keeps the
+ * thread it had.
  */
 
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
@@ -13,12 +14,8 @@ import type {
 import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import type { DelegateModel } from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import { createTask, TaskLimitError } from "./store";
-import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { startRun } from "./runner";
-import { maxRunningTasksPerUser } from "./limits";
 import { MOVED_NOTE } from "#lib/server/subAgentTranscripts/notes.ts";
-import { collections } from "#lib/server/database.ts";
-import type { ObjectId } from "mongodb";
 
 export { MOVED_NOTE };
 
@@ -34,6 +31,8 @@ export interface BackgroundStart {
 	preset?: "research";
 	/** A thread to carry on from (a sub-agent moved to the background keeps its own). */
 	thread?: ChatCompletionMessageParam[];
+	/** Its place under the per-user cap was kept (`reserveTaskRoom`): it is not refused for it. */
+	hasRoom?: boolean;
 	/** The uuid of the call it was moved from: its transcript goes when the task is deleted. */
 	movedFrom?: string;
 }
@@ -58,6 +57,7 @@ export async function startBackgroundTask(
 		...(input.preset ? { preset: input.preset } : {}),
 		...(input.thread ? { thread: input.thread } : {}),
 		...(input.movedFrom ? { movedFrom: input.movedFrom } : {}),
+		...(input.hasRoom ? { hasRoom: true } : {}),
 	});
 	startRun(created.task, created.runId, {
 		deps: input.deps,
@@ -75,30 +75,31 @@ export const startedText = (id: string, title: string) =>
 	"It works on the server and keeps going after this turn. You will be woken when it finishes, fails or needs the user; do not wait or poll. " +
 	"Tell the user it is running, and carry on with anything else they asked.";
 
-export const movedText = (id: string, title: string) =>
-	`The sub-agent was moved to the background as task ${id} "${title}", with everything it had done so far. ` +
-	"The user chose to stop waiting for it. You will be woken when it finishes, fails or needs the user; do not wait or poll. " +
-	"Tell the user it carries on in the background, and carry on with anything else they asked.";
+/** Why a sub-agent moved: the user wrote something meanwhile, or asked for the move itself. */
+export type MovedBecause = "message" | "asked";
 
-/** Whether the user may have one more task running now: the check before a sub-agent is stopped to move. */
-export async function hasRoomForTask(userId: ObjectId): Promise<boolean> {
-	const running = await collections.backgroundTasks.countDocuments({
-		userId: await ownerFilterValue(userId),
-		state: "running",
-	});
-	return running < maxRunningTasksPerUser();
-}
+export const movedText = (id: string, title: string, because: MovedBecause = "asked") =>
+	`The sub-agent was moved to the background as task ${id} "${title}", with everything it had done so far. ` +
+	(because === "message"
+		? "It has not finished: it moved because the user sent a message meanwhile. " +
+			"You will be woken when it finishes, fails or needs the user; do not wait or poll, and do not do its work again yourself. " +
+			"The message comes after this, once anything that waits for the user's approval is answered: answer it then. If it is about this work, say that it is still running and what is known so far. " +
+			"If it changes or stops this work, tell the task (task_send) or cancel it (task_cancel). " +
+			"If no message follows, tell the user that the work carries on in the background."
+		: "The user chose to stop waiting for it. You will be woken when it finishes, fails or needs the user; do not wait or poll. " +
+			"Tell the user it carries on in the background, and carry on with anything else they asked.");
 
 /** Move a stopped sub-agent into a task: its thread plus the note that it carries on. */
 export async function moveToBackground(
-	input: Omit<BackgroundStart, "thread"> & { thread: ChatCompletionMessageParam[] }
+	input: Omit<BackgroundStart, "thread"> & { thread: ChatCompletionMessageParam[] },
+	because?: MovedBecause
 ): Promise<BuiltinToolResult> {
 	try {
 		const started = await startBackgroundTask({
 			...input,
 			thread: [...input.thread, { role: "user", content: MOVED_NOTE }],
 		});
-		return { resultText: movedText(started.id, started.title) };
+		return { resultText: movedText(started.id, started.title, because) };
 	} catch (err) {
 		if (err instanceof TaskLimitError) return { error: err.message };
 		logger.warn({ err: String(err) }, "[task] a sub-agent could not be moved to the background");

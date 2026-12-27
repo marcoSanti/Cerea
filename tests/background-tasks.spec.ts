@@ -357,7 +357,7 @@ test.describe("background tasks", () => {
 		expect(seen).toContain("The sky is blue (daytime).");
 	});
 
-	test("a working sub-agent is moved to the background from its card and carries on there", async ({
+	test("a message moves a working sub-agent to the background and is answered at once", async ({
 		page,
 		db,
 		session,
@@ -379,11 +379,15 @@ test.describe("background tasks", () => {
 			routes: [
 				{
 					contains: TASK_PROMPT,
-					scenario: { nonStreamContent: "All three are Apache-2.0.", nonStreamDelayMs: 500 },
+					scenario: { nonStreamContent: "All three are Apache-2.0.", nonStreamDelayMs: 8_000 },
 				},
 				{
 					contains: "You are a sub-agent working for another assistant",
 					scenario: { nonStreamContent: "unused", nonStreamDelayMs: 60_000 },
+				},
+				{
+					contains: "Sent while you were still working",
+					scenario: { content: ["Nothing yet,", " it is still comparing."], chunkDelayMs: 10 },
 				},
 			],
 		} satisfies ScenarioSelector);
@@ -393,17 +397,18 @@ test.describe("background tasks", () => {
 		await page.getByRole("button", { name: "Send message" }).click();
 		const card = page.getByTestId("subagent-card");
 		await expect(card.getByTestId("subagent-status")).toContainText("Working", { timeout: 60_000 });
-		await card.getByTestId("subagent-to-background").click();
+		await page.getByPlaceholder("Ask anything").fill("What did you find?");
+		await page.getByRole("button", { name: "Send message" }).click();
 		await expect(card.getByTestId("subagent-status")).toContainText("Continues in background", {
-			timeout: 30_000,
+			timeout: 15_000,
 		});
-		// The turn ends on its own, with the assistant's words.
-		await expect(assistant(page).last()).toContainText(
-			"The comparison carries on in the background.",
-			{
-				timeout: 60_000,
-			}
-		);
+		// The message gets its own reply while the work goes on.
+		await expect(assistant(page).last()).toContainText("Nothing yet, it is still comparing.", {
+			timeout: 15_000,
+		});
+		await expect(page.getByTestId("queued-message")).toHaveCount(0);
+		expect((await taskRow(db, conversationId))?.state).toBe("running");
+		await page.screenshot({ path: test.info().outputPath("moved-by-message.png") });
 
 		const row = await taskRow(db, conversationId);
 		expect(row?.title).toBe("Licence comparison");

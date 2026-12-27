@@ -533,21 +533,19 @@ async function requeue(filter: Parameters<typeof collections.waitingMessages.upd
 }
 
 /**
- * For a working reply: whether it is to end now for a message that waits for it. Yes only where
- * that message can go once the reply is over, and it is then reserved for that in the same step,
- * so that it is not taken back meanwhile. Stop still holds it. The reservation lapses by itself
- * where the run dies before the message goes.
+ * What waits for a working reply and could be sent as soon as it is over, as one message; null
+ * when nothing does, or its sender could not send now.
  */
-export async function reserveForReply(
+async function sendableFor(
 	conversationId: ObjectId,
 	replyId: string,
 	run: WaitingSender
-): Promise<boolean> {
+): Promise<WaitingMessage[] | null> {
 	const rows = await collections.waitingMessages
 		.find({ conversationId, state: "waiting" })
 		.sort({ createdAt: 1, _id: 1 })
 		.toArray();
-	if (!rows.length) return false;
+	if (!rows.length) return null;
 	const conv = (await collections.conversations.findOne(
 		{ _id: conversationId },
 		{
@@ -559,27 +557,49 @@ export async function reserveForReply(
 			},
 		}
 	)) as Pick<Conversation, "messages"> | null;
-	if (!conv) return false;
+	if (!conv) return null;
 	const messages = new Map(conv.messages.map((message) => [message.id, message]));
 	const own = rows.filter((row) => latestAfter(messages, row.waitsFor)?.id === replyId);
-	if (!own.length) return false;
+	if (!own.length) return null;
 	const batch = together(own);
 	const last = batch[batch.length - 1];
 
 	// An app's send is refused under a reply that is still live, however far up.
 	if (isAppSessionId(last.sessionId)) {
 		const live = await liveReplies(conversationId);
-		if ((messages.get(replyId)?.ancestors ?? []).some((id) => live.has(id))) return false;
+		if ((messages.get(replyId)?.ancestors ?? []).some((id) => live.has(id))) return null;
 	}
 	const { locals } = run;
-	if (!locals) return false;
+	if (!locals) return null;
 	const present =
 		locals.sessionId === last.sessionId && !locals.scheduledRun && !locals.forSchedule;
-	if (!present && typeof (await senderIdentity(last)) === "string") return false;
+	if (!present && typeof (await senderIdentity(last)) === "string") return null;
 	const { turnLimitReached } = await import("#lib/server/generation/startTurn.ts");
 	const ip = run.ip ?? `waiting:${(last.userId ?? last.sessionId).toString()}`;
-	if (await turnLimitReached(locals, ip, conv, 1)) return false;
+	if (await turnLimitReached(locals, ip, conv, 1)) return null;
+	return batch;
+}
 
+/** Whether a working reply would end for a message now, without ending it (`reserveForReply`). */
+export const wouldMakeWay = async (
+	conversationId: ObjectId,
+	replyId: string,
+	run: WaitingSender
+): Promise<boolean> => (await sendableFor(conversationId, replyId, run)) !== null;
+
+/**
+ * For a working reply: whether it is to end now for a message that waits for it. Yes only where
+ * that message can go once the reply is over, and it is then reserved for that in the same step,
+ * so that it is not taken back meanwhile. Stop still holds it. The reservation lapses by itself
+ * where the run dies before the message goes.
+ */
+export async function reserveForReply(
+	conversationId: ObjectId,
+	replyId: string,
+	run: WaitingSender
+): Promise<boolean> {
+	const batch = await sendableFor(conversationId, replyId, run);
+	if (!batch) return false;
 	const now = new Date();
 	const reserved = {
 		$set: { reservedUntil: new Date(now.getTime() + waitingConfig.leaseMs), updatedAt: now },

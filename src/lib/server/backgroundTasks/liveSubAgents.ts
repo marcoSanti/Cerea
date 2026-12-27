@@ -1,7 +1,7 @@
 /**
- * The sub-agents (`delegate`, `research`) that are working right now in this process, so a user
- * can ask one to carry on in the background (ADR 0143): the card's "Continue in background"
- * button reaches the running call by its card id. No imports on purpose: `delegateTool.ts` uses
+ * The sub-agents (`delegate`, `research`) that are working right now in this process, so an app
+ * can ask one to carry on in the background (ADR 0143) by its card id. A message the user sends
+ * moves them by itself (`moveForMessage.ts`). No imports on purpose: `delegateTool.ts` uses
  * it, and the code that moves a sub-agent to the background (`handoff.ts`) imports the tool.
  */
 

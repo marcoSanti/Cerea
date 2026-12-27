@@ -1,4 +1,4 @@
-/** "Continue in background" over HTTP (ADR 0143): who may move a working sub-agent. */
+/** Moving to the background over HTTP (ADR 0143): who may move a working sub-agent. */
 import { ObjectId } from "mongodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
