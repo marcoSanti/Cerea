@@ -4050,7 +4050,6 @@
 	"mcp.detail.state.needs_login": "Needs sign-in",
 	"mcp.detail.state.not_signed_in": "Not signed in",
 	"mcp.detail.state.offline": "Offline",
-	"mcp.detail.state.ready": "On",
 	"mcp.detail.state.ready_no_auth": "Ready",
 	"mcp.detail.status": "Status",
 	"mcp.detail.tools": "Tools",

@@ -56,10 +56,12 @@ describe("Projects list selection", () => {
 		await renderWithApp(ProjectsManager, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Alpha"));
 		// Only the project that is not the user's own says it was shared.
-		const badged = [...document.body.querySelectorAll('a[href*="/projects/p"]')].filter((card) =>
-			card.textContent?.includes("shared with you")
+		const badged = [...document.body.querySelectorAll('[data-testid="project-row"]')].filter(
+			(row) => row.textContent?.includes("shared with you")
 		);
-		expect(badged.map((card) => card.getAttribute("href")?.split("/").pop())).toEqual(["p3"]);
+		expect(
+			badged.map((row) => row.querySelector("a")?.getAttribute("href")?.split("/").pop())
+		).toEqual(["p3"]);
 		byTestId("projects-select").click();
 		await vi.waitFor(() =>
 			expect(document.body.querySelectorAll('[data-testid="projects-row-check"]')).toHaveLength(2)
@@ -167,43 +169,26 @@ describe("Projects list selection", () => {
 		expect(get(projectsRevision)).toBe(revision + 1);
 	});
 
-	it("draws each project card as one box, with its border around the whole body", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => Response.json({ items: [project("p1", "Alpha", true)], nextCursor: null }))
-		);
-		await renderWithApp(ProjectsManager, {} as never);
-		await vi.waitFor(() => expect(text()).toContain("Alpha"));
-		const card = document.body.querySelector('a[href$="/projects/p1"]') as HTMLElement;
-		// An inline link splits its border into fragments around the block body (the broken layout).
-		expect(getComputedStyle(card).display).toBe("block");
-		expect(card.getClientRects()).toHaveLength(1);
-	});
-
-	it("outlines a ticked card in the accent colour", async () => {
+	it("ticks a project from anywhere on its row while selecting, instead of opening it", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () =>
 				Response.json({
-					items: [project("p1", "Alpha", true), project("p2", "Beta", true)],
+					items: [project("p1", "Alpha", true), project("p3", "Gamma", false)],
 					nextCursor: null,
 				})
 			)
 		);
 		await renderWithApp(ProjectsManager, {} as never);
 		await vi.waitFor(() => expect(text()).toContain("Alpha"));
-		byTestId("projects-select").click();
-		await vi.waitFor(() =>
-			expect(document.body.querySelectorAll('[data-testid="projects-row-check"]')).toHaveLength(2)
-		);
-		const cardOf = (id: string) =>
+		const link = (id: string) =>
 			document.body.querySelector(`a[href$="/projects/${id}"]`) as HTMLElement;
-		const before = getComputedStyle(cardOf("p1")).borderTopColor;
-		(
-			document.body.querySelectorAll('[data-testid="projects-row-check"]')[0] as HTMLInputElement
-		).click();
+		byTestId("projects-select").click();
+		await vi.waitFor(() => expect(byTestId("projects-row-check")).not.toBeNull());
+		// Not the user's own: its row does nothing here.
+		link("p3").click();
+		link("p1").click();
 		await vi.waitFor(() => expect(text()).toContain("1 selected"));
-		expect(getComputedStyle(cardOf("p1")).borderTopColor).not.toBe(before);
-		expect(getComputedStyle(cardOf("p2")).borderTopColor).toBe(before);
+		expect((byTestId("projects-row-check") as HTMLInputElement).checked).toBe(true);
 	});
 });

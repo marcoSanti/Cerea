@@ -83,6 +83,7 @@
 	{#snippet toggle()}
 		<Switch
 			name={`use-connector-${connector.id}`}
+			label={text.name}
 			disabled={!connector.connected}
 			bind:checked={() => connector.enabled && connector.connected, (on) => setOn(on)}
 		/>

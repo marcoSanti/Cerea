@@ -119,7 +119,7 @@
 
 {#snippet enableSwitch()}
 	<!-- Enable Switch (function binding per Svelte 5 docs) -->
-	<Switch name={`enable-${server.id}`} bind:checked={() => isOn, setEnabled} />
+	<Switch name={`enable-${server.id}`} label={server.name} bind:checked={() => isOn, setEnabled} />
 {/snippet}
 
 <ConnectorItem

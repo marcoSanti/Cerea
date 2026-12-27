@@ -4103,7 +4103,6 @@
 	"mcp.detail.state.needs_login": "Richiede l'accesso",
 	"mcp.detail.state.not_signed_in": "Accesso non effettuato",
 	"mcp.detail.state.offline": "Offline",
-	"mcp.detail.state.ready": "Attivo",
 	"mcp.detail.state.ready_no_auth": "Pronto",
 	"mcp.detail.status": "Stato",
 	"mcp.detail.tools": "Strumenti",

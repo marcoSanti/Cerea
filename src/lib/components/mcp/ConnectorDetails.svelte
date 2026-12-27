@@ -26,7 +26,7 @@
 
 	const STATES = {
 		get ready() {
-			return m["mcp.detail.state.ready"]();
+			return m["mcp.detail.state.ready_no_auth"]();
 		},
 		get offline() {
 			return m["mcp.detail.state.offline"]();

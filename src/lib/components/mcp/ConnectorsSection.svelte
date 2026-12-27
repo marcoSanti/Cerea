@@ -599,6 +599,7 @@
 		{#snippet connectorSwitch()}
 			<Switch
 				name={`use-connector-${connector.id}`}
+				label={connector.name}
 				disabled={!connector.connected}
 				bind:checked={() => connector.enabled && connector.connected, (on) => setOn(connector, on)}
 			/>
