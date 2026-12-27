@@ -215,6 +215,10 @@ test("record b and c, the agents", async ({ browser, page, db, session }) => {
 			await view.waitForTimeout(2600);
 			await rec.finish();
 		}
+		// The phone's session shows the coupon conversation, so it takes its title too.
+		const phoneSession = model.sessions.find((s) => s.id === phoneId);
+		if (!phoneSession) throw new Error(`the shop has no session ${phoneId}`);
+		phoneSession.title = "Fix coupon rounding";
 		{
 			const rec = await recorder(browser, page, "c", {
 				viewport: { width: 390, height: 844 },
@@ -224,6 +228,7 @@ test("record b and c, the agents", async ({ browser, page, db, session }) => {
 			});
 			const view = rec.view;
 			await openWaiting(view, `${E2E_APP_BASE}/code?device=${deviceId}&agent=${phoneId}`);
+			await expect(view.getByText("Tidy test caches").filter({ visible: true })).toHaveCount(0);
 			await view.waitForTimeout(700);
 			rec.mark();
 			await view.waitForTimeout(2400);

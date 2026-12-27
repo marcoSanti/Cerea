@@ -408,8 +408,8 @@ You can still open and steer them; writing in one does not change that.
 
 Deleting a chat from an older app keeps its sessions.
 
-After **Remove computer** the computer is refused; to pair it again, run `enroll` again, which makes
-a new computer. Cerea also asks where you sign in to end that computer's sign-in, also when it is off.
+After **Remove computer** the computer is refused; to pair it again, run `enroll` again, or, for the
+Cerea desktop app, connect it again in the app. Either makes a new computer. Cerea also asks where you sign in to end that computer's sign-in, also when it is off.
 Whether and when that ends it depends on that provider (one without a revocation endpoint is not asked),
 so if the computer is lost, end the sign-in there too. Where you may use local connectors, **Stop using for agents**
 instead keeps it for its [connectors](local-connectors.md#stop-using-a-computer-for-agents) only, and

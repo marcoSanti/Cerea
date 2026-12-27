@@ -71,7 +71,7 @@ computer is lost, end the sign-in there too. For a [browser extension](browser-e
 while the extension is connected.
 
 Enrolling a computer again adds a new entry, so two can carry the same name. Each card says when it
-was added.
+was added. Adding coding agents to a connectors-only computer keeps its entry.
 
 ## `mcp.json`
 
