@@ -453,10 +453,14 @@
 							{#snippet onOff()}{@render power(schedule)}{/snippet}
 							<ItemRow
 								title={schedule.name}
-								detail={schedule.enabled
-									? `${recurrenceLabel(schedule.recurrence)} · ${m["code.schedules.next"]({ when: formatWhen(schedule.nextRunAt, schedule.timezone) })}`
-									: recurrenceLabel(schedule.recurrence)}
-								facts={[schedule.targetLabel]}
+								detail={recurrenceLabel(schedule.recurrence)}
+								facts={[
+									schedule.enabled &&
+										m["code.schedules.next"]({
+											when: formatWhen(schedule.nextRunAt, schedule.timezone),
+										}),
+									schedule.targetLabel,
+								]}
 								problem={problemOf(schedule)}
 								testid="schedule-row"
 								href={address({ schedule: schedule.id })}
