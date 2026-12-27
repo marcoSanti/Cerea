@@ -742,7 +742,7 @@ describe("agent_start", () => {
 					modelId: "opencode/coder",
 				})
 			)
-		).toContain("--allow-free-models");
+		).toContain("only the gateway's models");
 		// Not offered at all: its own, honest reason.
 		expect(
 			errorOf(
