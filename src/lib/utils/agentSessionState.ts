@@ -27,6 +27,23 @@ export function agentSessionGone(
 }
 
 /**
+ * Whether a session is done for now: its turn is over, with nothing running or waiting under it. An
+ * offline computer keeps the answer of its last read, so its finished sessions do not come back
+ * into view each time it sleeps; one never read says nothing, and neither does a removed one.
+ */
+export function agentSessionFinished(
+	device: CodeDeviceView | undefined,
+	tree: DeviceSubtree | undefined,
+	sessionId: string
+): boolean {
+	if (!device || !tree) return false;
+	return (
+		agentSessionState({ ...device, online: true }, { ...tree, off: false }, sessionId, false) ===
+		"idle"
+	);
+}
+
+/**
  * The one place a session's state is read from the /code data the client keeps
  * (the machine list and the machine's session tree): the chat card and the
  * side pane's row agree because both call this.

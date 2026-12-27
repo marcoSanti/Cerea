@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -413,40 +414,75 @@ func (b *Backend) applySelection(ctx context.Context, sessionID string) error {
 		}
 		cur.agent = ov.ModeID
 	}
-	if ov.ModelID != "" && (ov.ModelID != cur.model || ov.Effort != cur.effort) {
-		providerID, modelID := splitModelID(ov.ModelID)
-		ref := map[string]any{"id": modelID, "providerID": providerID}
-		if ov.Effort != "" {
-			ref["variant"] = ov.Effort
-		}
-		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
-			return err
-		}
-		cur.model, cur.effort = ov.ModelID, ov.Effort
-	} else if ov.ModelID == "" && ov.Effort != cur.effort {
+	model, write := ov.ModelID, ov.ModelID != "" && (ov.ModelID != cur.model || ov.Effort != cur.effort)
+	if ov.ModelID == "" && ov.Effort != cur.effort {
 		// A variant belongs to a model reference, and the overlay chose no
 		// model: write the session's own (or the default) model with it.
-		base := cur.model
-		if base == "" {
-			base = b.sessionOrDefaultModel(ctx, sessionID)
+		model = cur.model
+		if model == "" {
+			model = b.sessionOrDefaultModel(ctx, sessionID)
 		}
-		if base == "" {
+		if model == "" {
 			return fmt.Errorf("opencode: no model known to apply the %q effort to", ov.Effort)
 		}
-		providerID, modelID := splitModelID(base)
+		write = true
+	}
+	if !write && cur.recheck {
+		// Written again only when the level turns out not to be offered.
+		if offered, known := b.offersEffort(ctx, sessionID, cur.model, cur.effort); known {
+			model, write, cur.recheck = cur.model, !offered, false
+		}
+	}
+	if write {
+		// opencode 2 fails a turn whose variant the model does not have, so a
+		// stored effort the model no longer offers is written as the default.
+		// While the server does not list the model (it has just started), the
+		// effort goes out as stored and is checked again before the next prompt.
+		effort, recheck := ov.Effort, false
+		if effort != "" {
+			offered, known := b.offersEffort(ctx, sessionID, model, effort)
+			if known && !offered {
+				effort = ""
+			}
+			recheck = !known
+		}
+		providerID, modelID := splitModelID(model)
 		ref := map[string]any{"id": modelID, "providerID": providerID}
-		if ov.Effort != "" {
-			ref["variant"] = ov.Effort
+		if effort != "" {
+			ref["variant"] = effort
 		}
 		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
 			return err
 		}
-		cur.model, cur.effort = base, ov.Effort
+		cur.model, cur.effort, cur.recheck = model, effort, recheck
+		// Read again: the user may have picked another model or effort meanwhile.
+		if now := b.getOverlay(sessionID); effort != ov.Effort && now.ModelID == ov.ModelID && now.Effort == ov.Effort {
+			now.Effort = effort
+			if err := b.setOverlay(sessionID, now); err != nil {
+				return err
+			}
+		}
 	}
 	b.selMu.Lock()
 	b.selApplied[sessionID] = cur
 	b.selMu.Unlock()
 	return nil
+}
+
+// offersEffort reports whether the server lists the effort among the variants of
+// model ("provider/model"). known is false when the list cannot be read or lacks
+// the model.
+func (b *Backend) offersEffort(ctx context.Context, sessionID, model, effort string) (offered, known bool) {
+	var list []any
+	if err := b.doData(ctx, http.MethodGet, withLoc("/api/model", b.sessionDir(ctx, sessionID)), nil, &list); err != nil {
+		return false, false
+	}
+	for _, mm := range asMaps(list) {
+		if getStr(mm, "providerID")+"/"+getStr(mm, "modelID", "id") == model {
+			return slices.Contains(variantIDsV2(getSlice(mm, "variants")), effort), true
+		}
+	}
+	return false, false
 }
 
 // sessionOrDefaultModel is "provider/model" of the session's own model, else the
@@ -677,48 +713,82 @@ func (b *Backend) ReplyPermission(ctx context.Context, workspaceDir string, sess
 	return err
 }
 
-// agentEntries is GET /api/agent for a directory. A location opencode has just
-// opened answers with the agents loaded so far (the config layers, the project's
-// own agents and the plugins' arrive one after another), so the first read per
-// directory and process is repeated until two answers in a row agree; later
-// reads are single, since a warm location is already complete.
-func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) ([]map[string]any, error) {
+// agentLoadWait bounds the wait for a complete list; a caller's own deadline
+// ends it earlier (floorSendMargin), so that it still gets what was read.
+const agentLoadWait = 10 * time.Second
+
+// agentEntries is GET /api/agent for a directory, and whether the list is
+// complete. A location opencode has just opened answers with the agents loaded so
+// far: the built-in ones, which can hold still for a second on a busy machine,
+// and only then the config's and the project's own. The permission plugin becomes
+// active after those (measured on 2.6.0), so until a directory's list has been
+// complete once in this process, it is read until the plugin was active before
+// the read and two answers in a row agree. Later reads are single.
+func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) (entries []map[string]any, complete bool, err error) {
+	loaded := func(context.Context) bool { return true }
+	if b.cfg.Permissions != nil {
+		want, err := floorPluginDir(b.cfg)
+		if err != nil {
+			return nil, false, err
+		}
+		start := time.Now()
+		loaded = func(ctx context.Context) bool {
+			state, _ := b.floorState(ctx, workspaceDir, want)
+			// One that stays listed wrong will not become active: nothing more is coming.
+			return state == floorActive || state == floorWrong && time.Since(start) > floorRestoreWait
+		}
+	}
+	return b.settledAgents(ctx, workspaceDir, loaded)
+}
+
+// settledAgents reads a directory's agents until loaded says that opencode has
+// finished opening it and two answers in a row agree.
+func (b *Backend) settledAgents(ctx context.Context, workspaceDir string, loaded func(context.Context) bool) (entries []map[string]any, complete bool, err error) {
 	b.perm.agentMu.Lock()
 	warm := b.perm.agentsWarm[workspaceDir]
 	b.perm.agentMu.Unlock()
+	until := time.Now().Add(agentLoadWait)
+	if d, ok := ctx.Deadline(); ok && d.Add(-floorSendMargin).Before(until) {
+		until = d.Add(-floorSendMargin)
+	}
+	waiting, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
 	var last []map[string]any
 	prev := ""
-	for attempt := 0; attempt < 16; attempt++ {
+	for {
+		ready := warm || loaded(waiting) // before the read: the list is at least as new
 		var raw []any
 		if err := b.doData(ctx, http.MethodGet, withLoc("/api/agent", workspaceDir), nil, &raw); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		last = asMaps(raw)
 		if warm {
-			return last, nil
+			return last, true, nil
 		}
 		enc, _ := json.Marshal(last)
-		if len(last) > 0 && string(enc) == prev {
+		if ready && len(last) > 0 && string(enc) == prev {
 			b.perm.agentMu.Lock()
 			if b.perm.agentsWarm == nil {
 				b.perm.agentsWarm = map[string]bool{}
 			}
 			b.perm.agentsWarm[workspaceDir] = true
 			b.perm.agentMu.Unlock()
-			return last, nil
+			return last, true, nil
 		}
 		prev = string(enc)
 		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
+		case <-waiting.Done():
+			if ctx.Err() == nil {
+				b.cfg.Logf("opencode: the agents of %s may be incomplete: opencode has not finished opening it", workspaceDir)
+			}
+			return last, false, ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return last, nil
 }
 
 func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mode, error) {
-	entries, err := b.agentEntries(ctx, workspaceDir)
+	entries, _, err := b.agentEntries(ctx, workspaceDir)
 	if err != nil {
 		return nil, err
 	}
@@ -742,7 +812,7 @@ func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mod
 // opencode answers /api/agent per directory: a project's own agents exist only
 // for that workspace, so the directory is always sent.
 func (b *Backend) AgentModels(ctx context.Context, workspaceDir string) map[string]string {
-	entries, err := b.agentEntries(ctx, workspaceDir)
+	entries, _, err := b.agentEntries(ctx, workspaceDir)
 	if err != nil {
 		b.cfg.Logf("opencode: listing agents for the command gate: %v", err)
 		return nil
@@ -1298,7 +1368,7 @@ func splitModelID(id string) (providerID, modelID string) {
 }
 
 // effortOrder ranks the usual variant ids, so a picker lists them low to high.
-var effortOrder = map[string]int{"minimal": 0, "low": 1, "medium": 2, "high": 3, "max": 4}
+var effortOrder = map[string]int{"minimal": 0, "low": 1, "medium": 2, "high": 3, "xhigh": 4, "max": 5}
 
 // variantIDs lists a model's enabled variant ids (opencode's thinking-effort
 // levels), usual ones in low-to-high order, any others after, alphabetically.

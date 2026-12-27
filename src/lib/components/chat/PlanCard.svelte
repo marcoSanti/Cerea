@@ -2,6 +2,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import type { MessagePlanUpdate } from "#lib/types/MessageUpdate.ts";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
+	import InlineCode from "./InlineCode.svelte";
 	import PlanSteps from "./PlanSteps.svelte";
 
 	interface Props {
@@ -36,7 +37,7 @@
 		</span>
 		{#if update.explanation}
 			<span class="min-w-0 truncate text-xs text-ink-faint">
-				{update.explanation}
+				<InlineCode text={update.explanation} />
 			</span>
 		{/if}
 		<LucideChevronRight
@@ -49,7 +50,7 @@
 	<!-- Expandable content -->
 	{#if isOpen}
 		<div class="mt-1.5 w-full min-w-0">
-			<p class="text-xs break-words text-ink-faint">{update.goal}</p>
+			<p class="text-xs break-words text-ink-faint"><InlineCode text={update.goal} /></p>
 			<div class="mt-1.5"><PlanSteps steps={update.steps} /></div>
 		</div>
 	{/if}

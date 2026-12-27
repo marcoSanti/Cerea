@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"galopin/internal/backend"
 	"galopin/internal/permrules"
@@ -34,6 +35,7 @@ type permFake struct {
 	// the last PUT (true) or DELETE (false) of the instruction entry.
 	planNote bool
 	agents   string // GET /agent's answer; fakeAgents when empty
+	opening  int    // GET /plugin answers that do not list the plugin yet
 	// gone answers PATCH /session/<id> with the status (404 for a child
 	// opencode no longer has, 500 for one that merely fails), opencode's
 	// NotFoundError body for the 404.
@@ -99,10 +101,17 @@ func newPermFake(t *testing.T, layers func() permrules.Layers) (*Backend, *permF
 		defer f.mu.Unlock()
 		switch {
 		case r.URL.Path == "/api/plugin":
+			if f.opening > 0 {
+				f.opening--
+				_, _ = io.WriteString(w, `{"data":[]}`)
+				break
+			}
 			// the folder lists galopin's permission plugin
 			_, _ = io.WriteString(w, `{"data":[{"id":"galopin-floor","source":{"type":"local","path":"`+filepath.Join(state, "opencode-floor")+`"},"state":{"status":"active"}}]}`)
 		case r.URL.Path == "/api/agent":
-			if f.agents != "" {
+			if f.opening > 0 {
+				_, _ = io.WriteString(w, `{"data":[{"id":"build","name":"Build","mode":"primary","permissions":[]}]}`)
+			} else if f.agents != "" {
 				_, _ = io.WriteString(w, f.agents)
 			} else {
 				_, _ = io.WriteString(w, fakeAgents)
@@ -426,5 +435,37 @@ func TestLoadDropsABroadOverAskException(t *testing.T) {
 	b3 := New(Config{OverlayPath: path})
 	if err := b3.loadOverlay(); err != nil || len(b3.DroppedBroadExceptions()) != 0 {
 		t.Errorf("second load: err=%v dropped=%v (the drop is saved)", err, b3.DroppedBroadExceptions())
+	}
+}
+
+// A folder that is still opening lists the built-in agents for a while, the same
+// ones each time: that list is neither used nor kept.
+func TestAgentsOfAFolderStillOpeningAreWaitedFor(t *testing.T) {
+	b, f := newPermFake(t, func() permrules.Layers { return permrules.Layers{} })
+	f.opening = 5
+	rules, err := b.agentRuleset(context.Background(), "/w", "explore")
+	if err != nil || len(rules) != 2 {
+		t.Fatalf("rules = %+v, %v", rules, err)
+	}
+}
+
+// Giving up before the folder is open keeps nothing: the next read asks again.
+func TestAnIncompleteAgentListIsNotKept(t *testing.T) {
+	b, f := newPermFake(t, func() permrules.Layers { return permrules.Layers{} })
+	f.opening = 1000
+	// The wait ends before the caller's deadline, which still gets an answer.
+	ctx, cancel := context.WithTimeout(context.Background(), floorSendMargin+700*time.Millisecond)
+	defer cancel()
+	if modes, err := b.Modes(ctx, "/w"); err != nil || len(modes) != 1 {
+		t.Fatalf("modes = %+v, %v; want the one listed so far", modes, err)
+	}
+	if _, err := b.agentRuleset(ctx, "/w", "explore"); err == nil || ctx.Err() != nil {
+		t.Fatalf("err = %v, deadline %v; want no such agent, in time", err, ctx.Err())
+	}
+	f.mu.Lock()
+	f.opening = 0
+	f.mu.Unlock()
+	if _, err := b.agentRuleset(context.Background(), "/w", "explore"); err != nil {
+		t.Fatal(err)
 	}
 }
