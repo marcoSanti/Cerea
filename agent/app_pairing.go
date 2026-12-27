@@ -14,8 +14,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -33,6 +36,10 @@ var appPairingDir = func() string {
 	}
 	return filepath.Join(home, "Library", "Application Support", "org.cerea.app.native", "computer")
 }
+
+// appPairingName is a live pairing's folder. After a disconnect the app keeps
+// the old one renamed (galopin.unpaired-…): Cerea no longer knows that computer.
+var appPairingName = regexp.MustCompile(`^galopin(-[0-9a-f]{12})?$`)
 
 // appConfirm asks before the app's galopin is stopped; a variable for tests.
 var appConfirm = confirmYesNo
@@ -67,7 +74,7 @@ func appPairings() []appPairing {
 	}
 	var out []appPairing
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "galopin") {
+		if !appPairingName.MatchString(e.Name()) {
 			continue
 		}
 		path := filepath.Join(root, e.Name(), credentialsFileName)
@@ -78,11 +85,11 @@ func appPairings() []appPairing {
 	return out
 }
 
-// pickCredsPath is the credential file a command other than enroll, run and
-// serve uses when
-// --creds is not given: the default one, or the app's when the default folder
-// has no usable pairing and exactly one of the app's has coding agents. With
-// --state-dir the caller has its own layout, and the default stands.
+// pickCredsPath is the credential file a command uses when --creds is not
+// given: the default one, or the app's when the default folder has no usable
+// pairing and exactly one of the app's has coding agents. enroll, run and serve
+// have rules of their own. With --state-dir the caller has its own layout, and
+// the default stands.
 func pickCredsPath(stateDirFlag string) (string, error) {
 	def, err := defaultCredsPath()
 	if err != nil || stateDirFlag != "" {
@@ -135,12 +142,40 @@ func appPairingForEnroll(defaultPath, cerea string) (string, error) {
 		}
 		return "", fmt.Errorf("the Cerea app has several pairings on this Mac:\n%s\nrun enroll again with --creds and the one you want", strings.Join(paths, "\n"))
 	case found[0].creds.Mode != modeConnectors:
-		return "", fmt.Errorf("the Cerea app's entry for this Mac already has coding agents: change them in the app, under This Mac. To make a separate entry instead, run enroll with --creds %q", defaultPath)
+		return "", fmt.Errorf("%w. To make a separate entry instead, run enroll with --creds %q", errAppHasAgents, defaultPath)
 	}
-	return found[0].path, appMidChange(found[0].path)
+	return found[0].path, nil
+}
+
+var errAppHasAgents = errors.New("the Cerea app's entry for this Mac already has coding agents: change them in the app, under This Mac")
+
+// checkAppPairing is what can be told from the files alone before the app's
+// galopin is stopped for an enroll: issuer is the one given, "" for none.
+func checkAppPairing(credsPath, issuer string) (*credentials, error) {
+	creds, ok := usablePairing(credsPath)
+	switch {
+	case !ok:
+		return nil, errors.New("the Cerea app's pairing cannot be used: check in the app that this Mac is connected, then enroll again")
+	case creds.Mode != modeConnectors:
+		return nil, errAppHasAgents
+	case issuer != "" && strings.TrimSuffix(issuer, "/") != strings.TrimSuffix(creds.Issuer, "/"):
+		return nil, fmt.Errorf("the Cerea app is signed in with %s, not %s, so nothing was changed", creds.Issuer, issuer)
+	}
+	return creds, appMidChange(credsPath)
 }
 
 const quitAppAndRetry = "quit the Cerea app, then enroll again"
+
+// appStopGrace is how long the app's galopin gets to close its connections: the
+// app itself allows it 8 seconds.
+var appStopGrace = 10 * time.Second
+
+// isAppGalopin reports whether pid is a 'galopin run' on this pairing, and not,
+// say, another enroll in the middle of writing. A variable for tests.
+var isAppGalopin = func(pid int, credsPath string) bool {
+	out, err := exec.Command("ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
+	return err == nil && strings.Contains(string(out), " run ") && strings.Contains(string(out), credsPath)
+}
 
 // stopAppGalopin takes over the lock of the app pairing enroll chose, whose
 // refusal is given: after a yes (or with --yes) it asks the app's galopin to
@@ -169,6 +204,12 @@ func stopAppGalopin(credsPath string, refused error, yes bool) (func(), error) {
 	if now.pid != busy.pid {
 		return nil, fmt.Errorf("cannot enroll: another galopin started meanwhile; %s", quitAppAndRetry)
 	}
+	if !isAppGalopin(busy.pid, credsPath) {
+		return nil, fmt.Errorf("cannot enroll: another program uses the Cerea app's pairing (PID %d); stop it, or %s", busy.pid, quitAppAndRetry)
+	}
+	if err := appMidChange(credsPath); err != nil {
+		return nil, err
+	}
 	proc, err := os.FindProcess(busy.pid)
 	if err == nil {
 		err = proc.Signal(syscall.SIGTERM)
@@ -177,7 +218,7 @@ func stopAppGalopin(credsPath string, refused error, yes bool) (func(), error) {
 	if err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return nil, fmt.Errorf("cannot stop the Cerea app's galopin (%v): %s", err, quitAppAndRetry)
 	}
-	unlock, err = lockInstanceFor(credsPath, "", instanceLockGrace)
+	unlock, err = lockInstanceFor(credsPath, "", appStopGrace)
 	if err != nil {
 		return nil, fmt.Errorf("cannot enroll: the Cerea app's galopin did not stop; %s", quitAppAndRetry)
 	}
@@ -188,30 +229,37 @@ func stopAppGalopin(credsPath string, refused error, yes bool) (func(), error) {
 // is changing the pairing itself, and may put the copy back over an enroll.
 func appMidChange(credsPath string) error {
 	if fileExists(filepath.Join(filepath.Dir(credsPath), "before-switch", credentialsFileName)) {
-		return errors.New("the Cerea app is in the middle of changing this Mac's connection: finish or cancel that in the app, then enroll again")
+		return errors.New("the Cerea app is in the middle of changing this Mac's connection: finish or cancel that in the app, then try again")
 	}
 	return nil
 }
 
-// appAccount checks, before the sign-in, that this enroll keeps the app's entry
-// (keepsMachineID), and returns the account the app is signed in with. An
-// account that cannot be told is refused: the folders the app shares would
-// otherwise go to whoever signs in next.
-func appAccount(ctx context.Context, credsPath string, doc *discovery, issuer, cerea string) (string, error) {
+// appMachineID is the machine id an enroll with these credentials keeps, or an
+// error when it would not keep it (keepsMachineID) or the app is changing the
+// pairing. enroll asks before the sign-in and again before it writes: the user
+// may have used the app in between.
+func appMachineID(credsPath string, next *credentials) (string, error) {
 	if err := appMidChange(credsPath); err != nil {
 		return "", err
 	}
-	next := &credentials{Issuer: issuer, CereaOrigin: strings.TrimSuffix(cerea, "/")}
 	if !keepsMachineID(credsPath, next) {
-		return "", errors.New("the Cerea app's pairing is not one coding agents can be added to with this Cerea and sign-in server, so nothing was changed")
+		return "", errors.New("coding agents cannot be added to the Cerea app's pairing with this Cerea and sign-in server, so nothing was changed")
 	}
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(credsPath), machineIDFileName))
+	return strings.TrimSpace(string(body)), err
+}
+
+// appAccount is the account the app is signed in with. One that cannot be told
+// is an error: the folders the app shares would otherwise go to whoever signs
+// in next.
+func appAccount(ctx context.Context, credsPath string, doc *discovery) (string, error) {
 	creds, err := loadCredentials(credsPath)
 	if err != nil {
 		return "", err
 	}
 	if creds.needsRefresh(time.Now()) {
 		if err := refreshCredential(credsPath, creds); err != nil {
-			return "", fmt.Errorf("cannot tell which account the Cerea app is signed in with (%w): check in the app that this Mac is connected, then enroll again", err)
+			return "", fmt.Errorf("cannot tell which account the Cerea app is signed in with (%w): sign in again in the app, under This Mac", err)
 		}
 	}
 	account, err := accountOf(ctx, doc, creds.AccessToken)
@@ -229,7 +277,7 @@ func checkSameAccount(ctx context.Context, doc *discovery, account string, token
 		return fmt.Errorf("cannot tell which account you signed in with (%w), so nothing was changed", err)
 	}
 	if is != account {
-		return errors.New("you signed in as another account than the one the Cerea app uses, so nothing was changed: enroll again and sign in with the app's account")
+		return errors.New("you signed in as another account than the one the Cerea app uses, so nothing was changed: try again and sign in with the app's account")
 	}
 	return nil
 }
@@ -237,6 +285,8 @@ func checkSameAccount(ctx context.Context, doc *discovery, account string, token
 // accountOf is the subject the sign-in server knows a token's account by. It is
 // asked for (OpenID Connect userinfo), because an access token need not be a
 // JWT; the token's own claim serves only where the server has no userinfo.
+//
+// Some servers refuse userinfo to such tokens (401, 403): the claim serves there too.
 func accountOf(ctx context.Context, doc *discovery, accessToken string) (string, error) {
 	if doc.UserinfoEndpoint == "" {
 		if sub := jwtSub(accessToken); sub != "" {
@@ -260,6 +310,11 @@ func accountOf(ctx context.Context, doc *discovery, accessToken string) (string,
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		if sub := jwtSub(accessToken); sub != "" {
+			return sub, nil
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("the sign-in server answered HTTP %d", resp.StatusCode)
 	}
@@ -277,11 +332,8 @@ func accountOf(ctx context.Context, doc *discovery, accessToken string) (string,
 var errAppRunsGalopin = errors.New("the Cerea app runs galopin for this Mac: open the app instead")
 
 // refuseBesideApp is errAppRunsGalopin when credsPath, the default, is not
-// there and the app's pairing is what other commands use.
+// usable and the app's pairing is what other commands use.
 func refuseBesideApp(credsPath string) error {
-	if fileExists(credsPath) {
-		return nil
-	}
 	if path, err := pickCredsPath(""); err != nil || path == credsPath {
 		return err
 	}
@@ -291,7 +343,8 @@ func refuseBesideApp(credsPath string) error {
 // inAppPairing reports whether credsPath is one of the app's.
 func inAppPairing(credsPath string) bool {
 	root := appPairingDir()
-	return root != "" && filepath.Dir(filepath.Dir(credsPath)) == root
+	dir := filepath.Dir(credsPath)
+	return root != "" && filepath.Dir(dir) == root && appPairingName.MatchString(filepath.Base(dir))
 }
 
 // refuseAppPairingService: a service running 'galopin run' with no --creds or

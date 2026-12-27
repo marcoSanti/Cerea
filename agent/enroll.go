@@ -290,6 +290,8 @@ type enrollOptions struct {
 	// appPairing: creds is the Cerea Mac app's pairing, chosen because no
 	// --creds was given (app_pairing.go).
 	appPairing bool
+	// appMachineID is that pairing's machine id when enroll began.
+	appMachineID string
 	// set holds the flag names given on the command line. When non-nil the
 	// policy is the existing one (base) with only those options changed
 	// (re-enrolling keeps every setting you did not pass); nil (a test calling
@@ -374,7 +376,7 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	return fs, noDiscover
 }
 
-func runEnroll(args []string) error {
+func runEnroll(args []string) (err error) {
 	opts := enrollOptions{}
 	fs, noDiscover := newEnrollFlagSet(&opts)
 	if err := fs.Parse(args); err != nil {
@@ -430,10 +432,22 @@ func runEnroll(args []string) error {
 				return err
 			}
 			if app != "" {
-				opts.creds, opts.appPairing = app, true
-				fmt.Fprintln(os.Stderr, "Adding coding agents to the Cerea app's entry for this Mac, so the Mac stays one entry.")
+				opts.creds = app
+				fmt.Fprintf(os.Stderr, "Adding coding agents to the Cerea app's entry for this Mac, so the Mac stays one entry. (For a separate entry, pass --creds %q.)\n", path)
 			}
 		}
+	}
+	opts.appPairing = !opts.connectorsOnly && os.Getenv(desktopAppEnv) == "" && inAppPairing(opts.creds) && fileExists(opts.creds)
+	if opts.appPairing {
+		app, err := checkAppPairing(opts.creds, opts.issuer)
+		if err != nil {
+			return err
+		}
+		if opts.cerea != "" && !sameCereaOrigin(opts.cerea, app.CereaOrigin) {
+			return fmt.Errorf("the Cerea app's pairing is for %s, not %s", app.CereaOrigin, opts.cerea)
+		}
+		// The address the app connects to, path included.
+		opts.cerea = app.CereaOrigin
 	}
 	if set["group"] && set["default-group"] {
 		return fmt.Errorf("--group and --default-group conflict: pin one group, or follow your Pystino default")
@@ -441,7 +455,6 @@ func runEnroll(args []string) error {
 	// Pairing again under a running agent would swap its credential out from
 	// under it (and leave two galopins refreshing different tokens).
 	unlockInstance, err := lockInstanceFor(opts.creds, "enroll", 0)
-	stoppedApp := false
 	if err != nil {
 		if !opts.appPairing {
 			return fmt.Errorf("%w -- enroll replaces its credential, so stop the agent first, then enroll again", err)
@@ -449,7 +462,11 @@ func runEnroll(args []string) error {
 		if unlockInstance, err = stopAppGalopin(opts.creds, err, opts.yes); err != nil {
 			return err
 		}
-		stoppedApp = true
+		defer func() {
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "note: the Cerea app's galopin was stopped: press Start in the app if this Mac stays offline.")
+			}
+		}()
 	}
 	defer unlockInstance()
 	if applyRecordedDefaults(&opts, set) {
@@ -470,11 +487,7 @@ func runEnroll(args []string) error {
 	if opts.connectorsOnly && set["engine"] && opts.engine != engineOpencode {
 		return fmt.Errorf("--connectors-only runs no coding agent: it conflicts with --engine %s", opts.engine)
 	}
-	err = enroll(context.Background(), &opts)
-	if err != nil && stoppedApp {
-		fmt.Fprintln(os.Stderr, "note: the Cerea app's galopin was stopped: press Start in the app to run it again.")
-	}
-	return err
+	return enroll(context.Background(), &opts)
 }
 
 // defaultEnrollClientID is the --client-id default: the id baked into both bundled IdPs.
@@ -797,7 +810,11 @@ func enroll(ctx context.Context, opts *enrollOptions) error {
 	}
 	account := ""
 	if opts.appPairing {
-		if account, err = appAccount(ctx, opts.creds, doc, issuer, opts.cerea); err != nil {
+		next := &credentials{Issuer: issuer, CereaOrigin: strings.TrimSuffix(opts.cerea, "/")}
+		if opts.appMachineID, err = appMachineID(opts.creds, next); err != nil {
+			return err
+		}
+		if account, err = appAccount(ctx, opts.creds, doc); err != nil {
 			return err
 		}
 	}
@@ -930,7 +947,15 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
 	// the machine id (see keepsMachineID).
 	keepID := !connectors && opts.cloud == nil && keepsMachineID(opts.creds, creds)
-	if err := saveCredentials(opts.creds, creds); err != nil {
+	if opts.appPairing {
+		// The app reads the credentials to know that this Mac runs coding agents, so
+		// they are written last (below): a failure before that leaves its pairing as it was.
+		if id, err := appMachineID(opts.creds, creds); err != nil {
+			return err
+		} else if id != opts.appMachineID {
+			return errors.New("this Mac was connected again in the Cerea app meanwhile, so nothing was changed: enroll again")
+		}
+	} else if err := saveCredentials(opts.creds, creds); err != nil {
 		return err
 	}
 	if connectors {
@@ -962,6 +987,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	}
 	if err := savePolicy(policyPathFor(opts.creds), pol); err != nil {
 		return err
+	}
+	if opts.appPairing {
+		if err := saveCredentials(opts.creds, creds); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, fileWritePolicySummary(pol))
@@ -1026,7 +1056,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	}
 	fmt.Fprintf(os.Stderr, "%s\n", billingStartupLine(creds))
 	if opts.appPairing {
-		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start there if this Mac stays offline), then confirm this computer in Cerea under Computers.\n")
+		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start there if this Mac stays offline), then confirm this computer in Cerea under Computers, or turn its coding agents on there if you had turned them off.\n")
 	} else {
 		fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
 		fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")

@@ -169,9 +169,26 @@ func authLogin(ctx context.Context, opts *authCommandOptions) error {
 	if useDevice {
 		fmt.Fprintln(os.Stderr, deviceFlowAnnouncement(doc))
 	}
+	app, account := inAppPairing(credsPath), ""
+	if app {
+		if err := appMidChange(credsPath); err != nil {
+			return err
+		}
+		if account, err = appAccount(ctx, credsPath, doc); err != nil {
+			return err
+		}
+	}
 	tokens, err := signIn(ctx, doc, rec.ClientID, useDevice, defaultDeviceHooks())
 	if err != nil {
 		return err
+	}
+	if app {
+		if err := checkSameAccount(ctx, doc, account, tokens); err != nil {
+			return err
+		}
+		if err := appMidChange(credsPath); err != nil {
+			return err
+		}
 	}
 
 	// The gateway verifies both the fresh token and the recorded billing

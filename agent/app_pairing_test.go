@@ -122,7 +122,7 @@ func runEnrollSaying(t *testing.T, args []string) (string, error) {
 func TestEnrollAddsAgentsToTheAppsPairing(t *testing.T) {
 	root, def := appMac(t)
 	srv := enrollServer(t, subJWT("u1"))
-	app := writePairing(t, filepath.Join(root, "galopin-abc123", "credentials.json"), modeConnectors, srv.URL, srv.URL+"/chat", subJWT("u1"))
+	app := writePairing(t, filepath.Join(root, "galopin-0123456789ab", "credentials.json"), modeConnectors, srv.URL, srv.URL+"/chat", subJWT("u1"))
 	dir := filepath.Dir(app)
 	pol := freshEnrollPolicy()
 	pol.Terminal = policy.TerminalDenied
@@ -141,6 +141,9 @@ func TestEnrollAddsAgentsToTheAppsPairing(t *testing.T) {
 	got, err := loadCredentials(app)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got.CereaOrigin != srv.URL+"/chat" {
+		t.Fatalf("the app's address was replaced: %q", got.CereaOrigin)
 	}
 	if got.Mode != "" || got.RefreshToken != "new-rt" || got.OpencodeConfig != filepath.Join(dir, "opencode.json") {
 		t.Fatalf("credentials: %+v", got)
@@ -223,7 +226,7 @@ func TestEnrollRefusesWhenTheAppsPairingCannotTakeAgents(t *testing.T) {
 		"two matches":   {mode: modeConnectors, two: true, want: "with --creds and the one you want"},
 		"has agents":    {mode: "", want: "already has coding agents"},
 		"other account": {mode: modeConnectors, sub: "someone-else", want: "another account"},
-		"other issuer":  {mode: modeConnectors, issuer: "https://idp.invalid", want: "is not one coding agents can be added to"},
+		"other issuer":  {mode: modeConnectors, issuer: "https://idp.invalid", want: "the Cerea app is signed in with"},
 		"app changing":  {mode: modeConnectors, want: "in the middle of changing"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -238,7 +241,7 @@ func TestEnrollRefusesWhenTheAppsPairingCannotTakeAgents(t *testing.T) {
 			}
 			apps := []string{writePairing(t, filepath.Join(root, "galopin", "credentials.json"), c.mode, issuer, srv.URL, subJWT(sub))}
 			if c.two {
-				apps = append(apps, writePairing(t, filepath.Join(root, "galopin-2", "credentials.json"), c.mode, issuer, srv.URL, subJWT(sub)))
+				apps = append(apps, writePairing(t, filepath.Join(root, "galopin-222222222222", "credentials.json"), c.mode, issuer, srv.URL, subJWT(sub)))
 			}
 			if name == "app changing" {
 				writeFileIn(t, filepath.Join(filepath.Dir(apps[0]), "before-switch", "credentials.json"), "{}")
@@ -267,7 +270,7 @@ func TestEnrollRefusesWhenTheAppsPairingCannotTakeAgents(t *testing.T) {
 // ignoreTerm it does not stop when asked.
 func holdLock(t *testing.T, creds string, ignoreTerm bool) (*exec.Cmd, <-chan error) {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestAppLockHolder$")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAppLockHolder$", "run", "--creds", creds)
 	cmd.Env = append(os.Environ(), "GALOPIN_APP_HOLDER="+creds, "GALOPIN_APP_IGNORE="+strconv.FormatBool(ignoreTerm))
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -469,7 +472,7 @@ func TestLaterCommandsUseTheAppsAgentPairing(t *testing.T) {
 	appPairingDir = func() string { return root }
 
 	// Two app pairings with agents: neither.
-	writePairing(t, filepath.Join(root, "galopin-2", "credentials.json"), "", "https://idp.invalid", "https://cerea.invalid", "at")
+	writePairing(t, filepath.Join(root, "galopin-222222222222", "credentials.json"), "", "https://idp.invalid", "https://cerea.invalid", "at")
 	wantResolved(def)
 }
 
@@ -547,12 +550,110 @@ func TestEnrollAsksTheSignInServerForTheAccount(t *testing.T) {
 	}
 }
 
-func TestRunAndServeLeaveTheAppsPairingToTheApp(t *testing.T) {
+// A pairing the app has set aside after a disconnect is not the app's any more.
+func TestEnrollIgnoresAPairingTheAppSetAside(t *testing.T) {
+	root, def := appMac(t)
+	srv := enrollServer(t, subJWT("u1"))
+	aside := writePairing(t, filepath.Join(root, "galopin.unpaired-1700000000000", "credentials.json"), "", srv.URL, srv.URL, subJWT("u1"))
+	writePairing(t, filepath.Join(root, "galopin-0123456789ab.unpaired-1700000000000", "credentials.json"), modeConnectors, srv.URL, srv.URL, subJWT("u1"))
+	if p, err := resolveCredsPath(); err != nil || p != def {
+		t.Fatalf("resolve = %q %v", p, err)
+	}
+	before := snapshot(t, filepath.Dir(aside))
+	live := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, subJWT("u1"))
+	if out, err := runEnrollSaying(t, appEnrollArgs(srv, srv.URL)); err != nil {
+		t.Fatalf("enroll: %v\n%s", err, out)
+	}
+	if p, err := resolveCredsPath(); err != nil || p != live {
+		t.Fatalf("resolve = %q %v", p, err)
+	}
+	sameSnapshot(t, filepath.Dir(aside), before)
+}
+
+// A failure before the end leaves the app's pairing connectors-only, so enroll can be run again.
+func TestAFailedEnrollLeavesTheAppsPairing(t *testing.T) {
 	root, _ := appMac(t)
+	srv := enrollServer(t, subJWT("u1"))
+	app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, subJWT("u1"))
+	before := readFile(t, app)
+	blocked := filepath.Join(writeFile(t, filepath.Join(t.TempDir(), "file"), ""), "opencode.json")
+	if out, err := runEnrollSaying(t, appEnrollArgs(srv, "--output", blocked)); err == nil {
+		t.Fatalf("enroll wrote below a file:\n%s", out)
+	}
+	if readFile(t, app) != before {
+		t.Fatal("the credentials changed")
+	}
+	if out, err := runEnrollSaying(t, appEnrollArgs(srv)); err != nil {
+		t.Fatalf("second enroll: %v\n%s", err, out)
+	}
+}
+
+// The user may use the app while the browser is open.
+func TestEnrollLooksAgainAfterTheSignIn(t *testing.T) {
+	for name, c := range map[string]struct {
+		meanwhile func(t *testing.T, dir string)
+		want      string
+	}{
+		"disconnected":    {func(t *testing.T, dir string) { _ = os.Rename(dir, dir+".unpaired-1") }, "cannot be added"},
+		"connected again": {func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, machineIDFileName), "other\n") }, "connected again"},
+		"changing": {func(t *testing.T, dir string) {
+			writeFileIn(t, filepath.Join(dir, "before-switch", "credentials.json"), "{}")
+		}, "in the middle of changing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := appMac(t)
+			srv := enrollServer(t, subJWT("u1"))
+			app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, subJWT("u1"))
+			before := readFile(t, app)
+			inner := srv.Config.Handler
+			srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/token" {
+					c.meanwhile(t, filepath.Dir(app))
+				}
+				inner.ServeHTTP(w, r)
+			})
+			_, err := runEnrollSaying(t, appEnrollArgs(srv, srv.URL))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want %q", err, c.want)
+			}
+			if name == "disconnected" {
+				if fileExists(app) {
+					t.Fatal("the pairing was made again")
+				}
+			} else if readFile(t, app) != before {
+				t.Fatal("the credentials changed")
+			}
+		})
+	}
+}
+
+// Naming the app's file with --creds has the same protections.
+func TestTheAppsPairingByNameIsProtectedToo(t *testing.T) {
+	root, _ := appMac(t)
+	srv := enrollServer(t, subJWT("someone-else"))
+	app := writePairing(t, filepath.Join(root, "galopin", "credentials.json"), modeConnectors, srv.URL, srv.URL, subJWT("u1"))
+	before := snapshot(t, filepath.Dir(app))
+	if _, err := runEnrollSaying(t, appEnrollArgs(srv, "--creds", app)); err == nil || !strings.Contains(err.Error(), "another account") {
+		t.Fatalf("enroll: %v", err)
+	}
+	if err := runAuth([]string{"login", "--device", "--creds", app}); err == nil || !strings.Contains(err.Error(), "another account") {
+		t.Fatalf("auth login: %v", err)
+	}
+	sameSnapshot(t, filepath.Dir(app), before)
+}
+
+func TestRunAndServeLeaveTheAppsPairingToTheApp(t *testing.T) {
+	root, def := appMac(t)
 	writePairing(t, filepath.Join(root, "galopin", "credentials.json"), "", "https://idp.invalid", "https://cerea.invalid", "at")
-	for name, run := range map[string]func([]string) error{"run": runRun, "serve": runServe} {
-		if err := run(nil); !errors.Is(err, errAppRunsGalopin) {
-			t.Errorf("%s: %v", name, err)
+	for _, revoked := range []bool{false, true} {
+		if revoked {
+			writePairing(t, def, "", "https://idp.invalid", "https://cerea.invalid", "at")
+			writeFile(t, filepath.Join(filepath.Dir(def), revokedMarkerFileName), "app-machine\n")
+		}
+		for name, run := range map[string]func([]string) error{"run": runRun, "serve": runServe} {
+			if err := run(nil); !errors.Is(err, errAppRunsGalopin) {
+				t.Errorf("%s, revoked %v: %v", name, revoked, err)
+			}
 		}
 	}
 	out, err := captureStdout(t, func() error { return runStatus(nil) })
