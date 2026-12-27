@@ -184,6 +184,7 @@ describe("NotificationSettings", () => {
 		await expect.poll(() => container.textContent).toContain("Could not save that.");
 		expect(must(switches(container)[4]).getAttribute("aria-checked")).toBe("false");
 		expect(saveNote.visible).toBe(false);
+		expect(saveNote.failed).toBe(true);
 	});
 
 	it.each([
@@ -198,6 +199,7 @@ describe("NotificationSettings", () => {
 		await expect.poll(() => container.textContent).toContain("Could not save that.");
 		expect(must(switches(container)[4]).getAttribute("aria-checked")).toBe("false");
 		expect(saveNote.visible).toBe(false);
+		expect(saveNote.failed).toBe(true);
 	});
 
 	it("lists devices, marks this one, and removes one", async () => {

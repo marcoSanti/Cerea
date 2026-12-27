@@ -177,6 +177,8 @@
 			return;
 		}
 		view.events[event] = kept[event] ?? !on;
+		// Also beside the title: on a phone the sentence under the last card can be out of sight.
+		saveNote.fail();
 		notice = { kind: "error", text: m["settings.notifications.notice.save_failed"]() };
 	}
 
