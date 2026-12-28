@@ -1039,6 +1039,10 @@
 			}
 		}
 	],
+	"code.view.artifacts": "Artefatti",
+	"code.view.artifacts_title": "I file che questo agente ti ha mostrato",
+	"code.view.artifacts_empty": "Ancora nessun file mostrato",
+	"code.view.artifacts_empty_detail": "I file che l'agente ti mostra compaiono qui.",
 	"code.view.changes": "Modifiche",
 	"code.view.changes_label": "Modifiche dell'agente",
 	"code.view.changes_title": "I file modificati da questo agente, come diff",

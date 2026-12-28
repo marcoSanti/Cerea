@@ -1087,6 +1087,10 @@
 			}
 		}
 	],
+	"code.view.artifacts": "[Áŕťíƒáćťś]",
+	"code.view.artifacts_title": "[Ƒíľéś ťȟíś áǧéńť śȟóŵéď ýóú]",
+	"code.view.artifacts_empty": "[Ńóťȟíńǧ śȟóŵń ýéť]",
+	"code.view.artifacts_empty_detail": "[Ƒíľéś ťȟé áǧéńť śȟóŵś ýóú áþþéáŕ ȟéŕé.]",
 	"code.view.changes": "[Ćȟáńǧéś]",
 	"code.view.changes_label": "[Áǧéńť ćȟáńǧéś]",
 	"code.view.changes_title": "[Ƒíľéś ťȟíś áǧéńť ćȟáńǧéď, áś ďíƒƒś]",

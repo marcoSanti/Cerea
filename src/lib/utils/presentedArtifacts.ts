@@ -7,6 +7,7 @@ import {
 import {
 	artifactKindOfPresented,
 	presentedCodeLanguage,
+	presentedKindOfPath,
 	presentedName,
 	type PresentedFile,
 } from "#lib/utils/presentedFile.ts";
@@ -55,6 +56,35 @@ export interface PresentedCopyText {
 
 /** The key of a copied version's text: the artifact and the bytes. */
 export const copyKey = (artifactId: string, sha256: string) => `${artifactId}:${sha256}`;
+
+/**
+ * The files Cerea kept whose show is not in the transcript on the page (an earlier part of a long
+ * session that is not loaded, or one the computer no longer has), newest first, as shown files, so
+ * that a session's Artifacts view lists and opens them too.
+ */
+export function keptOnlyFiles(
+	shown: PresentedFile[],
+	copies: Record<string, AgentArtifact | undefined>
+): PresentedFile[] {
+	const paths = new Set(shown.map((p) => p.path));
+	const kept: { at: string; file: PresentedFile }[] = [];
+	for (const copy of Object.values(copies)) {
+		const last = copy?.versions.at(-1);
+		if (!copy || !last || paths.has(copy.path)) continue;
+		const callId = copy.versions.flatMap((v) => callIdsOf(v)).at(-1);
+		kept.push({
+			at: last.createdAt,
+			file: {
+				callId: callId ?? `kept:${copy.id}`,
+				path: copy.path,
+				kind: presentedKindOfPath(copy.path),
+				size: last.size,
+				revision: last.revision ?? last.id,
+			},
+		});
+	}
+	return kept.sort((a, b) => b.at.localeCompare(a.at)).map((k) => k.file);
+}
 
 /** The artifact identifier of a shown file: one per path, whatever the call. */
 export const presentedIdentifier = (path: string) => `show:${path}`;

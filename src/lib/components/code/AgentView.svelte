@@ -132,6 +132,7 @@
 	import {
 		buildPresentedFileRegistry,
 		buildPresentedRegistry,
+		keptOnlyFiles,
 	} from "#lib/utils/presentedArtifacts.ts";
 	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
 	import { agentEditCheck, AgentEditRefused, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
@@ -153,6 +154,7 @@
 	import CodeConfirmDialog from "./CodeConfirmDialog.svelte";
 	import CodeFiles from "./CodeFiles.svelte";
 	import CodeTerminals from "./CodeTerminals.svelte";
+	import CodeArtifacts from "#lib/components/code/CodeArtifacts.svelte";
 	import CodeTasks from "./CodeTasks.svelte";
 	import { latestPlan, planIsActive, planKey, planProgress } from "#lib/utils/codeTasks.ts";
 	import AskQuestion from "#lib/components/chat/AskQuestion.svelte";
@@ -402,9 +404,14 @@
 			? new PresentedFilesStore(deviceId, presentedWorkspaceId, agentId)
 			: null
 	);
+	/** Those, after the ones only Cerea's copies still tell of: what the Artifacts view lists. */
+	let sessionFiles = $derived([
+		...(presentedOffered ? keptOnlyFiles(shownFiles, presentedStore?.copies ?? {}) : []).reverse(),
+		...shownFiles,
+	]);
 	let presentedRegistry = $derived(
 		buildPresentedRegistry(
-			shownFiles,
+			sessionFiles,
 			presentedStore?.live ?? {},
 			presentedStore?.kept,
 			deviceOffline && presentedStore?.copiesRead === true
@@ -412,7 +419,7 @@
 	);
 	/** Images, PDFs and Office files Cerea kept a copy of: the chat's file view opens them. */
 	let presentedFileRegistry = $derived(
-		buildPresentedFileRegistry(shownFiles, presentedStore?.kept)
+		buildPresentedFileRegistry(sessionFiles, presentedStore?.kept)
 	);
 	/** A kept file's version is served from Cerea's copy, by its artifact and version. */
 	function presentedFileUrl(version: { name: string; sha256: string }): string | undefined {
@@ -476,7 +483,7 @@
 			return presentedStore.saveEdit(pathOf(identifier), content, session, baseVersionId);
 		},
 		async reload(identifier) {
-			const shown = [...shownFiles].reverse().find((p) => `show:${p.path}` === identifier);
+			const shown = [...sessionFiles].reverse().find((p) => `show:${p.path}` === identifier);
 			if (shown) await presentedStore?.refresh(shown);
 		},
 	};
@@ -498,6 +505,12 @@
 		if (!store || skipMachineFetches || !shownKey) return;
 		untrack(() => void store.sync(shownFiles));
 	});
+	// The Artifacts view also lists what Cerea kept, so it needs the copies with nothing on the page.
+	$effect(() => {
+		const store = presentedStore;
+		if (store && sidePane.open && sidePane.view === "artifacts")
+			untrack(() => void store.loadCopies());
+	});
 	// Opening the panel (or clicking the card again) refreshes that file: a file the
 	// agent rewrote since shows its current version, with the "changed" note.
 	$effect(() => {
@@ -505,7 +518,7 @@
 		void sidePane.revealNonce;
 		const id = sidePane.open && sidePane.view === "artifact" ? sidePane.identifier : null;
 		if (!store || !id?.startsWith("show:") || skipMachineFetches) return;
-		const wanted = untrack(() => [...shownFiles].reverse().find((p) => `show:${p.path}` === id));
+		const wanted = untrack(() => [...sessionFiles].reverse().find((p) => `show:${p.path}` === id));
 		// Then the first open keeps a copy in Cerea (ADR 0150 item 3), after the computer's file
 		// was read, so a page's files are known.
 		if (wanted) untrack(() => void store.refresh(wanted).then(() => store.openCopy(wanted)));
@@ -517,7 +530,7 @@
 		const id = sidePane.open && sidePane.view === "artifact" ? sidePane.identifier : null;
 		const pinned = sidePane.version;
 		if (!store || !id?.startsWith("show:")) return;
-		const wanted = untrack(() => [...shownFiles].reverse().find((p) => `show:${p.path}` === id));
+		const wanted = untrack(() => [...sessionFiles].reverse().find((p) => `show:${p.path}` === id));
 		if (!wanted) return;
 		void store.loadCopies();
 		// Read here, not after the load: a copy made by this open lands in `copies` and re-runs this.
@@ -1644,6 +1657,15 @@
 				reason: terminalVetoed ? m["code.view.terminal_vetoed"]() : undefined,
 			});
 		}
+		if (presentedOffered) {
+			items.push({
+				id: "artifacts",
+				word: m["code.view.artifacts"](),
+				label: m["code.view.artifacts"](),
+				title: m["code.view.artifacts_title"](),
+				pressed: sidePane.open && sidePane.view === "artifacts",
+			});
+		}
 		return items;
 	});
 	/** The panels sheet shows "Changes 3": read the count when it opens. */
@@ -1660,6 +1682,7 @@
 			reviewMessageId = null;
 			sidePane.toggleDiff();
 		} else if (id === "files") sidePane.toggleFiles();
+		else if (id === "artifacts") sidePane.toggleArtifacts();
 		else sidePane.toggleTerminal();
 	}
 
@@ -2309,6 +2332,10 @@
 		{:else if sidePane.open && sidePane.view === "terminal" && terminalOffered && !terminalVetoed && (workspace?.id ?? workspaceId)}
 			<SidePane label={m["code.view.terminal"]()} title={m["code.view.terminal"]()}>
 				<CodeTerminals {deviceId} workspaceId={(workspace?.id ?? workspaceId) as string} />
+			</SidePane>
+		{:else if sidePane.open && sidePane.view === "artifacts" && presentedOffered && presentedStore}
+			<SidePane label={m["code.view.artifacts"]()} title={m["code.view.artifacts"]()}>
+				<CodeArtifacts files={sessionFiles} store={presentedStore} />
 			</SidePane>
 		{/if}
 	</div>

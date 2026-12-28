@@ -1027,6 +1027,10 @@
 			}
 		}
 	],
+	"code.view.artifacts": "Artifacts",
+	"code.view.artifacts_title": "Files this agent showed you",
+	"code.view.artifacts_empty": "Nothing shown yet",
+	"code.view.artifacts_empty_detail": "Files the agent shows you appear here.",
 	"code.view.changes": "Changes",
 	"code.view.changes_label": "Agent changes",
 	"code.view.changes_title": "Files this agent changed, as diffs",

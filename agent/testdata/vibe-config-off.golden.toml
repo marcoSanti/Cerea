@@ -33,6 +33,9 @@ permission = "never"
 
 [tools.galopin_ask_user]
 permission = "always"
+
+[tools.galopin_show_user]
+permission = "always"
 [[providers]]
 name = "galopin"
 api_base = "http://127.0.0.1:41871/v1"

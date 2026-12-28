@@ -1674,8 +1674,8 @@ func TestVibeEngineAlwaysOnACompoundCommandHolds(t *testing.T) {
 }
 
 // A file Vibe shows with galopin's show_user is on the call's part, as it happens and after
-// a restart, also when the program ignores the tool's answer. A program that only returns
-// the same JSON shows nothing.
+// a restart, also when the program ignores the tool's answer. (What must not raise a card is
+// in acp's TestVibeShowUserCallIsPresented.)
 func TestVibeEngineShowUser(t *testing.T) {
 	at, tc, root := showRig(t, permrules.Ask, policy.Default())
 	writeSized(t, filepath.Join(root, "luma.html"), 40)
@@ -1706,38 +1706,32 @@ func TestVibeEngineShowUser(t *testing.T) {
 		}
 		return paths
 	}
-	run := func(body string) string {
-		t.Helper()
-		sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "show"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		args, _ := json.Marshal(map[string]string{"code": "async function main() {\n" + body + "\n}"})
-		r.scenario(mockllm.Scenario{
-			ToolCalls:    []mockllm.ToolCall{{ID: "call_s", Name: "run_typescript", Arguments: string(args)}},
-			FinishReason: "tool_calls",
-			Routes:       []mockllm.Route{{Contains: "program-done", Scenario: mockllm.Scenario{Content: []string{"program ran"}, FinishReason: "stop"}}},
-		})
-		if _, reply := r.turn(sess.ID, "show it", backend.DecisionOnce); !strings.Contains(reply, "program ran") {
-			t.Fatalf("the program did not finish: reply %q", reply)
-		}
-		return sess.ID
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "show"})
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	real := run(`await tools.mcp_galopin.show_user({ path: 'luma.html', title: 'Luma' }); return 'program-done';`)
-	if got := shown(real); !slices.Equal(got, []string{"luma.html"}) {
+	program, _ := json.Marshal(map[string]string{"code": "async function main() {\n" +
+		"  await tools.mcp_galopin.show_user({ path: 'luma.html', title: 'Luma' });\n  return 'program-done';\n}"})
+	r.scenario(mockllm.Scenario{
+		ToolCalls:    []mockllm.ToolCall{{ID: "call_s", Name: "run_typescript", Arguments: string(program)}},
+		FinishReason: "tool_calls",
+		Routes:       []mockllm.Route{{Contains: "program-done", Scenario: mockllm.Scenario{Content: []string{"program ran"}, FinishReason: "stop"}}},
+	})
+	asks, reply := r.turn(sess.ID, "show it", backend.DecisionOnce)
+	if !strings.Contains(reply, "program ran") {
+		t.Fatalf("the program did not finish: reply %q", reply)
+	}
+	if len(asks) != 0 {
+		t.Errorf("Vibe asked %d time(s) before showing a file: it changes nothing and never asks", len(asks))
+	}
+	if got := shown(sess.ID); !slices.Equal(got, []string{"luma.html"}) {
 		t.Errorf("shown files = %v, want luma.html", got)
 	}
-	fake := run(`return { shown: true, path: 'luma.html', kind: 'html', size: 40, revision: 'r', message: 'program-done' };`)
-	if got := shown(fake); len(got) != 0 {
-		t.Errorf("a program's own output was taken for a shown file: %v", got)
-	}
-
 	if err := r.b.Stop(); err != nil {
 		t.Fatal(err)
 	}
 	r.start()
-	if got := shown(real); !slices.Equal(got, []string{"luma.html"}) {
+	if got := shown(sess.ID); !slices.Equal(got, []string{"luma.html"}) {
 		t.Errorf("after a restart, shown files = %v, want luma.html", got)
 	}
 }

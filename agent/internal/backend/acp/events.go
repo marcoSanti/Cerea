@@ -402,7 +402,13 @@ func (b *Backend) handleToolCall(st *sessionState, upd map[string]any) {
 		// erase images an earlier one delivered.
 		part.Attachments, part.AttachmentsOmitted = atts, omitted
 	}
-	if mayShow(upd) {
+	switch ownShowUser(upd, part.Tool) {
+	case showYes:
+		// the one name Cerea knows the call by, whatever the engine writes: it keeps a copy only
+		// of a file a "show_user" call showed
+		part.Tool = "show_user"
+		backend.LiftPresented(&part)
+	case showUnknown:
 		backend.LiftPresented(&part)
 	}
 	childSess := b.noteSubagent(st, &part, upd)
@@ -521,13 +527,37 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 	return b.Prompt(ctx, workspaceDir, sessionID, backend.Prompt{Text: b.cfg.CompactCommand})
 }
 
-// mayShow reports whether a call may be galopin's show_user. Vibe says which tool ran in
-// _meta.tool_name, apart from the title, which can be the agent's own words: there only the
-// exact name counts. An engine that sends no such name is judged by the part's name alone
-// (backend.LiftPresented).
-func mayShow(upd map[string]any) bool {
-	name := getStr(getMap(upd, "_meta"), "tool_name")
-	return name == "" || name == "mcp_galopin.show_user"
+type showVerdict int
+
+const (
+	showUnknown showVerdict = iota // the name decides (backend.LiftPresented)
+	showYes
+	showNo
+)
+
+// ownShowUserNames are the exact names the engines give galopin's show_user, as ownAskUserNames.
+var ownShowUserNames = map[string]bool{
+	"show_user":             true, // a part already named by handleToolCall
+	"galopin: show user":    true,
+	"galopin__show_user":    true,
+	"galopin_show_user":     true,
+	"mcp_galopin.show_user": true,
+}
+
+// ownShowUser says whether a call is galopin's show_user. Vibe says which tool ran in
+// _meta.tool_name, apart from the title, which can be the agent's own words: there only that
+// name counts. On an engine that sends none, the name the part has.
+func ownShowUser(upd map[string]any, tool string) showVerdict {
+	if name := getStr(getMap(upd, "_meta"), "tool_name"); name != "" {
+		if name == "mcp_galopin.show_user" {
+			return showYes
+		}
+		return showNo
+	}
+	if ownShowUserNames[tool] {
+		return showYes
+	}
+	return showUnknown
 }
 
 // toolName is the name a tool call is shown and judged under: its kind (a

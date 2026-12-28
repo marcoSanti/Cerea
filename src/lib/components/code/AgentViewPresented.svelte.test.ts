@@ -1111,3 +1111,78 @@ describe("editing a copy and writing it back to the computer (ADR 0150 item 4)",
 		expect(cerea.edits).toHaveLength(1);
 	});
 });
+
+describe("the session's Artifacts view", () => {
+	const kept = (path: string) => ({
+		id: "art1",
+		path,
+		versions: [
+			{
+				id: "v1",
+				size: 10,
+				type: "text/markdown",
+				author: "agent",
+				createdAt: "2026-12-01T00:00:00Z",
+				revision: "r0",
+				callId: "call_old",
+				callIds: ["call_old"],
+				changedSinceShown: false,
+				files: [],
+				web: { sha256: "a".repeat(64) },
+			},
+		],
+	});
+
+	it("lists what the agent showed and what only Cerea still has, and opens a row", async () => {
+		stubCerea();
+		cerea.list = [kept("old/notes.md")];
+		const screen = await mount();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Artifacts", exact: true }));
+		await vi.waitFor(() =>
+			expect(
+				[...document.querySelectorAll('[data-testid="code-artifact"]')].map((row) =>
+					row.querySelector("button")?.getAttribute("aria-label")
+				)
+			).toEqual(["Open Quarterly report in panel", "Open notes.md in panel"])
+		);
+		await press(screen.getByRole("button", { name: "Open Quarterly report in panel" }));
+		await vi.waitFor(() => expect(sidePane.view).toBe("artifact"));
+		expect(sidePane.identifier).toBe("show:out/report.html");
+		sidePane.back();
+		await vi.waitFor(() => expect(sidePane.view).toBe("artifacts"));
+		await press(screen.getByRole("button", { name: "Open notes.md in panel" }));
+		await vi.waitFor(() => expect(sidePane.identifier).toBe("show:old/notes.md"));
+	});
+
+	it("says so when nothing was shown", async () => {
+		stubCerea();
+		const screen = await mount();
+		await arrive([]);
+		await press(screen.getByRole("button", { name: "Artifacts", exact: true }));
+		await expect.element(screen.getByText("Nothing shown yet")).toBeVisible();
+	});
+
+	it("says when Cerea's copies cannot be read, and still lists what was shown", async () => {
+		vi.stubGlobal("fetch", async () => new Response("no", { status: 500 }));
+		const screen = await mount();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Artifacts", exact: true }));
+		await expect.element(screen.getByText("Could not load the artifacts.")).toBeVisible();
+		await expect
+			.element(screen.getByRole("button", { name: "Open Quarterly report in panel" }))
+			.toBeVisible();
+		stubCerea();
+		await press(screen.getByRole("button", { name: "Retry", exact: true }));
+		await expect.element(screen.getByText("Could not load the artifacts.")).not.toBeInTheDocument();
+	});
+
+	it("is not offered where files cannot be shown", async () => {
+		const screen = await mount(false);
+		await arrive([]);
+		await expect.element(screen.getByRole("button", { name: "Tasks", exact: true })).toBeVisible();
+		await expect
+			.element(screen.getByRole("button", { name: "Artifacts", exact: true }))
+			.not.toBeInTheDocument();
+	});
+});

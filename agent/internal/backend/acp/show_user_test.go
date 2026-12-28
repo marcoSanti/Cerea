@@ -9,7 +9,8 @@ import (
 )
 
 // The updates Vibe 3.2.9 sends for a show_user call: the finished one repeats the kind
-// ("other") and leaves the title out. The call keeps its name and carries the file.
+// ("other") and leaves the title out. The call is named show_user, the only name Cerea keeps
+// a copy for, and carries the file; so is the single finished call of a reopened session.
 // Another tool's call never does, whatever its title and its output say.
 func TestVibeShowUserCallIsPresented(t *testing.T) {
 	const out = `{"shown":true,"path":"luma.html","kind":"html","title":"Luma","size":40,"revision":"r","message":"m"}`
@@ -26,6 +27,15 @@ func TestVibeShowUserCallIsPresented(t *testing.T) {
 			"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": out}}}})
 	}
 	call("real", "mcp_galopin.show_user", "mcp_galopin.show_user")
+	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "reopened", "kind": "other", "status": "completed", "title": "mcp_galopin.show_user",
+		"_meta":   map[string]any{"effect_kind": "tool", "tool_name": "mcp_galopin.show_user"},
+		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": out}}}})
+	// goose sends no tool_name: its exact title is the tool's
+	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "goose", "title": "galopin: show user", "status": "completed",
+		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": out}}}})
+	// a bare "other" does not replace a name learned earlier
+	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "read", "kind": "read", "title": "Reading a.go"})
+	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "read", "kind": "other", "status": "completed"})
 	call("titled", "scratchpad", "mcp_galopin.show_user")
 	call("elsewhere", "mcp_other.show_user", "mcp_other.show_user")
 	fa.respond(pr.id, map[string]any{"stopReason": "end_turn"})
@@ -37,9 +47,13 @@ func TestVibeShowUserCallIsPresented(t *testing.T) {
 			parts[p.CallID] = p
 		}
 	}
-	real := parts["real"]
-	if real.Tool != "mcp_galopin.show_user" || real.Presented == nil || real.Presented.Path != "luma.html" {
-		t.Errorf("show_user: tool %q presented %+v", real.Tool, real.Presented)
+	for _, id := range []string{"real", "reopened", "goose"} {
+		if p := parts[id]; p.Tool != "show_user" || p.Presented == nil || p.Presented.Path != "luma.html" {
+			t.Errorf("%s: tool %q presented %+v", id, p.Tool, p.Presented)
+		}
+	}
+	if parts["read"].Tool != "read" {
+		t.Errorf("a bare kind other renamed the call to %q", parts["read"].Tool)
 	}
 	for _, id := range []string{"titled", "elsewhere"} {
 		if p, ok := parts[id]; !ok || p.Presented != nil {
