@@ -1137,6 +1137,10 @@
 					"required": [
 						"state"
 					]
+				},
+				"pairingCode": {
+					"type": "string",
+					"maxLength": 128
 				}
 			},
 			"required": [

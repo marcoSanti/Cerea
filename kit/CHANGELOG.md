@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **A computer paired with the command from Pair a computer needs no Confirm.** The command carries a one-time code from your own sign-in: it works once, for 15 minutes, and only for your account, so do not share it. A computer enrolled another way, or whose galopin starts after the 15 minutes, still waits for **Confirm**. Update galopin for this (the command installs the current one). Apps that ship galopin can ask `POST /api/v3/computers/pairing-code` and pass the code in `GALOPIN_PAIR_CODE`.
+
 ## v0.104.0 — 2026-12-28
 
 Pins: Cerea `0.104.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.

@@ -220,9 +220,17 @@ recorded issuer, gateway, Cerea origin, client id, billing group, port
 and opencode.json path are the defaults, so only the login is asked again;
 a flag you pass still wins. The group is asked only when the recorded one is
 no longer billable. A new machine id is minted, so Cerea shows the machine as
-a new device (a coding-agent machine waits for your Confirm in the chat; a
-connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
+a new device (a coding-agent machine waits for your Confirm in the chat unless
+it was enrolled with a pairing code; a connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
 re-enroll: run 'galopin models refresh'.
+
+Environment:
+  GALOPIN_PAIR_CODE  The one-time code from the command under "Pair a computer".
+               A coding-agent computer enrolled with it needs no confirmation if
+               galopin starts within 15 minutes of when the command was shown.
+               It is kept beside the credentials until 'run' has sent it. It is
+               not an option, because other users of this computer can read
+               command lines.
 
 On a Mac where the Cerea app is paired and galopin's own folder is not, enroll
 without --creds adds coding agents to the app's entry for this Mac.
@@ -296,6 +304,8 @@ type enrollOptions struct {
 	appPairing bool
 	// appMachineID is that pairing's machine id when enroll began.
 	appMachineID string
+	// pairCode is GALOPIN_PAIR_CODE, taken out of the environment (pair_code.go).
+	pairCode string
 	// set holds the flag names given on the command line. When non-nil the
 	// policy is the existing one (base) with only those options changed
 	// (re-enrolling keeps every setting you did not pass); nil (a test calling
@@ -383,7 +393,8 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 }
 
 func runEnroll(args []string) error {
-	opts := enrollOptions{}
+	// First, before anything can start a child process.
+	opts := enrollOptions{pairCode: takePairCode()}
 	fs, noDiscover := newEnrollFlagSet(&opts)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -1008,6 +1019,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		return err
 	}
 	if connectors {
+		savePairCode(opts.creds, "")
 		return finishConnectorsEnroll(opts)
 	}
 	if goose {
@@ -1085,7 +1097,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			fmt.Fprintf(os.Stderr, "warning: the default workspace was not created (%v): add one in the panel\n", err)
 		}
 	} else if keepID {
-		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents, and asks you to confirm it under Computers.")
+		asks := ", and asks you to confirm it under Computers."
+		if opts.pairCode != "" {
+			asks = "."
+		}
+		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents"+asks)
 	} else if _, err := rotateMachineID(filepath.Dir(opts.creds)); err != nil {
 		return fmt.Errorf("minting a new machine id: %w", err)
 	}
@@ -1112,7 +1128,14 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 	fmt.Fprintf(os.Stderr, "%s\n", billingStartupLine(creds))
-	if opts.appPairing {
+	// Last, so that a failed enrolment leaves no code.
+	paired := savePairCode(opts.creds, opts.pairCode)
+	if opts.appPairing && paired {
+		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start or Try Again there if this Mac stays offline). %s If you had turned its coding agents off, turn them on there.\n", pairCodeNote)
+	} else if paired {
+		fmt.Fprintf(os.Stderr, "next: run 'galopin run'. %s\n", pairCodeNote)
+		fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")
+	} else if opts.appPairing {
 		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start or Try Again there if this Mac stays offline), then confirm this computer in Cerea under Computers, or turn its coding agents on there if you had turned them off.\n")
 	} else {
 		fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")

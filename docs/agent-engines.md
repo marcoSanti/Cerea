@@ -195,7 +195,8 @@ machines have no keyring.
 
 3. Start galopin again with `galopin run` or `galopin service install`, which also
    restarts a service that is running. Give any options you had after `--` again.
-4. In the panel, click **Confirm this computer** if it is pending. Then start a
+4. In the panel, click **Confirm this computer** if it is pending (a computer
+   paired with the command from **Pair a computer** is not). Then start a
    **New session** on it and pick a model marked **(your Mistral account)** in the
    model picker. Your gateway's model stays the default.
 

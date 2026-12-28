@@ -160,6 +160,8 @@ export interface FakeMachineOptions {
 	/** MCP servers this machine serves (§10): `mcp.list/open/close/login/loginComplete` and the
 	 * `mcp` frames are answered for them. A connectors machine also sets `machine.mode`. */
 	mcp?: FakeMcpOptions;
+	/** hello.pairingCode (§4): a one-time code from the user's own Cerea. */
+	pairingCode?: string;
 }
 
 /** One MCP server a fake machine serves (PROTOCOL.md §10): a real SDK server behind each open
@@ -319,6 +321,7 @@ export class FakeMachine {
 			...(this.options.machine ? { machine: this.options.machine } : {}),
 			policy: this.options.policy ?? DEFAULT_POLICY,
 			credential: { state: this.options.credentialState ?? "ok" },
+			...(this.options.pairingCode ? { pairingCode: this.options.pairingCode } : {}),
 		};
 		const welcome = new Promise<{ deviceId: string; status: "pending" | "paired" }>((resolve) => {
 			this.welcomeResolvers.push(resolve);

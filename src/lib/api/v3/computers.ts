@@ -213,7 +213,7 @@ const computer = z
 		pending: z
 			.boolean()
 			.describe(
-				"It waits for the user's confirmation. For a computer with coding agents (`agents.used`) that is a click in the web interface: open `<issuer>/code` in the browser, with `issuer` from the discovery document, and the `computer` event tells when it is done."
+				"It waits for the user's confirmation. For a computer with coding agents (`agents.used`) that is a click in the web interface: open `<issuer>/code` in the browser, with `issuer` from the discovery document, and the `computer` event tells when it is done. An app that ships galopin avoids the wait by giving galopin a pairing code (`POST /computers/pairing-code`)."
 			),
 		enrollAgain: openEnum(["issuer_changed", "revoked"])
 			.nullable()
@@ -309,12 +309,27 @@ export const confirmComputerEndpoint = defineEndpoint({
 	method: "POST",
 	path: "/api/v3/computers/confirm",
 	summary:
-		"Confirm a waiting computer: the user's own proof that it is theirs. A computer with coding agents is confirmed only in the web interface: an app gets `confirm_in_browser`, and opens `<issuer>/code` in the browser instead.",
+		"Confirm a waiting computer: the user's own proof that it is theirs. A computer with coding agents is confirmed only in the web interface: an app gets `confirm_in_browser`, and opens `<issuer>/code` in the browser instead. An app that ships galopin avoids the wait by giving galopin a pairing code (`POST /computers/pairing-code`).",
 	recentSignIn: true,
 	body: ref,
 	maxBodyBytes: 4096,
 	errors: ["forbidden", "not_found", "confirm_in_browser", "computer_not_pending"],
 	response: computer,
+});
+
+export const createPairingCodeEndpoint = defineEndpoint({
+	...common,
+	name: "createPairingCode",
+	method: "POST",
+	path: "/api/v3/computers/pairing-code",
+	summary:
+		"A one-time code that pairs a computer with coding agents with no Confirm: hand it to galopin in the environment variable `GALOPIN_PAIR_CODE` when it enrolls. It works once, for 15 minutes, for a computer signed in as this user. `forbidden`: coding agents are not available to the user.",
+	recentSignIn: true,
+	errors: ["forbidden", "not_found"],
+	response: z.object({
+		code: z.string().describe("A secret: do not log it or store it."),
+		expiresAt: z.string(),
+	}),
 });
 
 export const upgradeComputerEndpoint = defineEndpoint({

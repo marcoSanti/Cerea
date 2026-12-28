@@ -246,6 +246,8 @@ export async function startMachine(input: {
 	 * (needs npm's registry) and attached to a stand-in for the app's browser (`standInApp.ts`).
 	 */
 	playwrightEngine?: boolean;
+	/** `GALOPIN_PAIR_CODE` for this run, as the command under Pair a computer sets it for `enroll`. */
+	pairingCode?: string;
 }): Promise<Machine> {
 	await buildAgent();
 	const name = input.name ?? `e2e-box-${randomUUID().slice(0, 6)}`;
@@ -411,6 +413,7 @@ export async function startMachine(input: {
 					// and a cold install per test would dominate the run.
 					XDG_CACHE_HOME:
 						process.env.PYSTINO_E2E_OPENCODE_CACHE ?? join(E2E_CACHE_ROOT, "opencode-cache"),
+					...(input.pairingCode ? { GALOPIN_PAIR_CODE: input.pairingCode } : {}),
 				},
 				stdio: ["ignore", "pipe", "pipe"],
 			}

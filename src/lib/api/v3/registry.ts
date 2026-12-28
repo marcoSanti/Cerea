@@ -59,6 +59,7 @@ import {
 } from "./connectors.ts";
 import {
 	confirmComputerEndpoint,
+	createPairingCodeEndpoint,
 	listComputersEndpoint,
 	removeComputerEndpoint,
 	updateComputerEndpoint,
@@ -168,6 +169,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	updateComputerEndpoint,
 	removeComputerEndpoint,
 	confirmComputerEndpoint,
+	createPairingCodeEndpoint,
 	upgradeComputerEndpoint,
 	// Conversations, approvals, helpers and the event stream.
 	listConversationsEndpoint,

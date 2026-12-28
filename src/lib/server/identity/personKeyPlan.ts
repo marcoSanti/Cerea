@@ -153,6 +153,7 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	cloudEnvTokens: [target("cloudEnvTokens", "userId")],
 	codeAudit: [target("codeAudit", "userId")],
 	codeAppPairings: [target("codeAppPairings", "userId", "delete-stray")],
+	codePairingCodes: [target("codePairingCodes", "userId")],
 	codeRelayTickets: [
 		target("codeRelayTickets", "userId"),
 		target("codeRelayTickets", "approvedBy"),

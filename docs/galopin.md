@@ -47,8 +47,14 @@ opencode 1.x is a reinstall that may not keep your history: back up
 `enroll` asks your Cerea for the sign-in settings, then opens your browser (or
 prints a link and a code), and asks which billing group to use if you have
 several. If the sign-in address is on a different domain from your Cerea, it asks
-you to confirm. The computer appears in the panel as **Pending** until you click
-**Confirm this computer**.
+you to confirm.
+
+With the command from **Pair a computer** there is nothing else to confirm. That
+command gives `enroll` a one-time code in the environment variable
+`GALOPIN_PAIR_CODE`, which works once, for 15 minutes, and only for your account:
+do not share it. galopin keeps it beside its credentials until it first connects.
+A computer enrolled another way, or one where galopin starts after the 15 minutes,
+appears as **Pending** until you click **Confirm this computer**.
 
 If `enroll` warns that model discovery failed, no model is available to you yet.
 Ask your administrator for one, then run `galopin models refresh`.
@@ -94,7 +100,12 @@ docker run -it --rm \
 ```
 
 Everything after `start` is `galopin enroll` flags. The `--hostname` is the
-computer's name in the panel. Confirm the computer, then add `/workspace`.
+computer's name in the panel. Then add `/workspace`.
+
+The command the dialog prints also carries a one-time code
+(`GALOPIN_PAIR_CODE='…'` before `docker`, and `-e GALOPIN_PAIR_CODE`), so there
+is nothing to confirm. Without it, or after 15 minutes, confirm the computer
+in the panel first.
 
 - **Restarting.** With the `-v galopin-...:/home/galopin` volume, run the same
   command **without `start` and the flags**: a paired container starts the agent
@@ -220,7 +231,8 @@ Sign in with the account the app uses; another account is refused, because the
 app's shared folders belong to that entry. If the app is running galopin,
 `enroll` asks to stop it while you sign in (with `--yes` it does not ask).
 Afterwards, open the app, which runs galopin (press **Start** or **Try
-Again** if the Mac stays offline), and confirm the computer under **Computers**. If the app has more than
+Again** if the Mac stays offline). With the command from **Pair a computer** there
+is nothing to confirm; otherwise confirm the computer under **Computers**. If the app has more than
 one account or server for the same Cerea, `enroll` lists their files: pass the
 one you want with `--creds`.
 
@@ -257,8 +269,9 @@ One flag is read each time: repeat `--allow-opencode-provider` to keep the engin
 providers and models, or they are turned off.
 
 Enrolling again also keeps your sign-in settings, group and engine, but the computer
-gets a new identity, except when you add coding agents to a connectors-only one:
-confirm it again in the panel either way. Stop the running galopin
+gets a new identity, except when you add coding agents to a connectors-only one.
+Either way, the command from **Pair a computer** needs no confirmation; without it,
+confirm the computer again in the panel. Stop the running galopin
 first. For new models, do not enroll again: run `galopin models refresh`.
 
 ## Keeping it running

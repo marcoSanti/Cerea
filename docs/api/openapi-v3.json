@@ -11325,7 +11325,7 @@
 		"/api/v3/computers/confirm": {
 			"post": {
 				"operationId": "confirmComputer",
-				"summary": "Confirm a waiting computer: the user's own proof that it is theirs. A computer with coding agents is confirmed only in the web interface: an app gets `confirm_in_browser`, and opens `<issuer>/code` in the browser instead.",
+				"summary": "Confirm a waiting computer: the user's own proof that it is theirs. A computer with coding agents is confirmed only in the web interface: an app gets `confirm_in_browser`, and opens `<issuer>/code` in the browser instead. An app that ships galopin avoids the wait by giving galopin a pairing code (`POST /computers/pairing-code`).",
 				"tags": [
 					"computers"
 				],
@@ -11436,6 +11436,112 @@
 					},
 					"415": {
 						"description": "Codes: unsupported_media_type.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Codes: internal.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "Codes: unavailable, gateway_unavailable.",
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/v3/computers/pairing-code": {
+			"post": {
+				"operationId": "createPairingCode",
+				"summary": "A one-time code that pairs a computer with coding agents with no Confirm: hand it to galopin in the environment variable `GALOPIN_PAIR_CODE` when it enrolls. It works once, for 15 minutes, for a computer signed in as this user. `forbidden`: coding agents are not available to the user.",
+				"tags": [
+					"computers"
+				],
+				"security": [
+					{
+						"appToken": []
+					}
+				],
+				"x-recent-sign-in": true,
+				"responses": {
+					"200": {
+						"description": "Success.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"code": {
+											"type": "string",
+											"description": "A secret: do not log it or store it."
+										},
+										"expiresAt": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"code",
+										"expiresAt"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
+						"headers": {
+							"WWW-Authenticate": {
+								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Codes: forbidden, forbidden_origin.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Codes: not_found.",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -45126,7 +45232,7 @@
 					},
 					"pending": {
 						"type": "boolean",
-						"description": "It waits for the user's confirmation. For a computer with coding agents (`agents.used`) that is a click in the web interface: open `<issuer>/code` in the browser, with `issuer` from the discovery document, and the `computer` event tells when it is done."
+						"description": "It waits for the user's confirmation. For a computer with coding agents (`agents.used`) that is a click in the web interface: open `<issuer>/code` in the browser, with `issuer` from the discovery document, and the `computer` event tells when it is done. An app that ships galopin avoids the wait by giving galopin a pairing code (`POST /computers/pairing-code`)."
 					},
 					"enrollAgain": {
 						"description": "It must be enrolled again on the computer itself.",

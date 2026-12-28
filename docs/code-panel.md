@@ -62,8 +62,8 @@ right returns. Without a gateway, or with an older one that reports no rights, t
 
 ## Setting up a computer
 
-Users do this themselves: **Pair a computer** prints the command, and each new computer waits until its
-owner confirms it. See [getting started](agent-machines.md) and [Installing and running galopin](galopin.md).
+Users do this themselves: **Pair a computer** prints the command, and a computer paired with it needs no
+confirmation. A computer paired any other way waits until its owner confirms it. See [getting started](agent-machines.md) and [Installing and running galopin](galopin.md).
 
 Two sides can each refuse: the computer's own settings (files, terminal, slash-command shell, workspace
 folders, local deny of a kind of action), which are stored on the computer and can never be loosened from
@@ -80,7 +80,10 @@ tick **Remember me** get silent re-sign-in after an ordinary expiry.
 
 - A computer's token is checked locally against the issuer's keys: issuer, audience, client and expiry must
   match, and ID tokens are refused. Its subject must belong to someone who has signed in to this chat.
-- A new computer is **pending** and receives nothing until its owner confirms it. **Reject** and
+- A new computer is **pending** and receives nothing until its owner confirms it. The one exception is a
+  computer started with the command from the owner's own **Pair a computer** dialog: it carries a one-time
+  code (15 minutes, that account only, kept by Cerea only as a hash), which needs a sign-in within the
+  last 7 days to make and which a computer's own token cannot ask for. **Reject** and
   **Remove computer** refuse that computer id from then on and galopin revokes its own refresh token.
   On removal Cerea also asks the identity provider to end the computer's sign-in, also when the computer
   is off. Whether and when that ends it depends on the provider, so for a lost computer end the sign-in

@@ -165,11 +165,17 @@ enroll --cerea … --loopback`, with `GALOPIN_NO_BROWSER=1` to be handed the add
   computer appears once `galopin run` connects. A coding-agent computer then waits for the user's
   Confirm in the web interface; a connectors one does not, and starts with its shared folders and
   browser off until the user turns them on (`PATCH /connectors`).
+- **Pairing codes.** An app avoids that wait by asking `POST /computers/pairing-code` and giving
+  the code to `galopin enroll` in the environment variable `GALOPIN_PAIR_CODE` (never in an
+  argument). A coding-agent computer whose hello carries it, signed in as the same user, is paired at
+  once. The code works once, for 15 minutes; any other code counts as none. It needs the coding
+  agents right and a recent sign-in, the same as Confirm, and a computer's own token cannot ask for
+  one. An app must not log it or keep it.
 - Without the right to coding agents, `PATCH` of `agents` or `neverReview` answers `forbidden`,
   upgrade answers `upgrade_unavailable`, and a computer the user does not see is `not_found`;
   `computer_not_for_agents` is about the computer. Switching agents off also needs the user's `local_connectors`, or the computer
   would be left with nothing.
-- A recent sign-in is asked for confirm, upgrade and every `PATCH` (`agents` and `neverReview`,
+- A recent sign-in is asked for confirm, a pairing code, upgrade and every `PATCH` (`agents` and `neverReview`,
   each way), from the web's cookie session too (ADR 0169 section 6). Reading and `DELETE` do not ask:
   the old Connectors list and removal (`/api/v2/local-connectors`) asked for none. The web's
   `/api/v2/code/` asks it of every call, unchanged.

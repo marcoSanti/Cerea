@@ -29,9 +29,13 @@ group has to be allowed to use them.
 3. **Paste it in a terminal on the computer.** It installs galopin, signs you in
    and starts it. Your browser opens to sign in; a computer with no screen
    prints a link and a code that you can open on your phone. The computer then
-   appears as **Pending** in the panel: click the green check (**Confirm this
-   computer**). Nothing is sent to a computer until you confirm it. Use the red
-   cross for one you did not expect.
+   appears in the panel, ready to use: there is nothing to confirm.
+
+The command works without confirmation once, for 15 minutes, and only for your
+account, so do not share it. A computer paired any other way, or with galopin
+starting after those 15 minutes, appears as **Pending**: click the green check
+(**Confirm this computer**). Nothing is sent to it until you do. Use the red
+cross for one you did not expect.
 
 Now add a **workspace** (a folder on the computer, by its full path) and start a
 **session** in it with **New session**.
@@ -48,7 +52,7 @@ Two things to decide at pairing:
 
 All the options are in [Installing and running galopin](galopin.md#pairing-options-and-the-computer-policy).
 To keep galopin running after you close the terminal, run the command under
-**Keep it running** in the dialog:
+**Keep it running** in the dialog (open **Pair** again if the dialog has closed):
 
 ```sh
 ~/.local/bin/galopin service install
@@ -92,7 +96,8 @@ toolchain, git and `gh`.
 2. Keep **Keep the pairing across restarts** ticked, unless you want a throwaway.
 3. Copy the `docker run` command and run it in your project's folder. It prints a
    link and a code to sign in.
-4. Confirm the computer, and add `/workspace` (your project) as a workspace.
+4. Add `/workspace` (your project) as a workspace. Confirm the computer first if
+   the panel asks.
 
 Closing the terminal stops the container. To run it in the background, restart it
 or use Apple's `container` tool on a Mac, see
