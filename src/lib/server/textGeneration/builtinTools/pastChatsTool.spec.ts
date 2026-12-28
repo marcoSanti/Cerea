@@ -107,6 +107,7 @@ beforeEach(async () => {
 	});
 	await collections.conversations.insertMany([
 		row(ownChat, memberId, "NAS mount fix", "2026-12-01T10:00:00Z"),
+		row(currentChat, memberId, "This chat", "2026-12-06T10:00:00Z"),
 		row(otherChat, ownerId, "Backup plan", "2026-12-05T10:00:00Z"),
 	] as never);
 });
@@ -146,7 +147,7 @@ describe("which chats are offered the tool", () => {
 });
 
 describe("search_past_chats", () => {
-	it("searches only transcripts of the project space, never the current chat, as the space's owner", async () => {
+	it("names only the user's own chats, never the current one, and reads as the space's owner", async () => {
 		searchBaseMock.mockResolvedValue({ data: [] });
 		await tool(project()).execute({ query: "nas mount" }, ctx(memberId));
 		const [base, readAs, token, body, opts] = searchBaseMock.mock.calls[0];
@@ -156,8 +157,7 @@ describe("search_past_chats", () => {
 		expect(token).toBe("tok");
 		expect(body).toMatchObject({ query: "nas mount" });
 		expect(opts).toEqual({
-			onlySourceRefPrefix: "chat:conversation:",
-			excludeSourceRefPrefix: [`chat:conversation:${currentChat.toString()}`],
+			onlySourceRefs: [`chat:conversation:${ownChat.toString()}`],
 		});
 	});
 
@@ -178,8 +178,7 @@ describe("search_past_chats", () => {
 			);
 			sizes.push(searchBaseMock.mock.calls.at(-1)?.[3].max_num_results);
 		}
-		// Over-asked by three so the filter runs before the cut; the reply itself is cut to `limit`.
-		expect(sizes).toEqual([15, 3, 24, 9]);
+		expect(sizes).toEqual([5, 1, 8, 3]);
 	});
 
 	it("returns title, date, link and passage, fenced as retrieved content", async () => {
@@ -195,22 +194,34 @@ describe("search_past_chats", () => {
 		expect(text).toContain("[End of the retrieved passages.");
 	});
 
-	it("quotes a chat of another member without a link to it, and drops a deleted chat", async () => {
+	it("never returns a chat of another member or a deleted one, whatever the store answers", async () => {
 		searchBaseMock.mockResolvedValue({
 			data: [
 				hit(otherChat, "Nightly backup runs at 02:00."),
 				hit(goneChat, "From a deleted chat."),
 			],
 		});
-		const text = (
-			(await tool(project()).execute({ query: "backup" }, ctx(memberId))) as {
-				resultText: string;
-			}
-		).resultText;
-		expect(text).toContain("## Backup plan (2026-12-05)");
-		expect(text).toContain("Nightly backup runs at 02:00.");
-		expect(text).not.toContain(`/conversation/${otherChat.toString()}`);
-		expect(text).not.toContain("From a deleted chat.");
+		expect(await tool(project()).execute({ query: "backup" }, ctx(memberId))).toEqual({
+			resultText: NO_PAST_CHAT_MATCH,
+		});
+	});
+
+	it("does not give the project's owner a member's chats either", async () => {
+		searchBaseMock.mockResolvedValue({ data: [hit(ownChat, "We ran mount -a.")] });
+		expect(await tool(project(), ownerId).execute({ query: "mount" }, ctx(ownerId))).toEqual({
+			resultText: NO_PAST_CHAT_MATCH,
+		});
+		expect(searchBaseMock.mock.calls[0][4]).toEqual({
+			onlySourceRefs: [`chat:conversation:${otherChat.toString()}`],
+		});
+	});
+
+	it("searches nothing for a member with no other chat in the project", async () => {
+		const newcomer = new ObjectId();
+		expect(await tool(project(), newcomer).execute({ query: "x" }, ctx(newcomer))).toEqual({
+			resultText: NO_PAST_CHAT_MATCH,
+		});
+		expect(searchBaseMock).not.toHaveBeenCalled();
 	});
 
 	it("says so briefly when nothing matched", async () => {

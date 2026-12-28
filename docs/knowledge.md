@@ -138,9 +138,10 @@ in a document or base you name. It shows in the chat like any tool call.
 ### Past chats
 
 With **Search this project's past chats** on (off by default, because it copies what was said into a
-searchable store), the assistant can search earlier chats of the project when you refer to them ("which
-command did we use last week?"). It shows the title and date of each chat found, links to yours only, and
-never returns the current one. Switched off, nothing is deleted, but transcripts are not searched.
+searchable store), the assistant can search your earlier chats of the project when you refer to them
+("which command did we use last week?"). It shows the title, date and link of each chat found, and never
+returns the current one. In a shared project it searches **only your own chats**, never another member's;
+to share something from a chat, add it as a project note or file. Switched off, nothing is deleted, but transcripts are not searched.
 **Remove from project** takes a chat out of the index.
 
 ### Coding sessions
@@ -156,8 +157,7 @@ Share a base or a project with a user (by email address) or a group (by name).
 - **Cerea cannot check the name you type.** A typo looks the same as a colleague who has not signed in
   yet. Check the spelling.
 - **A shared project shares its instructions, notes and files, not chats.** Members see only their own
-  chats (and how many others there are). With past chats on, the assistant can recall past chats **from
-  all members**.
+  chats (and how many others there are), and with past chats on, the assistant searches only their own.
 - **A shared project never shares its linked bases.** Each reader needs access to them.
 
 ## When a base cannot be searched

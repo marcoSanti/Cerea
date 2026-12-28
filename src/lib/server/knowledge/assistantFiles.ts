@@ -16,10 +16,11 @@
  * **Who removes.** The base's own rule: its owner. Since only the owner is ever written as, that
  * is also the member whose chat it was.
  */
-import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { ownerKeysFor, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { withoutMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
+import { othersTranscripts } from "#lib/server/knowledge/transcripts.ts";
 import {
 	attachFile,
 	deleteDocument,
@@ -99,9 +100,16 @@ export async function knowledgeWriteTargets(input: {
 	}
 }
 
-/** The documents of a base, oldest first. */
-export async function listBaseRows(storeId: ObjectId): Promise<KnowledgeDocument[]> {
-	return collections.knowledgeDocuments.find({ storeId }).sort({ createdAt: 1, _id: 1 }).toArray();
+/** The documents of a base its owner may read, oldest first. */
+export async function listBaseRows(
+	base: Pick<VectorStore, "_id" | "ownerId">
+): Promise<KnowledgeDocument[]> {
+	const rows = await collections.knowledgeDocuments
+		.find({ storeId: base._id })
+		.sort({ createdAt: 1, _id: 1 })
+		.toArray();
+	const hidden = await othersTranscripts(rows, await ownerKeysFor(base.ownerId));
+	return rows.filter((row) => !hidden.has(row._id.toString()));
 }
 
 /**

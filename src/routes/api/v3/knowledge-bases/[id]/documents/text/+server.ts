@@ -6,13 +6,13 @@ import {
 	tokenOf,
 } from "#lib/server/api/v3/knowledge.ts";
 import { apiMethodNotAllowed, apiRoute } from "#lib/server/api/v3/route.ts";
-import { addText } from "#lib/server/knowledge/service.ts";
+import { addTextFromRequest } from "#lib/server/knowledge/service.ts";
 
 export const POST = apiRoute(
 	addKnowledgeTextEndpoint,
 	({ locals, params, body }) =>
 		knowledge(async (caller) => {
-			const added = await addText(
+			const added = await addTextFromRequest(
 				params.id,
 				caller,
 				tokenOf(locals),

@@ -5,6 +5,10 @@ convention: newest first, one section per release, dated, with the pins it
 shipped. Since the kit moved into the Cerea repository (see Unreleased), a
 release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
+## Unreleased
+
+- **In a shared project, the assistant searches only your own past chats.** With **Search this project's past chats** on, each member's assistant now finds that member's chats only, also among chats already indexed. To share something from a chat, add it as a project note or file. The project's settings say so. No action needed on update.
+
 ## v0.103.0 — 2026-12-27
 
 Pins: Cerea `0.103.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.1`, other images unchanged.
