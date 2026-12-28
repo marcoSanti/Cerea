@@ -281,6 +281,16 @@ describe("who may call", () => {
 		for (const name of Object.keys(SAMPLES)) {
 			const res = await ask(name, SAMPLES[name](off.deviceId));
 			expect([name, res.status, res.body.code]).toEqual([name, 403, "refused_by_computer"]);
+			expect(res.body.detail).toContain("older galopin");
+		}
+		const noEngine = await machine({
+			machine: { mode: "agent", capabilities: { files: false, mcp: true } },
+			policy: { ...POLICY, files: "off" },
+		});
+		for (const name of Object.keys(SAMPLES)) {
+			const res = await ask(name, SAMPLES[name](noEngine.deviceId));
+			expect([name, res.status, res.body.code]).toEqual([name, 403, "refused_by_computer"]);
+			expect(res.body.detail).toContain("did not start");
 		}
 		const old = await machine({
 			machine: { capabilities: { files: true, fileWrite: true } },

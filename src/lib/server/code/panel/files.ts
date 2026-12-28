@@ -19,7 +19,7 @@ import { recordCodeAudit } from "#lib/server/code/audit.ts";
 import { codeFilesEnabled } from "#lib/server/codeEnabled.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import { callOp } from "./errors.ts";
-import { requireFileWriteAllowed, SEARCH_UNSUPPORTED } from "./gates.ts";
+import { filesOffNote, requireFileWriteAllowed, SEARCH_UNSUPPORTED } from "./gates.ts";
 import { contentDisposition, downloadContentType, RAW_IMAGE_TYPES } from "./http.ts";
 import { refuse } from "./refusal.ts";
 import type { CodeContext } from "./route.ts";
@@ -43,11 +43,7 @@ export async function requireFilesAllowed(on: Computer, workspaceId: string): Pr
 			deviceId: on.deviceId,
 			workspaceId,
 		});
-		refuse(
-			403,
-			"refused_by_computer",
-			"The older galopin on this computer has files turned off: update galopin on it to browse files here."
-		);
+		refuse(403, "refused_by_computer", filesOffNote(on.device, "browse files"));
 	}
 }
 

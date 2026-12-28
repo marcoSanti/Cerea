@@ -46,6 +46,18 @@ export const FILE_WRITE_VETO_NOTE =
 	"The older galopin on this computer has saving files turned off: update galopin on it to save files here.";
 
 /**
+ * The refusal text for a computer whose `files` word is "off". An agent computer whose engine did
+ * not start says so too (`connectorsHello`), with no file capability; anything else is an older
+ * galopin, and `use` names what updating it gives.
+ */
+export function filesOffNote(device: CodeDevice, use: string): string {
+	if (device.machine?.mode === "agent" && device.machine.capabilities.files !== true) {
+		return "The coding agent on this computer did not start, so its files cannot be opened. Check galopin on it.";
+	}
+	return `The older galopin on this computer has files turned off: update galopin on it to ${use} here.`;
+}
+
+/**
  * Saving a file (PROTOCOL.md §9.3 `files.write`) is live only when all three
  * hold: the deployment switch (`CODE_FILE_WRITE_ENABLED`, on with the
  * explorer unless set to `false`: 404 like the explorer's own), this galopin
@@ -64,11 +76,7 @@ export async function requireFileWriteAllowed(
 	if (!codeFileWriteEnabled()) refuse(404, "not_found", "Saving files is not turned on here.");
 	if (device.policy?.files === "off") {
 		await recordCodeAudit(event, { action: "files.write.refused", deviceId, workspaceId });
-		refuse(
-			403,
-			"refused_by_computer",
-			"The older galopin on this computer has files turned off: update galopin on it to save files here."
-		);
+		refuse(403, "refused_by_computer", filesOffNote(device, "save files"));
 	}
 	if (device.machine?.capabilities.fileWrite !== true) {
 		await recordCodeAudit(event, { action: "files.write.refused", deviceId, workspaceId });
@@ -103,11 +111,7 @@ export async function requireGitAllowed(
 	else {
 		if (!codeFilesEnabled()) refuse(404, "not_found", "The file explorer is not turned on here.");
 		if (device.policy?.files === "off") {
-			refuse(
-				403,
-				"refused_by_computer",
-				"The older galopin on this computer has files turned off: update galopin on it to use git here."
-			);
+			refuse(403, "refused_by_computer", filesOffNote(device, "use git"));
 		}
 	}
 	if (device.machine?.capabilities.git !== true) {
