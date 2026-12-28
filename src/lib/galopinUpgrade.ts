@@ -160,7 +160,8 @@ export function upgradeRunView(
 	return shown;
 }
 
-/** Where a new build of the Cerea desktop app is published. */
+/** Where a new build of the Electron desktop app is published. The native Mac app is not there, and
+ * galopin reports the same reason for both. */
 export const DESKTOP_RELEASES_URL = "https://github.com/paoloviviani/Cerea/releases";
 
 /** Where the installer's log of an upgrade is, on the computer. */
