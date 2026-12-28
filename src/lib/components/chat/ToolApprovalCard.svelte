@@ -18,6 +18,7 @@
 		summarizeApproval,
 		type RiskTag,
 	} from "#lib/utils/approvalSummary.ts";
+	import { shownArguments } from "#lib/utils/askMetadata.ts";
 	import type { PermissionClass } from "#lib/types/machineProtocol.ts";
 	import type { RelayCardView } from "#lib/types/CodeRelay.ts";
 	import { isDetailsOpen, setDetailsOpen } from "#lib/stores/approvalDetails.ts";
@@ -312,10 +313,16 @@
 		void send("accept", onanswer ? "always" : "conversation");
 	}
 
+	/** A coding agent's own arguments, without the engine's wrapping. */
+	const shownArgs = $derived(
+		onanswer && toolApproval?.args && !galopin && !relay
+			? shownArguments(toolApproval.args)
+			: toolApproval?.args
+	);
 	const argsJson = $derived.by(() => {
 		if (!toolApproval) return "";
 		try {
-			return JSON.stringify(toolApproval.args, null, 2);
+			return JSON.stringify(shownArgs, null, 2);
 		} catch {
 			return String(toolApproval.args);
 		}

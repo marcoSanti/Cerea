@@ -1603,6 +1603,7 @@
 	"chat.approval.title.run_generic": "Esegui un comando",
 	"chat.approval.title.delete_path": "Elimina {path}",
 	"chat.approval.title.delete_generic": "Elimina un file o una cartella",
+	"chat.approval.title.move_generic": "Sposta un file o una cartella",
 	"chat.approval.title.edit_file": "Modifica {name}",
 	"chat.approval.title.edit_generic": "Modifica un file",
 	"chat.approval.title.search_project": "Cerca \"{pattern}\"",

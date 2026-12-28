@@ -1688,6 +1688,7 @@
 	"chat.approval.title.run_generic": "[Ŕúń á ćóḿḿáńď]",
 	"chat.approval.title.delete_path": "[Ďéľéťé {path}]",
 	"chat.approval.title.delete_generic": "[Ďéľéťé á ƒíľé óŕ ƒóľďéŕ]",
+	"chat.approval.title.move_generic": "[Ḿóǚé á ƒíľé óŕ ƒóľďéŕ]",
 	"chat.approval.title.edit_file": "[Ćȟáńǧé {name}]",
 	"chat.approval.title.edit_generic": "[Ćȟáńǧé á ƒíľé]",
 	"chat.approval.title.search_project": "[Śéáŕćȟ ƒóŕ \"{pattern}\"]",
