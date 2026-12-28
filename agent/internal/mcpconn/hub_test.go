@@ -866,3 +866,22 @@ func TestWatchPollDefaultIsNotBusy(t *testing.T) {
 		t.Fatalf("default PollEvery = %v, want at least 5s", got)
 	}
 }
+
+// A built-in that declares a larger cap is also sent messages that large (cerea-files saves
+// documents); every other connector keeps the link's cap (TestOversizeRequestFromCereaIsAnsweredWithAnError).
+func TestRaisedCapOfABuiltinCoversWhatCereaSends(t *testing.T) {
+	c := newChannel(&Hub{}, &Entry{Builtin: &Builtin{MaxMessage: MaxMessageBytes * 4}})
+	if got := c.messageLimit(); got != MaxMessageBytes*4 {
+		t.Fatalf("limit = %d", got)
+	}
+	big := []byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"write_file","arguments":{"content":%q}}}`, strings.Repeat("y", MaxMessageBytes)))
+	c.fromClient(big)
+	select {
+	case m := <-c.queue:
+		if len(m) != len(big) {
+			t.Fatalf("forwarded %d of %d bytes", len(m), len(big))
+		}
+	default:
+		t.Fatal("the message was not forwarded to the connector")
+	}
+}

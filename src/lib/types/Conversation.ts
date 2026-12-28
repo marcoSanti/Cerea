@@ -118,6 +118,13 @@ export interface Conversation extends Timestamps {
 	readableAddresses?: string[];
 
 	/**
+	 * The files of shared folders (`cerea-files`) this conversation read or wrote, newest last, each
+	 * at the last revision seen: what a save is checked against (`mcp/sharedFolderFiles.ts`). Written
+	 * only there, capped, never sent to a client, and gone with the conversation.
+	 */
+	folderFiles?: Array<{ deviceId: string; path: string; revision: string }>;
+
+	/**
 	 * Tools an MCP App page may call for the rest of this conversation (`"<server>:<tool>"`): the user's
 	 * own grants from the page's approval card. A separate list on purpose (ADR 0132): a
 	 * grant given to the model's call never covers a page's call, and the other way round.

@@ -639,6 +639,9 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		// Local MCP connectors (§10.2, §10.8): always true, since the built-in cerea-files
 		// can appear at any time and Cerea lists connectors only for machines that say so.
 		"mcp": true,
+		// cerea-files' write_file saves any file, as base64 (§10.8): Cerea sends a binary
+		// file only where this is true.
+		"sharedFileSave": true,
 		// session.changes (PROTOCOL.md §6): what the agent changed in a turn.
 		"sessionChanges": true,
 		// Secret rules (PROTOCOL.md §6, C175): this build reads the word "rules" for
@@ -1012,13 +1015,13 @@ func connectorsHello(pol policy.Policy, agentUnavailable string) link.Hello {
 
 // buildConnectorsHello is the hello of a connectors-only machine
 // (PROTOCOL.md §10.2): no backend, mode "connectors", every capability false
-// but mcp and browserStage, and a policy that offers nothing of a coding machine.
+// but mcp, browserStage and sharedFileSave, and a policy that offers nothing of a coding machine.
 func buildConnectorsHello(pol policy.Policy) link.Hello {
 	h := buildHelloBase(pol)
 	h.Backends = []link.BackendInfo{}
 	h.Machine = link.MachineInfo{Mode: "connectors", Capabilities: map[string]bool{
 		"files": false, "fileSearch": false, "fileWatch": false, "fileWrite": false, "git": false,
-		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true,
+		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true, "sharedFileSave": true,
 	}}
 	h.Policy.Files = policy.FilesOff
 	h.Policy.FileWrite = policy.FileWriteDenied

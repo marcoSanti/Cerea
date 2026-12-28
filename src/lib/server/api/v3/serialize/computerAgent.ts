@@ -40,6 +40,7 @@ export type MachineCapabilitiesAreMapped = AssertNever<
 		| "browserStage"
 		| "browserPipe"
 		| "fileTransfer"
+		| "sharedFileSave"
 		| "relayedCoordination"
 		| "relayedByRule"
 		| "secretRules"

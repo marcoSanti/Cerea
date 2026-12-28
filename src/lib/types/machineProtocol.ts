@@ -732,6 +732,9 @@ const machineCapabilitiesSchema = z.object({
 	/** `files.push` / `files.pull` work (§9.3, ADR 0152): a file moves to or from Cerea
 	 * over HTTPS with a ticket, not as base64 on the link. */
 	fileTransfer: z.boolean().optional(),
+	/** `cerea-files`' `write_file` takes `encoding: "base64"` and saves a file of any type
+	 * (§10.8). Absent reads false: that galopin would save base64 as text. */
+	sharedFileSave: z.boolean().optional(),
 	/** `files.zip.*` work (§9.3): a folder as a streamed zip. */
 	folderDownload: z.boolean().optional(),
 	terminal: z.boolean().optional(),

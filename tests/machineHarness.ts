@@ -238,6 +238,8 @@ export async function startMachine(input: {
 	mcpServers?: Record<string, unknown>;
 	/** A folder shared through the built-in `cerea-files` connector (`galopin files add`). */
 	sharedFolder?: string;
+	/** Share it with **Allow changes** (`galopin files add --write`). */
+	sharedFolderWritable?: boolean;
 	/**
 	 * Set the real Playwright MCP up and enable it as the desktop app does (`galopin browser setup`
 	 * and `enable` with `--connect-file`): the pinned `@playwright/mcp` is installed from its lockfile
@@ -358,10 +360,18 @@ export async function startMachine(input: {
 		})
 	);
 	if (input.sharedFolder) {
-		execFileSync(agentBinary(), ["files", "add", input.sharedFolder, "--state-dir", stateDir], {
-			stdio: "pipe",
-			env: { ...process.env, HOME: join(root, "home") },
-		});
+		execFileSync(
+			agentBinary(),
+			[
+				"files",
+				"add",
+				input.sharedFolder,
+				...(input.sharedFolderWritable ? ["--write"] : []),
+				"--state-dir",
+				stateDir,
+			],
+			{ stdio: "pipe", env: { ...process.env, HOME: join(root, "home") } }
+		);
 	}
 	const app = input.playwrightEngine ? await setUpPlaywrightEngine(stateDir, home) : null;
 	if (input.mcpServers) {

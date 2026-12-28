@@ -40,7 +40,11 @@ import { isExternalTool, markUntrustedResult } from "../untrusted";
 import { openDurableElicitation, type ElicitationSink } from "#lib/server/mcp/elicitation.ts";
 import { turnAwaitingInput } from "#lib/server/generation/turnState.ts";
 import { attachFileRefsToArgs, type FileRefResolver } from "./fileRefs";
-import { resolveFileReferences, withFileRefNotes } from "./fileReferences";
+import { withFileRefNotes } from "./fileReferences";
+import {
+	prepareSharedFolderCall,
+	recordSharedFolderCall,
+} from "#lib/server/mcp/sharedFolderFiles.ts";
 import type { ToolCallGuard } from "./toolGuard";
 import type { Client } from "@modelcontextprotocol/client";
 import type { ObjectId } from "mongodb";
@@ -110,6 +114,11 @@ export interface ExecuteToolCallsParams {
 	roundContent?: string;
 	/** Omit and elicitation requests raised by these calls are declined. */
 	elicitation?: { conversationId: ObjectId; generationId?: string; messageId?: string };
+	/**
+	 * The conversation that keeps the revisions of shared-folder files, for a run that has one but no
+	 * `elicitation` (a sub-agent). Files still cannot be referenced without `elicitation`.
+	 */
+	folderConversationId?: ObjectId;
 	/** Identity the turn runs as, for a builtin that has to be resumable later. */
 	owner?: { userId?: ObjectId; sessionId?: string };
 	/**
@@ -346,6 +355,7 @@ export async function* executeToolCalls({
 	roundReasoning,
 	roundContent,
 	elicitation,
+	folderConversationId = elicitation?.conversationId,
 	owner,
 	browserLeases,
 	gatewayToken,
@@ -565,6 +575,7 @@ export async function* executeToolCalls({
 							unknownToolNotes,
 							toolTimeoutMs,
 							elicitation,
+							...(folderConversationId ? { folderConversationId } : {}),
 							owner,
 							browserLeases,
 							gatewayToken,
@@ -1149,12 +1160,16 @@ export async function* executeToolCalls({
 		// `{"$file": ...}` references become the file's content only here, after approval and
 		// just before the call: the card, the guard, the stored message and the logs all keep the
 		// reference. A refusal (unknown, withheld, too big) is an ordinary tool error and nothing
-		// was dispatched or booked.
-		const fileRefs = await resolveFileReferences(
+		// was dispatched or booked. A save into a shared folder gets its encoding and the
+		// revision to replace here too (`sharedFolderFiles.ts`).
+		const fileRefs = await prepareSharedFolderCall(
+			serverCfg,
+			mappingEntry.tool,
 			gatedArgs,
 			elicitation?.conversationId
 				? { conversationId: elicitation.conversationId, messageId: elicitation.messageId }
-				: undefined
+				: undefined,
+			folderConversationId
 		);
 		if (!fileRefs.ok) {
 			results.push({ index, error: fileRefs.error, uuid: p.uuid, paramsClean: p.paramsClean });
@@ -1228,6 +1243,9 @@ export async function* executeToolCalls({
 					},
 				}
 			);
+			if (!rawResponse.isError && !rawResponse.inputRequired) {
+				await recordSharedFolderCall(serverCfg, rawResponse.meta, folderConversationId);
+			}
 			// Files the tool returned are stored once as conversation files and leave the result as notes:
 			// the model, the guard and the stored message never carry their bytes.
 			const resultFiles = rawResponse.inputRequired

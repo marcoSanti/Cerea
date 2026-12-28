@@ -495,6 +495,8 @@ export function buildSubAgentPolicy(input: {
 				guard,
 				// No `elicitation`: the sub-agent has no chat to ask, so an
 				// input-required response comes back as an ordinary tool error.
+				// Its shared-folder reads and saves are still the conversation's.
+				...(ctx.conversationId ? { folderConversationId: ctx.conversationId } : {}),
 			});
 			toolMessages = exec.summary?.toolMessages ?? [];
 		}
