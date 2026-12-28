@@ -598,7 +598,6 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/code`                | load        | gate of the agents page                      | 3                       |
 | `/resources`           | load        | old tab addresses                            | outside: web redirect   |
 | `/tools`               | layout load | which tools can work                         | 4                       |
-| `/tools`               | load        | redirect to the first tool                   | outside: web redirect   |
 | `/tools/extraction`    | load        | extraction history                           | 4                       |
 | `/tools/schedules`     | load        | redirect when schedules are off              | outside: web redirect   |
 | `/tools/transcription` | load        | transcription history                        | 4                       |
