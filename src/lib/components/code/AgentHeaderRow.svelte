@@ -22,13 +22,14 @@
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideFolder from "~icons/lucide/folder";
 	import LucideTerminal from "~icons/lucide/terminal";
+	import LucideShapes from "~icons/lucide/shapes";
 	import IconDiff from "~icons/lucide/diff";
 	// The chat's own side-panel icon and button look (MobileNav, ChatWindow).
 	import LucidePanelRight from "~icons/lucide/panel-right";
 	import type { CodeTurnState } from "#lib/types/CodeAgent.ts";
 	import { setMobileHeader } from "#lib/stores/mobileHeader.svelte.ts";
 
-	export type PaneId = "tasks" | "diff" | "files" | "terminal";
+	export type PaneId = "tasks" | "diff" | "files" | "terminal" | "artifacts";
 	export interface PaneItem {
 		id: PaneId;
 		/** The word in the sheet ("Tasks"). */
@@ -133,6 +134,7 @@
 		diff: IconDiff,
 		files: LucideFolder,
 		terminal: LucideTerminal,
+		artifacts: LucideShapes,
 	} as const;
 	/** Anything open, so the collapsed button can show it is on. */
 	let anyPressed = $derived(items.some((i) => i.pressed));

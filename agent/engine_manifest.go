@@ -289,6 +289,7 @@ type engineTemplateData struct {
 	SafeMode      string
 	SessionHeader bool
 	AskUserTool   string
+	ShowUserTool  string
 	// OwnProviders keeps Vibe's own Mistral provider and models next to the gateway's
 	// (`enroll --allow-opencode-provider` on Vibe); the vibe template reads these.
 	OwnProviders  bool
@@ -311,7 +312,7 @@ func (m *engineManifest) templateData(shimAddr, secret string, models []engineMo
 	}
 	return engineTemplateData{
 		ProviderID: m.Wiring.ProviderID, ShimAddr: shimAddr, Secret: secret, Models: models, ModelIDs: ids,
-		DefaultModel: models[0].ID, SafeMode: m.Modes.Safe, SessionHeader: sessionHeader, AskUserTool: vibeAskUserTool,
+		DefaultModel: models[0].ID, SafeMode: m.Modes.Safe, SessionHeader: sessionHeader, AskUserTool: vibeAskUserTool, ShowUserTool: vibeShowUserTool,
 		AllowedIDs: ids,
 	}
 }

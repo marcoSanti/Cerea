@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -368,7 +369,9 @@ func (b *Backend) handleToolCall(st *sessionState, upd map[string]any) {
 	if !hasPrev {
 		part = backend.Part{ID: partID, MessageID: msgID, Role: "assistant", Type: backend.PartTool, CallID: callID, ToolStatus: backend.ToolPending}
 	}
-	if name := toolName(upd); name != "" && (!hasPrev || getStr(upd, "kind", "name") != "") {
+	// Vibe repeats the kind on every update but the title only when it changed: a
+	// bare "other" says nothing, and must not replace the name the call has.
+	if name := toolName(upd); name != "" && (!hasPrev || name != "other" && getStr(upd, "kind", "name") != "") {
 		part.Tool = name
 	}
 	if part.Tool == "" {
@@ -400,7 +403,12 @@ func (b *Backend) handleToolCall(st *sessionState, upd map[string]any) {
 		// erase images an earlier one delivered.
 		part.Attachments, part.AttachmentsOmitted = atts, omitted
 	}
-	backend.LiftPresented(&part)
+	if isOwnShowUser(upd, part.Tool) {
+		// the one name Cerea knows the call by, whatever the engine writes: it keeps a copy only
+		// of a file a "show_user" call showed
+		part.Tool = "show_user"
+		backend.LiftPresented(&part)
+	}
 	childSess := b.noteSubagent(st, &part, upd)
 	st.upsertPart(part)
 	workspaceDir := st.workspaceDir
@@ -515,6 +523,29 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 		return backend.ErrSessionBusy
 	}
 	return b.Prompt(ctx, workspaceDir, sessionID, backend.Prompt{Text: b.cfg.CompactCommand})
+}
+
+// ownShowUserNames are the names the engines give galopin's show_user, as ownAskUserNames.
+var ownShowUserNames = []string{
+	"show_user", // a part already named by handleToolCall
+	"galopin: show user",
+	"galopin__show_user",
+	"galopin_show_user",
+	"mcp__galopin__show_user",
+	"mcp_galopin_show_user",
+	"mcp_galopin.show_user",
+}
+
+// isOwnShowUser says whether a call is galopin's show_user. Vibe says which tool ran in
+// _meta.tool_name, apart from the title, which can be the agent's own words: there only that
+// name counts. On an engine that sends none, the name the part has, which goose may follow
+// with the call's argument ("galopin: show user · page.html").
+func isOwnShowUser(upd map[string]any, tool string) bool {
+	if name := getStr(getMap(upd, "_meta"), "tool_name"); name != "" {
+		return name == "mcp_galopin.show_user"
+	}
+	tool, _, _ = strings.Cut(tool, " · ")
+	return slices.Contains(ownShowUserNames, tool)
 }
 
 // toolName is the name a tool call is shown and judged under: its kind (a

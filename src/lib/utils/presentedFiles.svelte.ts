@@ -84,6 +84,8 @@ export class PresentedFilesStore {
 	machine = $state("");
 	/** The list of copies was read, or could not be: a file with none has none. */
 	copiesRead = $state(false);
+	/** The list of copies could not be read; `reloadCopies` tries again. */
+	copiesFailed = $state(false);
 	/** A copy's text (and a page's preview) once read back from Cerea, by `copyKey`. */
 	texts = $state<Record<string, PresentedCopyText | undefined>>({});
 	/** A shown file the session could not keep, by path: the copy was past a cap. */
@@ -128,14 +130,21 @@ export class PresentedFilesStore {
 		if (!session) return Promise.resolve();
 		this.#copiesLoaded ??= listAgentArtifacts(this.#deviceId, session).then(
 			(found) => {
+				this.copiesFailed = false;
 				if (typeof found?.machine === "string") this.machine = found.machine;
 				if (!Array.isArray(found?.artifacts)) return;
 				for (const artifact of found.artifacts) this.copies[artifact.path] = artifact;
 			},
-			() => undefined
+			() => void (this.copiesFailed = true)
 		);
 		void this.#copiesLoaded.then(() => (this.copiesRead = true));
 		return this.#copiesLoaded;
+	}
+
+	/** Read the copies again after a failure. */
+	reloadCopies(): Promise<void> {
+		this.#copiesLoaded = undefined;
+		return this.loadCopies();
 	}
 
 	/** Whether a shown file is one Cerea keeps a copy of (the server decides again). */
@@ -151,7 +160,8 @@ export class PresentedFilesStore {
 	 */
 	async openCopy(p: PresentedFile): Promise<void> {
 		const session = this.#sessionId;
-		if (!session || !this.copyable(p)) return;
+		// `kept:` is a file known only from its copy, with no show left to copy for.
+		if (!session || !this.copyable(p) || p.callId.startsWith("kept:")) return;
 		await this.loadCopies();
 		const have = this.copies[p.path];
 		if (have?.versions.some((v) => callIdsOf(v).includes(p.callId))) return;

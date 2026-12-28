@@ -1087,6 +1087,13 @@
 			}
 		}
 	],
+	"code.view.artifacts": "[Áŕťíƒáćťś]",
+	"code.view.artifacts_title": "[Ƒíľéś ťȟíś áǧéńť śȟóŵéď ýóú]",
+	"code.view.artifacts_empty": "[Ńóťȟíńǧ śȟóŵń ýéť]",
+	"code.view.artifacts_empty_detail": "[Ƒíľéś ťȟé áǧéńť śȟóŵś ýóú áþþéáŕ ȟéŕé.]",
+	"code.view.artifacts_download_instead": "[Ťȟíś ƒíľé ćáńńóť ƀé óþéńéď ȟéŕé. Ďóŵńľóáď íť íńśťéáď.]",
+	"code.view.artifacts_partial": "[Ńóťȟíńǧ íń ťȟé ḿéśśáǧéś ľóáďéď ȟéŕé]",
+	"code.view.artifacts_partial_detail": "[Éáŕľíéŕ ḿéśśáǧéś áŕé ńóť ľóáďéď ýéť, áńď ƒíľéś ḿáý ȟáǚé ƀééń śȟóŵń ťȟéŕé. Śćŕóľľ úþ íń ťȟé ćóńǚéŕśáťíóń ťó ľóáď ťȟéḿ.]",
 	"code.view.changes": "[Ćȟáńǧéś]",
 	"code.view.changes_label": "[Áǧéńť ćȟáńǧéś]",
 	"code.view.changes_title": "[Ƒíľéś ťȟíś áǧéńť ćȟáńǧéď, áś ďíƒƒś]",
