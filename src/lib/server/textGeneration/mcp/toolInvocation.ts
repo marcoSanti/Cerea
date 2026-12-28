@@ -114,6 +114,11 @@ export interface ExecuteToolCallsParams {
 	roundContent?: string;
 	/** Omit and elicitation requests raised by these calls are declined. */
 	elicitation?: { conversationId: ObjectId; generationId?: string; messageId?: string };
+	/**
+	 * The conversation that keeps the revisions of shared-folder files, for a run that has one but no
+	 * `elicitation` (a sub-agent). Files still cannot be referenced without `elicitation`.
+	 */
+	folderConversationId?: ObjectId;
 	/** Identity the turn runs as, for a builtin that has to be resumable later. */
 	owner?: { userId?: ObjectId; sessionId?: string };
 	/**
@@ -350,6 +355,7 @@ export async function* executeToolCalls({
 	roundReasoning,
 	roundContent,
 	elicitation,
+	folderConversationId = elicitation?.conversationId,
 	owner,
 	browserLeases,
 	gatewayToken,
@@ -569,6 +575,7 @@ export async function* executeToolCalls({
 							unknownToolNotes,
 							toolTimeoutMs,
 							elicitation,
+							...(folderConversationId ? { folderConversationId } : {}),
 							owner,
 							browserLeases,
 							gatewayToken,
@@ -1161,7 +1168,8 @@ export async function* executeToolCalls({
 			gatedArgs,
 			elicitation?.conversationId
 				? { conversationId: elicitation.conversationId, messageId: elicitation.messageId }
-				: undefined
+				: undefined,
+			folderConversationId
 		);
 		if (!fileRefs.ok) {
 			results.push({ index, error: fileRefs.error, uuid: p.uuid, paramsClean: p.paramsClean });
@@ -1236,7 +1244,7 @@ export async function* executeToolCalls({
 				}
 			);
 			if (!rawResponse.isError && !rawResponse.inputRequired) {
-				await recordSharedFolderCall(serverCfg, rawResponse.meta, elicitation?.conversationId);
+				await recordSharedFolderCall(serverCfg, rawResponse.meta, folderConversationId);
 			}
 			// Files the tool returned are stored once as conversation files and leave the result as notes:
 			// the model, the guard and the stored message never carry their bytes.

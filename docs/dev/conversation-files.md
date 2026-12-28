@@ -147,4 +147,7 @@ both resume paths of `resumeElicitation.ts`. For `write_file` of the built-in `c
 base64, up to 30 MB, if the computer says `sharedFileSave`; otherwise only UTF-8 text up to 1 MB.
 The result's `_meta` (`cerea/file`, `cerea/moved`, PROTOCOL.md §10.8) is kept as
 `Conversation.folderFiles` (targeted updates only, capped, not sent to clients or exports), and the
-recorded revision replaces the model's on the next `write_file` of that path. There is no undo.
+recorded revision replaces the model's on the next `write_file` of that path. An `edit_file` result
+(`previous`) updates only a record of the revision it started from. Sub-agents read and keep the
+same records (`folderConversationId` of `executeToolCalls`), though they cannot reference files.
+There is no undo.

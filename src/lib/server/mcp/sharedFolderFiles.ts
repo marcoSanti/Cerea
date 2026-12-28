@@ -6,7 +6,8 @@
  *   A galopin without `sharedFileSave` would write base64 as text, so it gets UTF-8 text of up to
  *   1 MB or nothing.
  * - The revision of each file the chat read or wrote is kept on the conversation and sent with
- *   `write_file`, so a file changed outside the chat is refused by galopin, not replaced.
+ *   `write_file`, so a file changed outside the chat is refused by galopin, not replaced. Sub-agents
+ *   keep and send them too.
  *
  * `prepareSharedFolderCall` goes before every connector call and `recordSharedFolderCall` after it:
  * for any other server they only resolve file references, and do nothing. The connector is
@@ -88,12 +89,14 @@ export async function prepareSharedFolderCall(
 	server: Server,
 	tool: string,
 	args: Record<string, unknown>,
-	ctx: FileRefContext | undefined
+	ctx: FileRefContext | undefined,
+	/** The conversation that keeps the revisions, also where its files cannot be referenced. */
+	conversationId: ObjectId | undefined = ctx?.conversationId
 ): Promise<FileRefResult> {
 	const deviceId = sharedFilesDevice(server);
 	if (!deviceId || tool !== "write_file") return resolveFileReferences(args, ctx);
 	try {
-		return await prepareSave(deviceId, args, ctx);
+		return await prepareSave(deviceId, args, ctx, conversationId);
 	} catch (err) {
 		// Without the record or the computer's version, sending could replace or corrupt a file.
 		logger.warn({ err: String(err) }, "shared_file_save_not_checked");
@@ -107,11 +110,12 @@ export async function prepareSharedFolderCall(
 async function prepareSave(
 	deviceId: string,
 	args: Record<string, unknown>,
-	ctx: FileRefContext | undefined
+	ctx: FileRefContext | undefined,
+	conversationId: ObjectId | undefined
 ): Promise<FileRefResult> {
 	const sent = { ...args };
-	if (ctx && typeof sent.path === "string") {
-		const revision = await recordedRevision(ctx.conversationId, deviceId, sent.path);
+	if (conversationId && typeof sent.path === "string") {
+		const revision = await recordedRevision(conversationId, deviceId, sent.path);
 		if (revision) sent.revision = revision;
 	}
 	const content = sent.content;
@@ -154,6 +158,19 @@ const isAt = (deviceId: string, keys: string[]) => ({
 	],
 });
 
+/** `$$this` is at this key of this computer, or below it. */
+const isWithin = (deviceId: string, key: string) => ({
+	$and: [
+		{ $eq: ["$$this.deviceId", { $literal: deviceId }] },
+		{
+			$or: [
+				{ $eq: ["$$this.path", { $literal: key }] },
+				{ $eq: [{ $indexOfCP: ["$$this.path", { $literal: `${key}/` }] }, 0] },
+			],
+		},
+	],
+});
+
 const KEPT = { $ifNull: ["$folderFiles", []] };
 
 /**
@@ -169,7 +186,38 @@ export async function recordSharedFolderCall(
 	if (!deviceId || !conversationId || !meta) return;
 	try {
 		const file = strings(meta["cerea/file"], "path", "revision");
-		if (file) {
+		if (file && "previous" in (meta["cerea/file"] as object)) {
+			// An edit, which starts from the file as it was on disk: only a record of that very
+			// revision moves on. Any other is kept, so the next save is refused until a new read.
+			const previous = (meta["cerea/file"] as Record<string, unknown>).previous;
+			const [path, revision] = [folderFileKey(file[0]), file[1]];
+			await collections.conversations.updateOne(
+				{ _id: conversationId, "folderFiles.deviceId": deviceId },
+				[
+					{
+						$set: {
+							folderFiles: {
+								$map: {
+									input: KEPT,
+									in: {
+										$cond: [
+											{
+												$and: [
+													isAt(deviceId, [path]),
+													{ $eq: ["$$this.revision", { $literal: previous }] },
+												],
+											},
+											{ $literal: { deviceId, path, revision } },
+											"$$this",
+										],
+									},
+								},
+							},
+						},
+					},
+				]
+			);
+		} else if (file) {
 			const [path, revision] = [folderFileKey(file[0]), file[1]];
 			await collections.conversations.updateOne({ _id: conversationId }, [
 				{
@@ -192,7 +240,8 @@ export async function recordSharedFolderCall(
 		const moved = strings(meta["cerea/moved"], "from", "to");
 		if (moved) {
 			const [from, to] = moved.map(folderFileKey);
-			// What was kept at the destination is stale: a move never replaces a file.
+			// A folder takes the files below it along. What was kept at the destination, or below
+			// it, is stale: a move never replaces anything.
 			await collections.conversations.updateOne(
 				{ _id: conversationId, "folderFiles.deviceId": deviceId },
 				[
@@ -200,13 +249,29 @@ export async function recordSharedFolderCall(
 						$set: {
 							folderFiles: {
 								$concatArrays: [
-									{ $filter: { input: KEPT, cond: { $not: [isAt(deviceId, [from, to])] } } },
+									{
+										$filter: {
+											input: KEPT,
+											cond: { $not: [{ $or: [isWithin(deviceId, from), isWithin(deviceId, to)] }] },
+										},
+									},
 									{
 										$map: {
-											input: { $filter: { input: KEPT, cond: isAt(deviceId, [from]) } },
+											input: { $filter: { input: KEPT, cond: isWithin(deviceId, from) } },
 											in: {
 												deviceId: "$$this.deviceId",
-												path: { $literal: to },
+												path: {
+													$concat: [
+														{ $literal: to },
+														{
+															$substrCP: [
+																"$$this.path",
+																{ $strLenCP: { $literal: from } },
+																{ $strLenCP: "$$this.path" },
+															],
+														},
+													],
+												},
 												revision: "$$this.revision",
 											},
 										},

@@ -28,6 +28,10 @@ vi.mock("#lib/server/logger.ts", () => ({
 
 const { executeToolCalls } = await import("#lib/server/textGeneration/mcp/toolInvocation.ts");
 const { resumeParkedToolCall } = await import("./resumeElicitation");
+const { makeTruncator, runNestedAgent } =
+	await import("#lib/server/textGeneration/builtinTools/nestedAgent.ts");
+const { stopMessages, failureMessages } =
+	await import("#lib/server/textGeneration/builtinTools/delegateTool.ts");
 const { folderFileKey, OLDER_COMPUTER_REFUSAL, recordSharedFolderCall, MAX_FOLDER_FILES } =
 	await import("./sharedFolderFiles");
 
@@ -82,7 +86,7 @@ async function computer(saves: boolean) {
 	};
 }
 
-const TOOLS = ["write_file", "read_document", "move_file"];
+const TOOLS = ["write_file", "edit_file", "read_document", "move_file"];
 const mappingFor = (server: string) =>
 	Object.fromEntries(TOOLS.map((tool) => [tool, { fnName: tool, server, tool }]));
 
@@ -311,6 +315,142 @@ describe("saving a file of the chat", () => {
 		expect(await kept(conversationId)).toEqual([
 			{ deviceId: pc.id, path: "/s/b.txt", revision: "rev-a" },
 		]);
+	});
+
+	it("moves an edit's revision on only from the one it kept", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		await recordSharedFolderCall(pc.server, fileMeta("/s/a.txt", "rev-1"), conversationId);
+		const edit = async (path: string, previous: string, revision: string) => {
+			answer({ "cerea/file": { path, revision, previous } });
+			await run(conversationId, pc.server, "edit_file", { path, old: "a", new: "b" });
+		};
+
+		await edit("/s/a.txt", "rev-1", "rev-2");
+		expect((await kept(conversationId))[0].revision).toBe("rev-2");
+
+		// Changed on disk since: the edit's result is not a read of the file.
+		await edit("/s/a.txt", "rev-outside", "rev-3");
+		expect((await kept(conversationId))[0].revision).toBe("rev-2");
+		answer();
+		await run(conversationId, pc.server, "write_file", { path: "/s/a.txt", content: "x" });
+		expect(sentArgs().revision).toBe("rev-2");
+
+		// A file the chat never read gets no record from an edit.
+		await edit("/s/other.txt", "rev-1", "rev-2");
+		expect((await kept(conversationId)).map((f) => f.path)).toEqual(["/s/a.txt"]);
+		const empty = await chat();
+		await recordSharedFolderCall(
+			pc.server,
+			{ "cerea/file": { path: "/s/a.txt", revision: "rev-2", previous: "rev-1" } },
+			empty
+		);
+		expect(await kept(empty)).toEqual([]);
+	});
+
+	it("carries the records of the files in a moved folder", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		const other = await computer(true);
+		for (const [path, revision] of [
+			["/a/b/c.txt", "rev-c"],
+			["/a/b/d/é.txt", "rev-e"],
+			["/a/bc/x.txt", "rev-x"],
+			["/a/new/c.txt", "stale"],
+			["/a/new/gone.txt", "stale"],
+			["/a/newer.txt", "rev-n"],
+		]) {
+			await recordSharedFolderCall(pc.server, fileMeta(path, revision), conversationId);
+		}
+		await recordSharedFolderCall(other.server, fileMeta("/a/b/c.txt", "rev-o"), conversationId);
+		answer({ "cerea/moved": { from: "/a/b", to: "/a/New" } });
+		await run(conversationId, pc.server, "move_file", { source: "/a/b", destination: "/a/New" });
+		expect((await kept(conversationId)).map((f) => [f.deviceId, f.path, f.revision])).toEqual([
+			[pc.id, "/a/bc/x.txt", "rev-x"],
+			[pc.id, "/a/newer.txt", "rev-n"],
+			[other.id, "/a/b/c.txt", "rev-o"],
+			[pc.id, "/a/new/c.txt", "rev-c"],
+			[pc.id, "/a/new/d/é.txt", "rev-e"],
+		]);
+	});
+
+	it("sends a text file's byte-order mark along", async () => {
+		const conversationId = await chat();
+		const pc = await computer(false);
+		const bytes = Buffer.from("\ufeffa;b\r\n1;2\r\n");
+		await storeFile(conversationId, bytes, "data.csv");
+		answer();
+		await run(conversationId, pc.server, "write_file", {
+			path: "/s/data.csv",
+			content: { $file: "data.csv" },
+		});
+		expect(Buffer.from(sentArgs().content as string).equals(bytes)).toBe(true);
+	});
+
+	it("keeps and sends revisions in a sub-agent, which gets no file of the chat", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		await storeFile(conversationId, tinyXlsx(), "book.xlsx");
+		const calls = [
+			["read_document", { path: "/s/a.txt" }],
+			["write_file", { path: "/s/a.txt", content: "x" }],
+			["write_file", { path: "/s/book.xlsx", content: { $file: "book.xlsx" } }],
+		] as const;
+		let round = 0;
+		const create = vi.fn(async () => {
+			const next = calls[round++];
+			const message = next
+				? {
+						tool_calls: [
+							{
+								id: `call_${round}`,
+								type: "function",
+								function: { name: next[0], arguments: JSON.stringify(next[1]) },
+							},
+						],
+					}
+				: { content: "done" };
+			return { choices: [{ message, finish_reason: "stop" }] };
+		});
+		answer(fileMeta("/s/a.txt", "rev-1"));
+		answer(fileMeta("/s/a.txt", "rev-2"));
+		await runNestedAgent(
+			{
+				label: "delegate",
+				displayName: "Sub-agent",
+				systemPrompt: "s",
+				task: "do it",
+				allowedTools: new Set(TOOLS),
+				maxIterations: 5,
+				truncateOutput: makeTruncator(1_000, 500, 200),
+				stop: stopMessages("the task"),
+				failure: failureMessages("Sub-agent"),
+				progress: { start: "start", done: "done" },
+			},
+			{ uuid: "u", toolCallId: "c", conversationId },
+			{
+				openai: { chat: { completions: { create } } } as never,
+				completionBase: { model: "m", stream: true },
+				requestHeaders: {},
+				servers: [pc.server],
+				mapping: mappingFor(pc.server.name),
+				mcpTools: TOOLS.map((name) => ({
+					type: "function" as const,
+					function: { name, description: name, parameters: { type: "object" } },
+				})),
+				hostBuiltinTools: [],
+				toolApproval: { policy: "always-allow", approvedTools: new Set() },
+			}
+		);
+
+		expect(mcpMock.callMcpTool.mock.calls.map((c) => c[2])).toEqual([
+			{ path: "/s/a.txt" },
+			{ path: "/s/a.txt", content: "x", revision: "rev-1" },
+		]);
+		expect((await kept(conversationId))[0].revision).toBe("rev-2");
+		expect(JSON.stringify(create.mock.calls.at(-1))).toContain(
+			"File references can only be used inside a conversation"
+		);
 	});
 
 	it("keeps at most the cap, dropping the oldest", async () => {

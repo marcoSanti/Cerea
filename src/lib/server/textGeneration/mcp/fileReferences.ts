@@ -284,7 +284,8 @@ export async function resolveFileReferences(
 				content = file.bytes.toString("base64");
 			} else {
 				try {
-					content = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+					content = // `ignoreBOM` keeps a leading byte-order mark: what is sent is the file's bytes.
+						content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(file.bytes);
 				} catch {
 					return {
 						ok: false,
