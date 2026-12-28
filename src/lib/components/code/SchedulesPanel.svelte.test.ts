@@ -225,6 +225,10 @@ describe("SchedulesPanel list rows", () => {
 		const screen = await mountAt("", { chatSchedulesEnabled: true, codeSchedulesEnabled: false });
 		await expect.element(screen.getByText("Weekly news")).toBeVisible();
 		expect(screen.getByTestId("schedules-filter").elements()).toHaveLength(0);
+		// The address says nothing of a filter that is not there: it stays the list's own.
+		await expect
+			.element(screen.getByTestId("new-schedule"))
+			.toHaveAttribute("href", "/tools/schedules?new=1");
 		expect(screen.getByText("Nightly check").elements()).toHaveLength(0);
 	});
 

@@ -72,11 +72,17 @@
 	// The arrow up is the browser's Back when the list is the entry before this one, so that going
 	// down and up again does not pile up history; otherwise it opens the list in this one's place.
 	let listIsBehind = false;
+	// The screen opened from the list: Back from an item with an address of its own returns to it.
+	let underList: string | null = null;
 	afterNavigate(({ from, to, type, shallow }) => {
 		// An item opened over this screen: still the same screen.
 		if (shallow) return;
 		const path = (url: URL | undefined | null) => (url ? url.pathname + url.search : null);
-		listIsBehind = type === "link" && path(from?.url) === home;
+		const here = path(to?.url);
+		if (type === "link" && path(from?.url) === home) underList = here;
+		// The same address again, further on in the history.
+		else if (type !== "popstate" && here === underList) underList = null;
+		listIsBehind = underList !== null && here === underList;
 		if (path(from?.url) !== path(to?.url)) {
 			saveNote.clear();
 			pane?.scrollTo({ top: 0 });

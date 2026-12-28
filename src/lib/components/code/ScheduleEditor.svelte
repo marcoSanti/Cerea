@@ -66,9 +66,18 @@
 		kind?: "agent" | "chat";
 		onsaved: (schedule: ScheduleView) => void;
 		oncancel: () => void;
+		/** Something was typed or chosen and is not saved. */
+		dirty?: boolean;
 	}
 
-	let { editing, prefill, kind: fixedKind, onsaved, oncancel }: Props = $props();
+	let {
+		editing,
+		prefill,
+		kind: fixedKind,
+		onsaved,
+		oncancel,
+		dirty = $bindable(false),
+	}: Props = $props();
 
 	const NEW = "__new__";
 	type Target = {
@@ -454,6 +463,7 @@
 <div class={s.EMBEDDED} data-testid="schedule-editor">
 	<form
 		class={s.PANEL}
+		oninput={() => (dirty = true)}
 		onsubmit={(e) => {
 			e.preventDefault();
 			void save();

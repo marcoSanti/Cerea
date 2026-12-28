@@ -46,7 +46,7 @@
 	import { recurrenceLabel, runStatusLabel } from "./scheduleLabels";
 	import ItemRow, { ROWS, type RowProblem } from "#lib/components/settings/ItemRow.svelte";
 	import LearnMore from "#lib/components/settings/LearnMore.svelte";
-	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import { offerItem, topicItem } from "#lib/settings/topicItem.svelte.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	const params = $derived(page.url.searchParams);
@@ -86,7 +86,7 @@
 	const kind = $derived<"agent" | "chat" | undefined>(filter === "all" ? undefined : filter);
 
 	const address = (extra: Record<string, string> = {}) => {
-		const query = new URLSearchParams(filter === "all" ? {} : { kind: filter });
+		const query = new URLSearchParams(filterShown && filter !== "all" ? { kind: filter } : {});
 		for (const [key, value] of Object.entries(extra)) query.set(key, value);
 		const text = query.toString();
 		return `${base}/tools/schedules${text ? `?${text}` : ""}`;
@@ -96,13 +96,21 @@
 	// Back to the list is the browser's Back when the list is the entry before this one, as in
 	// `SettingsFrame`; otherwise the list takes this one's place.
 	let listIsBehind = false;
-	afterNavigate(({ from, type, shallow }) => {
+	/** Text typed in the editor and not saved. */
+	let dirty = $state(false);
+	afterNavigate(({ from, to, type, shallow }) => {
 		if (shallow) return;
+		dirty = false;
+		// Edit takes the place of the schedule's own entry, so the same list stays behind it.
+		if (type === "link" && to?.url.searchParams.has("edit")) return;
 		const url = from?.url;
 		listIsBehind = type === "link" && !!url && url.pathname + url.search === address();
 	});
-	const toList = () =>
-		listIsBehind ? history.back() : void goto(address(), { replaceState: true });
+	const toList = () => {
+		dirty = false;
+		if (listIsBehind) history.back();
+		else void goto(address(), { replaceState: true });
+	};
 
 	async function load() {
 		try {
@@ -163,7 +171,7 @@
 	async function remove(schedule: ScheduleView) {
 		await deleteSchedule(schedule.id);
 		confirmDelete = null;
-		if (scheduleId) await goto(address());
+		if (scheduleId) toList();
 		await load();
 	}
 
@@ -202,9 +210,9 @@
 	offerItem(
 		() => {
 			if (creating)
-				return { key: "new", title: m["code.schedule_editor.title_new"](), close: toList };
+				return { key: "new", title: m["code.schedule_editor.title_new"](), close: toList, dirty };
 			if (scheduleId && editing)
-				return { key: "edit", title: m["code.schedule_editor.title_edit"](), close: toList };
+				return { key: "edit", title: m["code.schedule_editor.title_edit"](), close: toList, dirty };
 			if (scheduleId)
 				return {
 					key: "schedule",
@@ -366,7 +374,11 @@
 					<LucidePlay class="size-3.5" />
 					{m["code.schedules.run_now"]()}
 				</button>
-				<a href={address({ schedule: schedule.id, edit: "1" })} class={s.CARD_ACTION}>
+				<a
+					href={address({ schedule: schedule.id, edit: "1" })}
+					data-sveltekit-replacestate
+					class={s.CARD_ACTION}
+				>
 					<LucidePencil class="size-3.5" />
 					{m["code.schedules.edit"]()}
 				</a>
@@ -380,11 +392,17 @@
 {/snippet}
 
 {#if creating}
-	<ScheduleEditor {prefill} {kind} onsaved={toList} oncancel={toList} />
+	<ScheduleEditor {prefill} {kind} onsaved={toList} oncancel={topicItem.leave} bind:dirty />
 {:else if scheduleId && editing}
 	{#if edited}
 		{#key edited.id}
-			<ScheduleEditor editing={edited} {kind} onsaved={toList} oncancel={toList} />
+			<ScheduleEditor
+				editing={edited}
+				{kind}
+				onsaved={toList}
+				oncancel={topicItem.leave}
+				bind:dirty
+			/>
 		{/key}
 	{:else if loading}
 		<p class="text-sm text-ink-muted">{m["code.schedules.loading"]()}</p>

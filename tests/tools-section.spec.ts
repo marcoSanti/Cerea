@@ -106,6 +106,18 @@ test("@smoke Tools on a phone: the list, Schedules, Transcription and Document e
 	await expect(editor).toBeVisible();
 	await page.goBack();
 	await expect(schedules).toBeVisible();
+	// Typed text is not dropped without asking.
+	await page.getByTestId("new-schedule").click();
+	await page.getByLabel("Name", { exact: true }).fill("Morning news");
+	await up.click();
+	await expect(page.getByRole("heading", { name: "Leave without saving?" })).toBeVisible();
+	await page.getByRole("button", { name: "Discard" }).click();
+	await expect(schedules).toBeVisible();
+	await up.click();
+	await expect(list).toBeVisible();
+	// Going up went back, it did not add to the history: Schedules is still the next entry.
+	await page.goForward();
+	await expect(schedules).toBeVisible();
 	await up.click();
 	await expect(list).toBeVisible();
 
