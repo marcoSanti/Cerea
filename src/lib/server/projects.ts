@@ -698,28 +698,21 @@ export interface PastChatHit {
 	title: string;
 	/** The conversation's last update (an ISO string), else when its transcript was indexed. */
 	date: string | undefined;
-	/** Whether the reader started this chat: only then is its link one they can open. */
-	own: boolean;
 	text: string;
 }
 
 /**
- * Search the project's past chats (ADR 0139): the transcript passages in its space, never the
- * conversation `excludeConversationId` (the chat being asked from).
+ * Search the reader's own past chats in the project (ADR 0139), never the conversation
+ * `excludeConversationId` (the chat being asked from).
  *
- * ## Whose chats, and as whom
- *
- * The space holds the transcripts of every member's chats in the project, and it is read the way
- * the per-turn search read it before this tool: as the project's owner where the space is the
- * owner's own (`memoryCaller`), otherwise as the reader (a legacy base the reader can reach only as
- * themselves). So a member finds the project's other members' chats exactly as they did when the
- * passages were injected; a project is a shared workspace and its past chats are part of what is
- * shared. This does not widen anything. A conversation that is gone (deleted, so its row is
- * missing) is dropped; so is one whose project is another (a stale index row).
+ * The space holds the transcripts of every member's chats and is read as the project's owner where
+ * it is the owner's own (`memoryCaller`), otherwise as the reader. So the space's access says
+ * nothing about whose chats these are: the reader's own are named here, and only those are
+ * searched. What a member wants the others to find goes in a project note or file.
  */
 export async function searchPastChats(options: {
 	project: Project;
-	/** The reader: used where the space is not the owner's own. */
+	/** The reader, whose chats are searched. */
 	caller: Caller;
 	token: string;
 	query: string;
@@ -729,50 +722,47 @@ export async function searchPastChats(options: {
 	const { project, caller, token, query, limit, excludeConversationId } = options;
 	const spaceId = project.memoryBaseId;
 	if (!spaceId || !ObjectId.isValid(spaceId)) return [];
-	const reader = (await memoryCaller(spaceId, project)) ?? caller;
-	// Over-asked: the files in the space share the candidates, and the filter runs before the cut.
+	const own = { projectId: project._id, userId: await ownerFilterValue(caller.userId) };
+	// Ids alone, which an index holds: a chat is read, messages and all, only when it is a hit.
+	const chats = await collections.conversations
+		.find(own, { projection: { _id: 1 } })
+		.map((row) => row._id)
+		.toArray();
+	const searched = chats.filter((id) => !excludeConversationId?.equals(id));
+	if (searched.length === 0) return [];
+	const bySourceRef = new Map(searched.map((id) => [conversationSourceRef(id), id]));
 	const answer = await searchBase(
 		spaceId,
-		reader,
+		(await memoryCaller(spaceId, project)) ?? caller,
 		token,
-		{ query, max_num_results: Math.min(limit * 3, 24) },
-		{
-			onlySourceRefPrefix: CONVERSATION_SOURCE_PREFIX,
-			...(excludeConversationId
-				? { excludeSourceRefPrefix: [conversationSourceRef(excludeConversationId)] }
-				: {}),
-		}
+		{ query, max_num_results: limit },
+		{ onlySourceRefs: [...bySourceRef.keys()] }
 	);
-	const ids = new Map<string, ObjectId>();
-	for (const hit of answer.data) {
-		const raw = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length);
-		if (raw && ObjectId.isValid(raw)) ids.set(raw, new ObjectId(raw));
-	}
+	const found = answer.data.flatMap((hit) => {
+		const id = bySourceRef.get(hit.source_ref ?? "");
+		return id ? [{ id, hit }] : [];
+	});
+	// Read after the search, so a chat deleted or moved out meanwhile is dropped.
 	const rows = await collections.conversations
-		.find({ _id: { $in: [...ids.values()] }, projectId: project._id })
-		.project<Pick<Conversation, "_id" | "userId"> & { title?: string; updatedAt?: Date }>({
+		.find({ ...own, _id: { $in: found.map(({ id }) => id) } })
+		.project<Pick<Conversation, "_id"> & { title?: string; updatedAt?: Date }>({
 			title: 1,
 			updatedAt: 1,
-			userId: 1,
 		})
 		.toArray();
 	const byId = new Map(rows.map((row) => [row._id.toString(), row]));
-	const callerKeys = caller.userId ? await ownerKeysFor(caller.userId) : [];
-	const hits: PastChatHit[] = [];
-	for (const hit of answer.data) {
-		const id = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length) ?? "";
-		const row = byId.get(id);
-		if (!row) continue;
-		hits.push({
-			conversationId: id,
-			title: row.title || hit.title || "Untitled conversation",
-			date: row.updatedAt?.toISOString(),
-			own: hasOwnerKey(callerKeys, row.userId),
-			text: hit.text,
-		});
-		if (hits.length >= limit) break;
-	}
-	return hits;
+	return found.flatMap(({ id, hit }) => {
+		const row = byId.get(id.toString());
+		if (!row) return [];
+		return [
+			{
+				conversationId: id.toString(),
+				title: row.title || hit.title || "Untitled conversation",
+				date: row.updatedAt?.toISOString(),
+				text: hit.text,
+			},
+		];
+	});
 }
 
 /**

@@ -388,7 +388,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				knowledgeBaseId: target._id.toString(),
 				knowledgeBaseName: target.name,
 			},
-			rows: () => listBaseRows(target._id),
+			rows: () => listBaseRows(target),
 			room: (rows) => `The base holds ${rows.length} files.`,
 			wroteItself: (row) => Boolean(row.assistantAdded),
 			replaceRefusal: async () => null,

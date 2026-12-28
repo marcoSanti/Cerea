@@ -33,6 +33,7 @@ import { deleteDerived } from "./deleteDerived";
 import { embed } from "./embed";
 import { candidateCount, fuseRanked, hybridEnabled, lexicalQuery, type Match } from "./hybrid";
 import { detectPreset, passagePrefixChanged, prefixFor } from "#lib/embeddingPrefix.ts";
+import { othersTranscripts } from "./transcripts";
 import { memoryBaseOwner, memoryBaseOwners, type MemoryBaseOwner } from "./memoryBases";
 import {
 	resolveExtractor,
@@ -255,6 +256,15 @@ export interface Caller {
 }
 
 const keysOfCaller = (caller: Caller): OwnerKey[] => caller.ownerKeys ?? [caller.userId];
+
+/** `rows` without the transcripts of chats that are not this caller's (`transcripts.ts`). */
+async function readableBy<T extends Pick<KnowledgeDocument, "_id" | "sourceRef">>(
+	rows: T[],
+	caller: Caller
+): Promise<T[]> {
+	const hidden = await othersTranscripts(rows, keysOfCaller(caller));
+	return hidden.size === 0 ? rows : rows.filter((row) => !hidden.has(row._id.toString()));
+}
 
 /** Whether a row's owner field names this caller, under any of their keys. */
 export const ownedBy = (owner: OwnerKey, caller: Caller): boolean =>
@@ -1526,7 +1536,7 @@ export async function listDocuments(
 		.find({ storeId: base._id })
 		.sort({ createdAt: -1 })
 		.toArray();
-	return { data: rows.map((row) => documentObject(row, null)) };
+	return { data: (await readableBy(rows, caller)).map((row) => documentObject(row, null)) };
 }
 
 /**
@@ -1556,7 +1566,9 @@ export async function readDocumentText(
 		_id: id,
 		storeId: base._id,
 	});
-	if (!document) throw new KnowledgeError(404, "No such document.");
+	if (!document || (await readableBy([document], caller)).length === 0) {
+		throw new KnowledgeError(404, "No such document.");
+	}
 	if (typeof document.text !== "string") {
 		throw new KnowledgeError(
 			409,
@@ -1631,7 +1643,9 @@ export async function readDocumentDownload(
 		_id: id,
 		storeId: base._id,
 	});
-	if (!document) throw new KnowledgeError(404, "No such document.");
+	if (!document || (await readableBy([document], caller)).length === 0) {
+		throw new KnowledgeError(404, "No such document.");
+	}
 	if (!document.fileId) {
 		throw new KnowledgeError(404, `"${document.title}" has no original file to download.`);
 	}
@@ -1714,8 +1728,10 @@ export async function retryDocument(
 		);
 		if (claimed.modifiedCount === 1) startIngest(document._id, token);
 	}
-	const current = await collections.knowledgeDocuments.findOne({ _id: document._id });
-	return documentObject(current ?? document, null);
+	const current = (await collections.knowledgeDocuments.findOne({ _id: document._id })) ?? document;
+	// The index's owner may retry any member's chat, but not read what it is called.
+	const readable = (await readableBy([current], caller)).length > 0;
+	return documentObject(readable ? current : { ...current, title: "" }, null);
 }
 
 /**
@@ -1799,9 +1815,10 @@ export async function search(
 	/**
 	 * Server-side filters a caller may ask for (never from a request body): a
 	 * project's space leaves its past-chat transcripts out of the per-turn search (ADR 0139), and the
-	 * past-chat tool keeps only them (`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefPrefix`, an exact ref).
+	 * past-chat tool searches exactly the transcripts it names (`onlySourceRefs`). Naming them is
+	 * vouching for them: without it, a transcript is found only by the user whose chat it is.
 	 */
-	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefPrefix?: string }
+	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefs?: string[] }
 ): Promise<{
 	search_query: string;
 	data: {
@@ -1825,6 +1842,19 @@ export async function search(
 		// Not an error: a base with nothing indexed has no vectors to compare.
 		return { search_query: body.query, data: [] };
 	}
+	// The named documents are picked in the query itself: filtered afterwards, the rest of a big
+	// base could fill every candidate place.
+	const only = opts?.onlySourceRefs
+		? (
+				await collections.knowledgeDocuments
+					.find(
+						{ storeId: base._id, sourceRef: { $in: opts.onlySourceRefs } },
+						{ projection: { _id: 1 } }
+					)
+					.toArray()
+			).map((row) => toUuid(row._id.toString()))
+		: undefined;
+	if (only?.length === 0) return { search_query: body.query, data: [] };
 	const limit = body.max_num_results ?? 8;
 	// With hybrid on, `min_score` is a floor on the vector list's cosine
 	// similarity; a keyword hit is a literal match and is not held to it.
@@ -1876,13 +1906,22 @@ export async function search(
 		const dense: (Row & { score: number })[] = literal
 			? (
 					await client.query(
-						`SELECT c.id AS chunk_id, c.document_id AS document_id, c.ordinal, c.text,
+						// The CTE keeps the vector index out: it would return its nearest passages of the
+						// whole table first and apply the filter to those few.
+						`${
+							only
+								? `WITH c AS MATERIALIZED (
+							SELECT * FROM knowledge_chunks WHERE store_id = $1 AND document_id = ANY($5::uuid[])
+						 )`
+								: ""
+						}
+						 SELECT c.id AS chunk_id, c.document_id AS document_id, c.ordinal, c.text,
 							1 - (c.embedding::halfvec(${dims}) <=> ($3::vector)::halfvec(${dims})) AS score
-						 FROM knowledge_chunks c
+						 FROM ${only ? "c" : "knowledge_chunks c"}
 						 WHERE c.store_id = $1 AND c.dimensions = $2
 						 ORDER BY c.embedding::halfvec(${dims}) <=> ($3::vector)::halfvec(${dims})
 						 LIMIT $4`,
-						[store, dims, literal, fetchLimit]
+						[store, dims, literal, fetchLimit, ...(only ? [only] : [])]
 					)
 				).rows
 			: [];
@@ -1896,9 +1935,10 @@ export async function search(
 						 FROM knowledge_chunks c,
 							(SELECT websearch_to_tsquery('simple', knowledge_fold($2)) AS q) AS query
 						 WHERE c.store_id = $1 AND numnode(query.q) > 0 AND c.tsv @@ query.q
+							${only ? "AND c.document_id = ANY($4::uuid[])" : ""}
 						 ORDER BY ts_rank_cd(c.tsv, query.q, 1) DESC, c.id
 						 LIMIT $3`,
-						[store, keywords, fetchLimit]
+						[store, keywords, fetchLimit, ...(only ? [only] : [])]
 					)
 				).rows
 			: [];
@@ -1915,14 +1955,13 @@ export async function search(
 		.toArray();
 	// The store hands uuids back; the documents are keyed by their Mongo
 	// ids, which is the first 24 hex of that uuid.
-	const byId = new Map(titles.map((row) => [row._id.toString(), row]));
+	const readable = only ? titles : await readableBy(titles, caller);
+	const byId = new Map(readable.map((row) => [row._id.toString(), row]));
 	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
 	const visible = (hit: { document_id: string }) => {
 		const document = byId.get(fromUuid(hit.document_id));
 		return (
-			document !== undefined &&
-			!excluded.some((prefix) => document.sourceRef?.startsWith(prefix)) &&
-			(!opts?.onlySourceRefPrefix || document.sourceRef?.startsWith(opts.onlySourceRefPrefix))
+			document !== undefined && !excluded.some((prefix) => document.sourceRef?.startsWith(prefix))
 		);
 	};
 	// Orphans and filtered documents leave *before* fusion, so they cannot
@@ -2161,7 +2200,7 @@ export async function reindex(
 		}
 	}
 	return {
-		data: rows.map((row) =>
+		data: (await readableBy(rows, caller)).map((row) =>
 			documentObject({ ...row, status: "pending", error: "", indexedAt: undefined } as never, null)
 		),
 	};
