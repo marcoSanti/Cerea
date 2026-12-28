@@ -463,7 +463,8 @@ To remove galopin completely, do it in this order:
    installer put it there and you use it nowhere else.
 5. **Delete galopin's folder:** `~/.config/galopin` on Linux,
    `~/Library/Application Support/galopin` on macOS. Copy `mcp.json` first if you
-   want your connector list. Use `rm -r`, which does not follow the link to your
+   want your connector list. The folder also holds the copies of files a chat
+   replaced, kept for [Undo](connectors.md); they go with it. Use `rm -r`, which does not follow the link to your
    goose sessions.
 
 Your projects, your own opencode and goose settings and your goose sessions stay.

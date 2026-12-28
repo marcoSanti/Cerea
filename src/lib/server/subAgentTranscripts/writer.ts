@@ -12,6 +12,7 @@ import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { SubAgentStatus } from "#lib/types/MessageUpdate.ts";
 import type { PausedNestedRun } from "#lib/types/SubAgentRun.ts";
+import type { FileUndo } from "#lib/types/Tool.ts";
 import type { SubAgentTranscript, TranscriptEntry } from "#lib/types/SubAgentTranscript.ts";
 import { buildEntries, capEntries, cleanText } from "./entries";
 
@@ -36,6 +37,8 @@ export interface TranscriptWriter {
 	start(task: string): void;
 	/** The thread after a round (`NestedAgentSpec.onThread`). */
 	thread(thread: ChatCompletionMessageParam[]): void;
+	/** A call replaced a file that can be put back. */
+	undo(callId: string, undo: FileUndo): void;
 	/** The loop is about to stop and ask the person: what the round did so far. */
 	paused(paused: PausedNestedRun): void;
 	/** The last write, with the answer or why there is none. Waits for it, but not for long. */
@@ -128,6 +131,15 @@ export function createTranscriptWriter(input: TranscriptWriterInput): Transcript
 					? [...thread, ...resumed.round.done]
 					: thread;
 			update("running");
+		},
+		undo(callId, undo) {
+			if (!conversationId || !messageId) return;
+			queue(() =>
+				collections.subAgentTranscripts.updateOne(
+					{ conversationId, uuid },
+					{ $push: { undos: { callId, ...undo } }, $set: { updatedAt: new Date() } }
+				)
+			);
 		},
 		paused(paused) {
 			if (closed) return;

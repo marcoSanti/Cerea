@@ -226,6 +226,7 @@ export function storedConversation(
 		plan: plan && ({ ...plan, updatedAt: new Date(plan.updatedAt) } as ConversationData["plan"]),
 		prunedArtifactVersions: (conversation.web as { prunedArtifactVersions?: string[] } | undefined)
 			?.prunedArtifactVersions,
+		undoneChanges: (conversation.web as { undoneChanges?: string[] } | undefined)?.undoneChanges,
 		archivedSubAgents: conversation.archivedSubAgents,
 		deletedSubAgents: conversation.deletedSubAgents,
 		turnState,

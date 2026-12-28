@@ -13,6 +13,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import type { MessageSubAgentUpdate, MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+	import FileUndoLine from "./FileUndoLine.svelte";
 	import { getContext } from "svelte";
 	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import {
@@ -228,7 +229,7 @@
 						<ol class="flex list-none flex-col gap-0.5" data-testid="subagent-steps">
 							{#each update.steps as step, i (i)}
 								<li
-									class="flex min-w-0 items-start gap-1.5 text-xs text-ink-muted"
+									class="flex min-w-0 flex-wrap items-start gap-1.5 text-xs text-ink-muted"
 									data-outcome={step.outcome}
 								>
 									<span class="mt-px w-3 shrink-0 text-center" aria-hidden="true">
@@ -247,6 +248,11 @@
 										<span class="shrink-0 text-ink-faint">{m["chat.subagent.refused"]()}</span>
 									{:else if step.outcome === "error"}
 										<span class="shrink-0 text-ink-faint">{m["chat.subagent.step_failed"]()}</span>
+									{/if}
+									{#if step.undo}
+										<div class="w-full pl-4.5">
+											<FileUndoLine undo={step.undo} />
+										</div>
 									{/if}
 								</li>
 							{/each}

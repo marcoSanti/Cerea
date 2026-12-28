@@ -354,6 +354,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc := newMachine(reg, back, mat, pol)
 	mc.gateway = sh
 	mc.upgradeSelf = selfUpgrade(credsPath)
+	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
 	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
@@ -381,6 +382,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	connectors := mc.startConnectors(stateDir, mcpPath)
 	defer connectors.Shutdown()
 	go connectors.Watch(ctx)
+	go mc.sharedFiles.RunUndoSweeper(ctx)
 	mcpSrv, err := mc.startMCP()
 	if err != nil {
 		return err
@@ -943,6 +945,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 	defer auditLog.Close()
 	mc := &machine{pol: pol}
 	mc.upgradeSelf = selfUpgrade(credsPath)
+	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	mc.AttachAudit(auditLog)
 	if err := mc.AttachBrowserStage(stateDir); err != nil {
@@ -951,6 +954,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 	connectors := mc.startConnectors(stateDir, mcpPath)
 	defer connectors.Shutdown()
 	go connectors.Watch(ctx)
+	go mc.sharedFiles.RunUndoSweeper(ctx)
 	if !connectors.Configured() {
 		logf("no %s yet: create %s to offer MCP servers to the chat (docs: local connectors)", mcpConfigFileName, mcpPath)
 	}

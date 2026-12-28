@@ -150,4 +150,16 @@ The result's `_meta` (`cerea/file`, `cerea/moved`, PROTOCOL.md §10.8) is kept a
 recorded revision replaces the model's on the next `write_file` of that path. An `edit_file` result
 (`previous`) updates only a record of the revision it started from. Sub-agents read and keep the
 same records (`folderConversationId` of `executeToolCalls`), though they cannot reference files.
-There is no undo.
+
+**Undo.** A replacement's result names the copy the computer kept (`cerea/undo`, believed only from
+the built-in). `Conversation.folderUndos` keeps `{id, deviceId, undone}` (targeted updates, capped,
+not exported; the web session reads only the ids already undone), and the stored tool result carries
+`undo: {id, path}`: `FileUndoLine.svelte` draws it under the call, a sub-agent's step and its
+transcript (`undos` beside a transcript's or background task's thread), on the chat's page only.
+`POST /conversation/[id]/undo-change` (`mcp/undoFileChange.ts`) is the only caller of `undo_change`:
+`isCereaOnlyTool` keeps the tool out of every listing and `callMcpTool` refuses it without
+`forCerea`. An undo does not move a `folderFiles` revision, and where there is none it records the
+one the undone change had left (`cerea/replaced`), so the chat's next save is refused until it reads
+the file again. galopin answers a repeated undo with success, so a lost reply is harmless.
+galopin's own folder is never part of a shared folder (PROTOCOL.md §10.8). A call a sub-agent makes from its own code keeps a copy but shows no
+line.

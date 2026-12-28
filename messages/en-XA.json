@@ -3124,6 +3124,15 @@
 	"chat.tool.size_mb": "[{value} ḾƁ]",
 	"chat.tool.spawned": "[Śþáŵńéď]",
 	"chat.tool.spawning": "[Śþáŵńíńǧ]",
+	"chat.file_undo.replaced": "[Ŕéþľáćéď {name}]",
+	"chat.file_undo.button": "[Úńďó]",
+	"chat.file_undo.done": "[Úńďóńé: ťȟé éáŕľíéŕ ǚéŕśíóń íś ƀáćķ]",
+	"chat.file_undo.offline": "[Ťȟé ćóḿþúťéŕ ćóúľď ńóť ƀé ŕéáćȟéď. Ćȟéćķ ťȟáť íť íś óń, ťȟéń ťŕý áǧáíń.]",
+	"chat.file_undo.changed": "[Ťȟé ƒíľé ćȟáńǧéď áǧáíń śíńćé, śó ńóťȟíńǧ ŵáś úńďóńé.]",
+	"chat.file_undo.gone": "[Ťȟé éáŕľíéŕ ǚéŕśíóń íś ńó ľóńǧéŕ ķéþť.]",
+	"chat.file_undo.folder": "[Ťȟé ƒóľďéŕ ńó ľóńǧéŕ áľľóŵś ćȟáńǧéś.]",
+	"chat.file_undo.missing": "[Ťȟé ƒóľďéŕ ŵáś ńóť ƒóúńď óń ťȟé ćóḿþúťéŕ. Íƒ íť íś óń á ďŕíǚé, ćóńńéćť íť áńď ťŕý áǧáíń.]",
+	"chat.file_undo.failed": "[Íť ćóúľď ńóť ƀé úńďóńé. Ťŕý áǧáíń.]",
 	"chat.code_mode.calls": [
 		{
 			"declarations": [

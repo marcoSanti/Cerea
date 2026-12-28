@@ -376,9 +376,10 @@ async function runApprovedCall(
 			signal,
 			timeoutMs: getMcpToolTimeoutMs(),
 		});
-		if (!raw.isError && !raw.inputRequired) {
-			await recordSharedFolderCall(server, raw.meta, owner?.conversationId);
-		}
+		const undo =
+			raw.isError || raw.inputRequired
+				? undefined
+				: await recordSharedFolderCall(server, raw.meta, owner?.conversationId);
 		// Files the tool returned are stored and leave the result as notes (see resultFiles.ts).
 		const saved = raw.inputRequired
 			? undefined
@@ -450,6 +451,7 @@ async function runApprovedCall(
 				display: true,
 				external: true,
 				...(app ? { app } : {}),
+				...(undo ? { undo } : {}),
 			},
 		};
 	} catch (err) {
@@ -725,9 +727,10 @@ export async function resumeParkedToolCall({
 				...(pending.requestState !== undefined ? { requestState: pending.requestState } : {}),
 			},
 		});
-		if (!raw.isError && !raw.inputRequired) {
-			await recordSharedFolderCall(server, raw.meta, conversationId);
-		}
+		const undo =
+			raw.isError || raw.inputRequired
+				? undefined
+				: await recordSharedFolderCall(server, raw.meta, conversationId);
 		// Files the tool returned are stored and leave the result as notes (see resultFiles.ts).
 		const saved = raw.inputRequired
 			? undefined
@@ -819,6 +822,7 @@ export async function resumeParkedToolCall({
 						display: true,
 						external: true,
 						...(app ? { app } : {}),
+						...(undo ? { undo } : {}),
 					},
 				};
 	} catch (err) {

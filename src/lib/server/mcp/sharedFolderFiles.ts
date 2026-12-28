@@ -8,6 +8,8 @@
  * - The revision of each file the chat read or wrote is kept on the conversation and sent with
  *   `write_file`, so a file changed outside the chat is refused by galopin, not replaced. Sub-agents
  *   keep and send them too.
+ * - A call that replaced a file names the copy the computer kept (`cerea/undo`): the conversation
+ *   keeps which computer has it, and the call's result carries it for the Undo line.
  *
  * `prepareSharedFolderCall` goes before every connector call and `recordSharedFolderCall` after it:
  * for any other server they only resolve file references, and do nothing. The connector is
@@ -23,6 +25,7 @@ import {
 	type FileRefContext,
 	type FileRefResult,
 } from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import type { FileUndo } from "#lib/types/Tool.ts";
 import { FILES_CONNECTOR_NAME, parseLocalServerUrl } from "./localUrl";
 
 /** The largest file of the chat saved to a computer: what `cerea-files` reads a document up to. */
@@ -31,6 +34,10 @@ export const MAX_SHARED_FILE_BYTES = 30 * 1024 * 1024;
 export const MAX_OLDER_TEXT_BYTES = 1024 * 1024;
 /** The most files a conversation keeps a revision of; the oldest go first. */
 export const MAX_FOLDER_FILES = 500;
+/** The most replacements a conversation can still undo; the oldest go first. */
+export const MAX_FOLDER_UNDOS = 500;
+/** An id `cerea-files` gives a kept copy: 128 bits, in hex. */
+export const UNDO_ID = /^[0-9a-f]{32}$/;
 
 export const OLDER_COMPUTER_REFUSAL =
 	"This computer runs an older version of galopin or the Cerea app, which can only save text files " +
@@ -191,15 +198,17 @@ const KEPT = { $ifNull: ["$folderFiles", []] };
 
 /**
  * Keeps what a successful call says it read, wrote or moved (the result's `_meta`, believed only
- * from the built-in connector). One atomic update each; a failure never fails the call.
+ * from the built-in connector), and answers the undo to put on its result when it replaced a file.
+ * One atomic update each; a failure never fails the call.
  */
 export async function recordSharedFolderCall(
 	server: Server,
 	meta: Record<string, unknown> | undefined,
 	conversationId: ObjectId | undefined
-): Promise<void> {
+): Promise<FileUndo | undefined> {
 	const deviceId = sharedFilesDevice(server);
 	if (!deviceId || !conversationId || !meta) return;
+	const undo = await recordUndo(deviceId, meta["cerea/undo"], conversationId);
 	try {
 		const file = strings(meta["cerea/file"], "path", "revision");
 		if (file && "previous" in (meta["cerea/file"] as object)) {
@@ -301,5 +310,56 @@ export async function recordSharedFolderCall(
 		}
 	} catch (err) {
 		logger.warn({ err: String(err) }, "folder_files_write_failed");
+	}
+	return undo;
+}
+
+/**
+ * After an undo, for a file the chat keeps no revision of: keeps the one the undone change had left,
+ * which the file is no longer at, so that the next save is refused until the file is read. A record
+ * there is stays as it is.
+ */
+export async function recordUndone(
+	deviceId: string,
+	meta: unknown,
+	conversationId: ObjectId
+): Promise<void> {
+	const found = strings(meta, "path", "revision");
+	if (!found) return;
+	const [path, revision] = [folderFileKey(found[0]), found[1]];
+	try {
+		await collections.conversations.updateOne(
+			{ _id: conversationId, folderFiles: { $not: { $elemMatch: { deviceId, path } } } },
+			{
+				$push: {
+					folderFiles: { $each: [{ deviceId, path, revision }], $slice: -MAX_FOLDER_FILES },
+				},
+			}
+		);
+	} catch (err) {
+		logger.warn({ err: String(err) }, "folder_files_write_failed");
+	}
+}
+
+async function recordUndo(
+	deviceId: string,
+	meta: unknown,
+	conversationId: ObjectId
+): Promise<FileUndo | undefined> {
+	const found = strings(meta, "id", "path");
+	if (!found || !UNDO_ID.test(found[0])) return;
+	const [id, path] = found;
+	try {
+		const { matchedCount } = await collections.conversations.updateOne(
+			{ _id: conversationId },
+			{
+				$push: {
+					folderUndos: { $each: [{ id, deviceId, undone: false }], $slice: -MAX_FOLDER_UNDOS },
+				},
+			}
+		);
+		return matchedCount ? { id, path } : undefined;
+	} catch (err) {
+		logger.warn({ err: String(err) }, "folder_undo_write_failed");
 	}
 }

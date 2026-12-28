@@ -1,4 +1,5 @@
 /** Sub-agents and background tasks, as `/api/v3` answers them. */
+import { withUndos } from "#lib/server/subAgentTranscripts/entries.ts";
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
@@ -83,7 +84,7 @@ export async function readSubAgent(
 	if (!row) throw new ApiProblem("not_found", "Transcript not found.");
 	return {
 		subAgent: subAgentView(row, archived),
-		transcript: slicePage<TranscriptEntry>("transcript", row.entries, query),
+		transcript: slicePage<TranscriptEntry>("transcript", withUndos(row.entries, row.undos), query),
 	};
 }
 

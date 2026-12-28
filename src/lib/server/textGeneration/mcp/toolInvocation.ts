@@ -8,7 +8,7 @@ import {
 	MessageUpdateType,
 } from "#lib/types/MessageUpdate.ts";
 import { saveResultFiles } from "#lib/server/mcp/resultFiles.ts";
-import { ToolResultStatus } from "#lib/types/Tool.ts";
+import { ToolResultStatus, type FileUndo } from "#lib/types/Tool.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { McpToolMapping } from "#lib/server/mcp/tools.ts";
 import type { McpServerConfig } from "#lib/server/mcp/httpClient.ts";
@@ -291,6 +291,9 @@ export interface ToolCallExecutionResult {
 	awaitingInput?: boolean;
 	/** A nested call's own outcome (see `ExecuteToolCallsParams.nested`): what the run gets back. */
 	nestedOutcome?: BridgeCallOutcome;
+	/** The files these calls replaced that can be put back, by call id: for a sub-agent, whose
+	 * result updates stay inside it. */
+	undos?: Record<string, FileUndo>;
 }
 
 export type ToolExecutionEvent =
@@ -390,6 +393,7 @@ export async function* executeToolCalls({
 		images?: BuiltinToolImage[];
 		imagesOf?: string;
 		awaiting?: boolean;
+		undo?: FileUndo;
 		uuid: string;
 		paramsClean: Record<string, Primitive>;
 	};
@@ -1243,9 +1247,10 @@ export async function* executeToolCalls({
 					},
 				}
 			);
-			if (!rawResponse.isError && !rawResponse.inputRequired) {
-				await recordSharedFolderCall(serverCfg, rawResponse.meta, folderConversationId);
-			}
+			const undo =
+				rawResponse.isError || rawResponse.inputRequired
+					? undefined
+					: await recordSharedFolderCall(serverCfg, rawResponse.meta, folderConversationId);
 			// Files the tool returned are stored once as conversation files and leave the result as notes:
 			// the model, the guard and the stored message never carry their bytes.
 			const resultFiles = rawResponse.inputRequired
@@ -1430,6 +1435,7 @@ export async function* executeToolCalls({
 				output: annotated,
 				structured: toolResponse.structured,
 				blocks: toolResponse.content,
+				...(undo ? { undo } : {}),
 				uuid: p.uuid,
 				paramsClean: p.paramsClean,
 			});
@@ -1450,6 +1456,7 @@ export async function* executeToolCalls({
 					display: true,
 					external: true,
 					...(app ? { app } : {}),
+					...(undo ? { undo } : {}),
 				},
 			});
 			if (resultFiles?.refs.length) {
@@ -1538,10 +1545,12 @@ export async function* executeToolCalls({
 	// Collate outputs in original call order
 	results.sort((a, b) => a.index - b.index);
 	const pictures: ToolPictures[] = [];
+	const undos: Record<string, FileUndo> = {};
 	for (const r of results) {
 		const name = prepared[r.index].call.name;
 		const id = prepared[r.index].call.id;
 		if (r.awaiting) continue;
+		if (r.undo) undos[id] = r.undo;
 		// What an external tool returns is marked as data for the model; the stored
 		// run and the card keep the plain text. Errors stay plain: callers read their
 		// "Error: " prefix, and an empty result has nothing to mark.
@@ -1592,6 +1601,7 @@ export async function* executeToolCalls({
 			toolRuns,
 			...(awaitingInput ? { awaitingInput: true } : {}),
 			...(nestedOutcome ? { nestedOutcome } : {}),
+			...(Object.keys(undos).length > 0 ? { undos } : {}),
 		},
 	};
 }
