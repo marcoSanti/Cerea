@@ -217,11 +217,11 @@ notes.
    notes) and prints `desktop preview: attached`. If it prints `NOT attached`, the Cerea release
    is fine; run the named command to retry. Artifacts are kept 90 days; with none left (or a desktop
    change newer than the last build) the script runs the `desktop` workflow on the tag and waits.
-3. **The Mac app:** every Cerea release is followed by at least a patch release of the Mac app with
-   this Cerea's galopin inside, so the app keeps galopin in step with Cerea (owner rule, 2026-12-28).
-   Once the Cerea tag is there, the thread that builds the app prepares the build, and the release
-   owner publishes it as a GitHub release of `paoloviviani/cerea-app` (`scripts/publish.sh RUN_ID --check`,
-   then without `--check`). Say in the report to the owner whether it is out.
+3. **The Mac app:** every Cerea release is followed by at least a patch release of the Mac app
+   (`paoloviviani/cerea-app`) with this Cerea's galopin inside, so the app keeps galopin in step with
+   Cerea (owner rule, 2026-12-28). Once the Cerea tag is there, the app is built, and the release owner
+   publishes it as a GitHub release of that repository with its publish script, first in the script's
+   check mode. Say in the report to the owner whether it is out.
 4. Tell the owner: the version, what changed in a few lines, the upgrade
    commands, and whether machines need the galopin update. Say what was
    verified and what was not, e.g. "not checked on a real Mac"; "done" means
