@@ -97,8 +97,9 @@ Everything below is a CodeMirror extension, loaded with the editor on first use,
 
 Security and limits of the git ops, which are the part that needs a decision on record:
 
-- **Reads need `files`; every change needs `fileWrite` too** (stage, unstage, commit, branch create and switch), because
-  each is a write to the workspace's repository. `CODE_FILE_WRITE_ENABLED=false` in the deployment turns them off like a
+- **Every change is a write** (stage, unstage, commit, branch create and switch), because each writes to the
+  workspace's repository. galopin no longer has the `files` and `fileWrite` settings (its user can always browse and
+  edit); Cerea still honours them from an older galopin. `CODE_FILE_WRITE_ENABLED=false` in the deployment turns them off like a
   save. A write is one audit line (op, workspace, outcome), never a path, a message or a diff.
 - **No remote, ever**: no push, pull, fetch or clone, no credential read, no prompt (`GIT_TERMINAL_PROMPT=0`). Out of
   scope for this ADR; a remote operation would need its own.
@@ -127,8 +128,8 @@ its own ADR.
 
 ## Security
 
-- The same policy as `files.read`, in the same two places: Cerea checks `files: off` and the capability before it forwards,
-  galopin checks again. The same default deny list and `fileDeny` apply to every result, name or content.
+- The same gates as `files.read`: Cerea checks the capability (and `files: off` from an older galopin, which also
+  enforces it itself) before it forwards. The same default deny list and `fileDeny` apply to every result, name or content.
 - No new path for content outside the workspace: no symlink is followed (search skips them, a watch refuses a path with one),
   every read goes through `os.Root`, and `.git` is never reached.
 - A watch is a name-only channel: a notice carries paths, never content, and omits what the deny list hides, so a hidden

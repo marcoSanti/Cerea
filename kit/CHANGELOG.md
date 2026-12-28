@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **You can always browse and edit the agent folders of your own computers from Cerea.** The options `--no-files` and `--no-file-write` are gone, as are the two boxes for them in the pairing dialog and the desktop app; the options are still accepted, so old commands run, and do nothing. **A computer where either was off opens its agent folders to you once its galopin is updated.** To keep a computer's folders out of Cerea, pair it with `--connectors-only`. Hidden files, terminals, shared folders and what agents may do are unchanged. A computer with an older galopin keeps its setting until it is updated. If you go back to an older galopin after the computer's settings were saved again, saving reads as off there: turn it on with `galopin policy set --allow-file-write`. Update galopin (with the desktop app, update the app).
+
 ## v0.104.0 — 2026-12-28
 
 Pins: Cerea `0.104.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.

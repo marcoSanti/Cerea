@@ -448,7 +448,7 @@ while the tab is hidden, backs off 2 s to 60 s, never polls), and `CodeFiles.sve
 decides what a change means: list the folders named again, and `checkOpenFile` the
 open file by its revision (a notice from its own save changes nothing; clean
 edits-free files are re-read; a file with unsaved edits asks). Rules that must
-hold: search honours the same policy and deny list as `files.read` and never
+hold: search honours the same gates and deny list as `files.read` and never
 leaves the workspace root; a watch exists only while the pane is visible; the
 audit rows never carry a query.
 
@@ -476,8 +476,8 @@ browser's `confirm` (the side pane's guard is synchronous). A test that mounts `
 `beforeEach`, or the previous test's tabs come back.
 
 **Git panel.** `git.*` machine ops (`agent/internal/files/git.go`, dispatch `opGit`; PROTOCOL §9.3): the machine's own `git`,
-never a shell, literal pathspecs, no remote. Reads need `files`; writes (stage, unstage, commit, branch create/switch) need
-`fileWrite` too and are audited without paths or messages. Commits run the repository's hooks like a terminal commit
+never a shell, literal pathspecs, no remote. Writes (stage, unstage, commit, branch create/switch) are audited without paths or
+messages. galopin has no file settings; Cerea still gates on `files`/`fileWrite` for older ones. Commits run the repository's hooks like a terminal commit
 (`CommitTimeout` 120 s, stdin closed, the message in a temp file, the process group killed on timeout); a failing or
 timed-out commit is a `files.HookError`, which `filesErr` turns into `invalid` with `details {reason, output}` (the last 200
 lines / 32 KiB), and the forwarder passes the details on for the panel's hook-output block. Expand (`SidePane` `expandable`,

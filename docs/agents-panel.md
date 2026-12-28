@@ -224,7 +224,8 @@ The **Files** button opens the workspace's files, from a session or a workspace 
 to the workspace: links that leave it are listed, never followed. Private keys, `.netrc`,
 `.npmrc`, cloud credential files, Terraform state and similar are hidden (`.env` files are shown
 unless the computer was set up to hide them). Hiding keeps secrets off screens and out of logs; **the
-agent can still read them**. A computer set up with no file explorer shows none.
+agent can still read them**. A computer with an older galopin that has files turned off shows none:
+update galopin on it.
 
 ### Search
 
@@ -244,13 +245,9 @@ if the file has not changed since you opened it. If it has, the editor shows **C
 **Reload** (drop your edits) or **Overwrite**. Files over 1 MiB, binary files and images are
 read-only, and hidden files are never written.
 
-There is no **Edit** button when the computer was set up without file writes, when the administrator
-turned saving off, or when galopin is too old; the pane says which. To change the computer's setting:
-
-```sh
-galopin policy set --no-file-write
-galopin policy set --allow-file-write
-```
+There is no **Edit** button when the administrator turned saving off, when galopin is too old, or
+when an older galopin on the computer has saving turned off (update galopin on it); the pane says
+which.
 
 ### Tabs, find and replace
 
