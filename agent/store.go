@@ -363,10 +363,7 @@ func modelEntries(models []gatewayModel) map[string]opencodeModel {
 		if entry.Name == "" {
 			entry.Name = m.ID
 		}
-		context, output := m.ContextWindow, m.MaxOutputTokens
-		if context <= 0 {
-			context = defaultContextWindow
-		}
+		context, output := m.contextLimit(), m.MaxOutputTokens
 		if output <= 0 {
 			output = defaultMaxOutputTokens
 		}

@@ -261,11 +261,7 @@ func (m *engineManifest) engineModels(models []gatewayModel) []engineModel {
 			continue
 		}
 		seen[g.ID] = true
-		ctx := g.ContextWindow
-		if ctx <= 0 {
-			ctx = defaultContextWindow
-		}
-		ctx = max(ctx, m.MinContext)
+		ctx := max(g.contextLimit(), m.MinContext)
 		images := false
 		for _, in := range g.InputModalities {
 			if in == "image" {
