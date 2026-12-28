@@ -114,6 +114,22 @@ export async function prepareSharedFolderCall(
 	}
 }
 
+/**
+ * `write_file` declares its content as a string, so some models write the reference as JSON text.
+ * Other connectors refuse that; here a text that is nothing but a reference means the file.
+ */
+function referenceIn(content: unknown): unknown {
+	if (typeof content !== "string" || !/^\s*\{\s*"/.test(content) || content.length > 2000) {
+		return content;
+	}
+	try {
+		const parsed: unknown = JSON.parse(content);
+		return isFileReference(parsed) ? parsed : content;
+	} catch {
+		return content;
+	}
+}
+
 async function prepareSave(
 	deviceId: string,
 	args: Record<string, unknown>,
@@ -125,7 +141,7 @@ async function prepareSave(
 		const revision = await recordedRevision(conversationId, deviceId, sent.path);
 		if (revision) sent.revision = revision;
 	}
-	const content = sent.content;
+	const content = referenceIn(sent.content);
 	const reference = isFileReference(content);
 	// Inline text goes as it is, to any version.
 	if (!reference && sent.encoding !== "base64") return resolveFileReferences(sent, ctx);
