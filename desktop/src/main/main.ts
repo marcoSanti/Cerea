@@ -48,7 +48,7 @@ import {
 	galopinConfigDir,
 	launchArgs,
 	serviceArgs,
-	setupArgs,
+	setupRemoveArgs,
 	withCreds,
 	filesAddArgs,
 	filesListArgs,
@@ -1062,26 +1062,16 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		}
 		return galopin.launchInTerminal(withCreds(launchArgs(tool), galopin.credsPath), cwd).message;
 	},
-	"galopin:setup": async ({ tool, remove, makeDefault }) => {
+	"galopin:remove-default": async ({ tool }) => {
 		if (
-			remove &&
 			!(await confirm(
-				`Remove ${tool}-galopin?`,
-				"Deletes the command and shim galopin made for this tool.",
+				`Stop replacing the ${tool} command?`,
+				`Deletes the ${tool} and ${tool}-galopin commands galopin made. Your own ${tool} is not touched.`,
 				"Remove"
 			))
 		)
 			return "Cancelled.";
-		if (
-			makeDefault &&
-			!(await confirm(
-				`Make ${tool} go through galopin?`,
-				"Adds a shim directory you put first on PATH; no shell file is edited.",
-				"Set up"
-			))
-		)
-			return "Cancelled.";
-		return (await galopin.exec(setupArgs(tool, remove, makeDefault))).output;
+		return (await galopin.exec(setupRemoveArgs(tool))).output;
 	},
 	"galopin:stop-other": async ({ pid }) => {
 		const known = otherGalopinList.find((g) => g.pid === pid);
@@ -1338,14 +1328,14 @@ serialize(
 		"files:set",
 		"galopin:signin",
 		"galopin:launch",
-		"galopin:setup",
+		"galopin:remove-default",
 		"galopin:edit-connectors",
 	] as const,
 	async (key, arg) => {
 		// Every time, not only at start: galopin's default directory can change while the app runs.
 		await refreshProfile(guardDeps());
-		if (key === "galopin:setup") {
-			// The shims follow galopin's default pairing: only the profile that owns it may change them.
+		if (key === "galopin:remove-default") {
+			// The shims follow galopin's default pairing: only the profile that owns it may remove them.
 			const why = setupRefusal(store, cur());
 			if (why) throw new IpcError(why);
 		}
@@ -1356,7 +1346,7 @@ serialize(
 			key === "galopin:add-agents" ||
 			key.startsWith("files:") ||
 			key === "galopin:launch" ||
-			key === "galopin:setup";
+			key === "galopin:remove-default";
 		if (!needsPairing) return;
 		const msg = notPairedMessage(galopin.pairing(), cur()?.server.name ?? "this server");
 		if (msg) throw new IpcError(msg);

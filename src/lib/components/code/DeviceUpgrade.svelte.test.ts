@@ -105,7 +105,7 @@ describe("DeviceUpgrade", () => {
 		expect(mac.text).not.toContain("curl");
 		const desk = await how(device({ agentUpgrade: { inPlace: false, reason: "desktop_app" } }));
 		expect(desk.how).toBe("desktop_app");
-		expect(desk.text).toContain("galopin updates with the Cerea desktop app");
+		expect(desk.text).toContain("galopin is part of the Cerea app on that computer");
 		expect(desk.text).not.toContain("curl");
 		expect(desk.text).not.toContain("install.sh");
 		const docker = await how(device({ agentUpgrade: { inPlace: false, reason: "docker" } }));
