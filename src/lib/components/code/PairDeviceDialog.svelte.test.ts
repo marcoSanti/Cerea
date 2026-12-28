@@ -76,7 +76,7 @@ async function openAdvanced(screen: Screen) {
 	if (!(details.element() as HTMLDetailsElement).open) {
 		toggleAdvanced(screen);
 	}
-	await expect.element(screen.getByTestId("enroll-no-files")).toBeVisible();
+	await expect.element(screen.getByTestId("enroll-no-default-file-deny")).toBeVisible();
 }
 
 /** The part of the command after `--cerea '<origin>'`, up to the run step,
@@ -215,7 +215,6 @@ describe("each control emits exactly its flag", () => {
 		["enroll-allow-background-subagents", "--no-background-subagents", "background off", true],
 		["enroll-no-agent-tools", "--no-agent-tools", "no agent tools", true],
 		["enroll-allow-opencode-provider", "--allow-opencode-provider", "opencode provider", true],
-		["enroll-no-files", "--no-files", "no files", true],
 		["enroll-no-default-file-deny", "--no-default-file-deny", "no default deny", true],
 	];
 	for (const [testid, flag, label, advanced] of checkboxes) {
@@ -244,17 +243,11 @@ describe("each control emits exactly its flag", () => {
 		expect(command(screen)).toBe(PLAIN);
 	});
 
-	it("edit files from Cerea: ticked by default and printing nothing; unticking prints --no-file-write alone, ticking again removes it", async () => {
+	it("offers no control over files: they can always be browsed and edited", async () => {
 		const screen = await mount();
 		await openAdvanced(screen);
-		await expect.element(screen.getByTestId("enroll-allow-file-write")).toBeChecked();
-		await expect.element(screen.getByText("Edit files from Cerea.")).toBeInTheDocument();
-		expect(policyPart(screen)).toBe("--default-group");
-		await screen.getByTestId("enroll-allow-file-write").click();
-		expect(policyPart(screen)).toBe("--default-group --no-file-write");
-		await screen.getByTestId("enroll-allow-file-write").click();
-		expect(policyPart(screen)).toBe("--default-group");
-		expect(command(screen)).toBe(PLAIN);
+		expect(screen.getByTestId("enroll-no-files").elements()).toHaveLength(0);
+		expect(screen.getByTestId("enroll-allow-file-write").elements()).toHaveLength(0);
 	});
 
 	it("Install opencode has the served installer fetch the pinned release, and is not a policy flag", async () => {
@@ -384,13 +377,13 @@ describe("Advanced", () => {
 		const screen = await mount();
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-allow-command-shell").click();
-		await screen.getByTestId("enroll-no-files").click();
+		await screen.getByTestId("enroll-no-default-file-deny").click();
 		// Collapse it.
 		toggleAdvanced(screen);
 		expect((screen.getByTestId("enroll-advanced").element() as HTMLDetailsElement).open).toBe(
 			false
 		);
-		expect(policyPart(screen)).toBe("--default-group --no-command-shell --no-files");
+		expect(policyPart(screen)).toBe("--default-group --no-command-shell --no-default-file-deny");
 		await expect
 			.element(screen.getByTestId("enroll-advanced-count"))
 			.toMatchTextContent("2 changed");
@@ -502,7 +495,6 @@ describe("the risky ones read as risky", () => {
 		for (const testid of [
 			"enroll-allow-background-subagents",
 			"enroll-no-agent-tools",
-			"enroll-no-files",
 			"enroll-install-opencode",
 		]) {
 			const label = screen.getByTestId(testid).element().closest("label");
@@ -751,7 +743,7 @@ describe("the Docker switch", () => {
 		await openAdvanced(screen);
 		await screen.getByTestId("enroll-allow-project-config").click();
 		await screen.getByTestId("enroll-allow-command-shell").click();
-		await screen.getByTestId("enroll-no-files").click();
+		await screen.getByTestId("enroll-no-default-file-deny").click();
 		await screen.getByTestId("enroll-bill-to-default").click();
 		await screen.getByTestId("enroll-max-terminals").fill("3");
 		const list = screen.getByTestId("enroll-workspace-roots");
@@ -759,20 +751,20 @@ describe("the Docker switch", () => {
 		await list.getByRole("textbox", { name: "Workspace folders. 1" }).fill("/workspace/my app");
 		const native = policyPart(screen);
 		expect(native).toBe(
-			"--max-terminals 3 --allow-project-config --no-command-shell --workspace-root '/workspace/my app' --no-files"
+			"--max-terminals 3 --allow-project-config --no-command-shell --workspace-root '/workspace/my app' --no-default-file-deny"
 		);
 
 		await chooseDocker(screen);
 		expect(policyPart(screen)).toBe(native);
 		// The controls keep what was chosen, so a flag turned off in Docker goes too.
-		await expect.element(screen.getByTestId("enroll-no-files")).toBeChecked();
-		await screen.getByTestId("enroll-no-files").click();
-		expect(policyPart(screen)).not.toContain("--no-files");
+		await expect.element(screen.getByTestId("enroll-no-default-file-deny")).toBeChecked();
+		await screen.getByTestId("enroll-no-default-file-deny").click();
+		expect(policyPart(screen)).not.toContain("--no-default-file-deny");
 
 		await chooseNative(screen);
-		expect(policyPart(screen)).not.toContain("--no-files");
+		expect(policyPart(screen)).not.toContain("--no-default-file-deny");
 		expect(policyPart(screen)).toContain("--allow-project-config");
-		await screen.getByTestId("enroll-no-files").click();
+		await screen.getByTestId("enroll-no-default-file-deny").click();
 		expect(policyPart(screen)).toBe(native);
 	});
 

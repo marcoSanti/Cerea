@@ -72,8 +72,7 @@ describe("enrollFlags (the TypeScript copy)", () => {
 		// divergence, pinned here.
 		expect(policyFlagArgs(defaultPolicyChoices())).toEqual(["--default-group"]);
 		// And every flag the dialog can print is a known, exposed one. Terminals
-		// off and a terminal cap are exclusive, and so are no files and saving
-		// files, so it takes two dialogs to print them all.
+		// off and a terminal cap are exclusive, so it takes two dialogs to print them all.
 		const everything = [true, false].flatMap((allowTerminal) =>
 			policyFlagArgs({
 				...defaultPolicyChoices(),
@@ -86,8 +85,6 @@ describe("enrollFlags (the TypeScript copy)", () => {
 				allowOpencodeProvider: true,
 				engine: "goose" as const,
 				workspaceRoots: ["/a"],
-				noFiles: allowTerminal,
-				allowFileWrite: false,
 				fileDeny: ["x"],
 				noDefaultFileDeny: true,
 				billToDefault: true,

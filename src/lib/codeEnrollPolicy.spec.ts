@@ -40,8 +40,6 @@ describe("the dialog's defaults", () => {
 		expect(promisedPolicy(defaultPolicyChoices())).toEqual({
 			workspaceRoots: [],
 			allowFreeModels: false,
-			files: "read",
-			fileWrite: "allowed",
 			fileDeny: [],
 			noDefaultFileDeny: false,
 			terminal: "allowed",
@@ -86,13 +84,6 @@ describe("each control emits exactly its flag", () => {
 			"web search off on opencode",
 			{ allowOpencodeProvider: true, noVibeSearch: true },
 			["--default-group", "--allow-opencode-provider"],
-		],
-		["no files", { noFiles: true }, ["--default-group", "--no-files"]],
-		["file writes unticked", { allowFileWrite: false }, ["--default-group", "--no-file-write"]],
-		[
-			"file writes unticked with files off",
-			{ noFiles: true, allowFileWrite: false },
-			["--default-group", "--no-files"],
 		],
 		[
 			"no default file deny",
@@ -161,13 +152,21 @@ describe("each control emits exactly its flag", () => {
 			allowBackgroundSubagents: true,
 			noAgentTools: true,
 			allowOpencodeProvider: true,
-			noFiles: true,
 			noDefaultFileDeny: true,
 			workspaceRoots: ["/a"],
 			fileDeny: ["x"],
 			billToDefault: true,
 		});
 		expect(policyFlagArgs(everything).join(" ")).not.toContain("auto-accept");
+	});
+});
+
+describe("files have no setting", () => {
+	it("the command never carries a file flag, and the promised policy names none", () => {
+		const all = policyFlagArgs(choose({ noDefaultFileDeny: true, fileDeny: ["x"] })).join(" ");
+		expect(all).not.toMatch(/--no-files|--no-file-write|--allow-file-write/);
+		expect(promisedPolicy(defaultPolicyChoices())).not.toHaveProperty("files");
+		expect(promisedPolicy(defaultPolicyChoices())).not.toHaveProperty("fileWrite");
 	});
 });
 
@@ -280,12 +279,9 @@ describe("the Advanced summary's count", () => {
 		expect(advancedChangedCount(choose({ allowTerminal: true, allowProjectConfig: true }))).toBe(0);
 		expect(
 			advancedChangedCount(
-				choose({ allowCommandShell: false, workspaceRoots: ["/a", "/b"], noFiles: true })
+				choose({ allowCommandShell: false, workspaceRoots: ["/a", "/b"], noDefaultFileDeny: true })
 			)
 		).toBe(3);
-		// Unticking saving counts while files are on; with files off it emits nothing.
-		expect(advancedChangedCount(choose({ allowFileWrite: false }))).toBe(1);
-		expect(advancedChangedCount(choose({ allowFileWrite: false, noFiles: true }))).toBe(1);
 		expect(advancedChangedCount(choose({}))).toBe(0);
 		// Terminals, the command shell and background subagents count when turned off.
 		expect(
@@ -312,8 +308,6 @@ describe("the promised policy.json", () => {
 				noAgentTools: true,
 				allowOpencodeProvider: true,
 				workspaceRoots: ["/a b"],
-				noFiles: true,
-				allowFileWrite: false,
 				fileDeny: ["*.x"],
 				noDefaultFileDeny: true,
 			})
@@ -321,9 +315,6 @@ describe("the promised policy.json", () => {
 		expect(promised).toEqual({
 			workspaceRoots: ["/a b"],
 			allowFreeModels: false,
-			files: "off",
-			// Asked for, but there is nothing to save from with files off.
-			fileWrite: "denied",
 			fileDeny: ["*.x"],
 			noDefaultFileDeny: true,
 			terminal: "allowed",

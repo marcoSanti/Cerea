@@ -46,7 +46,7 @@ export async function requireFilesAllowed(on: Computer, workspaceId: string): Pr
 		refuse(
 			403,
 			"refused_by_computer",
-			"This machine was enrolled with --no-files: re-enroll without it to browse files here."
+			"The older galopin on this computer has files turned off: update galopin on it to browse files here."
 		);
 	}
 }

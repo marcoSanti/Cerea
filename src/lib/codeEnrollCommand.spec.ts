@@ -281,7 +281,6 @@ describe("buildDockerCommand", () => {
 			...BASE_OPTIONS,
 			clientId: "my-client",
 			allowProjectConfig: true,
-			noFiles: true,
 			workspaceRoots: ["/my projects/*"],
 			fileDeny: ["**/.env"],
 			maxTerminals: 3,

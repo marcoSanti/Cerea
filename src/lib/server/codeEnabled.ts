@@ -203,7 +203,8 @@ export async function consoleAllowedFor(locals: App.Locals): Promise<boolean> {
 
 /**
  * The /code file explorer (ADR 0090): on with the code panel, unless the
- * deployment switches it off. Each machine can still veto it (--no-files).
+ * deployment switches it off. Only a computer running an older galopin can
+ * still have it turned off there.
  */
 export function codeFilesEnabled(): boolean {
 	return codeAgentsEnabled() && appConfig.CODE_FILES_ENABLED;
@@ -212,10 +213,9 @@ export function codeFilesEnabled(): boolean {
 /**
  * Saving files from the /code editor (`files.write`, PROTOCOL.md §9.3): on
  * with the explorer, unless the deployment switches it off with
- * `CODE_FILE_WRITE_ENABLED=false`. Default on because the machine's own
- * policy is the real gate: `fileWrite` is on by default and off for a
- * machine enrolled with `--no-file-write`, and that is checked wherever a write is
- * forwarded (and again by galopin).
+ * `CODE_FILE_WRITE_ENABLED=false`. A computer running an older galopin may
+ * still have saving turned off (`fileWrite`), which is checked wherever a
+ * write is forwarded (and again by that galopin).
  */
 export function codeFileWriteEnabled(): boolean {
 	return codeFilesEnabled() && appConfig.CODE_FILE_WRITE_ENABLED;

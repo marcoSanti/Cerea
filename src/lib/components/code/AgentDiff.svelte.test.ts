@@ -257,7 +257,7 @@ describe("AgentDiff revert", () => {
 		const screen = await mount({ saveBlocked: "policy" });
 		await expect
 			.element(screen.getByTestId("review-write-off"))
-			.toMatchTextContent(/allow-file-write/);
+			.toMatchTextContent(/Update galopin/);
 		await openFile(screen, "src/a.txt");
 		expect(screen.baseElement.querySelector('[data-testid="review-revert-file"]')).toBeNull();
 		expect(screen.baseElement.querySelector('[data-testid="review-revert-hunk"]')).toBeNull();

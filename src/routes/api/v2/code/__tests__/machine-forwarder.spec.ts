@@ -738,7 +738,7 @@ describe("the forwarder over a live machine link", () => {
 			machine.close();
 		});
 
-		it("refuses, and audits the refusal, on a machine enrolled with --no-files", async () => {
+		it("refuses, and audits the refusal, on an older galopin with files off", async () => {
 			const machine = await connectAndPair({
 				machine: { capabilities: { files: true } },
 				policy: { ...POLICY, files: "off" },
@@ -756,7 +756,7 @@ describe("the forwarder over a live machine link", () => {
 				{ locals: user.locals }
 			);
 			expect(res.status).toBe(403);
-			expect(await res.text()).toContain("--no-files");
+			expect(await res.text()).toContain("update galopin on it");
 			expect(forwarded).toBe(false);
 			const audited = await collections.codeAudit.findOne({ deviceId: new ObjectId(deviceId) });
 			expect(audited?.action).toBe("files.refused");
@@ -878,19 +878,19 @@ describe("the forwarder over a live machine link", () => {
 
 			for (const [label, options, flag] of [
 				[
-					"a machine enrolled with --no-file-write",
+					"an older galopin with saving off",
 					{ ...WRITABLE, policy: { ...WRITABLE.policy, fileWrite: "denied" as const } },
-					"policy set --allow-file-write",
+					"saving files turned off",
 				],
 				[
 					"a machine whose policy predates fileWrite",
 					{ ...WRITABLE, policy: { ...POLICY, files: "read" as const } },
-					"policy set --allow-file-write",
+					"saving files turned off",
 				],
 				[
-					"a machine enrolled with --no-files",
+					"an older galopin with files off",
 					{ ...WRITABLE, policy: { ...WRITABLE.policy, files: "off" as const } },
-					"--no-files",
+					"files turned off",
 				],
 				[
 					"a galopin that cannot write files",
@@ -981,9 +981,9 @@ describe("the forwarder over a live machine link", () => {
 					"update it to delete",
 				],
 				[
-					"a machine enrolled with --no-file-write",
+					"an older galopin with saving off",
 					{ ...DELETABLE, policy: { ...DELETABLE.policy, fileWrite: "denied" as const } },
-					"policy set --allow-file-write",
+					"saving files turned off",
 				],
 			] as const) {
 				it(`refuses, naming the fix, on ${label}`, async () => {

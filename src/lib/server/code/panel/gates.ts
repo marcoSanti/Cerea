@@ -43,16 +43,16 @@ export const SEARCH_UNSUPPORTED =
 	"galopin on this computer cannot search files yet: update it to search files here.";
 
 export const FILE_WRITE_VETO_NOTE =
-	"Saving files is off on this machine: run `galopin policy set --allow-file-write` on it (or re-enroll without --no-file-write) to save files here.";
+	"The older galopin on this computer has saving files turned off: update galopin on it to save files here.";
 
 /**
  * Saving a file (PROTOCOL.md §9.3 `files.write`) is live only when all three
  * hold: the deployment switch (`CODE_FILE_WRITE_ENABLED`, on with the
  * explorer unless set to `false`: 404 like the explorer's own), this galopin
  * implementing it (`hello.machine.capabilities.fileWrite`), and the machine's
- * policy (`fileWrite`, allowed unless `--no-file-write`). The
- * last two answer 403 with the fix and are audited as refusals; galopin
- * checks its policy again on its side.
+ * `fileWrite` word, which only an older galopin reports as anything but
+ * "allowed" (and enforces itself). The last two answer 403 with the fix and
+ * are audited as refusals.
  */
 export async function requireFileWriteAllowed(
 	event: Parameters<typeof recordCodeAudit>[0],
@@ -67,7 +67,7 @@ export async function requireFileWriteAllowed(
 		refuse(
 			403,
 			"refused_by_computer",
-			"This machine was enrolled with --no-files: re-enroll it without that flag to save files here."
+			"The older galopin on this computer has files turned off: update galopin on it to save files here."
 		);
 	}
 	if (device.machine?.capabilities.fileWrite !== true) {
@@ -106,7 +106,7 @@ export async function requireGitAllowed(
 			refuse(
 				403,
 				"refused_by_computer",
-				"This machine was enrolled with --no-files: re-enroll it without that flag to use git here."
+				"The older galopin on this computer has files turned off: update galopin on it to use git here."
 			);
 		}
 	}

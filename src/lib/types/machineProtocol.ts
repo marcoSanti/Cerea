@@ -683,11 +683,13 @@ export const policySchema = def(
 		// `limits` (an older galopin still sends it) is not read: ADR 0109, no machine limits.
 		workspaceRoots: z.array(z.string()),
 		allowFreeModels: z.boolean(),
-		/** The explorer's read access (§9): "read" (default) or "off" (--no-files). */
+		/** The explorer's read access (§9): "read", or "off" from a connectors-only computer or an
+		 * older galopin with it turned off. */
 		files: z.enum(["read", "off"]).optional(),
 		/** The secret deny list in force (globs; "!" exempts). */
 		fileDeny: z.array(z.string()).optional(),
-		/** Write access (§9): "allowed" or "denied" (default; --allow-file-write). */
+		/** Write access (§9): "allowed", or "denied" from a connectors-only computer or an older
+		 * galopin with saving turned off. */
 		fileWrite: z.enum(["allowed", "denied"]).optional(),
 		/** The terminal veto (§9): "allowed" or "denied" (when absent; enroll writes "allowed"
 		 * unless --no-terminal). */
