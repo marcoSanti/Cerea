@@ -255,17 +255,12 @@ describe.skipIf(!haveGalopin)(
 			return { root, home, ud, stable, e };
 		}
 
-		it("writes a shim that execs the stable copy", () => {
+		it("writes a command that execs the stable copy", () => {
 			const { ud, stable, e } = env();
-			execFileSync(stable, ["setup", "claude", "--default"], { env: e });
-			for (const f of [
-				join(ud, "bin", "claude-galopin"),
-				join(ud, "bin", "galopin-shims", "claude"),
-			]) {
-				const text = readFileSync(f, "utf8");
-				expect(text).toContain(`exec '${join(ud, "bin", "galopin")}' launch claude`);
-				expect(text).not.toContain(".mount_");
-			}
+			execFileSync(stable, ["setup", "claude"], { env: e });
+			const text = readFileSync(join(ud, "bin", "claude-galopin"), "utf8");
+			expect(text).toContain(`exec '${join(ud, "bin", "galopin")}' launch claude`);
+			expect(text).not.toContain(".mount_");
 		});
 
 		it("writes a service unit whose ExecStart is the stable copy", () => {

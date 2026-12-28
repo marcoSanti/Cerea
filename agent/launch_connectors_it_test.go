@@ -156,6 +156,14 @@ func TestLaunchVibeShowsTheConnectorsServerIT(t *testing.T) {
 	if err := os.WriteFile(w, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// paired with Vibe, its own providers kept: the user's Mistral models are offered too
+	r.creds_.Engine = engineVibe
+	if err := saveCredentials(r.creds, r.creds_); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(r.creds), policyFileName), []byte(`{"allowEngineProviders":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	o := r.opts()
 	o.vibeBin, o.model = w, "gw-model"
 	err := launchVibe(context.Background(), o)
@@ -164,6 +172,11 @@ func TestLaunchVibeShowsTheConnectorsServerIT(t *testing.T) {
 	// Vibe accepted the config entry (its own model, vibe/core/config/models.py) ...
 	if !strings.Contains(string(b), "`cerea_connectors`: `enabled`") {
 		t.Fatalf("Vibe's /mcp status does not list cerea_connectors")
+	}
+	for _, m := range []string{"gw-model", "mistral-large-4-0", "own-account-mistral-5-flash"} {
+		if !strings.Contains(string(b), `"modelId":"`+m+`"`) && !strings.Contains(string(b), `"value":"`+m+`"`) {
+			t.Errorf("Vibe does not offer the model %s", m)
+		}
 	}
 	// ... and connected to it: the endpoint listed the Cerea tools for Vibe beyond
 	// the launch's own startup listing.

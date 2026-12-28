@@ -200,6 +200,10 @@ machines have no keyring.
    **New session** on it and pick a model marked **(your Mistral account)** in the
    model picker. Your gateway's model stays the default.
 
+In a terminal, [`galopin launch vibe`](galopin.md#galopin-launch) offers the same models,
+with the same sign-in and the same web search setting. There Vibe itself asks before each search.
+If it says that your Mistral sign-in has expired, or finds none, do step 2.
+
 **What it uses.** Requests go from your computer straight to Mistral. They are
 billed to your Mistral account, and your gateway's quotas, usage reports and
 privacy rules do not apply to them. Sessions on your gateway's models work as
@@ -220,7 +224,7 @@ turned on pay-as-you-go.
 
 | What you see                          | What to do                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| The Mistral models are not listed     | Enroll again with `--allow-opencode-provider`                                               |
+| The Mistral models are not listed     | Enroll again with `--engine vibe --allow-opencode-provider`                                 |
 | "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
 | Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
 | "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |

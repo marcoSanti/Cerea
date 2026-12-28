@@ -8,7 +8,7 @@ import {
 	filesSetArgs,
 	galopinConfigDir,
 	serviceArgs,
-	setupArgs,
+	setupRemoveArgs,
 	terminalCommand,
 	withCreds,
 } from "../src/main/galopinArgs.ts";
@@ -118,8 +118,7 @@ describe("galopin command lines", () => {
 	});
 
 	it("builds setup and service commands", () => {
-		expect(setupArgs("claude", true, false)).toEqual(["setup", "claude", "--remove"]);
-		expect(setupArgs("claude", false, true)).toEqual(["setup", "claude", "--default"]);
+		expect(setupRemoveArgs("claude")).toEqual(["setup", "claude", "--remove"]);
 		expect(serviceArgs("install")).toEqual(["service", "install"]);
 	});
 

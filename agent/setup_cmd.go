@@ -1,15 +1,17 @@
 package main
 
-// `galopin setup TOOL` (backlog G20): make `galopin launch` the way you start a
-// tool, without touching the tool's own configuration and without installing a
+// `galopin setup TOOL` (backlog G20): a short command for `galopin launch`,
+// without touching the tool's own configuration and without installing a
 // service.
 //
 //   galopin setup claude              installs 'claude-galopin' beside galopin
-//   galopin setup claude --default    also a shim named 'claude' in a galopin-owned
-//                                     directory the user puts first on PATH
 //   galopin setup goose --desktop     writes the provider into goose's own config
 //                                     (desktop apps, editor plug-ins)
 //   galopin setup TOOL --remove       deletes what setup created, nothing else
+//
+// The tool's own command is never replaced. Up to 0.104.0, --default without
+// --desktop did that, with a shim named TOOL in galopin-shims: --remove still
+// deletes it, and stripShimsFromPath still keeps galopin from running it.
 //
 // Every file setup writes starts with a marker line; a file without it is never
 // overwritten or removed.
@@ -26,10 +28,10 @@ import (
 
 var setupTools = []string{"opencode", "goose", "vibe", "claude"}
 
-const setupUsage = `galopin setup — make 'galopin launch' your default way to start a tool.
+const setupUsage = `galopin setup — add a short command for 'galopin launch', or wire a desktop app.
 
 Usage:
-  galopin setup TOOL [--default] [--remove]
+  galopin setup TOOL [--remove]
   galopin setup TOOL --desktop [--default] [--no-connectors] [--remove] [--creds PATH] [--state-dir PATH]
 
 TOOL is opencode, goose, vibe or claude.
@@ -39,15 +41,11 @@ setup TOOL
   install directory (the one holding the galopin binary; GALOPIN_INSTALL_DIR
   overrides). It runs 'galopin launch TOOL' with your arguments, so the tool goes
   through the gateway, with the Cerea connectors and the same per-launch proxy
-  secret as 'galopin launch'. Nothing in the tool's own configuration is touched and
-  no service is installed.
-  --default   Also install a shim named TOOL itself in a directory galopin owns
-              (<install dir>/galopin-shims). Put that directory first on your PATH
-              and typing the tool's name goes through the gateway: setup prints the
-              exact line to add; it never edits your shell files. Inside that shim
-              galopin finds the real tool by leaving its own directory out of PATH.
-  --remove    Deletes the TOOL-galopin command and the shim, and the directory when
-              it is empty: only files setup wrote (each starts with a marker line).
+  secret as 'galopin launch'. The tool's own command and configuration are not touched
+  and no service is installed.
+  --remove    Deletes the TOOL-galopin command, and the shim named TOOL that '--default'
+              of an older galopin left in <install dir>/galopin-shims (with that
+              directory when it is empty): only files setup wrote (each has a marker line).
   A file of the same name that setup did not write is never overwritten or removed.
   Running it again is safe.
 
@@ -61,9 +59,6 @@ setup TOOL --desktop
   goose's default provider and first model; --no-connectors leaves the extension out;
   --remove undoes it. claude has no desktop provider to write: use plain setup.
   --creds / --state-dir: as for 'galopin run'.
-
---default has two meanings, by mode: without --desktop it installs the TOOL shim for
-your PATH; with --desktop it makes the provider the tool's default provider.
 
 Calls the tool makes through the Cerea connectors are governed by the tool's own
 approval rules (convenience, not enforcement): galopin's Plan/Ask/Allow modes and
@@ -101,10 +96,10 @@ func runSetup(args []string) error {
 		return errors.New("--no-connectors, --creds and --state-dir belong to --desktop; plain setup writes only the command")
 	}
 	if !*desktop {
-		if *remove && *def {
-			return errors.New("--remove takes no other option")
+		if *def {
+			return fmt.Errorf("--default was removed: galopin no longer replaces the %s command. Start it with 'galopin launch %s'; 'galopin setup %s --remove' deletes what an earlier --default left", tool, tool, tool)
 		}
-		return setupLaunch(os.Stderr, tool, *def, *remove)
+		return setupLaunch(os.Stderr, tool, *remove)
 	}
 	return setupDesktop(tool, *def, *remove, *noConnectors, *credsPath, *stateFlag)
 }
@@ -118,7 +113,7 @@ func isSetupTool(t string) bool {
 	return false
 }
 
-// --- launch by default -------------------------------------------------------
+// --- the TOOL-galopin command -------------------------------------------------------
 
 // setupInstallDir is where TOOL-galopin goes: GALOPIN_INSTALL_DIR, else the
 // directory of this galopin binary (~/.local/bin for the installer).
@@ -136,7 +131,7 @@ func setupInstallDir() (string, error) {
 	return filepath.Dir(exe), nil
 }
 
-// setupShimsDirName is the galopin-owned directory of --default shims.
+// setupShimsDirName is the galopin-owned directory of the shims an older --default wrote.
 const setupShimsDirName = "galopin-shims"
 
 func setupShimsDir() (string, error) {
@@ -165,7 +160,7 @@ func setupGalopinPath() (string, error) {
 	return exe, nil
 }
 
-// shimScript is the body of both kinds of command. The marker is its second
+// shimScript is the body of the command. The marker is its second
 // line (hasSetupMarker looks only there); the shims directory is recorded in it
 // at setup time, so launch never has to re-derive it from where the binary
 // happens to live (a symlink, a Homebrew Cellar path). The user's arguments
@@ -233,7 +228,7 @@ func removeOwnedFile(path string) (removed bool, err error) {
 	return true, os.Remove(path)
 }
 
-func setupLaunch(out io.Writer, tool string, makeDefault, remove bool) error {
+func setupLaunch(out io.Writer, tool string, remove bool) error {
 	dir, err := setupInstallDir()
 	if err != nil {
 		return err
@@ -268,45 +263,14 @@ func setupLaunch(out io.Writer, tool string, makeDefault, remove bool) error {
 		return err
 	}
 	body := shimScript(galopin, tool, shims)
-	oldCmd, hadCmd := []byte(nil), false
-	if b, rerr := os.ReadFile(cmdPath); rerr == nil {
-		oldCmd, hadCmd = b, true
-	}
-	if makeDefault {
-		// Check both targets before writing either.
-		for _, p := range []string{cmdPath, shimPath} {
-			if old, rerr := os.ReadFile(p); rerr == nil && !hasSetupMarker(old) {
-				return fmt.Errorf("%s exists and was not written by galopin: leaving it alone (remove or rename it, then run setup again)", p)
-			}
-		}
-	}
 	changed, err := writeOwnedFile(cmdPath, body)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s %s\n", verb(changed), cmdPath)
 	fmt.Fprintf(out, "Run '%s-galopin' instead of '%s': same tool, through the gateway (and Cerea's connectors). Its own configuration is untouched.\n", tool, tool)
-	if makeDefault {
-		changed, err := writeOwnedFile(shimPath, body)
-		if err != nil {
-			// The pair is all or nothing: put the command back as it was.
-			if hadCmd {
-				_ = writeFileAtomic(cmdPath, oldCmd, 0o755)
-			} else {
-				_ = os.Remove(cmdPath)
-			}
-			return err
-		}
-		fmt.Fprintf(out, "%s %s\n", verb(changed), shimPath)
-		fmt.Fprintln(out, "To make typing '"+tool+"' go through the gateway, put that directory first on your PATH (galopin does not edit your shell files). Add this line to your shell profile:")
-		fmt.Fprintf(out, "\n  export PATH=\"%s:$PATH\"\n\n", shims)
-		if pathHasFirst(originalPath, shims) {
-			fmt.Fprintln(out, "It is already first on your PATH in this shell.")
-		} else {
-			fmt.Fprintln(out, "Then open a new shell (or run 'hash -r'). Undo with 'galopin setup "+tool+" --remove'.")
-		}
-	} else {
-		fmt.Fprintf(out, "To make plain '%s' go through the gateway too: 'galopin setup %s --default'.\n", tool, tool)
+	if isSetupShim(shimPath) {
+		fmt.Fprintf(out, "An earlier 'setup %s --default' also left %s, which replaces the '%s' command when that directory is on your PATH. 'galopin setup %s --remove' deletes both.\n", tool, shimPath, tool, tool)
 	}
 	fmt.Fprintln(out, "Calls to the Cerea connectors follow the tool's own approval rules (convenience, not enforcement). No service was installed; 'galopin run' is not needed for the gateway.")
 	return nil
@@ -319,13 +283,8 @@ func verb(changed bool) string {
 	return "already in place:"
 }
 
-func pathHasFirst(path, dir string) bool {
-	first, _, _ := strings.Cut(path, string(os.PathListSeparator))
-	return first != "" && filepath.Clean(first) == filepath.Clean(dir)
-}
-
 // launchDepthEnv is set by 'galopin launch' for the tool it starts: a launch
-// inside a launch (a --default shim found again from inside the tool) is refused
+// inside a launch (a command setup wrote, found again from inside the tool) is refused
 // instead of recursing.
 const launchDepthEnv = "GALOPIN_LAUNCH_DEPTH"
 
@@ -349,16 +308,11 @@ func sameDir(a, b string) bool {
 
 // stripShimsFromPath removes galopin's shim directory from PATH, in this
 // process (and so in everything it starts), for EVERY galopin command: a
-// --default shim named 'claude' or 'opencode' otherwise gets resolved as the
+// shim of an older --default named 'claude' or 'opencode' otherwise gets resolved as the
 // real tool (by launch, or by the supervised engine under 'run') and loops. An
 // entry goes when it is the directory the shim recorded (GALOPIN_SHIMS_DIR), the
 // one beside this binary, the same directory through a symlink, or is named
 // galopin-shims (galopin's own name for it).
-// originalPath is PATH as the user's shell gave it, before stripShimsFromPath
-// (called first thing in main) removed the shims directory: setup needs it to say
-// whether that directory is already first.
-var originalPath = os.Getenv("PATH")
-
 func stripShimsFromPath() {
 	var known []string
 	if d := os.Getenv(shimsDirEnv); d != "" {

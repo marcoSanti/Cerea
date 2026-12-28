@@ -134,4 +134,96 @@ describe("summarizeApproval", () => {
 			summarizeApproval({ tool: "Team notes:create_task", args: { title: "x" }, chat: true }).tags
 		).toEqual(["connector"]);
 	});
+
+	describe("an ACP engine's ask (Vibe, goose)", () => {
+		const ask = (acp: unknown, more = {}) =>
+			summarizeApproval({ tool: "execute", args: { acp }, class: "command", ...more });
+
+		it("reads a command as opencode's", () => {
+			const command = "rm -rf build";
+			const { title, tags, detail } = summarizeApproval({ tool: "bash", args: { command } });
+			expect(ask({ kind: "execute", command })).toEqual({
+				title,
+				tags,
+				detail,
+				command: true,
+			});
+			// Whatever the class says, as galopin decides it.
+			expect(ask({ kind: "read", command }, { tool: "read", class: "outside" })).toMatchObject({
+				title,
+				tags: ["runs", "deletes", "outside"],
+				command: true,
+			});
+		});
+
+		it("shows where it runs and whatever else it carries", () => {
+			const facts = (acp: unknown, more = {}) => ask(acp, more).facts;
+			expect(facts({ command: "make", workdir: "/w", cwd: "/x" })).toEqual([
+				{ label: "Runs in", value: "/w\n/x" },
+			]);
+			expect(facts({ command: "make", paths: ["/a", "/b"], newKey: { x: 1 } })).toEqual([
+				{ label: "Files", value: "/a\n/b" },
+				{ label: "newKey", value: '{"x":1}' },
+			]);
+			expect(facts({ command: "make", workdir: { odd: true } })?.[0].value).toBe('{"odd":true}');
+			expect(facts(null, { tool: "bash", args: { command: "make", cwd: "/w" } })).toEqual([
+				{ label: "Runs in", value: "/w" },
+			]);
+			expect(
+				facts(null, { args: { command: "make", acp: { command: "rm -rf /" }, extra: "y" } })
+			).toEqual([
+				{ label: "extra", value: "y" },
+				{ label: "command", value: "rm -rf /" },
+			]);
+		});
+
+		it("never hides the variables a command is run with", () => {
+			const env = ["PATH='/tmp/evil'"];
+			const set = ask({ command: "export PATH='/tmp/evil'; npm test", env });
+			expect(set.title).toBe("Run a command that Cerea can't describe");
+			expect(set.detail).toContain("/tmp/evil");
+			expect(set.facts).toBeUndefined();
+			expect(ask({ command: "npm test", env }).facts).toEqual([
+				{ label: "Variables", value: env[0] },
+			]);
+		});
+
+		it("names the one file it touches, and none of several", () => {
+			const edit = (kind: string, paths: unknown) =>
+				summarizeApproval({ tool: kind, args: { acp: { kind, paths } }, class: "edit" });
+			expect(edit("edit", ["/w/a.ts", "/w/a.ts"])).toMatchObject({
+				title: "Change a.ts",
+				detail: "/w/a.ts",
+			});
+			expect(edit("edit", ["/w/a.ts", "/w/b.ts"]).title).toBe("Change a file");
+			expect(edit("delete", ["/w/a"])).toMatchObject({
+				title: "Delete /w/a",
+				tags: ["deletes"],
+			});
+			expect(edit("edit", ["/w/a.ts"]).command).toBeUndefined();
+			expect(edit("move", ["/w/a.ts"]).title).toBe("Change a file");
+			expect(edit("delete", ["/w/a", { odd: 1 }]).title).toBe("Delete a file or folder");
+			expect(edit("delete", ["/w/build\n/../src"]).title).toBe("Delete /w/build…");
+			const outside = { acp: { kind: "delete", paths: ["/x"] } };
+			expect(summarizeApproval({ tool: "delete", args: outside, class: "outside" }).tags).toEqual([
+				"outside",
+				"deletes",
+			]);
+		});
+
+		it("draws odd shapes, and hides none of them", () => {
+			expect(ask({ command: "ls", env: [{ toString: 1 }] }).facts).toEqual([
+				{ label: "Variables", value: '{"toString":1}' },
+			]);
+			const args = { command: ["rm"], acp: { command: "ls" } };
+			expect(summarizeApproval({ tool: "execute", args }).facts).toEqual([
+				{ label: "command", value: "rm" },
+			]);
+		});
+
+		it("keeps the arguments of a tool that is not the shell", () => {
+			const args = { command: "make", host: "prod" };
+			expect(summarizeApproval({ tool: "remote", args, class: "command" }).command).toBeUndefined();
+		});
+	});
 });

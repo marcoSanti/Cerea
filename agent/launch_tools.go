@@ -398,7 +398,10 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	}
 	conn := ls.startLaunchConnectors(ctx)
 	defer conn.close()
-	vibeCfg := vibeConfigTOML(ls.shimAddr(), ls.toolSecret, vm)
+	// The policy's choice is about the engine the computer was paired with: own providers
+	// kept on an opencode computer are opencode's, not Vibe's (as launchOpencode does).
+	ownMistral := ls.pol.OwnProviders() && ls.creds.Engine == engineVibe
+	vibeCfg := vibeConfigTOML(ls.shimAddr(), ls.toolSecret, vm, withVibeMistral(ownMistral, ls.pol.VibeSearchAllowed()))
 	if conn != nil {
 		vibeCfg += vibeConnectorsTOML(conn)
 	}
@@ -410,6 +413,13 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	}
 	env := append(vibeEnv(home, launchBaseEnv(opts)), "TMPDIR="+filepath.Join(home, "tmp"))
 	ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
+	if ownMistral {
+		what := "models marked (your Mistral account)"
+		if ls.pol.VibeSearchAllowed() {
+			what += " and Vibe's web search"
+		}
+		ls.logf("%s use the Mistral sign-in in this computer's system keyring and are billed to that account", what)
+	}
 	ls.logf("Vibe asks before each tool call, in this terminal; your own ~/.vibe is not loaded (no folder is trusted); galopin's own-state protections need galopin to answer and do not apply")
 	return runLaunched(ctx, "vibe", target.bin, target.argv(opts.args), env)
 }
