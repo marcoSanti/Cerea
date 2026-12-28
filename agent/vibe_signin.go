@@ -6,9 +6,10 @@ package main
 //
 // It is in the system keyring. A Linux computer without one (a server) keeps it in the
 // files the user's own Vibe uses there, ~/.vibe/oidc_tokens.json or ~/.vibe/.env, mode 600.
-// galopin's Vibes have a VIBE_HOME of their own, so they are given a keyring backend over
-// those files (engines/vibe/galopin_vibe_file_keyring.py): one sign-in for all, as with a
-// keyring, and an API key that never enters the environment Vibe hands to its commands.
+// galopin's Vibes have a VIBE_HOME of their own, so a module pointed to by Python's keyring
+// setting (engines/vibe/galopin_vibe_file_keyring.py) sends them to those files: one sign-in
+// for all, as with a keyring, and an API key that never enters the environment Vibe hands to
+// its commands.
 // Those commands run as the user and can read the files (ADR 0158).
 
 import (
@@ -106,17 +107,20 @@ func lookForVibeSignIn(python string, env []string) vibeSignIn {
 	return linuxVibeSignIn(state, envHasDisplay(env), home)
 }
 
-// linuxVibeSignIn turns the probe's word into the answer. A keyring that is locked on a
-// computer with no screen stays locked: there Vibe itself falls back to files too.
+// linuxVibeSignIn turns the probe's word into the answer. On a computer with no screen a
+// locked keyring stays locked, and Vibe itself falls back to files there; but a sign-in
+// inside the keyring is never answered with a second one in a file: at boot, a desktop
+// has no screen yet and its keyring is still locked.
 func linuxVibeSignIn(state string, display bool, home string) vibeSignIn {
+	inFile := vibeSignInFile(home)
 	switch {
 	case state == "yes":
 		return vibeSignIn{ok: true}
 	case state == "no":
 		return vibeSignIn{}
-	case state == "absent", state == "locked" && !display:
-		return vibeSignIn{ok: vibeSignInFile(home), files: true}
-	case state == "locked":
+	case state == "absent", state == "locked" && !display, state == "locked-item" && !display && inFile:
+		return vibeSignIn{ok: inFile, files: true}
+	case state == "locked", state == "locked-item":
 		return vibeSignIn{why: "this computer's system keyring is locked. Unlock it, then restart galopin"}
 	}
 	return vibeSignIn{why: "galopin cannot check this kind of keyring for a Mistral sign-in"}

@@ -261,7 +261,13 @@ func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 		Routes: []mockllm.Route{{Contains: "env1", Scenario: mockllm.Scenario{Content: []string{"done"}, FinishReason: "stop"}}}})
 	r.turn(sess.ID, "print it", backend.DecisionOnce)
 	out, _ := os.ReadFile(filepath.Join(r.work, "env.txt"))
-	if !strings.Contains(string(out), "PATH=") || strings.Contains(string(out), "not-a-key") || strings.Contains(string(out), vibeMistralKeyVar) {
-		t.Errorf("a command's environment:\n%s", out)
+	if !strings.Contains(string(out), "\nPATH=") {
+		t.Error("no environment recorded")
+	}
+	for _, leak := range []string{"not-a-key", vibeMistralKeyVar, "PYTHON_KEYRING_BACKEND", "PYTHONPATH"} {
+		// not the whole environment: a developer's own secrets are in it
+		if strings.Contains(string(out), leak) {
+			t.Errorf("%s is in a command's environment", leak)
+		}
 	}
 }

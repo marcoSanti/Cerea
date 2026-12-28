@@ -25,6 +25,9 @@ if what == "sign-in":
 elif what == "account":
     t = read_stored_oidc_tokens()
     print(t.access_token.get_secret_value() if t else "none")
+elif what == "locks":
+    from vibe.setup.auth import _oidc_credentials as c
+    print(c._cross_process_refresh_lock_path(), c._cross_process_lock_path())
 elif what == "key":
     set_api_key_in_keyring("MISTRAL_API_KEY", value)
 elif what == "read-key":
@@ -100,6 +103,10 @@ func TestVibeSignInIsSharedWithoutAKeyringIT(t *testing.T) {
 		t.Errorf(".env: %v %v", fi, err)
 	}
 	run(galopins(), "delete-key")
+	// they take turns at refreshing it
+	if a, b := run(own(), "locks"), run(galopins(), "locks"); a != b || !strings.Contains(a, filepath.Join(home, ".vibe")) {
+		t.Errorf("locks differ:\n%s\n%s", a, b)
+	}
 	// signing out in one signs out of all
 	run(galopins(), "sign-out")
 	if signedIn() || run(own(), "account") != "none" {

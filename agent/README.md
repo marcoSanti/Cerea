@@ -142,10 +142,12 @@ command can still ask an unlocked keyring for it (Bash asks by default).
 
 A Linux computer with no Secret Service, or a locked one and no screen, has no keyring to share.
 Plain Vibe then keeps the account in `~/.vibe/oidc_tokens.json` and a key in `~/.vibe/.env`, and
-galopin's Vibes, each with a VIBE_HOME of its own, would find neither. `vibe_signin.go` gives them
-`engines/vibe/galopin_vibe_file_keyring.py` as Python keyring backend (`PYTHON_KEYRING_BACKEND`,
-`PYTHONPATH`), which reads and writes those same files, so one sign-in serves the user's Vibe,
-`galopin launch vibe` and the sessions, and the `.env` key still stays out of `os.environ`. Commands
+galopin's Vibes, each with a VIBE_HOME of its own, would find neither. `vibe_signin.go` names
+`engines/vibe/galopin_vibe_file_keyring.py` as their Python keyring backend. To Vibe it is still "no
+keyring", so Vibe uses its own file store with its own locks, but the module points
+`OIDC_TOKENS_FILE` at `~/.vibe` and reads an API key from `~/.vibe/.env` without loading it into
+`os.environ`. One sign-in then serves the user's Vibe, `galopin launch vibe` and the sessions. The
+module takes its own two variables out of the environment as it loads. Commands
 run as the user and can read the files (ADR 0158). The own models and the web search are written to
 the config only when a sign-in is found: by attribute search in the Secret Service, by `security
 find-generic-password` without the secret on macOS, by the files otherwise; no secret of a keyring is

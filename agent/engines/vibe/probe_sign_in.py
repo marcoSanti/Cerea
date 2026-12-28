@@ -1,6 +1,6 @@
 # Says whether the system keyring holds a Mistral sign-in for Vibe, in one word, without
 # reading or unlocking anything: the Secret Service is searched by attribute only.
-#   yes | no | locked | absent (no keyring) | unknown
+#   yes | no | locked-item (there, but locked) | locked | absent (no keyring) | unknown
 import sys
 
 
@@ -28,7 +28,7 @@ def look():
                 return "yes"
             locked = True
     if locked:
-        return "locked"
+        return "locked-item"
     try:
         return "locked" if secretstorage.get_collection_by_alias(bus, "default").is_locked() else "no"
     except secretstorage.ItemNotFoundException:

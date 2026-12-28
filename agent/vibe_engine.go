@@ -333,7 +333,45 @@ func disableVibeSearch(home string) error {
 	return writeFileAtomic(path, []byte(out), 0o600)
 }
 
+// dropVibeMistral takes the user's own Mistral models and the web search out of an existing
+// config.toml: `run` calls it when there is no sign-in, for a config a failed model refresh
+// left as it was. allowed_models goes too, or Vibe would add its own defaults back.
+func dropVibeMistral(home string) error {
+	if err := disableVibeSearch(home); err != nil {
+		return err
+	}
+	path := filepath.Join(home, "config.toml")
+	body, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	const table = "\n[[models]]\n"
+	parts := strings.Split(string(body), table)
+	kept := parts[:1]
+	var names []string
+	for _, p := range parts[1:] {
+		if strings.Contains(p, "\nprovider = "+tomlString(vibeMistralProvider)+"\n") {
+			continue
+		}
+		kept = append(kept, p)
+		if m := vibeModelName.FindStringSubmatch(p); m != nil {
+			names = append(names, m[1])
+		}
+	}
+	if len(kept) == len(parts) {
+		return nil
+	}
+	out := vibeAllowed.ReplaceAllLiteralString(strings.Join(kept, table), "allowed_models = ["+strings.Join(names, ", ")+"]")
+	return writeFileAtomic(path, []byte(out), 0o600)
+}
+
 var (
+	vibeModelName = regexp.MustCompile(`(?m)^name = (.*)$`)
+	vibeAllowed   = regexp.MustCompile(`(?m)^allowed_models = .*$`)
+
 	tomlTable      = regexp.MustCompile(`(?m)^\s*\[`)
 	vibeShellTools = regexp.MustCompile(`(?m)^[ \t]*managed_shell_tools_enabled[ \t]*=.*\n?`)
 )

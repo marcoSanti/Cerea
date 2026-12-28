@@ -1,26 +1,24 @@
-"""The keyring galopin gives Vibe on a Linux computer that has none.
+"""One Mistral sign-in for every Vibe on a Linux computer that has no system keyring.
 
-Vibe keeps a Mistral sign-in in the system keyring, and without one in files of its
-VIBE_HOME. galopin runs Vibe with a VIBE_HOME of its own, so those files would be another
-sign-in for each of them. This backend keeps the sign-in where the user's own Vibe keeps it
-on such a computer (~/.vibe, files of mode 600, in Vibe's own format), so that
-`vibe --setup`, `galopin launch vibe` and the agent sessions share one, as they share a
-keyring elsewhere. An API key is read from ~/.vibe/.env without loading that file into the
-environment, which Vibe hands to every command.
+Vibe keeps a sign-in in the system keyring, and without one in files of its VIBE_HOME.
+galopin runs Vibe with a VIBE_HOME of its own, so those files would be another sign-in for
+each. galopin names this module in PYTHON_KEYRING_BACKEND, and Vibe loads it when it first
+looks for a keyring. To Vibe it is still "no keyring" (a kind of keyring's fail backend), so
+Vibe uses its own file store, locks included, but on the files of the user's own Vibe:
+
+- the account sign-in is ~/.vibe/oidc_tokens.json;
+- an API key is the one in ~/.vibe/.env, read without loading that file into the
+  environment, which Vibe hands to every command.
 
 Nothing here prints or logs a secret.
 """
 
-import json
 import os
-import threading
 from pathlib import Path
 
-from keyring.backend import KeyringBackend
+import keyring.backends.fail
 from keyring.errors import KeyringError, PasswordDeleteError
 
-_ACCOUNT = ("ai.mistral.vibe.oidc", "cli-oidc:v1:tokens")
-_ENTRIES = (_ACCOUNT[1], _ACCOUNT[1] + ":fallback")
 _API_KEY = ("ai.mistral.vibe", "MISTRAL_API_KEY")
 
 
@@ -28,17 +26,23 @@ def _home() -> Path:
     return Path(os.path.expanduser("~")) / ".vibe"
 
 
-def _tokens():
-    from vibe.utils.token_store import FileTokenStore
+def _share_the_account() -> None:
+    from vibe.core import paths
 
-    return FileTokenStore(lambda: _home() / "oidc_tokens.json", recover_corrupt_on_write=True)
+    paths.OIDC_TOKENS_FILE._resolver = lambda: _home() / "oidc_tokens.json"
 
 
-def _expiry(raw: str) -> float:
-    try:
-        return float(json.loads(raw)["expires_at"])
-    except (ValueError, KeyError, TypeError):
-        return 0.0
+def _leave_the_environment() -> None:
+    """The commands Vibe runs, and their Pythons, have no use for this module. (`vibe`
+    itself starts its app server without looking for a keyring, so both variables are
+    still there for the process that needs them.)"""
+    os.environ.pop("PYTHON_KEYRING_BACKEND", None)
+    here = os.path.dirname(os.path.abspath(__file__))
+    rest = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and p != here]
+    if rest:
+        os.environ["PYTHONPATH"] = os.pathsep.join(rest)
+    else:
+        os.environ.pop("PYTHONPATH", None)
 
 
 def _env_file(create: bool = False) -> Path | None:
@@ -54,61 +58,33 @@ def _env_file(create: bool = False) -> Path | None:
     return path if path.exists() else None
 
 
-class Keyring(KeyringBackend):
-    priority = 1
+class Keyring(keyring.backends.fail.Keyring):
+    def get_password(self, service, username, msg=None):
+        if (service, username) != _API_KEY:
+            return super().get_password(service, username)
+        from dotenv import dotenv_values
 
-    def __init__(self) -> None:
-        super().__init__()
-        # Anything else Vibe would store lives as long as the process.
-        self._others: dict[tuple[str, str], str] = {}
-        self._lock = threading.RLock()
+        path = _env_file()
+        return (dotenv_values(path).get(username) or None) if path else None
 
-    # Vibe files the account under the plain entry when it finds no keyring, and under the
-    # fallback one when the keyring is locked: the newer one counts.
-    def _account(self, store) -> str | None:
-        found = [raw for raw in map(store.get, _ENTRIES) if raw is not None]
-        return max(found, key=_expiry) if found else None
+    def set_password(self, service, username, password):
+        if (service, username) != _API_KEY:
+            return super().set_password(service, username, password)
+        from dotenv import set_key
 
-    def get_password(self, service: str, username: str) -> str | None:
-        slot = (service, username)
-        with self._lock:
-            if slot == _ACCOUNT:
-                return self._account(_tokens())
-            if slot == _API_KEY:
-                from dotenv import dotenv_values
+        path = _env_file(create=True)
+        set_key(path, username, password)
+        path.chmod(0o600)
 
-                path = _env_file()
-                return (dotenv_values(path).get(username) or None) if path else None
-            return self._others.get(slot)
+    def delete_password(self, service, username):
+        if (service, username) != _API_KEY:
+            return super().delete_password(service, username)
+        if self.get_password(service, username) is None:
+            raise PasswordDeleteError("not found")
+        from dotenv import unset_key
 
-    def set_password(self, service: str, username: str, password: str) -> None:
-        slot = (service, username)
-        with self._lock:
-            if slot == _ACCOUNT:
-                store = _tokens()
-                store.set(_ENTRIES[0], password)
-                store.delete(_ENTRIES[1])
-            elif slot == _API_KEY:
-                from dotenv import set_key
+        unset_key(_env_file(), username)
 
-                path = _env_file(create=True)
-                set_key(path, username, password)
-                path.chmod(0o600)
-            else:
-                self._others[slot] = password
 
-    def delete_password(self, service: str, username: str) -> None:
-        slot = (service, username)
-        with self._lock:
-            if self.get_password(service, username) is None:
-                raise PasswordDeleteError("not found")
-            if slot == _ACCOUNT:
-                store = _tokens()
-                for entry in _ENTRIES:
-                    store.delete(entry)
-            elif slot == _API_KEY:
-                from dotenv import unset_key
-
-                unset_key(_env_file(), username)
-            else:
-                del self._others[slot]
+_share_the_account()
+_leave_the_environment()

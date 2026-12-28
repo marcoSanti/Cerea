@@ -38,6 +38,9 @@ func TestVibeSignInFromTheKeyringState(t *testing.T) {
 		{"absent", true, signedIn, true, true, false},
 		{"absent", false, empty, false, true, false},
 		{"locked", false, signedIn, true, true, false},
+		{"locked-item", false, signedIn, true, true, false},
+		{"locked-item", false, empty, false, false, true},
+		{"locked-item", true, signedIn, false, false, true},
 		{"locked", true, signedIn, false, false, true},
 		{"unknown", false, signedIn, false, false, true},
 	} {
@@ -119,5 +122,34 @@ func TestVibeSignInMissingSaysHow(t *testing.T) {
 	}
 	if m := (vibeSignIn{why: "it is locked"}).missing(); !strings.Contains(m, "it is locked") {
 		t.Error(m)
+	}
+}
+
+// A config left by a failed model refresh offers nothing of Mistral without a sign-in.
+func TestDropVibeMistralFromAnOldConfig(t *testing.T) {
+	home := t.TempDir()
+	gw := []gatewayModel{{ID: "alpha", ContextWindow: 50000}, {ID: "mistral-5-nano", ContextWindow: 50000}}
+	creds := &credentials{ShimPort: 1, ShimSecret: "s"}
+	path := filepath.Join(home, "config.toml")
+	if err := writeVibeEngineConfigWith(home, creds, gw, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := dropVibeMistral(home); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := vibeConfigEntries(home)
+	var ids []string
+	for _, e := range entries {
+		ids = append(ids, e.alias)
+	}
+	if !slices.Equal(ids, []string{"alpha", "mistral-5-nano"}) {
+		t.Errorf("models left: %v", ids)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), `allowed_models = ["alpha", "mistral-5-nano"]`) || !strings.Contains(string(b), "[tools.web_search]\npermission = \"never\"") {
+		t.Errorf("config:\n%s", b)
+	}
+	if err := dropVibeMistral(t.TempDir()); err != nil {
+		t.Errorf("no config: %v", err)
 	}
 }
