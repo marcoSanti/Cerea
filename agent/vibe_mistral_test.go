@@ -318,6 +318,7 @@ func TestVibeWebSearchFollowsOwnProviders(t *testing.T) {
 
 // A start with search off turns it off in a config a skipped model refresh left on.
 func TestVibeStartTurnsSearchOffInAStaleConfig(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{ok: true})
 	home := filepath.Join(t.TempDir(), "vibe")
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
