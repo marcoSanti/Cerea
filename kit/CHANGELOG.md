@@ -5,6 +5,10 @@ convention: newest first, one section per release, dated, with the pins it
 shipped. Since the kit moved into the Cerea repository (see Unreleased), a
 release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
+## Unreleased
+
+- **The chat can save any file into a folder you share.** In a folder with **Allow changes**, the assistant could only write text files of up to 1 MB. Now it can save the chat's files as they are, up to 30 MB: a Word document read from the folder, changed in the chat and saved back, a new spreadsheet, a picture. A file that was changed on your computer after the chat read or saved it is not replaced: the assistant is told to read it again. A replaced file cannot be brought back from Cerea. Until the computer is updated it still saves only text of up to 1 MB, and the assistant says so. Update galopin (with the desktop app, update the app).
+
 ## v0.103.0 — 2026-12-27
 
 Pins: Cerea `0.103.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.1`, other images unchanged.

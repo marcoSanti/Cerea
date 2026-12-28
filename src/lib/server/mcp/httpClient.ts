@@ -78,6 +78,8 @@ export type McpToolTextResponse = {
 	structured?: unknown;
 	/** Raw content blocks returned by the server, if any */
 	content?: unknown[];
+	/** The result's `_meta`, if any: not for the model. Believe it only from a built-in connector. */
+	meta?: Record<string, unknown>;
 };
 
 export type McpToolProgress = {
@@ -310,5 +312,6 @@ export async function callMcpTool(
 		? (response.content as unknown[])
 		: undefined;
 	const isError = response?.isError === true;
-	return { text, isError, structured, content: contentBlocks };
+	const meta = response?._meta as Record<string, unknown> | undefined;
+	return { text, isError, structured, content: contentBlocks, ...(meta ? { meta } : {}) };
 }

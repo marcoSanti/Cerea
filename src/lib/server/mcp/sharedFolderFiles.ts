@@ -1,0 +1,224 @@
+/**
+ * Saving a file of the chat into a folder shared from the user's computer (the built-in
+ * `cerea-files` connector, ADR 0177): what Cerea decides itself instead of leaving it to the model.
+ *
+ * - A `$file` content of `write_file` is sent as base64, whatever the model wrote, up to 30 MB.
+ *   A galopin without `sharedFileSave` would write base64 as text, so it gets UTF-8 text of up to
+ *   1 MB or nothing.
+ * - The revision of each file the chat read or wrote is kept on the conversation and sent with
+ *   `write_file`, so a file changed outside the chat is refused by galopin, not replaced.
+ *
+ * `prepareSharedFolderCall` goes before every connector call and `recordSharedFolderCall` after it:
+ * for any other server they only resolve file references, and do nothing. The connector is
+ * recognised by its machine address, never by its name, which a remote connector may also carry.
+ */
+import { ObjectId } from "mongodb";
+
+import { collections } from "#lib/server/database.ts";
+import { logger } from "#lib/server/logger.ts";
+import {
+	isFileReference,
+	resolveFileReferences,
+	type FileRefContext,
+	type FileRefResult,
+} from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { FILES_CONNECTOR_NAME, parseLocalServerUrl } from "./localUrl";
+
+/** The largest file of the chat saved to a computer: what `cerea-files` reads a document up to. */
+export const MAX_SHARED_FILE_BYTES = 30 * 1024 * 1024;
+/** What a galopin without `sharedFileSave` can be sent: UTF-8 text of its old write limit. */
+export const MAX_OLDER_TEXT_BYTES = 1024 * 1024;
+/** The most files a conversation keeps a revision of; the oldest go first. */
+export const MAX_FOLDER_FILES = 500;
+
+export const OLDER_COMPUTER_REFUSAL =
+	"This computer runs an older version of galopin or the Cerea app, which can only save text files " +
+	"of up to 1 MB. Nothing was saved. Tell the user to update it on the Computers page, or to " +
+	"download the file from the chat.";
+
+interface Server {
+	url: string;
+}
+
+/** The computer of a `cerea-files` server, or null for any other server. */
+function sharedFilesDevice(server: Server): string | null {
+	const ref = parseLocalServerUrl(server.url);
+	return ref && ref.server === FILES_CONNECTOR_NAME ? ref.deviceId : null;
+}
+
+/**
+ * One spelling for the many a path has: `.`, `..` and doubled slashes removed, Unicode composed,
+ * case folded, and on a Windows path `\` read as `/`. Two files that differ only in case share a
+ * key on Linux: the cost is a refused save until the file is read again, never a silent replace.
+ */
+export function folderFileKey(path: string): string {
+	const windows = /^([a-z]:[\\/]|\\\\)/i.test(path);
+	const parts: string[] = [];
+	for (const segment of (windows ? path.replace(/\\/g, "/") : path).split("/")) {
+		if (segment === "" || segment === ".") continue;
+		if (segment === "..") parts.pop();
+		else parts.push(segment);
+	}
+	return `/${parts.join("/")}`.normalize("NFC").toLowerCase();
+}
+
+async function canSaveAnyFile(deviceId: string): Promise<boolean> {
+	const device = await collections.codeDevices.findOne(
+		{ _id: new ObjectId(deviceId) },
+		{ projection: { "machine.capabilities": 1 } }
+	);
+	return device?.machine?.capabilities?.sharedFileSave === true;
+}
+
+async function recordedRevision(
+	conversationId: ObjectId,
+	deviceId: string,
+	path: string
+): Promise<string | undefined> {
+	const key = folderFileKey(path);
+	const row = await collections.conversations.findOne(
+		{ _id: conversationId },
+		{ projection: { folderFiles: 1 } }
+	);
+	return row?.folderFiles?.find((f) => f.deviceId === deviceId && f.path === key)?.revision;
+}
+
+/** The arguments to send: file references resolved, and for a save what Cerea decides. */
+export async function prepareSharedFolderCall(
+	server: Server,
+	tool: string,
+	args: Record<string, unknown>,
+	ctx: FileRefContext | undefined
+): Promise<FileRefResult> {
+	const deviceId = sharedFilesDevice(server);
+	if (!deviceId || tool !== "write_file") return resolveFileReferences(args, ctx);
+	try {
+		return await prepareSave(deviceId, args, ctx);
+	} catch (err) {
+		// Without the record or the computer's version, sending could replace or corrupt a file.
+		logger.warn({ err: String(err) }, "shared_file_save_not_checked");
+		return {
+			ok: false,
+			error: "The file could not be checked before saving, so nothing was saved. Try again.",
+		};
+	}
+}
+
+async function prepareSave(
+	deviceId: string,
+	args: Record<string, unknown>,
+	ctx: FileRefContext | undefined
+): Promise<FileRefResult> {
+	const sent = { ...args };
+	if (ctx && typeof sent.path === "string") {
+		const revision = await recordedRevision(ctx.conversationId, deviceId, sent.path);
+		if (revision) sent.revision = revision;
+	}
+	const content = sent.content;
+	const reference = isFileReference(content);
+	// Inline text goes as it is, to any version.
+	if (!reference && sent.encoding !== "base64") return resolveFileReferences(sent, ctx);
+
+	if (await canSaveAnyFile(deviceId)) {
+		if (!reference) return resolveFileReferences(sent, ctx);
+		sent.content = { ...content, encoding: "base64" };
+		sent.encoding = "base64";
+		return resolveFileReferences(sent, ctx, undefined, {
+			maxBytes: MAX_SHARED_FILE_BYTES,
+			maxTotalBytes: Math.ceil(MAX_SHARED_FILE_BYTES / 3) * 4,
+		});
+	}
+
+	if (!reference) return { ok: false, error: OLDER_COMPUTER_REFUSAL };
+	sent.content = { ...content, encoding: "utf8" };
+	delete sent.encoding;
+	const resolved = await resolveFileReferences(sent, ctx, undefined, {
+		maxBytes: MAX_OLDER_TEXT_BYTES,
+		maxTotalBytes: MAX_OLDER_TEXT_BYTES,
+	});
+	// Too large or not text for it; anything else (no such file, withheld) says itself.
+	return !resolved.ok && resolved.reason ? { ok: false, error: OLDER_COMPUTER_REFUSAL } : resolved;
+}
+
+const strings = (value: unknown, ...keys: string[]): string[] | undefined => {
+	if (!value || typeof value !== "object") return undefined;
+	const found = keys.map((key) => (value as Record<string, unknown>)[key]);
+	return found.every((v): v is string => typeof v === "string" && v !== "") ? found : undefined;
+};
+
+/** `$$this` is the file at one of these keys of this computer. */
+const isAt = (deviceId: string, keys: string[]) => ({
+	$and: [
+		{ $eq: ["$$this.deviceId", { $literal: deviceId }] },
+		{ $in: ["$$this.path", { $literal: keys }] },
+	],
+});
+
+const KEPT = { $ifNull: ["$folderFiles", []] };
+
+/**
+ * Keeps what a successful call says it read, wrote or moved (the result's `_meta`, believed only
+ * from the built-in connector). One atomic update each; a failure never fails the call.
+ */
+export async function recordSharedFolderCall(
+	server: Server,
+	meta: Record<string, unknown> | undefined,
+	conversationId: ObjectId | undefined
+): Promise<void> {
+	const deviceId = sharedFilesDevice(server);
+	if (!deviceId || !conversationId || !meta) return;
+	try {
+		const file = strings(meta["cerea/file"], "path", "revision");
+		if (file) {
+			const [path, revision] = [folderFileKey(file[0]), file[1]];
+			await collections.conversations.updateOne({ _id: conversationId }, [
+				{
+					$set: {
+						folderFiles: {
+							$slice: [
+								{
+									$concatArrays: [
+										{ $filter: { input: KEPT, cond: { $not: [isAt(deviceId, [path])] } } },
+										{ $literal: [{ deviceId, path, revision }] },
+									],
+								},
+								-MAX_FOLDER_FILES,
+							],
+						},
+					},
+				},
+			]);
+		}
+		const moved = strings(meta["cerea/moved"], "from", "to");
+		if (moved) {
+			const [from, to] = moved.map(folderFileKey);
+			// What was kept at the destination is stale: a move never replaces a file.
+			await collections.conversations.updateOne(
+				{ _id: conversationId, "folderFiles.deviceId": deviceId },
+				[
+					{
+						$set: {
+							folderFiles: {
+								$concatArrays: [
+									{ $filter: { input: KEPT, cond: { $not: [isAt(deviceId, [from, to])] } } },
+									{
+										$map: {
+											input: { $filter: { input: KEPT, cond: isAt(deviceId, [from]) } },
+											in: {
+												deviceId: "$$this.deviceId",
+												path: { $literal: to },
+												revision: "$$this.revision",
+											},
+										},
+									},
+								],
+							},
+						},
+					},
+				]
+			);
+		}
+	} catch (err) {
+		logger.warn({ err: String(err) }, "folder_files_write_failed");
+	}
+}

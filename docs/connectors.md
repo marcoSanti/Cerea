@@ -96,6 +96,14 @@ offers nothing.
 - You choose the folders, each with **Allow changes** (off by default). The assistant reads all of
   them, and creates, edits and moves files only where changes are allowed. It cannot delete, and a move
   never replaces an existing file.
+- The assistant can save any file of the chat there, up to 30 MB, not only text: for example a Word
+  document it read from the folder and changed, a new spreadsheet or a picture.
+- A file changed on the computer since the chat last read or saved it is not replaced: the
+  assistant has to read it again. A file the chat never read can be replaced when the assistant
+  asks to. **A replaced file cannot be brought back from Cerea**: there is no undo and no earlier
+  version is kept.
+- A computer with an older version of galopin or the desktop app saves only text files of up to
+  1 MB. Update it to save other files.
 - Files whose names start with a dot are not listed, searched or read.
 - Office and PDF files arrive as files of the chat. To keep one in a knowledge base, ask the assistant
   to [add it](knowledge.md).

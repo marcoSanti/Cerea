@@ -46,10 +46,8 @@ import {
 	noteOpenAsk,
 } from "#lib/server/textGeneration/builtinTools/subAgentApprovals.ts";
 import { collections } from "#lib/server/database.ts";
-import {
-	resolveFileReferences,
-	withFileRefNotes,
-} from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { withFileRefNotes } from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { prepareSharedFolderCall, recordSharedFolderCall } from "./sharedFolderFiles";
 import { GENERATE_IMAGE_TOOL_NAME } from "#lib/server/textGeneration/builtinTools/generateImageTool.ts";
 import {
 	AGENT_ACTING_TOOLS,
@@ -356,7 +354,9 @@ async function runApprovedCall(
 	}
 
 	// The call kept its `{"$file": ...}` references (the card showed them); the content is read now.
-	const fileRefs = await resolveFileReferences(
+	const fileRefs = await prepareSharedFolderCall(
+		server,
+		mcp.toolName,
 		call.args,
 		owner?.conversationId
 			? { conversationId: owner.conversationId, messageId: owner.messageId }
@@ -376,6 +376,9 @@ async function runApprovedCall(
 			signal,
 			timeoutMs: getMcpToolTimeoutMs(),
 		});
+		if (!raw.isError && !raw.inputRequired) {
+			await recordSharedFolderCall(server, raw.meta, owner?.conversationId);
+		}
 		// Files the tool returned are stored and leave the result as notes (see resultFiles.ts).
 		const saved = raw.inputRequired
 			? undefined
@@ -688,7 +691,7 @@ export async function resumeParkedToolCall({
 	const server = (await serversForResume(extraServers)).find((s) => s.name === pending.server);
 	if (!server) return { resumed: false, reason: `unknown server ${pending.server}`, updates: [] };
 
-	const fileRefs = await resolveFileReferences(pending.args, {
+	const fileRefs = await prepareSharedFolderCall(server, pending.tool, pending.args, {
 		conversationId,
 		messageId: pending.messageId,
 	});
@@ -722,6 +725,9 @@ export async function resumeParkedToolCall({
 				...(pending.requestState !== undefined ? { requestState: pending.requestState } : {}),
 			},
 		});
+		if (!raw.isError && !raw.inputRequired) {
+			await recordSharedFolderCall(server, raw.meta, conversationId);
+		}
 		// Files the tool returned are stored and leave the result as notes (see resultFiles.ts).
 		const saved = raw.inputRequired
 			? undefined
