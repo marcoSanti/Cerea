@@ -809,12 +809,19 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				title: "",
 				source_ref: null,
 			});
-			await expect(
-				svc.addTextFromRequest(spaceId, owner, "t", {
-					text: "x",
-					source_ref: `chat:conversation:${theirs}`,
-				})
-			).rejects.toMatchObject({ status: 400 });
+			for (const source_ref of [
+				`chat:conversation:${theirs}`,
+				{ $regex: `${theirs}$` },
+				[`chat:conversation:${theirs}`],
+			]) {
+				await expect(
+					svc.addTextFromRequest(spaceId, owner, "t", {
+						text: "x",
+						source_ref: source_ref as string,
+					})
+				).rejects.toMatchObject({ status: 400 });
+			}
+			expect(need(await docFor(store, theirs)).text).toContain("quarterly budget");
 			expect((await svc.retryDocument(spaceId, ownDoc, owner, "t")).title).toBe("Budget talk");
 			const rows = await listBaseRows({ _id: store, ownerId });
 			expect(rows.map((row) => row.sourceRef)).toEqual([ref]);

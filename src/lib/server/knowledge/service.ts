@@ -1420,7 +1420,12 @@ export async function attachFile(
 export async function addTextFromRequest(
 	...args: Parameters<typeof addText>
 ): ReturnType<typeof addText> {
-	if (isTranscriptRef(args[3]?.source_ref)) {
+	// The older route hands the body over as it came: an object here would be a query to Mongo.
+	const ref: unknown = args[3]?.source_ref;
+	if (ref !== undefined && ref !== null && typeof ref !== "string") {
+		throw new KnowledgeError(400, "A source reference is a text.");
+	}
+	if (isTranscriptRef(ref)) {
 		throw new KnowledgeError(400, "This source reference is reserved for past chats.");
 	}
 	return addText(...args);
