@@ -316,13 +316,14 @@ give**, each with a check or a cross and its one action, from facts the main pro
   process (the renderer never names a folder to add). A galopin without `files` makes the section read
   that it needs a newer version of the app.
 
-One row per coding tool appears only when coding agents are on (Launch, and a switch "Use it through
-this computer's pairing by default" = `setup TOOL --default` or `--remove`; a tool not found on PATH is
-greyed with no buttons; galopin's own shims are not counted as the tool). A collapsed
+One row per coding tool appears only when coding agents are on (Launch; a tool not found on PATH is
+greyed with no **Launch**; galopin's own shims are not counted as the tool). Up to 0.104.0 a switch ran
+`setup TOOL --default`, which replaced the tool's own command; where it left a shim, the row says so and
+offers **Remove** (`setup TOOL --remove`). A collapsed
 Advanced holds the version and the log, de-duplicated so a repeated line shows once with a count,
-copyable. The shims go to `<userData>/shims`
+copyable. galopin's commands go to `<userData>/bin`
 (`GALOPIN_INSTALL_DIR`), a place that does not move, because the app's own galopin may live in a
-mount that does; the row says to put that folder first on PATH. "Sign-in expired" is read from
+mount that does. "Sign-in expired" is read from
 galopin's own `invalid_grant` link error; **Sign in again** runs `galopin auth login` with the
 profile's `--creds`. galopin cannot tell expired from revoked in that message, so there is one state.
 
@@ -363,12 +364,12 @@ older enrolment) counts only on the **exact issuer** (a trailing slash aside) **
 client id, both from `enroll.json` and stored with the profile (an issuer's origin alone is shared by Entra
 tenants, Google and Keycloak realms); a profile stored before they were kept is probed once at start, and
 until then such a pairing is not its own. A default directory nobody owns goes to the profile its pairing
-is for. `galopin setup` (the default-shim switches) is refused unless the profile owns that directory, and
+is for. `galopin setup --remove` (an old default shim) is refused unless the profile owns that directory, and
 editing connectors goes through the same recheck as every other galopin action. **The base path (`/chat`) is not compared**, only the origin and
 the identity provider: two deployments on one origin under different paths would look the same.
-Accepted for now. The shims `galopin setup` writes follow galopin's default pairing, so only the
-profile that owns that directory shows the "Use galopin by default" switches; the others say whose
-pairing coding tools use. The log is kept per profile, so one profile's sign-in problem is not read
+Accepted for now. The shims an older `galopin setup --default` wrote follow galopin's default pairing, so
+only the profile that owns that directory offers to remove them; the others say whose pairing coding
+tools use. The log is kept per profile, so one profile's sign-in problem is not read
 from another's lines.
 
 ## How the chat drives the embedded browser (the core decision)
