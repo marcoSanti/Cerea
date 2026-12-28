@@ -2934,6 +2934,15 @@
 	"chat.tool.size_mb": "{value} MB",
 	"chat.tool.spawned": "Spawned",
 	"chat.tool.spawning": "Spawning",
+	"chat.file_undo.replaced": "Replaced {name}",
+	"chat.file_undo.button": "Undo",
+	"chat.file_undo.done": "Undone: the earlier version is back",
+	"chat.file_undo.offline": "The computer could not be reached. Check that it is on, then try again.",
+	"chat.file_undo.changed": "The file changed again since, so nothing was undone.",
+	"chat.file_undo.gone": "The earlier version is no longer kept.",
+	"chat.file_undo.folder": "The folder no longer allows changes.",
+	"chat.file_undo.missing": "The folder was not found on the computer. If it is on a drive, connect it and try again.",
+	"chat.file_undo.failed": "It could not be undone. Try again.",
 	"chat.code_mode.calls": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

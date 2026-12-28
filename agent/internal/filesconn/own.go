@@ -1,0 +1,120 @@
+package filesconn
+
+// galopin's own folders and files (credentials, files.json, the kept copies) are
+// never part of a shared folder, also when one holds them or lies inside them.
+// They are told apart by the file itself (os.SameFile) on the folders that
+// exist, so case, links and short names make no difference.
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+
+	"galopin/internal/foldname"
+)
+
+type ownItem struct {
+	path string
+	// info is the item, or the nearest folder above it that exists.
+	info os.FileInfo
+	// missing are the folded names below info that are not there yet.
+	missing []string
+}
+
+// guard is galopin's own paths as they are on disk now: built once per call.
+type guard struct{ items []ownItem }
+
+func newGuard(paths []string) *guard {
+	g := &guard{}
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			continue
+		}
+		it := ownItem{path: abs}
+		for at := abs; ; at = filepath.Dir(at) {
+			if info, err := os.Stat(at); err == nil {
+				it.info = info
+				break
+			}
+			if filepath.Dir(at) == at {
+				break
+			}
+			it.missing = append(it.missing, foldname.Fold(filepath.Base(at)))
+		}
+		if it.info != nil {
+			slices.Reverse(it.missing)
+			g.items = append(g.items, it)
+		}
+	}
+	return g
+}
+
+// covers reports whether p is one of galopin's own or below one. p need not
+// exist: what is missing of it is judged by the folders that do.
+func (g *guard) covers(p string) bool {
+	var below []string // folded names under at, nearest last
+	for at := p; ; at = filepath.Dir(at) {
+		if info, err := os.Stat(at); err == nil {
+			for _, it := range g.items {
+				if len(below) >= len(it.missing) && os.SameFile(info, it.info) &&
+					slices.Equal(below[:len(it.missing)], it.missing) {
+					return true
+				}
+			}
+		}
+		if filepath.Dir(at) == at {
+			return false
+		}
+		below = slices.Insert(below, 0, foldname.Fold(filepath.Base(at)))
+	}
+}
+
+// spellings is an item's path as given and with its links resolved.
+func (it ownItem) spellings() []string {
+	if real, err := filepath.EvalSymlinks(it.path); err == nil && real != it.path {
+		return []string{it.path, real}
+	}
+	return []string{it.path}
+}
+
+// within reports whether the folder dir holds one of galopin's own, at any depth.
+func (g *guard) within(dir os.FileInfo) bool {
+	for _, it := range g.items {
+		if len(it.missing) > 0 {
+			continue
+		}
+		for _, p := range it.spellings() {
+			for at := filepath.Dir(p); ; at = filepath.Dir(at) {
+				if info, err := os.Stat(at); err == nil && os.SameFile(info, dir) {
+					return true
+				}
+				if filepath.Dir(at) == at {
+					break
+				}
+			}
+		}
+	}
+	return false
+}
+
+// childrenIn lists galopin's own that lie directly in the folder dir, so that a
+// listing looks at its entries only there.
+func (g *guard) childrenIn(dir os.FileInfo) []os.FileInfo {
+	var out []os.FileInfo
+	for _, it := range g.items {
+		if len(it.missing) > 0 {
+			continue
+		}
+		for _, p := range it.spellings() {
+			if info, err := os.Stat(filepath.Dir(p)); err == nil && os.SameFile(info, dir) {
+				out = append(out, it.info)
+				break
+			}
+		}
+	}
+	return out
+}

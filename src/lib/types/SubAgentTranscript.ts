@@ -3,6 +3,7 @@ import type { Conversation } from "./Conversation";
 import type { Message } from "./Message";
 import type { SubAgentStatus } from "./MessageUpdate";
 import type { Timestamps } from "./Timestamps";
+import type { FileUndo } from "./Tool";
 
 /** How one call of a sub-agent went; `pending` has no result yet (it is waiting, or it was cut off). */
 export type TranscriptOutcome = "ok" | "error" | "refused" | "pending";
@@ -28,7 +29,12 @@ export type TranscriptEntry =
 			/** The result, or for a failed or refused call the reason. */
 			result?: string;
 			dropped?: true;
+			/** The call replaced a file that can be put back. */
+			undo?: FileUndo;
 	  };
+
+/** A replacement a call made, kept beside the entries, which are rebuilt from the thread. */
+export type TranscriptUndo = FileUndo & { callId: string };
 
 /**
  * What a `delegate` or `research` call did: one row per call, kept as long as the conversation
@@ -46,9 +52,10 @@ export interface SubAgentTranscript extends Timestamps {
 	preset?: "research";
 	status: SubAgentStatus;
 	entries: TranscriptEntry[];
+	undos?: TranscriptUndo[];
 	/** Some text was left out to keep the row small. */
 	truncated?: boolean;
 }
 
 /** What the owner's side pane reads. */
-export type SubAgentTranscriptView = Omit<SubAgentTranscript, "_id" | "conversationId">;
+export type SubAgentTranscriptView = Omit<SubAgentTranscript, "_id" | "conversationId" | "undos">;

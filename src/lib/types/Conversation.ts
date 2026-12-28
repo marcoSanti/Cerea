@@ -125,6 +125,13 @@ export interface Conversation extends Timestamps {
 	folderFiles?: Array<{ deviceId: string; path: string; revision: string }>;
 
 	/**
+	 * The replacements this conversation can undo, newest last: which computer keeps the earlier file
+	 * under which id (`mcp/undoFileChange.ts`). Written with targeted updates only, capped, never sent
+	 * to clients but for the ids already undone, and never exported.
+	 */
+	folderUndos?: Array<{ id: string; deviceId: string; undone: boolean }>;
+
+	/**
 	 * Tools an MCP App page may call for the rest of this conversation (`"<server>:<tool>"`): the user's
 	 * own grants from the page's approval card. A separate list on purpose (ADR 0132): a
 	 * grant given to the model's call never covers a page's call, and the other way round.

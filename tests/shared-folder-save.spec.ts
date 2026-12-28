@@ -2,7 +2,8 @@
  * Saving files of the chat into a shared folder, against a real `galopin run --connectors-only`
  * with a folder shared with **Allow changes**. The chat reads a Word file from the folder, edits
  * it with `doc_edit` (the document service is a mock that answers a real .docx), and saves it back;
- * attached files are saved as new ones; a file changed on disk meanwhile is not replaced.
+ * attached files are saved as new ones; a file changed on disk meanwhile is not replaced. A
+ * replaced file is put back with the line's Undo, from the copy galopin kept.
  */
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -34,23 +35,20 @@ test.describe("saving files of the chat into a shared folder", () => {
 		if (folder) rmSync(folder, { recursive: true, force: true });
 	});
 
-	test("edited, new and changed-on-disk files", async ({
+	/** A paired computer sharing `folder`, and a chat that has its connector loaded. */
+	async function openChat({
 		page,
-		request,
 		db,
 		session,
 		mockOpenAI,
-	}) => {
-		folder = realpathSync(mkdtempSync(join(tmpdir(), "shared-save-")));
-		const original = docx("Closing paragraph.");
-		const edited = docx("Edited in the chat.");
-		writeFileSync(join(folder, "report.docx"), original);
-		writeFileSync(join(folder, "minutes.docx"), original);
-		await request.post(`http://127.0.0.1:${MOCK_DOCUMENTS_PORT}/__control/reset`, { data: {} });
-		await request.post(`http://127.0.0.1:${MOCK_DOCUMENTS_PORT}/__control/edit-result`, {
-			data: { base64: edited.toString("base64") },
-		});
-
+		folder,
+	}: {
+		page: Page;
+		db: import("mongodb").Db;
+		session: { sessionId: string };
+		mockOpenAI: import("./fixtures").MockOpenAIControl;
+		folder: string;
+	}) {
 		const sub = `e2e-${randomUUID()}`;
 		const userId = await seedUser(db, session.sessionId, sub);
 		machine = await startMachine({
@@ -83,6 +81,29 @@ test.describe("saving files of the chat into a shared folder", () => {
 		const chat = chatDriver(page, db, mockOpenAI, conversationId);
 
 		await chat.turn("load_tools", { connectors: ["cerea-files"] });
+
+		return { ...chat, approval };
+	}
+
+	test("edited, new and changed-on-disk files", async ({
+		page,
+		request,
+		db,
+		session,
+		mockOpenAI,
+	}) => {
+		folder = realpathSync(mkdtempSync(join(tmpdir(), "shared-save-")));
+		const original = docx("Closing paragraph.");
+		const edited = docx("Edited in the chat.");
+		writeFileSync(join(folder, "report.docx"), original);
+		writeFileSync(join(folder, "minutes.docx"), original);
+		await request.post(`http://127.0.0.1:${MOCK_DOCUMENTS_PORT}/__control/reset`, { data: {} });
+		await request.post(`http://127.0.0.1:${MOCK_DOCUMENTS_PORT}/__control/edit-result`, {
+			data: { base64: edited.toString("base64") },
+		});
+
+		const chat = await openChat({ page, db, session, mockOpenAI, folder });
+		const { approval } = chat;
 
 		// (a) Read a Word file from the folder, change the chat's copy, save it back.
 		await chat.turn("read_document", { path: join(folder, "report.docx") });
@@ -149,10 +170,78 @@ test.describe("saving files of the chat into a shared folder", () => {
 		await expect(details).toContainText('"$file": "/mnt/data/figures.xlsx"');
 		await expect(details).toContainText('"overwrite": true');
 		expect(readFileSync(join(folder, "chart.png")).equals(PNG)).toBe(true);
-		await card.screenshot({ path: "/tmp/c449-card.png" });
 		await card.getByRole("button", { name: "Allow once" }).click();
 		expect(await chat.answer()).toContain("Wrote");
 		expect(readFileSync(join(folder, "chart.png")).equals(xlsx)).toBe(true);
+	});
+
+	test("a replaced file is put back with Undo, unless it changed again", async ({
+		page,
+		request,
+		db,
+		session,
+		mockOpenAI,
+	}) => {
+		folder = realpathSync(mkdtempSync(join(tmpdir(), "shared-undo-")));
+		const original = docx("Closing paragraph.");
+		const edited = docx("Edited in the chat.");
+		writeFileSync(join(folder, "report.docx"), original);
+		writeFileSync(join(folder, "minutes.docx"), original);
+		await request.post(`http://127.0.0.1:${MOCK_DOCUMENTS_PORT}/__control/reset`, { data: {} });
+		await request.post(`http://127.0.0.1:${MOCK_DOCUMENTS_PORT}/__control/edit-result`, {
+			data: { base64: edited.toString("base64") },
+		});
+		const chat = await openChat({ page, db, session, mockOpenAI, folder });
+
+		await chat.turn("read_document", { path: join(folder, "report.docx") });
+		await chat.turn("doc_edit", {
+			file: "report.docx",
+			operations: [{ op: "replace_text", find: "Closing", replace: "Edited" }],
+		});
+		await chat.turn("write_file", {
+			path: join(folder, "report.docx"),
+			content: { $file: "/mnt/data/report.docx" },
+			overwrite: true,
+		});
+		expect(readFileSync(join(folder, "report.docx")).equals(edited)).toBe(true);
+
+		const line = page.getByTestId("file-undo").last();
+		await expect(line).toContainText("Replaced report.docx");
+		const undo = line.getByRole("button", { name: "Undo" });
+		await expect(undo).toHaveAttribute("title", join(folder, "report.docx"));
+		await line.scrollIntoViewIfNeeded();
+		const desktop = page.viewportSize() ?? { width: 1280, height: 720 };
+		await page.setViewportSize({ width: 390, height: 844 });
+		await line.scrollIntoViewIfNeeded();
+		await expect(undo).toBeInViewport();
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+		).toBe(true);
+		await page.setViewportSize(desktop);
+
+		await undo.click();
+		await expect(line).toContainText("Undone: the earlier version is back");
+		expect(readFileSync(join(folder, "report.docx")).equals(original)).toBe(true);
+
+		await page.reload();
+		await waitForHydration(page);
+		await expect(line).toContainText("Undone: the earlier version is back");
+		await expect(line.getByRole("button")).toHaveCount(0);
+
+		// Changed on the computer after the replacement: Undo refuses and writes nothing.
+		await chat.turn("read_document", { path: join(folder, "minutes.docx") });
+		await chat.turn("write_file", {
+			path: join(folder, "minutes.docx"),
+			content: { $file: "/mnt/data/report.docx" },
+			overwrite: true,
+		});
+		const theirs = docx("Changed on the computer.");
+		writeFileSync(join(folder, "minutes.docx"), theirs);
+		const second = page.getByTestId("file-undo").last();
+		await expect(second).toContainText("Replaced minutes.docx");
+		await second.getByRole("button", { name: "Undo" }).click();
+		await expect(second.getByRole("alert")).toContainText("changed again since");
+		expect(readFileSync(join(folder, "minutes.docx")).equals(theirs)).toBe(true);
 	});
 });
 

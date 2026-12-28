@@ -20,6 +20,7 @@
 	import { coordinationCall, getCodeSessionLinks } from "#lib/utils/codeSessionLinks.ts";
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import ToolAppView from "./ToolAppView.svelte";
+	import FileUndoLine from "./FileUndoLine.svelte";
 	import { askedConnectorNames, loadedFlags } from "./loadToolsResult.ts";
 	import { toolStep } from "#lib/utils/toolStep.ts";
 
@@ -104,6 +105,12 @@
 			cleaned: read.cleaned,
 			remote: read.remote,
 		};
+	});
+
+	// The call replaced a file that can be put back: its line shows also with the row folded away.
+	const undo = $derived.by(() => {
+		const result = tool.find(isMessageToolResultUpdate)?.result;
+		return result?.status === ToolResultStatus.Success ? result.undo : undefined;
 	});
 
 	let toolFnName = $derived(tool.find(isMessageToolCallUpdate)?.call.name);
@@ -483,6 +490,10 @@
 					</div>
 				{/if}
 			</div>
+		{/if}
+
+		{#if undo}
+			<FileUndoLine {undo} />
 		{/if}
 
 		{#if showRow && !isOpen && (stripImages.length > 0 || stripNotShown > 0)}

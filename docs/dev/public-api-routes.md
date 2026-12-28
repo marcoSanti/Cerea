@@ -316,6 +316,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | ----------------------------------------------------------- | -------- | ------------------------------------- | ----- |
 | `/conversation/[id]/output/[sha256]`                        | GET      | download a file, or its thumbnail     | 1     |
 | `/conversation/[id]/withheld-download`                      | GET POST | owner's download of a withheld file   | 1     |
+| `/conversation/[id]/undo-change`                            | POST     | undo a replaced file                  | 1     |
 | `/api/fetch-url`                                            | GET      | fetch a URL as an attachment          | 1     |
 | `/api/transcribe`                                           | POST     | dictation                             | 1     |
 | `/conversation/[id]/code-execution`                         | POST     | result of code run in the page †      | 1     |

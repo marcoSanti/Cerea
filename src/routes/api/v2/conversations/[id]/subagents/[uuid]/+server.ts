@@ -4,6 +4,7 @@ import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { collections } from "#lib/server/database.ts";
 import { deleteSubAgent, setSubAgentArchived } from "#lib/server/subAgentTranscripts/marks.ts";
 import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
+import { withUndos } from "#lib/server/subAgentTranscripts/entries.ts";
 import { transcriptUnchanged } from "#lib/server/subAgentTranscripts/unchanged.ts";
 
 /**
@@ -30,7 +31,10 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		projection: { _id: 0, conversationId: 0 },
 	});
 	if (!transcript) error(404, "Transcript not found");
-	return superjsonResponse({ transcript });
+	const { undos, ...view } = transcript;
+	return superjsonResponse({
+		transcript: { ...view, entries: withUndos(view.entries, undos) },
+	});
 };
 
 /** Archive a finished sub-agent (`{ archived: true }`: it leaves the list) or bring it back. */

@@ -2,7 +2,7 @@ import type { ObjectId } from "mongodb";
 import type { OwnerKey } from "./OwnerKey.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { Timestamps } from "./Timestamps";
-import type { TranscriptEntry } from "./SubAgentTranscript";
+import type { TranscriptEntry, TranscriptUndo } from "./SubAgentTranscript";
 
 /**
  * A background task (ADR 0143): a chat sub-agent whose run is not tied to the turn that started it.
@@ -59,6 +59,8 @@ export interface BackgroundTask extends Timestamps {
 	builtins?: string[];
 	/** The sub-agent's own messages, without its system message. */
 	thread: ChatCompletionMessageParam[];
+	/** The files its calls replaced that can be put back. */
+	undos?: TranscriptUndo[];
 	/** Runs so far: the first, then one per `task_send`. */
 	runs: number;
 	/** The live run: only it may write the task's outcome. */

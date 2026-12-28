@@ -55,6 +55,7 @@ import { createRefreshAuth } from "#lib/server/textGeneration/utils/freshAuth.ts
 import { heartbeatIntervalMs } from "./heartbeatInterval";
 import { compactThread } from "./compact";
 import {
+	addUndo,
 	claimResume,
 	finishRun,
 	heartbeat,
@@ -226,6 +227,11 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			if (step.error?.startsWith(APPROVAL_REFUSAL_PREFIX)) {
 				const named = /\(([^)]+)\)/.exec(step.error)?.[1];
 				blocked.add(named ?? step.name);
+			}
+			if (step.undo) {
+				void addUndo(task._id, runId, { callId: step.id, ...step.undo }).catch((err) =>
+					logger.warn({ err: String(err) }, "background_task_undo_write_failed")
+				);
 			}
 		},
 		activity(text) {

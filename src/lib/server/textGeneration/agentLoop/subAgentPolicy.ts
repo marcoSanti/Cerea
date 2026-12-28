@@ -4,6 +4,7 @@
  * progress and what is saved. Also the approval pieces other callers use, which `nestedAgent.ts`
  * re-exports.
  */
+import type { FileUndo } from "#lib/types/Tool.ts";
 import { freshTokenFrom } from "../utils/freshAuth.ts";
 import { endOnUserTurn } from "#lib/server/textGeneration/utils/endOnUserTurn.ts";
 import type {
@@ -464,6 +465,7 @@ export function buildSubAgentPolicy(input: {
 		signal = runSignal
 	): AsyncGenerator<never, void> {
 		let toolMessages: ChatCompletionMessageParam[] = [];
+		let undos: Record<string, FileUndo> = {};
 		if (calls.length > 0) {
 			keptAnswer = undefined;
 			observer?.calling?.(
@@ -499,6 +501,7 @@ export function buildSubAgentPolicy(input: {
 				...(ctx.conversationId ? { folderConversationId: ctx.conversationId } : {}),
 			});
 			toolMessages = exec.summary?.toolMessages ?? [];
+			undos = exec.summary?.undos ?? {};
 		}
 
 		round.done.push(
@@ -531,6 +534,7 @@ export function buildSubAgentPolicy(input: {
 							? "refused"
 							: "error",
 					...(failed && content ? { error: content.slice(7) } : {}),
+					...(undos[call.id] ? { undo: undos[call.id] } : {}),
 				});
 			}
 			for (const call of refused) {

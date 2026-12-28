@@ -6,6 +6,7 @@
  * deleted, swept as interrupted) cannot bring it back.
  */
 
+import type { TranscriptUndo } from "#lib/types/SubAgentTranscript.ts";
 import { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { collections } from "#lib/server/database.ts";
@@ -205,6 +206,18 @@ export async function saveThread(
 	await collections.backgroundTasks.updateOne(
 		{ _id: taskId, runId, state: "running" },
 		{ $set: { thread, tools, ...(builtins ? { builtins } : {}), updatedAt: new Date() } }
+	);
+}
+
+/** A file a call of the running task replaced, which its transcript offers to put back. */
+export async function addUndo(
+	taskId: ObjectId,
+	runId: string,
+	undo: TranscriptUndo
+): Promise<void> {
+	await collections.backgroundTasks.updateOne(
+		{ _id: taskId, runId, state: "running" },
+		{ $push: { undos: undo }, $set: { updatedAt: new Date() } }
 	);
 }
 

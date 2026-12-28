@@ -11,7 +11,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -61,12 +63,21 @@ type Options struct {
 	// download into the conversation; the folder is not one of the shared folders
 	// and no other tool reaches it. Optional.
 	Downloads func() string
+	// UndoDir is where the replaced files are kept for 30 days, so that Cerea
+	// can undo a replacement (undo_change). Optional: none are kept without it.
+	UndoDir string
+	// Own are galopin's own folders and files (credentials, configuration):
+	// no tool reaches them, whatever is shared. UndoDir is always among them.
+	Own []string
 }
 
 // Server is the connector.
 type Server struct {
-	o   Options
-	svc *files.Service
+	o    Options
+	svc  *files.Service
+	undo *undoStore
+	// undoing serialises undo_change.
+	undoing sync.Mutex
 }
 
 // New builds the connector.
@@ -77,7 +88,11 @@ func New(o Options) *Server {
 	if o.Version == "" {
 		o.Version = "1"
 	}
-	return &Server{o: o, svc: files.New(o.Deny)}
+	s := &Server{o: o, svc: files.New(o.Deny)}
+	if o.UndoDir != "" {
+		s.undo = newUndoStore(o.UndoDir)
+	}
+	return s
 }
 
 // Present reports whether the connector has anything to serve: at least one
@@ -115,6 +130,10 @@ func (s *Server) tools() []tool {
 	if s.downloadsDir() != "" {
 		list = append(list, tool{"read_download", "For Cerea only: one piece of a file the browser downloaded (the name; length 0 asks for its size and sha256).",
 			`{"type":"object","properties":{"name":{"type":"string"},"offset":{"type":"integer"},"length":{"type":"integer"}},"required":["name"]}`, s.readDownload})
+	}
+	if s.undo != nil {
+		list = append(list, tool{undoTool, "For Cerea only: put back the file one change replaced.",
+			`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`, s.undoChange})
 	}
 	return list
 }
@@ -180,7 +199,26 @@ func (s *Server) mcpServer() *mcp.Server {
 				return res, nil
 			})
 	}
+	srv.AddReceivingMiddleware(unlisted)
 	return srv
+}
+
+// unlisted leaves undo_change out of tools/list: it can be called, by Cerea
+// itself, but is never offered to a model.
+func unlisted(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if list, ok := res.(*mcp.ListToolsResult); ok && err == nil {
+			shown := list.Tools[:0:0]
+			for _, t := range list.Tools {
+				if t.Name != undoTool {
+					shown = append(shown, t)
+				}
+			}
+			list.Tools = shown
+		}
+		return res, err
+	}
 }
 
 // Serve runs one MCP session over newline-delimited JSON on in and out until
@@ -213,6 +251,7 @@ type resolved struct {
 	root Root
 	rel  string // "/"-separated, "." for the root itself
 	abs  string
+	own  *guard
 }
 
 func hiddenSeg(rel string) bool {
@@ -228,6 +267,13 @@ func hiddenSeg(rel string) bool {
 }
 
 func notFound(p string) error { return bad("not found: %s", p) }
+
+// errMissing is a shared folder that is not there now (a drive unplugged).
+var errMissing = errors.New("folder not found")
+
+func (s *Server) guard() *guard {
+	return newGuard(append([]string{s.o.UndoDir}, s.o.Own...))
+}
 
 // resolve maps an absolute path to its root, applying every rule that is not
 // the file layer's own: the root's write flag, dot names (as spelled and as
@@ -252,7 +298,7 @@ func (s *Server) resolve(p string, write bool) (resolved, error) {
 	}
 	root := *best
 	if root.Missing {
-		return resolved{}, bad("the folder %s was not found (is it connected?)", root.Path)
+		return resolved{}, fmt.Errorf("%w: the folder %s was not found (is it connected?)", errMissing, root.Path)
 	}
 	relOS, err := filepath.Rel(root.Path, abs)
 	if err != nil {
@@ -280,6 +326,11 @@ func (s *Server) resolve(p string, write bool) (resolved, error) {
 	if err1 != nil || err2 != nil {
 		return resolved{}, notFound(abs)
 	}
+	// galopin's own, as spelled or as reached, is not there for any tool.
+	own := s.guard()
+	if own.covers(abs) || own.covers(filepath.Join(realAnc, strings.TrimPrefix(abs, anc))) {
+		return resolved{}, notFound(abs)
+	}
 	{
 		back, err := filepath.Rel(realRoot, realAnc)
 		if err != nil || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) {
@@ -305,7 +356,7 @@ func (s *Server) resolve(p string, write bool) (resolved, error) {
 	if rel != "." && s.svc.Redacted(rel) {
 		return resolved{}, bad("hidden by this computer's policy: %s", abs)
 	}
-	return resolved{root: root, rel: rel, abs: abs}, nil
+	return resolved{root: root, rel: rel, abs: abs, own: own}, nil
 }
 
 // OpenShared opens one regular file inside a shared folder for a reader that copies its bytes
@@ -327,21 +378,33 @@ func (s *Server) OpenShared(p string) (*os.File, int64, string, error) {
 	return f, pr.Size, filepath.Base(filepath.FromSlash(res.rel)), nil
 }
 
-// visible reports whether a listed entry of dir may be shown: no dot name, not
-// on the deny list, and a symlink only when it stays inside the root and does
-// not lead to a dot name or a denied file.
-func (s *Server) visible(dir resolved, e files.Entry) bool {
-	if strings.HasPrefix(e.Name, ".") || e.Redacted || s.svc.Redacted(e.Name) {
-		return false
+// shown answers which listed entries of dir may be shown: no dot name, not on
+// the deny list, not galopin's own, and a symlink only when it stays inside the
+// root and does not lead to any of those.
+func (s *Server) shown(dir resolved) func(files.Entry) bool {
+	var own []os.FileInfo
+	if info, err := os.Stat(dir.abs); err == nil {
+		own = dir.own.childrenIn(info)
 	}
-	if e.Type == "symlink" {
-		if e.Symlink == nil || e.Symlink.Escapes || e.Symlink.Dangling {
+	return func(e files.Entry) bool {
+		if strings.HasPrefix(e.Name, ".") || e.Redacted || s.svc.Redacted(e.Name) {
 			return false
 		}
-		_, err := s.resolve(filepath.Join(dir.abs, e.Name), false)
-		return err == nil
+		if e.Type == "symlink" {
+			if e.Symlink == nil || e.Symlink.Escapes || e.Symlink.Dangling {
+				return false
+			}
+			_, err := s.resolve(filepath.Join(dir.abs, e.Name), false)
+			return err == nil
+		}
+		if len(own) > 0 {
+			info, err := os.Lstat(filepath.Join(dir.abs, e.Name))
+			if err != nil || slices.ContainsFunc(own, func(o os.FileInfo) bool { return os.SameFile(o, info) }) {
+				return false
+			}
+		}
+		return true
 	}
-	return true
 }
 
 func humanSize(n int64) string {
@@ -371,7 +434,9 @@ func (s *Server) listDirectory(ctx context.Context, args json.RawMessage) (*mcp.
 		return nil, err
 	}
 	if a.Path == "" {
-		roots := s.o.Source()
+		own := s.guard()
+		// A folder that is galopin's own, or inside it, serves nothing.
+		roots := slices.DeleteFunc(slices.Clone(s.o.Source()), func(r Root) bool { return own.covers(r.Path) })
 		if len(roots) == 0 {
 			return text("No folders are shared."), nil
 		}
@@ -400,8 +465,9 @@ func (s *Server) listDirectory(ctx context.Context, args json.RawMessage) (*mcp.
 	}
 	var b strings.Builder
 	n := 0
+	shown := s.shown(res)
 	for _, e := range l.Entries {
-		if !s.visible(res, e) {
+		if !shown(e) {
 			continue
 		}
 		n++
@@ -451,8 +517,9 @@ func (s *Server) directoryTree(ctx context.Context, args json.RawMessage) (*mcp.
 		if err != nil {
 			return
 		}
+		shown := s.shown(d)
 		for _, e := range l.Entries {
-			if ctx.Err() != nil || !s.visible(d, e) {
+			if ctx.Err() != nil || !shown(e) {
 				continue
 			}
 			if lines >= maxLines {
@@ -464,7 +531,7 @@ func (s *Server) directoryTree(ctx context.Context, args json.RawMessage) (*mcp.
 			case "dir":
 				fmt.Fprintf(&b, "%s%s/\n", indent, e.Name)
 				if depth < a.Depth {
-					walk(resolved{root: d.root, rel: childRel(d.rel, e.Name), abs: filepath.Join(d.abs, e.Name)}, depth+1, indent+"  ")
+					walk(resolved{root: d.root, rel: childRel(d.rel, e.Name), abs: filepath.Join(d.abs, e.Name), own: d.own}, depth+1, indent+"  ")
 				}
 			case "symlink":
 				fmt.Fprintf(&b, "%s%s@\n", indent, e.Name)
@@ -560,16 +627,17 @@ func (s *Server) searchFiles(ctx context.Context, args json.RawMessage) (*mcp.Ca
 		if err != nil {
 			return true
 		}
+		shown := s.shown(d)
 		for _, e := range l.Entries {
 			if ctx.Err() != nil || visited > 20000 {
 				truncated = true
 				return false
 			}
-			if !s.visible(d, e) || e.Type == "symlink" || e.Type == "other" {
+			if !shown(e) || e.Type == "symlink" || e.Type == "other" {
 				continue
 			}
 			visited++
-			child := resolved{root: d.root, rel: childRel(d.rel, e.Name), abs: filepath.Join(d.abs, e.Name)}
+			child := resolved{root: d.root, rel: childRel(d.rel, e.Name), abs: filepath.Join(d.abs, e.Name), own: d.own}
 			if e.Type == "dir" {
 				if !walk(child) {
 					return false
@@ -951,18 +1019,31 @@ func (s *Server) writeFile(ctx context.Context, args json.RawMessage) (*mcp.Call
 		s.audit("write_file", res.abs, len(body), err)
 		return nil, err
 	}
+	var kept string
+	var tooBig bool
+	if base != nil {
+		if kept, tooBig, err = s.copyBeforeReplace(res, *base); err != nil {
+			s.audit("write_file", res.abs, len(body), err)
+			return nil, err
+		}
+	}
 	// The transfer write, for its larger cap; the confinement and the atomic
 	// replace are Write's.
 	e, werr := s.svc.WriteTransfer(res.root.Path, res.rel, body, base)
 	s.audit("write_file", res.abs, len(body), werr)
 	if werr != nil {
+		if kept != "" {
+			s.undo.drop(kept)
+		}
 		var ce *files.ConflictError
 		if errors.As(werr, &ce) {
 			return nil, bad("%s changed since it was read (or appeared): read it again before changing it", res.abs)
 		}
 		return nil, werr
 	}
-	return withFile(text("Wrote %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision), nil
+	wrote := withFile(text("Wrote %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision)
+	s.replaced(wrote, res, kept, tooBig, e.Revision)
+	return wrote, nil
 }
 
 // decodeContent turns write_file's content into bytes: "utf-8" (the default) is
@@ -1027,9 +1108,17 @@ func (s *Server) editFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 	}
 	updated := strings.Replace(r.Content, a.Old, *a.New, -1)
 	rev := r.Revision
+	kept, tooBig, err := s.copyBeforeReplace(res, rev)
+	if err != nil {
+		s.audit("edit_file", res.abs, len(updated), err)
+		return nil, err
+	}
 	e, werr := s.svc.Write(res.root.Path, res.rel, []byte(updated), &rev)
 	s.audit("edit_file", res.abs, len(updated), werr)
 	if werr != nil {
+		if kept != "" {
+			s.undo.drop(kept)
+		}
 		var ce *files.ConflictError
 		if errors.As(werr, &ce) {
 			return nil, bad("%s changed while it was being edited: try again", res.abs)
@@ -1040,6 +1129,7 @@ func (s *Server) editFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 	// The edit starts from the file as it is now, not as the chat read it: Cerea
 	// takes the new revision only if it had this one.
 	edited.Meta[metaFile].(map[string]any)["previous"] = rev
+	s.replaced(edited, res, kept, tooBig, e.Revision)
 	return edited, nil
 }
 
@@ -1080,6 +1170,9 @@ func (s *Server) moveFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 	}
 	if from.root.Path != to.root.Path {
 		return nil, bad("a move stays inside one shared folder")
+	}
+	if info, err := os.Lstat(from.abs); err == nil && info.IsDir() && from.own.within(info) {
+		return nil, bad("%s holds files that are not shared, so it cannot be moved", from.abs)
 	}
 	merr := s.svc.Move(from.root.Path, from.rel, to.rel)
 	s.audit("move_file", to.abs, 0, merr)

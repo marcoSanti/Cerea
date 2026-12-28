@@ -1,4 +1,4 @@
-import type { ToolCall, ToolResult } from "#lib/types/Tool.ts";
+import type { ToolCall, ToolResult, FileUndo } from "#lib/types/Tool.ts";
 import type { PlanStep } from "#lib/types/Plan.ts";
 import type { TurnStatus } from "#lib/types/TurnState.ts";
 import type {
@@ -441,6 +441,8 @@ export interface SubAgentStep {
 	/** What it did, short and readable ("searching ...", "reading ..."). */
 	label: string;
 	outcome: "running" | "ok" | "error" | "refused";
+	/** The call replaced a file of the user's computer that can be put back. */
+	undo?: FileUndo;
 }
 
 /**

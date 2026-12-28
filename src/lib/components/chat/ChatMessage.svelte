@@ -934,6 +934,16 @@
 		);
 	}
 
+	/** Whether a tool call replaced a file: its Undo line shows whatever its row does. */
+	function toolHasUndo(block: ToolBlock): boolean {
+		return block.updates.some(
+			(update) =>
+				isMessageToolResultUpdate(update) &&
+				update.result.status === ToolResultStatus.Success &&
+				!!update.result.undo
+		);
+	}
+
 	/** The turn is parked on a question or approval nobody has answered: nothing is
 	 * moving, so the ridge loader (which loops and fades, and reads as a stray dash
 	 * mid-cycle) is not drawn under the card. */
@@ -1252,7 +1262,7 @@
 						{/if}
 						<!-- An app view is the result, not call detail: it stays, in the same element, while
 						     its row folds and unfolds. Unmounting its iframe would reload the page. -->
-						{#if rowShown || (block.type === "tool" && toolHasApp(block))}
+						{#if rowShown || (block.type === "tool" && (toolHasApp(block) || toolHasUndo(block)))}
 							<div data-exclude-from-copy class="{processRowClasses} {run ? 'select-none' : ''}">
 								{#if block.type === "think"}
 									<!-- Only the trailing block can still be streaming: an earlier

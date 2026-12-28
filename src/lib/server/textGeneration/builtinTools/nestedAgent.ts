@@ -1,4 +1,5 @@
 import type { OpenAI } from "openai";
+import type { FileUndo } from "#lib/types/Tool.ts";
 import { TRUNCATED_MARK } from "#lib/server/subAgentTranscripts/notes.ts";
 import type { SdkEffort } from "#lib/server/reasoningEffort.ts";
 import type {
@@ -144,6 +145,8 @@ export interface NestedAgentObserver {
 		arguments: string;
 		outcome: "ok" | "error" | "refused";
 		error?: string;
+		/** The call replaced a file of the user's computer that can be put back. */
+		undo?: FileUndo;
 	}): void;
 	/** Anything else worth a status line (a retry, wrapping up). */
 	activity?(text: string): void;
