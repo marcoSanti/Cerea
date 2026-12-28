@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"galopin/internal/policy"
@@ -99,6 +100,18 @@ func policyStateDir(credsPath, stateDir string) (string, error) {
 	return resolveStateDir(stateDir, credsPath), nil
 }
 
+// filesLine is what show and set say about files. A connectors-only computer
+// has no workspaces, so it also drops the note about an old file setting.
+func filesLine(pol *policy.Policy, creds *credentials) string {
+	if creds == nil || creds.Mode != modeConnectors {
+		return filesPolicySummary(*pol)
+	}
+	pol.Permission.Notices = slices.DeleteFunc(pol.Permission.Notices, func(n string) bool {
+		return n == policy.FileSwitchesIgnoredNotice
+	})
+	return "Files: this computer only serves connectors, so Cerea cannot browse folders on it."
+}
+
 func runPolicyShow(args []string) error {
 	fs := flagSetWithHelp("policy show", policyUsage)
 	var credsPath, stateDir string
@@ -125,11 +138,7 @@ func runPolicyShow(args []string) error {
 	if err != nil {
 		return err
 	}
-	if creds != nil && creds.Mode == modeConnectors {
-		fmt.Println("Files: this computer only serves connectors, so Cerea cannot browse folders on it.")
-	} else {
-		fmt.Println(filesPolicySummary(pol))
-	}
+	fmt.Println(filesLine(&pol, creds))
 	fmt.Println(terminalPolicySummary(pol))
 	fmt.Println(commandShellPolicySummary(pol))
 	fmt.Println(agentToolsPolicySummary(pol))
@@ -189,6 +198,16 @@ func runPolicySet(args []string) error {
 	pol, err := policy.Load(path)
 	if err != nil {
 		return err
+	}
+	// Only for what is printed: a set works without a readable pairing.
+	if credsPath == "" && stateDir != "" {
+		credsPath = filepath.Join(dir, "credentials.json")
+	} else if credsPath == "" {
+		credsPath, _ = defaultCredsPath()
+	}
+	creds, err := loadCredentials(credsPath)
+	if err != nil {
+		creds = nil
 	}
 
 	changed := false
@@ -303,7 +322,7 @@ func runPolicySet(args []string) error {
 	if err := policy.Save(path, pol); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
+	fmt.Fprintln(os.Stderr, filesLine(&pol, creds))
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))

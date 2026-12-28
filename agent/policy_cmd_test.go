@@ -257,3 +257,23 @@ func TestOldFileSettingsAreIgnoredAndDropped(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectorsOnlyShowLeavesOutTheFileNotice(t *testing.T) {
+	for mode, noted := range map[string]bool{modeConnectors: false, "": true} {
+		dir := t.TempDir()
+		writeCreds(t, filepath.Join(dir, "credentials.json"), &credentials{Mode: mode, RefreshToken: "r", TokenEndpoint: "http://127.0.0.1:1"})
+		if err := os.WriteFile(filepath.Join(dir, policyFileName), []byte(`{"permission":{},"files":"off"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := captureStdout(t, func() error { return runPolicy([]string{"show", "--state-dir", dir}) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out, policy.FileSwitchesIgnoredNotice); got != noted {
+			t.Errorf("mode %q: note printed = %v: %s", mode, got, out)
+		}
+		if got := strings.Contains(out, "cannot browse folders"); got == noted {
+			t.Errorf("mode %q: files line: %s", mode, out)
+		}
+	}
+}
