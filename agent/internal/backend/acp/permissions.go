@@ -294,7 +294,7 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		}
 	}
 	if raw, ok := toolCall["rawInput"].(map[string]any); ok {
-		if c := getStr(raw, "command"); c != "" {
+		if c := commandLine(raw, getStr(toolCall, "kind")); c != "" {
 			// The environment the call sets goes in front of the command, so that the
 			// card, the reviewer and the decision all read what will run.
 			if env := envAssigns(raw["env"]); len(env) > 0 {
@@ -325,6 +325,88 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	}
 	return out
 }
+
+// commandLine is what a call with a command runs: the command with its arguments, and in
+// front, as an assignment, whatever else the call carries that is not known to leave the
+// command as it is. The card, the reviewer, the decision and an "always" read this line.
+func commandLine(raw map[string]any, kind string) string {
+	line := getStr(raw, "command")
+	if line == "" {
+		line, _ = shellWords(raw["command"])
+	}
+	if line == "" {
+		return ""
+	}
+	other := map[string]any{}
+	for _, k := range slices.Sorted(maps.Keys(raw)) {
+		v := raw[k]
+		switch k {
+		case "command", "env":
+			continue
+		case "timeout", "timeout_secs", "timeout_seconds", "timeout_ms":
+			if _, ok := v.(float64); ok {
+				continue
+			}
+		case "description":
+			// only a shell's own: another tool may act on it
+			if _, ok := v.(string); ok && kind == "execute" {
+				continue
+			}
+		case "workdir", "cwd", "workingDirectory":
+			if v == getStrAny(raw, "workdir", "cwd", "workingDirectory") {
+				continue
+			}
+		case "path", "file_path", "filePath":
+			if v == getStrAny(raw, "path", "file_path", "filePath") {
+				continue
+			}
+		case "args", "arguments":
+			if s, ok := v.(string); ok {
+				line += " " + s
+				continue
+			}
+			if words, ok := shellWords(v); ok {
+				if words != "" {
+					line += " " + words
+				}
+				continue
+			}
+		}
+		if v != nil && v != "" {
+			other[k] = v
+		}
+	}
+	if len(other) > 0 {
+		text, _ := json.Marshal(other)
+		line = "export OTHER_ARGUMENTS=" + shellQuote(string(text)) + "; " + line
+	}
+	return line
+}
+
+// getStrAny is getStr as a comparable value, so that one that is not text equals nothing.
+func getStrAny(m map[string]any, keys ...string) any { return getStr(m, keys...) }
+
+// shellWords is a list of words as a shell reads them, the plain ones unquoted.
+func shellWords(v any) (string, bool) {
+	list, ok := v.([]any)
+	if !ok {
+		return "", false
+	}
+	var words []string
+	for _, w := range list {
+		s, ok := w.(string)
+		if !ok {
+			return "", false
+		}
+		if !plainWord.MatchString(s) {
+			s = shellQuote(s)
+		}
+		words = append(words, s)
+	}
+	return strings.Join(words, " "), true
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:@%+,-]+$`)
 
 // envAssigns is a call's `env` (a map, or a list of {name, value} or "K=V") as
 // shell assignments, the values quoted; nil when it sets nothing. A shape that
@@ -391,7 +473,7 @@ func inferKind(toolCall map[string]any) string {
 	if kind != "" && kind != "other" {
 		return kind
 	}
-	if raw, ok := toolCall["rawInput"].(map[string]any); ok && getStr(raw, "command") != "" {
+	if raw, ok := toolCall["rawInput"].(map[string]any); ok && commandLine(raw, kind) != "" {
 		return "execute"
 	}
 	// goose titles an ask "<tool> · <argument>".

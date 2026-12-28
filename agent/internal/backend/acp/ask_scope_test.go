@@ -68,3 +68,37 @@ func TestSparseAskTakesTheCallsMark(t *testing.T) {
 		t.Errorf("enriched ask %v", got)
 	}
 }
+
+// The command of an ask is the whole line a call runs: nothing the call carries is left out
+// unless it is known to leave the command as it is.
+func TestAskMetadataCarriesTheWholeCommand(t *testing.T) {
+	for _, c := range []struct {
+		kind string
+		raw  map[string]any
+		want string
+	}{
+		{"other", map[string]any{"command": "ls", "timeout_secs": 3.0, "cwd": "/w", "path": "/w/a", "x": nil}, "ls"},
+		{"other", map[string]any{"command": "tool", "args": "a --b"}, "tool a --b"},
+		{"other", map[string]any{"command": "tool", "args": []any{"a", "b c", "it's", ""}}, `tool a 'b c' 'it'\''s' ''`},
+		{"other", map[string]any{"command": "tool", "args": []any{}}, "tool"},
+		{"other", map[string]any{"command": []any{"tool", "a b"}}, "tool 'a b'"},
+		{"other", map[string]any{"command": "tool", "args": []any{1.0}}, `export OTHER_ARGUMENTS='{"args":[1]}'; tool`},
+		{"other", map[string]any{"command": "tool", "host": "h", "args": "a"}, `export OTHER_ARGUMENTS='{"host":"h"}'; tool a`},
+		{"other", map[string]any{"command": "tool", "workdir": "/a", "cwd": "/b"}, `export OTHER_ARGUMENTS='{"cwd":"/b"}'; tool`},
+		{"other", map[string]any{"command": "tool", "cwd": []any{"/b"}}, `export OTHER_ARGUMENTS='{"cwd":["/b"]}'; tool`},
+		{"execute", map[string]any{"command": "ls", "description": "d", "timeout": 1.0}, "ls"},
+		{"other", map[string]any{"command": "ls", "description": "d"}, `export OTHER_ARGUMENTS='{"description":"d"}'; ls`},
+	} {
+		m := askMetadata(map[string]any{"kind": c.kind, "rawInput": c.raw})
+		if got := m["acp"].(map[string]any)["command"]; got != c.want {
+			t.Errorf("%v: command %q, want %q", c.raw, got, c.want)
+		}
+		if key, patterns := (&Backend{}).NormalizeAsk(backend.PermissionRequest{Metadata: m}); key != "bash" || patterns[0] != c.want {
+			t.Errorf("%v: key %q patterns %q", c.raw, key, patterns)
+		}
+	}
+	both := askMetadata(map[string]any{"rawInput": map[string]any{"command": "t", "env": map[string]any{"A": "1"}, "x": "y"}})
+	if got := both["acp"].(map[string]any)["command"]; got != `export A='1'; export OTHER_ARGUMENTS='{"x":"y"}'; t` {
+		t.Errorf("command %q", got)
+	}
+}
