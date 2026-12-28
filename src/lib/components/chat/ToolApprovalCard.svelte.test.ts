@@ -119,6 +119,41 @@ describe("ToolApprovalCard, reading the web", () => {
 	});
 });
 
+describe("ToolApprovalCard, a Vibe or goose command", () => {
+	const command = 'node -e "\nconsole.log(1)"';
+	const vibe = {
+		...request("execute", { acp: { kind: "execute", command, workdir: "/w/site" } }),
+		permissionClass: "command",
+	};
+	const text = (screen: { container: Element }, selector: string) =>
+		screen.container.querySelector(selector)?.textContent?.trim();
+
+	it("shows the command once, as it is, and where it runs", async () => {
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "s1",
+			request: vibe,
+			onanswer: async () => ({ ok: true }),
+		});
+		expect(text(screen, "[data-testid=risk-tags]")).toContain("Runs commands");
+		expect(text(screen, "[data-testid=command-facts]")).toMatch(/Runs in\s+\/w\/site/);
+		await screen.getByText("Show details").click();
+		expect(text(screen, "[data-testid=approval-details] pre")).toBe(command);
+		expect(screen.container.textContent?.split("console.log(1)")).toHaveLength(2);
+	});
+
+	it("shows the same on the settled row", async () => {
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "s1",
+			request: vibe,
+			resolved: { action: "accept" } as never,
+			onanswer: async () => ({ ok: true }),
+		});
+		await screen.getByRole("button", { name: "Expand" }).click();
+		expect(text(screen, "pre")).toBe(command);
+		expect(text(screen, "[data-testid=command-facts]")).toContain("/w/site");
+	});
+});
+
 describe("ToolApprovalCard, galopin approvals", () => {
 	it("shows whose messages a read asks for and how many, and offers no Always allow", async () => {
 		const screen = await render(ToolApprovalCard, {
