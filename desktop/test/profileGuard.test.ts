@@ -78,7 +78,7 @@ describe("the pairing is checked again before every galopin action", () => {
 			"galopin:signin",
 			"galopin:browser-setup",
 			"galopin:launch",
-			"galopin:setup",
+			"galopin:remove-default",
 			"galopin:edit-connectors",
 		]) {
 			handlers[k] = () => void ran.push(`${k} in ${galopin.configDir()}`);
@@ -130,7 +130,7 @@ describe("the pairing is checked again before every galopin action", () => {
 			"galopin:signin",
 			"galopin:browser-setup",
 			"galopin:launch",
-			"galopin:setup",
+			"galopin:remove-default",
 		]) {
 			await expect(r.handlers[k](arg), k).rejects.toThrow(/not paired with Mine\. Pair it first/);
 		}

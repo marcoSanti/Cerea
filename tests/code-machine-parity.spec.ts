@@ -520,8 +520,8 @@ test.describe("owned machine agent: parity", () => {
 		await expect(page.getByTestId("file-viewer")).toContainText("export const a = 2;", {
 			timeout: 30_000,
 		});
-		// A machine whose policy has no fileWrite reads read-only (and the pane says why).
-		await expect(page.getByTestId("file-edit")).toHaveCount(0);
+		// The computer's user can always edit; its policy has no word on it.
+		await expect(page.getByTestId("file-edit")).toBeVisible();
 		await page.getByTestId("code-files").getByRole("button", { name: "Back to files" }).click();
 		await row(".env").click();
 		await expect(page.getByTestId("file-viewer")).toContainText("TOKEN=visible-value", {
@@ -569,12 +569,12 @@ test.describe("owned machine agent: parity", () => {
 		await expect(row("made-by-agent.txt")).toBeVisible({ timeout: 30_000 });
 	});
 
-	test("files: with fileWrite allowed the editor saves to disk, and a change on disk is a conflict to resolve", async ({
+	test("files: the editor saves to disk, also where an older policy.json says no, and a change on disk is a conflict to resolve", async ({
 		page,
 		db,
 		session,
 	}) => {
-		const m = await openSession(page, db, session.sessionId, { fileWrite: "allowed" });
+		const m = await openSession(page, db, session.sessionId, { fileWrite: "denied" });
 		const notes = join(m.workspace, "notes.txt");
 		writeFileSync(notes, "first line\n");
 		const files = page.getByTestId("code-files");

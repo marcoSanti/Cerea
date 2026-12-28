@@ -26,7 +26,7 @@ export interface Calls {
 	"galopin:start": undefined;
 	"galopin:stop": undefined;
 	"galopin:launch": { tool: Tool; dir?: string };
-	"galopin:setup": { tool: Tool; remove: boolean; makeDefault: boolean };
+	"galopin:remove-default": { tool: Tool };
 	/** The user's own request to use this app's browser where another one is set up (asks first). */
 	"galopin:use-app-browser": undefined;
 	/** Re-enrol this profile's computer with coding agents on (`agent` must be true). */
@@ -207,13 +207,9 @@ export function validate<C extends Channel>(channel: C, raw: unknown): Calls[C] 
 				...(o.dir === undefined ? {} : { dir: pathList([o.dir], "dir")[0] }),
 			});
 		}
-		case "galopin:setup": {
-			const o = obj(["tool", "remove", "makeDefault"]);
-			return out({
-				tool: oneOf(o.tool, TOOLS, "tool"),
-				remove: bool(o.remove, "remove"),
-				makeDefault: bool(o.makeDefault, "makeDefault"),
-			});
+		case "galopin:remove-default": {
+			const o = obj(["tool"]);
+			return out({ tool: oneOf(o.tool, TOOLS, "tool") });
 		}
 		case "galopin:stop-other": {
 			const o = obj(["pid"]);
@@ -344,7 +340,7 @@ export const CHANNELS: Channel[] = [
 	"galopin:start",
 	"galopin:stop",
 	"galopin:launch",
-	"galopin:setup",
+	"galopin:remove-default",
 	"galopin:use-app-browser",
 	"galopin:add-agents",
 	"galopin:install-engine",

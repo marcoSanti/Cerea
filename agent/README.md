@@ -279,10 +279,9 @@ Cerea chat through the built-in `cerea-files` connector (read-only unless you ad
 Every launched tool also gets the Cerea connectors (this computer's own, and your
 Cerea ones while the Resources switch is on) as one MCP server in its temporary
 config, behind a per-launch secret; the tool's own approval rules apply
-(convenience, not enforcement). `galopin setup TOOL` makes launch your default: it
-installs a `TOOL-galopin` command, and with `--default` a shim named `TOOL` in a
-galopin-owned directory you put first on `PATH` yourself; `galopin setup TOOL
---desktop` writes the provider into a desktop app's own config (goose) and needs the
+(convenience, not enforcement). `galopin setup TOOL` installs a short command for it,
+`TOOL-galopin`; the tool's own command is never replaced (up to 0.104.0 `--default` did
+that; `--remove` deletes the shim it left). `galopin setup TOOL --desktop` writes the provider into a desktop app's own config (goose) and needs the
 proxy running. `galopin status` says whether galopin runs as the service, in a
 terminal, as a LaunchAgent on a Mac, or in a container.
 

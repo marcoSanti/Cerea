@@ -249,12 +249,16 @@ func tomlStrings(ss []string) string {
 // secret rides as an Authorization header (no key variable: Vibe asks for none), so
 // the one file, in galopin's own directory, is all Vibe needs and nothing secret is
 // in its environment (a command Vibe runs inherits that).
-func vibeConfigTOML(shimAddr, secret string, models []vibeModel) string {
+func vibeConfigTOML(shimAddr, secret string, models []vibeModel, tweaks ...func(*engineTemplateData)) string {
 	em := make([]engineModel, len(models))
 	for i, m := range models {
 		em[i] = engineModel{ID: m.ID, Display: m.Display, Context: m.Context, Images: m.Images}
 	}
-	b, err := vibeManifest.renderFile(vibeManifest.fileFor("config.toml"), vibeManifest.templateData(shimAddr, secret, em, false))
+	data := vibeManifest.templateData(shimAddr, secret, em, false)
+	for _, tweak := range tweaks {
+		tweak(&data)
+	}
+	b, err := vibeManifest.renderFile(vibeManifest.fileFor("config.toml"), data)
 	if err != nil {
 		panic(err) // the embedded template is checked by tests
 	}

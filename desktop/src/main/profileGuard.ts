@@ -30,14 +30,14 @@ export async function refreshProfile(d: GuardDeps): Promise<boolean> {
 }
 
 /**
- * `galopin setup TOOL --default` writes shims that follow galopin's default directory, so only the
- * profile that owns that directory may change them (the UI shows the switches only there).
+ * The shims `galopin setup TOOL --default` wrote (up to 0.104.0) follow galopin's default directory, so
+ * only the profile that owns that directory may remove them (the UI offers it only there).
  */
 export function setupRefusal(s: Store, p: Profile | undefined): string | undefined {
 	if (!p) return "Choose a server first.";
 	if (p.defaultGalopin) return undefined;
 	const owner = s.profiles.find((x) => x.defaultGalopin)?.name;
-	return `Coding tools started by default use the pairing of ${owner ?? "galopin's own setup"}, not ${p.name}'s. Switch to that profile to change them.`;
+	return `Coding tools started by default use the pairing of ${owner ?? "galopin's own setup"}, not ${p.name}'s. Switch to that profile to remove them.`;
 }
 
 /** What a galopin action says when the profile is not paired for its own server. */

@@ -42,7 +42,7 @@ test.describe("change review", () => {
 	}) => {
 		const sub = `e2e-${randomUUID()}`;
 		await seedUser(db, session.sessionId, sub);
-		machine = await startMachine({ sub, policy: { fileWrite: "allowed" } });
+		machine = await startMachine({ sub });
 		const ws = machine.workspace;
 		writeFileSync(join(ws, "a.txt"), lines(A_BEFORE));
 		writeFileSync(join(ws, "b.txt"), "bee\n");

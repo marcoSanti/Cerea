@@ -64,11 +64,7 @@ export function withCreds(args: string[], creds: string | undefined): string[] {
 
 export const engineInstallArgs = (engine: OwnEngine) => ["engine", "install", engine];
 export const launchArgs = (tool: Tool) => ["launch", tool];
-export const setupArgs = (tool: Tool, remove: boolean, makeDefault: boolean) => [
-	"setup",
-	tool,
-	...(remove ? ["--remove"] : makeDefault ? ["--default"] : []),
-];
+export const setupRemoveArgs = (tool: Tool) => ["setup", tool, "--remove"];
 export const filesListArgs = () => ["files", "list", "--json"];
 export const filesAddArgs = (path: string, write: boolean) => [
 	"files",

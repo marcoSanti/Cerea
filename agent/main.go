@@ -41,9 +41,8 @@ Commands:
             ('engine install goose|vibe').
   launch    Start your own interactive opencode, goose, vibe or claude
             ('launch TOOL') set up as galopin sets it up, without dialing Cerea.
-  setup     Make 'launch' your default for a tool ('setup claude' adds a
-            'claude-galopin' command; '--default' puts 'claude' itself through
-            the gateway) or wire a desktop app ('setup goose --desktop').
+  setup     Add a short command for 'launch' ('setup claude' adds
+            'claude-galopin') or wire a desktop app ('setup goose --desktop').
   status    Say how galopin is kept running here (service, terminal,
             container) and how to stop or remove it.
   models    Re-discover the gateway's models ('models refresh') without
@@ -75,7 +74,7 @@ func main() {
 		os.Exit(2)
 	}
 	// No galopin command, 'run' and its engines included, may resolve a shim
-	// 'galopin setup --default' put first on PATH as the real tool.
+	// an older 'galopin setup --default' put first on PATH as the real tool.
 	stripShimsFromPath()
 	var err error
 	switch os.Args[1] {

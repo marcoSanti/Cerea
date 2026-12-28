@@ -21,10 +21,24 @@ func setupDir(t *testing.T) string {
 	return dir
 }
 
+// oldDefaultShim writes the shim that 'galopin setup TOOL --default' wrote up to 0.104.0.
+func oldDefaultShim(t *testing.T, dir, tool string) string {
+	t.Helper()
+	shims := filepath.Join(dir, setupShimsDirName)
+	if err := os.MkdirAll(shims, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(shims, tool)
+	if err := os.WriteFile(p, []byte(shimScript(filepath.Join(dir, "galopin"), tool, shims)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func TestSetupInstallsALaunchCommandAndIsIdempotent(t *testing.T) {
 	dir := setupDir(t)
 	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", false, false); err != nil {
+	if err := setupLaunch(&out, "claude", false); err != nil {
 		t.Fatal(err)
 	}
 	cmd := filepath.Join(dir, "claude-galopin")
@@ -39,42 +53,14 @@ func TestSetupInstallsALaunchCommandAndIsIdempotent(t *testing.T) {
 		t.Errorf("not executable: %v", fi.Mode())
 	}
 	if _, err := os.Stat(filepath.Join(dir, setupShimsDirName)); err == nil {
-		t.Error("a shims directory appeared without --default")
+		t.Error("a shims directory appeared")
 	}
-	if !strings.Contains(out.String(), "claude --default") {
-		t.Errorf("no pointer to --default:\n%s", out.String())
+	if strings.Contains(out.String(), "--default") {
+		t.Errorf("--default is mentioned although none was used:\n%s", out.String())
 	}
 	out.Reset()
-	if err := setupLaunch(&out, "claude", false, false); err != nil || !strings.Contains(out.String(), "already in place") {
+	if err := setupLaunch(&out, "claude", false); err != nil || !strings.Contains(out.String(), "already in place") {
 		t.Errorf("second run: %v\n%s", err, out.String())
-	}
-}
-
-func TestSetupDefaultShimPrintsThePathLineAndNeverTouchesRcFiles(t *testing.T) {
-	dir := setupDir(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	rc := filepath.Join(home, ".bashrc")
-	if err := os.WriteFile(rc, []byte("# mine\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := setupLaunch(&out, "opencode", true, false); err != nil {
-		t.Fatal(err)
-	}
-	shim := filepath.Join(dir, setupShimsDirName, "opencode")
-	if _, err := os.Stat(shim); err != nil {
-		t.Fatal(err)
-	}
-	want := `export PATH="` + filepath.Join(dir, setupShimsDirName) + `:$PATH"`
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("no exact PATH line %q:\n%s", want, out.String())
-	}
-	if b, _ := os.ReadFile(rc); string(b) != "# mine\n" {
-		t.Errorf("a shell file changed: %q", b)
-	}
-	if ents, _ := os.ReadDir(home); len(ents) != 1 {
-		t.Errorf("files appeared in HOME: %v", ents)
 	}
 }
 
@@ -85,43 +71,47 @@ func TestSetupRefusesToOverwriteAForeignFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	err := setupLaunch(&out, "claude", false, false)
+	err := setupLaunch(&out, "claude", false)
 	if err == nil || !strings.Contains(err.Error(), "not written by galopin") {
 		t.Fatalf("err = %v", err)
 	}
 	if b, _ := os.ReadFile(foreign); !strings.Contains(string(b), "echo mine") {
 		t.Errorf("foreign file changed: %q", b)
 	}
-	// and --default writes neither when the shim slot is foreign
-	if err := os.Remove(foreign); err != nil {
-		t.Fatal(err)
+}
+
+// --default without --desktop is gone: it writes nothing and says what to use. What an
+// older galopin left is named by a later setup, and removed by --remove.
+func TestSetupDefaultIsGone(t *testing.T) {
+	dir := setupDir(t)
+	for _, args := range [][]string{{"vibe", "--default"}, {"vibe", "--remove", "--default"}} {
+		err := runSetup(args)
+		if err == nil || !strings.Contains(err.Error(), "'galopin launch vibe'") || !strings.Contains(err.Error(), "setup vibe --remove") {
+			t.Errorf("%v: err = %v", args, err)
+		}
 	}
-	shims := filepath.Join(dir, setupShimsDirName)
-	if err := os.MkdirAll(shims, 0o755); err != nil {
-		t.Fatal(err)
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("files appeared: %v", ents)
 	}
-	if err := os.WriteFile(filepath.Join(shims, "claude"), []byte("#!/bin/sh\necho theirs\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := setupLaunch(&out, "claude", true, false); err == nil {
-		t.Fatal("overwrote a foreign shim")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "claude-galopin")); err == nil {
-		t.Error("the command was written although the shim could not be")
+	shim := oldDefaultShim(t, dir, "vibe")
+	var out bytes.Buffer
+	if err := setupLaunch(&out, "vibe", false); err != nil || !strings.Contains(out.String(), shim) {
+		t.Errorf("the old shim is not named: %v\n%s", err, out.String())
 	}
 }
 
 func TestSetupRemoveDeletesOnlyWhatSetupCreated(t *testing.T) {
 	dir := setupDir(t)
 	var out bytes.Buffer
-	if err := setupLaunch(&out, "vibe", true, false); err != nil {
+	if err := setupLaunch(&out, "vibe", false); err != nil {
 		t.Fatal(err)
 	}
+	oldDefaultShim(t, dir, "vibe")
 	other := filepath.Join(dir, "galopin-shims", "mine")
 	if err := os.WriteFile(other, []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := setupLaunch(&out, "vibe", false, true); err != nil {
+	if err := setupLaunch(&out, "vibe", true); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{filepath.Join(dir, "vibe-galopin"), filepath.Join(dir, setupShimsDirName, "vibe")} {
@@ -136,7 +126,7 @@ func TestSetupRemoveDeletesOnlyWhatSetupCreated(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "goose-galopin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := setupLaunch(&out, "goose", false, true); err == nil {
+	if err := setupLaunch(&out, "goose", true); err == nil {
 		t.Error("removed or ignored a foreign file silently")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "goose-galopin")); err != nil {
@@ -144,7 +134,7 @@ func TestSetupRemoveDeletesOnlyWhatSetupCreated(t *testing.T) {
 	}
 	// nothing to remove is not an error
 	out.Reset()
-	if err := setupLaunch(&out, "opencode", false, true); err != nil || !strings.Contains(out.String(), "nothing to remove") {
+	if err := setupLaunch(&out, "opencode", true); err != nil || !strings.Contains(out.String(), "nothing to remove") {
 		t.Errorf("%v %q", err, out.String())
 	}
 }
@@ -152,8 +142,8 @@ func TestSetupRemoveDeletesOnlyWhatSetupCreated(t *testing.T) {
 func TestSetupRemoveDropsAnEmptyShimsDirectory(t *testing.T) {
 	dir := setupDir(t)
 	var out bytes.Buffer
-	_ = setupLaunch(&out, "claude", true, false)
-	_ = setupLaunch(&out, "claude", false, true)
+	oldDefaultShim(t, dir, "claude")
+	_ = setupLaunch(&out, "claude", true)
 	if _, err := os.Stat(filepath.Join(dir, setupShimsDirName)); err == nil {
 		t.Error("empty shims directory left")
 	}
@@ -168,10 +158,10 @@ func TestSetupCommandExecsGalopinLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", true, false); err != nil {
+	if err := setupLaunch(&out, "claude", false); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{filepath.Join(dir, "claude-galopin"), filepath.Join(dir, setupShimsDirName, "claude")} {
+	for _, p := range []string{filepath.Join(dir, "claude-galopin")} {
 		if err := exec.Command(p, "-p", "hello world").Run(); err != nil {
 			t.Fatal(err)
 		}
@@ -214,9 +204,6 @@ func TestSetupArgumentChecks(t *testing.T) {
 	if err := runSetup([]string{"claude", "--no-connectors"}); err == nil {
 		t.Error("--no-connectors accepted without --desktop")
 	}
-	if err := runSetup([]string{"claude", "--remove", "--default"}); err == nil {
-		t.Error("--remove --default accepted")
-	}
 }
 
 // The shim passes the tool's own flags through: what follows "--" is never
@@ -228,7 +215,7 @@ func TestShimArgumentsReachTheToolThroughLaunchParsing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", false, false); err != nil {
+	if err := setupLaunch(&out, "claude", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := exec.Command(filepath.Join(dir, "claude-galopin"), "-p", "hi there", "--model", "X", "--version", "--creds", "mine", "-c").Run(); err != nil {
@@ -261,58 +248,14 @@ func TestMarkerIsTheSecondLinePrefixOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", false, false); err == nil {
+	if err := setupLaunch(&out, "claude", false); err == nil {
 		t.Error("overwrote a file that only mentions the marker")
 	}
-	if err := setupLaunch(&out, "claude", false, true); err == nil {
+	if err := setupLaunch(&out, "claude", true); err == nil {
 		t.Error("removed a file that only mentions the marker")
 	}
 	if b, _ := os.ReadFile(p); !strings.Contains(string(b), "# mine") {
 		t.Errorf("file changed: %q", b)
-	}
-}
-
-// --default writes the command and the shim as a pair: if the shim cannot be
-// written, the command goes back to what it was.
-func TestDefaultWritesTheCommandAndShimAsAPair(t *testing.T) {
-	dir := setupDir(t)
-	if err := os.WriteFile(filepath.Join(dir, setupShimsDirName), []byte("a file where the shims directory should be"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", true, false); err == nil {
-		t.Fatal("expected the shim write to fail")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "claude-galopin")); err == nil {
-		t.Error("the command stayed although the shim was not written")
-	}
-	// and an earlier command is restored, not deleted
-	if err := os.Remove(filepath.Join(dir, setupShimsDirName)); err != nil {
-		t.Fatal(err)
-	}
-	if err := setupLaunch(&out, "claude", false, false); err != nil {
-		t.Fatal(err)
-	}
-	before, _ := os.ReadFile(filepath.Join(dir, "claude-galopin"))
-	t.Setenv("GALOPIN_INSTALL_DIR", dir)
-	if err := os.WriteFile(filepath.Join(dir, setupShimsDirName), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_ = setupLaunch(&out, "claude", true, false)
-	if after, _ := os.ReadFile(filepath.Join(dir, "claude-galopin")); string(after) != string(before) {
-		t.Errorf("the earlier command changed: %q", after)
-	}
-}
-
-func TestShimRecordsItsDirectoryAtSetupTime(t *testing.T) {
-	dir := setupDir(t)
-	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", true, false); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(filepath.Join(dir, setupShimsDirName, "claude"))
-	if !strings.Contains(string(b), "GALOPIN_SHIMS_DIR='"+filepath.Join(dir, setupShimsDirName)+"'") {
-		t.Errorf("the shims directory is not recorded:\n%s", b)
 	}
 }
 
@@ -339,10 +282,7 @@ func TestStripShimsHandlesSymlinksAndTheRecordedDirectory(t *testing.T) {
 // shim, whatever order PATH is in: main() strips the shims directory first.
 func TestRunResolvesTheRealOpencodeNotTheShim(t *testing.T) {
 	dir := setupDir(t)
-	var out bytes.Buffer
-	if err := setupLaunch(&out, "opencode", true, false); err != nil {
-		t.Fatal(err)
-	}
+	oldDefaultShim(t, dir, "opencode")
 	real := t.TempDir()
 	if err := os.WriteFile(filepath.Join(real, "opencode"), []byte("#!/bin/sh\necho real\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -360,9 +300,10 @@ func TestLaunchRefusesToRecurse(t *testing.T) {
 	dir := setupDir(t)
 	r := newLaunchRig(t, 0, "x")
 	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", true, false); err != nil {
+	if err := setupLaunch(&out, "opencode", false); err != nil {
 		t.Fatal(err)
 	}
+	oldDefaultShim(t, dir, "claude")
 	// --claude pointing at the shim itself
 	o := r.opts()
 	o.claudeBin, o.model = filepath.Join(dir, setupShimsDirName, "claude"), "m"
@@ -370,7 +311,7 @@ func TestLaunchRefusesToRecurse(t *testing.T) {
 		t.Errorf("claude: %v", err)
 	}
 	o = r.opts()
-	o.opencodeBin = filepath.Join(dir, "claude-galopin")
+	o.opencodeBin = filepath.Join(dir, "opencode-galopin")
 	if err := launchOpencode(context.Background(), o); err == nil || !strings.Contains(err.Error(), "shim") {
 		t.Errorf("opencode: %v", err)
 	}
@@ -413,21 +354,5 @@ func TestRemoveAllWritableClearsReadOnlyDirectories(t *testing.T) {
 	}
 	if _, err := os.Stat(root); err == nil {
 		t.Error("the launch directory is still there")
-	}
-}
-
-func TestSetupSaysWhenTheShimsDirIsAlreadyFirstOnTheOriginalPath(t *testing.T) {
-	dir := setupDir(t)
-	shims := filepath.Join(dir, setupShimsDirName)
-	old := originalPath
-	defer func() { originalPath = old }()
-	originalPath = shims + string(os.PathListSeparator) + "/usr/bin"
-	t.Setenv("PATH", "/usr/bin") // main() already stripped it
-	var out bytes.Buffer
-	if err := setupLaunch(&out, "claude", true, false); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "already first on your PATH") {
-		t.Errorf("%s", out.String())
 	}
 }
