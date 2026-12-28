@@ -16,6 +16,4 @@
 	<title>{m["tools.section.extraction"]()} - {publicConfig.PUBLIC_APP_NAME}</title>
 </svelte:head>
 
-<div class="scrollbar-custom min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-	<ExtractionTool status={data.tools.extraction} history={data.history} />
-</div>
+<ExtractionTool status={data.tools.extraction} history={data.history} />

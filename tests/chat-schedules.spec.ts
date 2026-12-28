@@ -54,8 +54,8 @@ test("schedule a chat from its menu, run it now, and read the answer in the same
 		.locator("a")
 		.evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
 	const at = (suffix: string) => order.findIndex((h) => h.includes(suffix));
-	expect(at("/tools/schedules")).toBeGreaterThanOrEqual(0);
-	expect(at("/tools/schedules")).toBeLessThan(at("/resources"));
+	expect(at("/tools")).toBeGreaterThanOrEqual(0);
+	expect(at("/tools")).toBeLessThan(at("/resources"));
 	expect(at("/resources")).toBeLessThan(at("/projects"));
 
 	// The sidebar row's menu offers "Schedule…" and opens the editor on this chat.

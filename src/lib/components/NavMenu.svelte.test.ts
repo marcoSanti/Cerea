@@ -70,10 +70,10 @@ describe("NavMenu's foot", () => {
 		});
 	}
 
-	it("has one Tools row, above Resources, for signed-in users: it opens Schedules when scheduled actions are on, else the Tools page", async () => {
+	it("has one Tools row, above Resources, for signed-in users: it opens the list of tools", async () => {
 		await mount({ username: "ada" }, false, { chatSchedulesEnabled: true });
 		const row = host.querySelector('[data-testid="tools-link"]');
-		expect(row?.getAttribute("href")).toBe("/tools/schedules");
+		expect(row?.getAttribute("href")).toBe("/tools");
 		// Between All chats and Resources.
 		const links = [...host.querySelectorAll("a")];
 		const rowIndex = links.findIndex((a) => a === row);
@@ -81,7 +81,7 @@ describe("NavMenu's foot", () => {
 		const workspace = links.findIndex((a) => a.getAttribute("href") === "/resources");
 		expect(rowIndex).toBeGreaterThan(chats);
 		expect(rowIndex).toBeLessThan(workspace);
-		expect(host.querySelectorAll('a[href^="/tools/schedules"]')).toHaveLength(1);
+		expect(host.querySelectorAll('a[href^="/tools"]')).toHaveLength(1);
 		host.innerHTML = "";
 		await mount({ username: "ada" }, false, { chatSchedulesEnabled: false });
 		expect(host.querySelector('[data-testid="tools-link"]')?.getAttribute("href")).toBe("/tools");
@@ -95,7 +95,7 @@ describe("NavMenu's foot", () => {
 		expect(host.querySelector('[data-testid="tools-link"]')).not.toBeNull();
 	});
 
-	it("opens the Schedules page filtered to Agents on /code", async () => {
+	it("opens Tools with Schedules filtered to Agents on /code", async () => {
 		await renderWithApp(
 			NavMenu,
 			{ conversations: [], user: { username: "ada" }, gatewayIsAdmin: false } as never,
@@ -108,17 +108,17 @@ describe("NavMenu's foot", () => {
 			}
 		);
 		expect(host.querySelector('[data-testid="tools-link"]')?.getAttribute("href")).toBe(
-			"/tools/schedules?kind=agent"
+			"/tools?kind=agent"
 		);
 	});
 
-	it("opens the Schedules page filtered to Chats elsewhere when both kinds exist", async () => {
+	it("opens Tools with Schedules filtered to Chats elsewhere when both kinds exist", async () => {
 		await mount({ username: "ada" }, false, {
 			chatSchedulesEnabled: true,
 			codeSchedulesEnabled: true,
 		});
 		expect(host.querySelector('[data-testid="tools-link"]')?.getAttribute("href")).toBe(
-			"/tools/schedules?kind=chat"
+			"/tools?kind=chat"
 		);
 	});
 

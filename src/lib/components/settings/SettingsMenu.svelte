@@ -21,14 +21,16 @@
 <nav aria-label={label} class="flex flex-col gap-5 lg:gap-4" data-testid="settings-menu">
 	{#each groups as group, index (group.label)}
 		<div>
-			<h2
-				id="{id}-{index}"
-				class="mb-1.5 px-1 text-xs font-semibold text-ink-muted lg:mb-0.5 lg:px-2.5"
-			>
-				{group.label}
-			</h2>
+			{#if group.label}
+				<h2
+					id="{id}-{index}"
+					class="mb-1.5 px-1 text-xs font-semibold text-ink-muted lg:mb-0.5 lg:px-2.5"
+				>
+					{group.label}
+				</h2>
+			{/if}
 			<ul
-				aria-labelledby="{id}-{index}"
+				aria-labelledby={group.label ? `${id}-${index}` : undefined}
 				class="flex flex-col max-lg:divide-y max-lg:divide-line max-lg:overflow-hidden max-lg:rounded-lg max-lg:border max-lg:border-line max-lg:bg-surface"
 			>
 				{#each group.topics as topic (topic.key)}

@@ -594,7 +594,6 @@
 	"code.nav.upgrade_confirm_versions": "[ǧáľóþíń ǧóéś ƒŕóḿ {from} ťó {to}.]",
 	"code.nav.upgrade_desktop_app": "[ǧáľóþíń úþďáťéś ŵíťȟ ťȟé Ćéŕéá ďéśķťóþ áþþ: íńśťáľľ ťȟé ľáťéśť ƀúíľď ƒŕóḿ ťȟé {#link}ŕéľéáśé þáǧé{/link}.]",
 	"code.nav.upgrade_docker": "[Ťȟíś ćóḿþúťéŕ ŕúńś ǧáľóþíń íń á Ďóćķéŕ ćóńťáíńéŕ. Þúľľ ťȟé ńéŵ íḿáǧé, śťóþ áńď ŕéḿóǚé ťȟé ćóńťáíńéŕ, ťȟéń ŕúń ťȟé ďóćķéŕ ćóḿḿáńď ƒŕóḿ ťȟé Þáíŕ á ćóḿþúťéŕ ďíáľóǧ áǧáíń:]",
-	"code.nav.upgrade_done": "[Úþďáťéď ťó {version}.]",
 	"code.nav.upgrade_failed": "[Ťȟé úþǧŕáďé ďíď ńóť ćóḿþľéťé.]",
 	"code.nav.upgrade_failed_log": "[Ťȟé úþǧŕáďé ľóǧ íś óń ťȟé ćóḿþúťéŕ:]",
 	"code.nav.upgrade_foreground": "[ǧáľóþíń ŵáś śťáŕťéď ƀý ȟáńď óń ťȟíś ćóḿþúťéŕ. Ŕúń ťȟíś íń á ťéŕḿíńáľ óúťśíďé ǧáľóþíń:]",
@@ -861,7 +860,6 @@
 	"code.schedule_editor.where": "[Ŵȟéŕé íť ŕúńś]",
 	"code.schedule_editor.working_out": "[Ŵóŕķíńǧ óúť ťȟé ńéẋť ŕúńś…]",
 	"code.schedule_editor.workspace": "[2. Ŵóŕķśþáćé]",
-	"code.schedule_history.all_schedules": "[Áľľ śćȟéďúľéś]",
 	"code.schedule_history.could_not_load": "[Ćóúľď ńóť ľóáď ťȟé ȟíśťóŕý.]",
 	"code.schedule_history.count": [
 		{
@@ -4359,7 +4357,6 @@
 	"nav.projects.try_again": "[Ťŕý áǧáíń]",
 	"nav.projects.unavailable": "[Úńáǚáíľáƀľé]",
 	"nav.row_menu.manage": "[Ḿáńáǧé {label}]",
-	"nav.section_switcher.label": "[{label}: {section}]",
 	"nav.tree.collapse": "[Ćóľľáþśé {label}]",
 	"nav.tree.expand": "[Éẋþáńď {label}]",
 	"nav.tree.new": "[Ńéŵ {label}]",

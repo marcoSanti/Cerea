@@ -578,7 +578,6 @@
 	"code.nav.upgrade_confirm_versions": "galopin passa dalla versione {from} alla {to}.",
 	"code.nav.upgrade_desktop_app": "galopin si aggiorna con l'app desktop di Cerea: installa l'ultima versione dalla {#link}pagina delle release{/link}.",
 	"code.nav.upgrade_docker": "Questo computer esegue galopin in un container Docker. Scarica la nuova immagine, ferma e rimuovi il container, poi esegui di nuovo il comando docker della finestra Associa un computer:",
-	"code.nav.upgrade_done": "Aggiornato alla versione {version}.",
 	"code.nav.upgrade_failed": "L'aggiornamento non è stato completato.",
 	"code.nav.upgrade_failed_log": "Il log dell'aggiornamento è sul computer:",
 	"code.nav.upgrade_foreground": "galopin è stato avviato a mano su questo computer. Esegui questo in un terminale fuori da galopin:",
@@ -841,7 +840,6 @@
 	"code.schedule_editor.where": "Dove gira",
 	"code.schedule_editor.working_out": "Calcolo delle prossime esecuzioni…",
 	"code.schedule_editor.workspace": "2. Workspace",
-	"code.schedule_history.all_schedules": "Tutte le pianificazioni",
 	"code.schedule_history.could_not_load": "Impossibile caricare la cronologia.",
 	"code.schedule_history.count": [
 		{
@@ -4134,7 +4132,6 @@
 	"nav.projects.try_again": "Riprova",
 	"nav.projects.unavailable": "Non disponibile",
 	"nav.row_menu.manage": "Gestisci {label}",
-	"nav.section_switcher.label": "{label}: {section}",
 	"nav.tree.collapse": "Comprimi {label}",
 	"nav.tree.expand": "Espandi {label}",
 	"nav.tree.new": "Nuovo {label}",

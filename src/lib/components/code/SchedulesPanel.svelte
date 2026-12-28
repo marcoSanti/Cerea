@@ -5,7 +5,8 @@
 	session's "Schedule this…" sends), `?schedule=<id>` the history and
 	`?schedule=<id>&edit=1` the editor on it. `?kind=chat|agent` filters the list
 	(and fixes the kind a new schedule is made as); the sidebar's row passes the
-	mode you came from, and All is the page's own default. Like the rest of the
+	mode you came from, and All is the page's own default. The editor and a history are items
+	of the screen (`offerItem`): the frame has their title and the way up. Like the rest of the
 	app the address is the state, so back and reload land where you were.
 	(`/code?view=schedules` redirects here.)
 
@@ -20,7 +21,7 @@
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "#lib/utils/base.ts";
-	import { goto } from "$app/navigation";
+	import { afterNavigate, goto } from "$app/navigation";
 	import { setScheduleAttention } from "#lib/stores/scheduleAttention.svelte.ts";
 	import ScheduleCreatedBy from "./ScheduleCreatedBy.svelte";
 	import LucideClock from "~icons/lucide/clock";
@@ -45,6 +46,7 @@
 	import { recurrenceLabel, runStatusLabel } from "./scheduleLabels";
 	import ItemRow, { ROWS, type RowProblem } from "#lib/components/settings/ItemRow.svelte";
 	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import { offerItem, topicItem } from "#lib/settings/topicItem.svelte.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	const params = $derived(page.url.searchParams);
@@ -84,14 +86,31 @@
 	const kind = $derived<"agent" | "chat" | undefined>(filter === "all" ? undefined : filter);
 
 	const address = (extra: Record<string, string> = {}) => {
-		const query = new URLSearchParams(filter === "all" ? {} : { kind: filter });
+		const query = new URLSearchParams(filterShown && filter !== "all" ? { kind: filter } : {});
 		for (const [key, value] of Object.entries(extra)) query.set(key, value);
 		const text = query.toString();
 		return `${base}/tools/schedules${text ? `?${text}` : ""}`;
 	};
 	const filterHref = (next: "all" | "chat" | "agent") =>
 		`${base}/tools/schedules${next === "all" ? "" : `?kind=${next}`}`;
-	const toList = () => void goto(address());
+	// Back to the list is the browser's Back when the list is the entry before this one, as in
+	// `SettingsFrame`; otherwise the list takes this one's place.
+	let listIsBehind = false;
+	/** Text typed in the editor and not saved. */
+	let dirty = $state(false);
+	afterNavigate(({ from, to, type, shallow }) => {
+		if (shallow) return;
+		dirty = false;
+		// Edit takes the place of the schedule's own entry, so the same list stays behind it.
+		if (type === "link" && to?.url.searchParams.has("edit")) return;
+		const url = from?.url;
+		listIsBehind = type === "link" && !!url && url.pathname + url.search === address();
+	});
+	const toList = () => {
+		dirty = false;
+		if (listIsBehind) history.back();
+		else void goto(address(), { replaceState: true });
+	};
 
 	async function load() {
 		try {
@@ -152,7 +171,7 @@
 	async function remove(schedule: ScheduleView) {
 		await deleteSchedule(schedule.id);
 		confirmDelete = null;
-		if (scheduleId) await goto(address());
+		if (scheduleId) toList();
 		await load();
 	}
 
@@ -187,6 +206,23 @@
 		conversationId: params.get("conversation") ?? undefined,
 	});
 	const edited = $derived(schedules.find((x) => x.id === scheduleId));
+
+	offerItem(
+		() => {
+			if (creating)
+				return { key: "new", title: m["code.schedule_editor.title_new"](), close: toList, dirty };
+			if (scheduleId && editing)
+				return { key: "edit", title: m["code.schedule_editor.title_edit"](), close: toList, dirty };
+			if (scheduleId)
+				return {
+					key: "schedule",
+					title: edited?.name ?? m["code.schedule_history.heading"](),
+					close: toList,
+				};
+			return null;
+		},
+		{ addressed: true }
+	);
 </script>
 
 {#snippet power(schedule: ScheduleView)}
@@ -338,7 +374,11 @@
 					<LucidePlay class="size-3.5" />
 					{m["code.schedules.run_now"]()}
 				</button>
-				<a href={address({ schedule: schedule.id, edit: "1" })} class={s.CARD_ACTION}>
+				<a
+					href={address({ schedule: schedule.id, edit: "1" })}
+					data-sveltekit-replacestate
+					class={s.CARD_ACTION}
+				>
 					<LucidePencil class="size-3.5" />
 					{m["code.schedules.edit"]()}
 				</a>
@@ -352,131 +392,134 @@
 {/snippet}
 
 {#if creating}
-	<ScheduleEditor {prefill} {kind} onsaved={toList} oncancel={toList} />
+	<ScheduleEditor {prefill} {kind} onsaved={toList} oncancel={topicItem.leave} bind:dirty />
 {:else if scheduleId && editing}
 	{#if edited}
 		{#key edited.id}
-			<ScheduleEditor editing={edited} {kind} onsaved={toList} oncancel={toList} />
+			<ScheduleEditor
+				editing={edited}
+				{kind}
+				onsaved={toList}
+				oncancel={topicItem.leave}
+				bind:dirty
+			/>
 		{/key}
 	{:else if loading}
-		<p class="p-6 text-sm text-ink-muted">{m["code.schedules.loading"]()}</p>
+		<p class="text-sm text-ink-muted">{m["code.schedules.loading"]()}</p>
 	{:else}
-		<div class="p-6"><div class={s.ERROR}>{m["code.schedules.no_such"]()}</div></div>
+		<div class={s.ERROR}>{m["code.schedules.no_such"]()}</div>
 	{/if}
 {:else if scheduleId}
-	<ScheduleHistory {scheduleId} {ran} onback={toList}>
+	<ScheduleHistory {scheduleId} {ran}>
 		{#if failure}<div class="{s.ERROR} mb-4" role="alert">{failure}</div>{/if}
 		{#if edited}{@render details(edited)}{/if}
 	</ScheduleHistory>
 {:else}
-	<div class="pointer-events-auto scrollbar-custom min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-		<div class={s.EMBEDDED} data-testid="schedules-list">
-			<div class="p-4 sm:p-6">
-				<div class={s.HEADER}>
-					<h2 class={s.TITLE}>{m["code.schedules.title"]()}</h2>
-					<p class={s.SUBTITLE}>
-						{filter === "chat"
-							? m["code.schedules.subtitle_chat"]()
-							: filter === "agent"
-								? m["code.schedules.subtitle"]()
-								: m["code.schedules.subtitle_all"]()}
+	<div class={s.EMBEDDED} data-testid="schedules-list">
+		<div class={s.PANEL}>
+			<div class={s.HEADER}>
+				<p class={s.SUBTITLE}>
+					{filter === "chat"
+						? m["code.schedules.subtitle_chat"]()
+						: filter === "agent"
+							? m["code.schedules.subtitle"]()
+							: m["code.schedules.subtitle_all"]()}
+				</p>
+			</div>
+
+			{#if filterShown}
+				<!-- A gray segmented pill. Links, not buttons: the filter is the address, so it survives reload and back. -->
+				<div
+					class="mb-4 flex w-fit rounded-lg bg-sunken p-0.5"
+					role="group"
+					aria-label={m["code.schedules.filter_label"]()}
+					data-testid="schedules-filter"
+				>
+					{#each [{ key: "all", label: m["code.schedules.filter_all"]() }, { key: "chat", label: m["code.schedules.filter_chats"]() }, { key: "agent", label: m["code.schedules.filter_agents"]() }] as const as option (option.key)}
+						<a
+							href={filterHref(option.key)}
+							data-testid="schedules-filter-{option.key}"
+							aria-current={filter === option.key ? "true" : undefined}
+							class="rounded-md px-3 py-1 text-xs font-medium transition-colors {filter ===
+							option.key
+								? 'bg-surface text-ink shadow-xs'
+								: 'text-ink-muted hover:text-ink'}"
+						>
+							{option.label}
+						</a>
+					{/each}
+				</div>
+			{/if}
+
+			{#if shown.length > 0}
+				<div class="mb-3 flex items-center justify-between gap-3">
+					<p class="text-sm text-ink-muted">
+						{m["code.schedules.on_up_to"]({
+							on: shown.filter((x) => x.enabled).length,
+							limit,
+						})}
 					</p>
+					<!-- With nothing listed the empty state below offers it, once. -->
+					<a href={address({ new: "1" })} class={s.PRIMARY} data-testid="new-schedule">
+						<LucidePlus class="size-4" />
+						{m["code.schedules.new"]()}
+					</a>
 				</div>
+			{/if}
 
-				{#if filterShown}
-					<!-- A gray segmented pill. Links, not buttons: the filter is the address, so it survives reload and back. -->
-					<div
-						class="mb-4 flex w-fit rounded-lg bg-sunken p-0.5"
-						role="group"
-						aria-label={m["code.schedules.filter_label"]()}
-						data-testid="schedules-filter"
-					>
-						{#each [{ key: "all", label: m["code.schedules.filter_all"]() }, { key: "chat", label: m["code.schedules.filter_chats"]() }, { key: "agent", label: m["code.schedules.filter_agents"]() }] as const as option (option.key)}
-							<a
-								href={filterHref(option.key)}
-								data-testid="schedules-filter-{option.key}"
-								aria-current={filter === option.key ? "true" : undefined}
-								class="rounded-md px-3 py-1 text-xs font-medium transition-colors {filter ===
-								option.key
-									? 'bg-surface text-ink shadow-xs'
-									: 'text-ink-muted hover:text-ink'}"
-							>
-								{option.label}
-							</a>
-						{/each}
-					</div>
-				{/if}
+			{#if failure}
+				<div class="{s.ERROR} mb-4" role="alert">{failure}</div>
+			{/if}
 
-				{#if shown.length > 0}
-					<div class="mb-3 flex items-center justify-between gap-3">
-						<p class="text-sm text-ink-muted">
-							{m["code.schedules.on_up_to"]({
-								on: shown.filter((x) => x.enabled).length,
-								limit,
-							})}
-						</p>
-						<!-- With nothing listed the empty state below offers it, once. -->
-						<a href={address({ new: "1" })} class={s.PRIMARY} data-testid="new-schedule">
-							<LucidePlus class="size-4" />
-							{m["code.schedules.new"]()}
-						</a>
-					</div>
-				{/if}
-
-				{#if failure}
-					<div class="{s.ERROR} mb-4" role="alert">{failure}</div>
-				{/if}
-
-				{#if loading}
-					<p class="text-sm text-ink-muted">{m["code.schedules.loading"]()}</p>
-				{:else if shown.length === 0}
-					<div class={s.EMPTY}>
-						<LucideClock class={s.EMPTY_ICON} />
-						<p class={s.EMPTY_TITLE}>{m["code.schedules.empty_title"]()}</p>
-						<p class="{s.EMPTY_DETAIL} text-center">
-							{filter === "chat"
-								? m["code.schedules.empty_detail_chat"]()
-								: filter === "agent"
-									? m["code.schedules.empty_detail"]()
-									: m["code.schedules.empty_detail_all"]()}
-						</p>
-						<a href={address({ new: "1" })} class={s.PRIMARY} data-testid="new-schedule">
-							<LucidePlus class="size-4" />
-							{m["code.schedules.new"]()}
-						</a>
-					</div>
-				{:else}
-					<ul class={ROWS}>
-						{#each shown as schedule (schedule.id)}
-							{#snippet onOff()}{@render power(schedule)}{/snippet}
-							<ItemRow
-								title={schedule.name}
-								detail={recurrenceLabel(schedule.recurrence)}
-								facts={[
-									schedule.enabled &&
-										m["code.schedules.next"]({
-											when: formatWhen(schedule.nextRunAt, schedule.timezone),
-										}),
-									schedule.targetLabel,
-								]}
-								problem={problemOf(schedule)}
-								testid="schedule-row"
-								href={address({ schedule: schedule.id })}
-								end={onOff}
-							/>
-						{/each}
-					</ul>
-				{/if}
-
-				<div class="mt-4">
-					<LearnMore>
-						<p>{m["code.schedules.tips.spacing"]()}</p>
-						<p>{m["code.schedules.tips.offline"]()}</p>
-						<p>{m["code.schedules.tips.skipped"]()}</p>
-						<p>{m["code.schedules.tips.failures"]()}</p>
-						<p>{m["code.schedules.tips.chat"]()}</p>
-					</LearnMore>
+			{#if loading}
+				<p class="text-sm text-ink-muted">{m["code.schedules.loading"]()}</p>
+			{:else if shown.length === 0}
+				<div class={s.EMPTY}>
+					<LucideClock class={s.EMPTY_ICON} />
+					<p class={s.EMPTY_TITLE}>{m["code.schedules.empty_title"]()}</p>
+					<p class="{s.EMPTY_DETAIL} text-center">
+						{filter === "chat"
+							? m["code.schedules.empty_detail_chat"]()
+							: filter === "agent"
+								? m["code.schedules.empty_detail"]()
+								: m["code.schedules.empty_detail_all"]()}
+					</p>
+					<a href={address({ new: "1" })} class={s.PRIMARY} data-testid="new-schedule">
+						<LucidePlus class="size-4" />
+						{m["code.schedules.new"]()}
+					</a>
 				</div>
+			{:else}
+				<ul class={ROWS}>
+					{#each shown as schedule (schedule.id)}
+						{#snippet onOff()}{@render power(schedule)}{/snippet}
+						<ItemRow
+							title={schedule.name}
+							detail={recurrenceLabel(schedule.recurrence)}
+							facts={[
+								schedule.enabled &&
+									m["code.schedules.next"]({
+										when: formatWhen(schedule.nextRunAt, schedule.timezone),
+									}),
+								schedule.targetLabel,
+							]}
+							problem={problemOf(schedule)}
+							testid="schedule-row"
+							href={address({ schedule: schedule.id })}
+							end={onOff}
+						/>
+					{/each}
+				</ul>
+			{/if}
+
+			<div class="mt-4">
+				<LearnMore>
+					<p>{m["code.schedules.tips.spacing"]()}</p>
+					<p>{m["code.schedules.tips.offline"]()}</p>
+					<p>{m["code.schedules.tips.skipped"]()}</p>
+					<p>{m["code.schedules.tips.failures"]()}</p>
+					<p>{m["code.schedules.tips.chat"]()}</p>
+				</LearnMore>
 			</div>
 		</div>
 	</div>

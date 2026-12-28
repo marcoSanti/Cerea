@@ -7,7 +7,8 @@
 	  as its systemd user unit and the owner has not opted out); every other case keeps the
 	  instructions that fit it (`upgradeInstructions`, galopinUpgrade.ts); the desktop app's galopin
 	  gets a link to the app's releases and no command, as the installer would add a second galopin;
-	- the state of an upgrade started from here: Upgrading, Updated to vX, or did not complete.
+	- the state of an upgrade started from here: Upgrading, or did not complete. One that worked says
+	  nothing: the notice is gone.
 
 	Cerea lists only a user's own computers, so whoever sees the button is the owner; the
 	endpoint refuses anyone else anyway.
@@ -83,7 +84,7 @@
 		data-testid="device-upgrade-desktop-releases">{text}</a
 	>{/snippet}
 
-{#if run}
+{#if run && run.state !== "done"}
 	<div
 		class="{indent} rounded-lg border border-line bg-sunken p-2 text-xs text-ink-muted"
 		data-testid="device-upgrade-state"
@@ -92,10 +93,6 @@
 	>
 		{#if run.state === "running"}
 			<p class="font-medium text-ink">{m["code.nav.upgrade_running"]({ name: device.name })}</p>
-		{:else if run.state === "done"}
-			<p class="font-medium text-ink">
-				{m["code.nav.upgrade_done"]({ version: run.version ?? run.targetVersion })}
-			</p>
 		{:else}
 			<p class="font-medium text-ink">{m["code.nav.upgrade_failed"]()}</p>
 			<p class="mt-1">

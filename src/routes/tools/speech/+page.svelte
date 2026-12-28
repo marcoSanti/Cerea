@@ -15,6 +15,4 @@
 	<title>{m["tools.section.speech"]()} - {publicConfig.PUBLIC_APP_NAME}</title>
 </svelte:head>
 
-<div class="scrollbar-custom min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-	<SpeechTool status={data.tools.speech} />
-</div>
+<SpeechTool status={data.tools.speech} />

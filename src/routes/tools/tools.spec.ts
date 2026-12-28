@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({ status: vi.fn() }));
 vi.mock("#lib/server/tools/status.ts", () => ({ toolsStatus: mocks.status }));
 
 const { load: layoutLoad } = await import("./+layout.server");
-const { load: indexLoad } = await import("./+page.server");
 const { load: schedulesLoad } = await import("./schedules/+page.server");
 
 async function redirected(run: () => unknown): Promise<{ status: number; location: string }> {
@@ -37,30 +36,6 @@ describe("/tools layout", () => {
 		} as never);
 		expect(mocks.status).toHaveBeenCalledWith("tok");
 		expect(data).toEqual({ tools: { transcription: { available: true } } });
-	});
-});
-
-describe("/tools opens the first section", () => {
-	const run = (flags: object, search = "") =>
-		redirected(() =>
-			indexLoad({
-				parent: async () => flags,
-				url: new URL(`http://x/tools${search}`),
-			} as never)
-		);
-
-	it("opens Schedules, with the query, when scheduled actions are on", async () => {
-		expect(await run({ chatSchedulesEnabled: true }, "?kind=chat")).toEqual({
-			status: 302,
-			location: "/tools/schedules?kind=chat",
-		});
-		expect(await run({ codeSchedulesEnabled: true })).toMatchObject({
-			location: "/tools/schedules",
-		});
-	});
-
-	it("opens Document extraction when scheduled actions are off", async () => {
-		expect(await run({})).toEqual({ status: 302, location: "/tools/extraction" });
 	});
 });
 

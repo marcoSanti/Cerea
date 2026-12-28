@@ -136,20 +136,23 @@ test("a link in a dialog keeps client-side navigation while the computers' menus
 	db,
 	session,
 }) => {
-	// The New menu's and the computers tree's menu portals, mounted on <body>, made the phone's
-	// section switcher (a dialog) load the whole page again.
+	// The New menu's and the computers tree's menu portals, mounted on <body>, made a link in a
+	// dialog load the whole page again.
 	await stubCodeStatus(page);
-	await openShop(page, db, session); // signs in, with agents on
+	const shop = await openShop(page, db, session); // signs in, with agents on
+	// On Auto the Permissions dialog has a link to the rules.
+	const waiting = shop.model.sessions.find((s) => s.id === shop.waiting);
+	Object.assign(waiting ?? {}, { permissionMode: "ask", autoClasses: { read: "run" } });
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto(`${E2E_APP_BASE}/tools`);
+	await page.goto(`${E2E_APP_BASE}/code?device=${shop.deviceId}&ws=ws-shop&agent=${shop.waiting}`);
 	// Not "networkidle": the streams of the waiting sessions stay open. The bar is drawn once the
 	// computers have been read, which is when the menus are there.
 	await expect(page.getByTestId("needs-you-inbox")).toBeVisible({ timeout: 30_000 });
 	await page.waitForTimeout(500);
 	await page.evaluate(() => ((window as { kept?: boolean }).kept = true));
-	await page.getByRole("button", { name: /Tools sections:/ }).click();
-	await page.getByRole("link", { name: "Transcription" }).click();
-	await expect(page).toHaveURL(/\/tools\/transcription$/);
+	await page.getByTestId("permission-details").click();
+	await page.getByRole("dialog").getByTestId("permission-agents-link").click();
+	await expect(page).toHaveURL(/\/resources\?tab=agents&topic=rules$/);
 	// A full load would follow the address change at once; give it time to happen.
 	await page.waitForTimeout(1500);
 	expect(await page.evaluate(() => (window as { kept?: boolean }).kept)).toBe(true);

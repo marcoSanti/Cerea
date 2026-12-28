@@ -1,5 +1,5 @@
 <!--
-	The way out of Settings, Resources and Administration: back to the chat (or agent session) the
+	The way out of Settings, Resources, Administration and Tools: back to the chat (or agent session) the
 	user was on. It says so in words, and is on every screen at every depth, apart from the arrow
 	that goes up one level.
 -->

@@ -199,16 +199,14 @@ export const SEGMENT =
 export const SEGMENT_ON = "bg-surface text-ink shadow-sm dark:bg-raised";
 
 /**
- * Page chrome for Settings, Resources, Tools and Admin: one header, one tab strip, one section
- * rhythm, so the four read as the same product. The page title is `text-lg` semibold (never the
- * old 29px `text-xl`); the tabs are an underline strip on desktop (the section switcher takes over
- * on a phone); a section is a calm card with a sentence-case title and one muted line.
+ * Page chrome: one header and one section rhythm. Settings, Resources, Administration and Tools
+ * draw theirs in `SettingsFrame`. The page title is `text-lg` semibold (never the old 29px
+ * `text-xl`); a section is a calm card with a sentence-case title and one muted line.
  */
 export const PAGE_FRAME =
 	"mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-5 px-4 py-5 sm:px-6";
 export const PAGE_TITLE = "text-lg font-semibold text-ink";
 export const PAGE_SUBTITLE = "text-sm text-ink-muted";
-export const PAGE_BODY = "scrollbar-custom min-h-0 flex-1 overflow-y-auto";
 /** Section card: 16px padding, 12px between its rows. */
 export const SECTION_CARD = "rounded-lg border border-line bg-surface p-4";
 export const SECTION_HEADING = "text-sm font-medium text-ink";
