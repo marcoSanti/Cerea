@@ -1117,6 +1117,20 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 		expect(h.call.mock.calls[1][0].context.requestsKnown).toBe(true);
 	});
 
+	it("a call that runs no command is judged by its arguments, an edit by its file", async () => {
+		const h = harness();
+		const acp = { kind: "other", input: { repo: "a/b", force: true } };
+		await run(h, ask({ tool: "delete_repo", patterns: [], metadata: { acp } }));
+		expect(h.call.mock.calls[0][0].fields.command).toBe('{"repo":"a/b","force":true}');
+		const edit = { kind: "edit", paths: ["/w/a.ts"], input: { content: "x" } };
+		await run(h, ask({ tool: "edit", patterns: [], metadata: { acp: edit } }));
+		const { fields } = h.call.mock.calls[1][0];
+		expect([fields.command, fields.path]).toEqual([undefined, "/w/a.ts"]);
+		const own = { kind: "other", input: { file: "~/.config/opencode/opencode.json" } };
+		await run(h, ask({ tool: "put", patterns: [], metadata: { acp: own } }));
+		expect(h.call).toHaveBeenCalledTimes(2);
+	});
+
 	it("a command that the ask does not name: requests do not count", async () => {
 		const h = harness();
 		withContext(h);

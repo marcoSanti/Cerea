@@ -108,3 +108,27 @@ func TestAskMetadataCarriesTheWholeCommand(t *testing.T) {
 		t.Errorf("command %q", got)
 	}
 }
+
+// A call that runs no command carries its arguments whole, and is decided as before.
+func TestAskMetadataCarriesTheInput(t *testing.T) {
+	for _, c := range []struct {
+		kind, key string
+		raw       any
+		want      any
+	}{
+		{"other", "acp_other", map[string]any{"a": []any{1.0}}, map[string]any{"a": []any{1.0}}},
+		{"fetch", "webfetch", map[string]any{"url": "https://a.b"}, map[string]any{"url": "https://a.b"}},
+		{"other", "acp_other", "text", "text"},
+		{"other", "acp_other", map[string]any{}, nil},
+		{"other", "acp_other", nil, nil},
+		{"execute", "bash", map[string]any{"command": "ls"}, nil},
+	} {
+		m := askMetadata(map[string]any{"kind": c.kind, "rawInput": c.raw})
+		if got := m["acp"].(map[string]any)["input"]; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s %v: input %v", c.kind, c.raw, got)
+		}
+		if key, _ := (&Backend{}).NormalizeAsk(backend.PermissionRequest{Metadata: m}); key != c.key {
+			t.Errorf("%s %v: key %q", c.kind, c.raw, key)
+		}
+	}
+}

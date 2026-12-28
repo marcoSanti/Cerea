@@ -559,7 +559,8 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		...(scope ? { scope } : {}),
 		tool: request.tool,
 		title: request.title ?? "",
-		...(t.command ? { command: t.command } : {}),
+		// A call that runs no command is read by its arguments, as a chat's is (askFields.ts).
+		...(t.command || t.input ? { command: t.command || t.input } : {}),
 		...(t.path ? { path: t.path } : {}),
 		...(cwd ? { cwd } : {}),
 		sessionTitle: ctx.relay?.facts.caller.session ?? ctx.session.title ?? "",

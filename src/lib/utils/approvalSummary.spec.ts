@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyseCommand, summarizeApproval } from "./approvalSummary";
+import { shownArguments } from "./askMetadata";
 
 describe("analyseCommand", () => {
 	it("names a download piped into a shell", () => {
@@ -219,6 +220,32 @@ describe("summarizeApproval", () => {
 			expect(summarizeApproval({ tool: "execute", args }).facts).toEqual([
 				{ label: "command", value: "rm" },
 			]);
+		});
+
+		it("names the page a call without a command fetches", () => {
+			const acp = { kind: "fetch", input: { url: "https://a.test/x?q=1" } };
+			expect(summarizeApproval({ tool: "fetch", args: { acp }, class: "web" })).toMatchObject({
+				title: "Open a.test/x?q=1",
+				detail: "https://a.test/x?q=1",
+				tags: ["network"],
+			});
+		});
+
+		it("shows a call's own arguments, or everything when they leave something out", () => {
+			const input = { repo: "a/b", files: ["/w/a"] };
+			expect(shownArguments({ acp: { kind: "other", input } })).toBe(input);
+			expect(shownArguments({ acp: { input, paths: ["/w/a"] } })).toBe(input);
+			for (const whole of [
+				{ acp: { input, paths: ["/w/b"] } },
+				{ acp: { input, paths: "/w/a" } },
+				{ acp: { input, more: 1 } },
+				{ acp: { input }, more: 1 },
+				{ acp: { input: "text" } },
+				{ acp: { kind: "other" } },
+				{ filepath: "/w/a", diff: "x" },
+			]) {
+				expect(shownArguments(whole)).toBe(whole);
+			}
 		});
 
 		it("keeps the arguments of a tool that is not the shell", () => {

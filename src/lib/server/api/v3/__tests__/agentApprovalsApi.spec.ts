@@ -275,6 +275,16 @@ describe("the list", () => {
 		expect(item.risks.map((r: { id: string }) => r.id)).toEqual(["runs", "deletes"]);
 	});
 
+	it("shows the arguments of a goose tool that runs no command", async () => {
+		const c = await computers.machine(owner);
+		const input = { repo: "a/b", force: true };
+		const metadata = { acp: { kind: "other", input } };
+		const ask = { tool: "delete_repo", class: "tools", patterns: [], always: [], metadata };
+		waiting(c, [permission(c.sessionId, "per1", ask as never)]);
+		const [item] = await list(c);
+		expect(JSON.parse(item.argumentsText)).toEqual(input);
+	});
+
 	it("gives the web's cards the ask as the computer sent it, and an app not", async () => {
 		const c = await computers.machine(owner);
 		const rows = [permission(c.sessionId, "p1")];

@@ -314,6 +314,10 @@ func askMetadata(toolCall map[string]any) map[string]any {
 	if len(paths) > 0 {
 		meta["paths"] = paths
 	}
+	// A call that runs no command is judged and shown by its arguments, all of them.
+	if raw := toolCall["rawInput"]; meta["command"] == nil && !emptyInput(raw) {
+		meta["input"] = raw
+	}
 	out := map[string]any{"acp": meta}
 	// Vibe calls its web search a "search", which would read as one over files. A call
 	// that names a command or a path is not treated as one.
@@ -321,9 +325,26 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		if q := getStr(raw, "query"); q != "" {
 			meta["kind"] = "websearch"
 			out["query"] = q // the card shows it
+			if len(raw) == 1 {
+				delete(meta, "input")
+			}
 		}
 	}
 	return out
+}
+
+func emptyInput(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case string:
+		return v == ""
+	case map[string]any:
+		return len(v) == 0
+	case []any:
+		return len(v) == 0
+	}
+	return false
 }
 
 // commandLine is what a call with a command runs: the command with its plain arguments, and

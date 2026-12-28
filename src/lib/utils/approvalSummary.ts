@@ -9,6 +9,8 @@ import {
 	acpOnlyPathOf,
 	besidesCommand,
 	commandOf,
+	queryOf,
+	urlOf,
 	workingDirOf,
 } from "#lib/utils/askMetadata.ts";
 
@@ -266,8 +268,8 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 		detail = path || pattern || undefined;
 		tags.push("readonly");
 	} else if (cls === "web") {
-		const url = first(args, ["url"]);
-		const query = first(args, ["query"]);
+		const url = text(urlOf(args));
+		const query = text(queryOf(args));
 		title = url
 			? m["chat.approval.title.open_url"]({ url: clip(url.replace(/^https?:\/\//, ""), 60) })
 			: query
