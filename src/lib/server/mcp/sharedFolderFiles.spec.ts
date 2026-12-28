@@ -174,7 +174,12 @@ describe("saving a file of the chat", () => {
 		const xlsx = tinyXlsx();
 		await storeFile(conversationId, xlsx, "book.xlsx");
 
-		for (const content of [{ $file: "book.xlsx" }, { $file: "book.xlsx", encoding: "utf8" }]) {
+		for (const content of [
+			{ $file: "book.xlsx" },
+			{ $file: "book.xlsx", encoding: "utf8" },
+			// The declared type is a string, so some models write the reference as JSON text.
+			'{"$file": "book.xlsx"}',
+		]) {
 			answer();
 			const updates = await run(conversationId, pc.server, "write_file", {
 				path: "/shared/book.xlsx",
