@@ -44,6 +44,11 @@ Add an embedded, interactive, macOS Spotlight-style Help Guide to Cerea that:
 - `scripts/i18n-check.mjs` — registered `src/lib/components/help` in `CONVERTED` and added `"Esc"` to `SAME_AS_ENGLISH`.
 - `src/lib/server/help/search.spec.ts` and `src/lib/server/textGeneration/builtinTools/helpSearchTool.spec.ts` — unit tests.
 
+## Cline / API Key Endpoint Investigation (2026-12-28)
+
+- Added `docs/coding-agents-setup.md` (indexed into `helpKb.json` under component `pystino`, audience `user`) documenting exact Base URLs (`https://<host>/v1` for OpenAI-compatible clients like Cline vs `https://<host>` for Anthropic-compatible clients like Claude Code), `curl /v1/models` verification, and the 5 causes of "no model found" in Cline.
+- **Important repo boundary:** The API key generation UI that shows the newly generated key and `opencode` install command lives in the **separate `Pystino` repository** (`/console`), NOT in Cerea (`paoloviviani/Cerea` only links to `/console` from `NavFooter.svelte` and `ModelsManager.svelte`). A companion PR in the **Pystino** repo is required to update that screen.
+
 ## Verification Status
 
 - **Passed**:

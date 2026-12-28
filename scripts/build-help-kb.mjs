@@ -66,6 +66,7 @@ const DOC_SOURCES = [
 	// Agents & galopin
 	{ file: "docs/code-panel.md", category: "Agents & galopin", component: "galopin", audience: "user", route: "/code", title: "Agents panel" },
 	{ file: "docs/agent-machines.md", category: "Agents & galopin", component: "galopin", audience: "user", route: "/code", title: "Pairing a computer" },
+	{ file: "docs/coding-agents-setup.md", category: "Agents & galopin", component: "pystino", audience: "user", route: "/code", title: "Connecting Cline & coding agents" },
 	{ file: "docs/agent-machines-reference.md", category: "Agents & galopin", component: "galopin", audience: "operator", route: "/code", title: "Agent machines reference" },
 	{ file: "agent/README.md", category: "Agents & galopin", component: "galopin", audience: "operator", route: "/code", title: "galopin machine agent" },
 
