@@ -172,7 +172,8 @@ this schedule]`, a blank line (then the previous run's note and another, if the 
   limits. `ToolApprovalCard` draws the card from the args; no "for the conversation" button.
 - **Access**: `requireSchedulesAccess` (`schedules/api.ts`) lets every signed-in user in;
   agent schedules also need the /code panel for them (`agents`), and the routes answer 404
-  for the other kind. The page is `/tools/schedules` (Tools, section Schedules; `/schedules` and `/code?view=schedules` redirect to it), the same `SchedulesPanel`;
+  for the other kind. The page is `/tools/schedules` (Tools, section Schedules; `/schedules` and `/code?view=schedules` redirect to it), the same `SchedulesPanel`,
+  whose editor and history the frame titles as items (`offerItem`, `addressed`);
   the editor's chat half is in `ScheduleEditor.svelte` (`kind`).
 
 - API: `/api/v2/code/schedules` (+ `/[id]`, `/[id]/run`, `/[id]/runs`, `/preview`).

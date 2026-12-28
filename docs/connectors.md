@@ -105,9 +105,8 @@ offers nothing.
   computer keeps the replaced file for 30 days in galopin's own folder, never in yours, up to 1 GB
   in all (the oldest copies go first). A file over 50 MB has no copy and cannot be brought back, and
   neither a new file nor a move or a rename has an Undo. It needs the computer on, a folder that
-  there and still allows changes, and a file that has not changed again since: otherwise nothing is
-  written.
-  If you stop sharing a folder, the copies of its files stay in galopin's folder until they expire.
+  is there and still allows changes, and a file that has not changed again since: otherwise nothing
+  is written. If you stop sharing a folder, the copies of its files stay in galopin's folder until they expire.
 - A computer with an older version of galopin or the desktop app saves only text files of up to
   1 MB, and offers no Undo. Update it to save other files.
 - Files whose names start with a dot are not listed, searched or read.

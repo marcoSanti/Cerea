@@ -47,8 +47,11 @@ export const topicItem = {
 
 const push = () => void goto("", { shallow: true, state: { settingsItem: true } });
 
-/** Call while a component is being set up. `item` is null while its list is shown. */
-export function offerItem(item: () => TopicItem | null): void {
+/**
+ * Call while a component is being set up. `item` is null while its list is shown. `addressed`: the
+ * item has an address of its own (`?schedule=<id>`), so the browser's history already holds it.
+ */
+export function offerItem(item: () => TopicItem | null, { addressed = false } = {}): void {
 	// An item the address itself opened has no list behind it in the history.
 	let holdsEntry = false;
 	let wasOpen: boolean | null = null;
@@ -60,6 +63,8 @@ export function offerItem(item: () => TopicItem | null): void {
 			asking = null;
 		};
 	});
+
+	if (addressed) return;
 
 	const open = $derived(item() !== null);
 	$effect(() => {

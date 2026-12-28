@@ -417,7 +417,6 @@ describe.skipIf(!TEST_DATABASE_URL)("project files, with the real pipeline", () 
 		});
 		// Only transcripts (not budget.md), and never the chat it is asked from.
 		expect(hits.map((hit) => hit.title)).toEqual(["An earlier chat"]);
-		expect(hits[0].own).toBe(true);
 		await collections.conversations.deleteMany({ _id: { $in: [earlier, current] } });
 	});
 

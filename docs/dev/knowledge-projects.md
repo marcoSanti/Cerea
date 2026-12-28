@@ -43,8 +43,13 @@ bite:
 - **A shared project shares instructions, notes and files, not chats.**
   The conversations list returns only the caller's own, plus `othersCount`
   (never other members' titles or ids); conversations open for their author
-  only. With past-chat indexing on, the assistant can recall chats from all
-  members. The project page says so.
+  only. With past-chat indexing on, every member's chats are in the project's
+  space, but a transcript is read only by the user whose chat it is
+  (`knowledge/transcripts.ts`): `searchPastChats` names the reader's own chats
+  (`onlySourceRefs`), and search, the document list and the document text leave
+  out the rest, for the space's owner too. The author comes from the
+  conversation at each read, so transcripts indexed earlier follow the rule.
+  Anything new that returns a base's documents must go through it.
 - **Sharing a project shares its files, and no linked base.** Retrieval from a
   linked base runs with the reader's own identity, so they see passages only
   from bases they could already read; the project's own space is read as its
@@ -121,8 +126,8 @@ fresh one replaces it. Its name and description are rewritten the first time
 files. It is searched whenever it holds a file (`projectContext`), and the
 per-turn search always leaves the transcripts out (`search`'s
 `excludeSourceRefPrefix`; never from a request body). Past chats are a tool,
-`search_past_chats` (ADR 0139): `searchPastChats` keeps only the transcripts
-(`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefs`), read as the
+`search_past_chats` (ADR 0139): `searchPastChats` searches only the transcripts of
+the reader's own chats minus the current one (`onlySourceRefs`), read as the
 owner like the rest of the space, and offered when the switch is on. Linked bases never include it
 (`withoutMemoryBases`).
 
