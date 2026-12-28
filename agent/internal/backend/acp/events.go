@@ -368,7 +368,9 @@ func (b *Backend) handleToolCall(st *sessionState, upd map[string]any) {
 	if !hasPrev {
 		part = backend.Part{ID: partID, MessageID: msgID, Role: "assistant", Type: backend.PartTool, CallID: callID, ToolStatus: backend.ToolPending}
 	}
-	if name := toolName(upd); name != "" && (!hasPrev || getStr(upd, "kind", "name") != "") {
+	// Vibe repeats the kind on every update but the title only when it changed: a
+	// bare "other" says nothing, and must not replace the name the call has.
+	if name := toolName(upd); name != "" && (!hasPrev || name != "other" && getStr(upd, "kind", "name") != "") {
 		part.Tool = name
 	}
 	if part.Tool == "" {
@@ -400,7 +402,9 @@ func (b *Backend) handleToolCall(st *sessionState, upd map[string]any) {
 		// erase images an earlier one delivered.
 		part.Attachments, part.AttachmentsOmitted = atts, omitted
 	}
-	backend.LiftPresented(&part)
+	if mayShow(upd) {
+		backend.LiftPresented(&part)
+	}
 	childSess := b.noteSubagent(st, &part, upd)
 	st.upsertPart(part)
 	workspaceDir := st.workspaceDir
@@ -515,6 +519,15 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 		return backend.ErrSessionBusy
 	}
 	return b.Prompt(ctx, workspaceDir, sessionID, backend.Prompt{Text: b.cfg.CompactCommand})
+}
+
+// mayShow reports whether a call may be galopin's show_user. Vibe says which tool ran in
+// _meta.tool_name, apart from the title, which can be the agent's own words: there only the
+// exact name counts. An engine that sends no such name is judged by the part's name alone
+// (backend.LiftPresented).
+func mayShow(upd map[string]any) bool {
+	name := getStr(getMap(upd, "_meta"), "tool_name")
+	return name == "" || name == "mcp_galopin.show_user"
 }
 
 // toolName is the name a tool call is shown and judged under: its kind (a
