@@ -221,7 +221,7 @@ async function handleInternal(
 			}
 			if (action === "text" && method === "POST") {
 				return json(
-					await service.addText(id, caller, bearer, await event.request.json(), {
+					await service.addTextFromRequest(id, caller, bearer, await event.request.json(), {
 						background: true,
 					})
 				);

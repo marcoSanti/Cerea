@@ -29,11 +29,11 @@ import { chunkMarkdown } from "./chunking";
 import { INDEXED_DIMENSIONS, toUuid, withClient } from "./db";
 import { isMrlModel, tooWideMessage, truncateRenormalise } from "./mrl";
 import { fromUuid } from "./db";
-import { deleteDerived } from "./deleteDerived";
+import { CONVERSATION_SOURCE_PREFIX, deleteDerived } from "./deleteDerived";
 import { embed } from "./embed";
 import { candidateCount, fuseRanked, hybridEnabled, lexicalQuery, type Match } from "./hybrid";
 import { detectPreset, passagePrefixChanged, prefixFor } from "#lib/embeddingPrefix.ts";
-import { othersTranscripts } from "./transcripts";
+import { isTranscriptRef, othersTranscripts } from "./transcripts";
 import { memoryBaseOwner, memoryBaseOwners, type MemoryBaseOwner } from "./memoryBases";
 import {
 	resolveExtractor,
@@ -1416,6 +1416,16 @@ export async function attachFile(
 	return documentObject(ingested, stored.filename ?? null);
 }
 
+/** `addText` for a caller's own text: a past chat's transcript is written by the server alone. */
+export async function addTextFromRequest(
+	...args: Parameters<typeof addText>
+): ReturnType<typeof addText> {
+	if (isTranscriptRef(args[3]?.source_ref)) {
+		throw new KnowledgeError(400, "This source reference is reserved for past chats.");
+	}
+	return addText(...args);
+}
+
 export async function addText(
 	storeId: string,
 	caller: Caller,
@@ -1731,7 +1741,7 @@ export async function retryDocument(
 	const current = (await collections.knowledgeDocuments.findOne({ _id: document._id })) ?? document;
 	// The index's owner may retry any member's chat, but not read what it is called.
 	const readable = (await readableBy([current], caller)).length > 0;
-	return documentObject(readable ? current : { ...current, title: "" }, null);
+	return documentObject(readable ? current : { ...current, title: "", sourceRef: undefined }, null);
 }
 
 /**
@@ -1855,6 +1865,26 @@ export async function search(
 			).map((row) => toUuid(row._id.toString()))
 		: undefined;
 	if (only?.length === 0) return { search_query: body.query, data: [] };
+	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
+	// Other users' transcripts leave in the query too, for the same reason, unless all of them go anyway.
+	const hidden =
+		only || excluded.includes(CONVERSATION_SOURCE_PREFIX)
+			? []
+			: [
+					...(await othersTranscripts(
+						await collections.knowledgeDocuments
+							.find(
+								{ storeId: base._id, sourceRef: { $regex: `^${CONVERSATION_SOURCE_PREFIX}` } },
+								{ projection: { _id: 1, sourceRef: 1 } }
+							)
+							.toArray(),
+						keysOfCaller(caller)
+					)),
+				].map(toUuid);
+	const documents = only ?? (hidden.length > 0 ? hidden : undefined);
+	/** Which documents a query may take passages from: `param` holds `documents`. */
+	const among = (param: string) =>
+		documents ? `AND document_id ${only ? "= ANY" : "<> ALL"}(${param}::uuid[])` : "";
 	const limit = body.max_num_results ?? 8;
 	// With hybrid on, `min_score` is a floor on the vector list's cosine
 	// similarity; a keyword hit is a literal match and is not held to it.
@@ -1909,19 +1939,19 @@ export async function search(
 						// The CTE keeps the vector index out: it would return its nearest passages of the
 						// whole table first and apply the filter to those few.
 						`${
-							only
+							documents
 								? `WITH c AS MATERIALIZED (
-							SELECT * FROM knowledge_chunks WHERE store_id = $1 AND document_id = ANY($5::uuid[])
+							SELECT * FROM knowledge_chunks WHERE store_id = $1 ${among("$5")}
 						 )`
 								: ""
 						}
 						 SELECT c.id AS chunk_id, c.document_id AS document_id, c.ordinal, c.text,
 							1 - (c.embedding::halfvec(${dims}) <=> ($3::vector)::halfvec(${dims})) AS score
-						 FROM ${only ? "c" : "knowledge_chunks c"}
+						 FROM ${documents ? "c" : "knowledge_chunks c"}
 						 WHERE c.store_id = $1 AND c.dimensions = $2
 						 ORDER BY c.embedding::halfvec(${dims}) <=> ($3::vector)::halfvec(${dims})
 						 LIMIT $4`,
-						[store, dims, literal, fetchLimit, ...(only ? [only] : [])]
+						[store, dims, literal, fetchLimit, ...(documents ? [documents] : [])]
 					)
 				).rows
 			: [];
@@ -1935,10 +1965,10 @@ export async function search(
 						 FROM knowledge_chunks c,
 							(SELECT websearch_to_tsquery('simple', knowledge_fold($2)) AS q) AS query
 						 WHERE c.store_id = $1 AND numnode(query.q) > 0 AND c.tsv @@ query.q
-							${only ? "AND c.document_id = ANY($4::uuid[])" : ""}
+							${among("$4")}
 						 ORDER BY ts_rank_cd(c.tsv, query.q, 1) DESC, c.id
 						 LIMIT $3`,
-						[store, keywords, fetchLimit, ...(only ? [only] : [])]
+						[store, keywords, fetchLimit, ...(documents ? [documents] : [])]
 					)
 				).rows
 			: [];
@@ -1955,15 +1985,12 @@ export async function search(
 		.toArray();
 	// The store hands uuids back; the documents are keyed by their Mongo
 	// ids, which is the first 24 hex of that uuid.
-	const readable = only ? titles : await readableBy(titles, caller);
+	const wanted = titles.filter(
+		(row) => !excluded.some((prefix) => row.sourceRef?.startsWith(prefix))
+	);
+	const readable = only ? wanted : await readableBy(wanted, caller);
 	const byId = new Map(readable.map((row) => [row._id.toString(), row]));
-	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
-	const visible = (hit: { document_id: string }) => {
-		const document = byId.get(fromUuid(hit.document_id));
-		return (
-			document !== undefined && !excluded.some((prefix) => document.sourceRef?.startsWith(prefix))
-		);
-	};
+	const visible = (hit: { document_id: string }) => byId.has(fromUuid(hit.document_id));
 	// Orphans and filtered documents leave *before* fusion, so they cannot
 	// take a rank from a live passage.
 	const dense = hits.dense.filter((hit) => hit.score >= floor).filter(visible);

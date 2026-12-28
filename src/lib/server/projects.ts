@@ -29,9 +29,9 @@
  *
  * **The memory base belongs to the project, not to whoever spoke first.** It
  * is created owned by the project's owner, and read and written *as its own
- * owner* by everyone the project is shared with: a member's conversation is
- * in a workspace they were given, and "everyone who can see a project sees
- * every conversation in it" already holds for the transcripts. Nobody gets a
+ * owner* by everyone the project is shared with. Its files are everyone's; a
+ * transcript in it is not: only the user whose chat it is reads it, the
+ * owner included (`knowledge/transcripts.ts`). Nobody gets a
  * share on the base itself, so unsharing the project ends a member's access
  * to the memory with no second thing to revoke. Only the server ever sets
  * `Project.memoryBaseId`, which is what makes acting as the base's owner safe.
@@ -321,7 +321,7 @@ export async function projectView(access: ProjectAccess, viewerId: OwnerKey): Pr
  *    the project, plus any attached to the conversation itself, read as the
  *    reader;
  * 6. **past chats** — not injected (ADR 0139): the assistant searches the
- *    project's earlier conversations on demand with `search_past_chats`
+ *    reader's own earlier conversations on demand with `search_past_chats`
  *    (`searchPastChats` below), when the project indexes them.
  *
  * The first three are sent whole on every turn and are paid for on every turn
@@ -988,9 +988,8 @@ async function forgetTranscript(baseId: string, sourceRef: string): Promise<void
  *
  * The base is created on demand and named after the project, because a base
  * called "Chat memory" in a list of a person's knowledge bases is a mystery.
- * It is an ordinary knowledge base, visible on the Knowledge screen, and that
- * is on purpose: the transcripts are in a store somebody can inspect, empty
- * and delete like any other.
+ * It is a knowledge base visible on the Knowledge screen, where each user
+ * sees the transcripts of their own chats only.
  */
 export async function indexConversation(options: {
 	project: Project;

@@ -805,7 +805,16 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			await expect(svc.readDocumentDownload(spaceId, theirDoc, owner)).rejects.toMatchObject({
 				message: "No such document.",
 			});
-			expect((await svc.retryDocument(spaceId, theirDoc, owner, "t")).title).toBe("");
+			expect(await svc.retryDocument(spaceId, theirDoc, owner, "t")).toMatchObject({
+				title: "",
+				source_ref: null,
+			});
+			await expect(
+				svc.addTextFromRequest(spaceId, owner, "t", {
+					text: "x",
+					source_ref: `chat:conversation:${theirs}`,
+				})
+			).rejects.toMatchObject({ status: 400 });
 			expect((await svc.retryDocument(spaceId, ownDoc, owner, "t")).title).toBe("Budget talk");
 			const rows = await listBaseRows({ _id: store, ownerId });
 			expect(rows.map((row) => row.sourceRef)).toEqual([ref]);
@@ -851,6 +860,69 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				limit: 5,
 			});
 			expect([...new Set(hits.map((hit) => hit.conversationId))]).toEqual([conv.toString()]);
+			// The same through the base's own search, where the others are not named but left out.
+			const direct = await svc.search(
+				spaceId,
+				{ ...(await asOwner(ownerId)), ownerKeys: [ownerId, memberId] },
+				"t",
+				{ query: "quarterly budget review" }
+			);
+			expect(direct.data).toHaveLength(8);
+			await collections.vectorStores.updateOne(
+				{ _id: new ObjectId(spaceId) },
+				{ $set: { ownerId: memberId } }
+			);
+			const asMember = await svc.search(spaceId, await asOwner(memberId), "t", {
+				query: "quarterly budget review",
+			});
+			expect([...new Set(asMember.data.map((d) => d.source_ref))]).toEqual([
+				`chat:conversation:${conv}`,
+			]);
+		});
+
+		it("finds a user's own chat stored under their gateway id", async () => {
+			const personKey = await import("#lib/server/identity/personKey.ts");
+			const { searchPastChats } = await import("#lib/server/projects.ts");
+			const { ownerId, memberId, project, memberLocals } = await setup();
+			const gatewayUserId = `gw-${memberId}`;
+			const user = { _id: memberId, gatewayUserId, email: "member@example.org" };
+			await collections.users.insertOne(user as never);
+			personKey.setPersonKeyMigrationEnabledForTests(true);
+			try {
+				const { indexConversation, asOwner } = await import("#lib/server/projects.ts");
+				const conv = new ObjectId();
+				await insertConv(conv, gatewayUserId as never, project._id);
+				await indexConversation({
+					project: project as never,
+					conversation: convOf(conv, memberId, project._id),
+					token: "t",
+					locals: memberLocals,
+				});
+				const stored = need(await collections.projects.findOne({ _id: project._id }));
+				const search = async (userId: ObjectId) =>
+					(
+						await searchPastChats({
+							project: stored,
+							caller: { userId, email: null, groups: [], isAdmin: false },
+							token: "t",
+							query: "quarterly budget review",
+							limit: 5,
+						})
+					).map((hit) => hit.conversationId);
+				expect(await search(memberId)).toEqual([conv.toString()]);
+				expect(await search(ownerId)).toEqual([]);
+				const { othersTranscripts } = await import("./transcripts");
+				const doc = need(await docFor(new ObjectId(stored.memoryBaseId), conv));
+				expect(
+					(await othersTranscripts([doc], (await asOwner(memberId)).ownerKeys ?? [])).size
+				).toBe(0);
+				expect(
+					(await othersTranscripts([doc], (await asOwner(ownerId)).ownerKeys ?? [])).size
+				).toBe(1);
+			} finally {
+				personKey.setPersonKeyMigrationEnabledForTests(undefined);
+				await collections.users.deleteOne({ _id: memberId });
+			}
 		});
 
 		it("replaces a legacy member-owned base with one the project's owner owns, and stops writing to it", async () => {

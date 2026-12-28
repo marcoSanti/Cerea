@@ -7,12 +7,15 @@
  * each time, not kept on the document, so the rule covers transcripts indexed before it existed
  * and bases that are no longer a project's space.
  */
-import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { ownerMatch } from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { KnowledgeDocument } from "#lib/types/VectorStore.ts";
 import { CONVERSATION_SOURCE_PREFIX } from "./deleteDerived";
+
+/** Whether a source reference is one the server gives to past chats. */
+export const isTranscriptRef = (ref: unknown): boolean =>
+	typeof ref === "string" && ref.startsWith(CONVERSATION_SOURCE_PREFIX);
 
 /** The chat a document is the transcript of, if it is one. */
 function transcriptOf(row: Pick<KnowledgeDocument, "sourceRef">): string | undefined {
@@ -35,14 +38,10 @@ export async function othersTranscripts(
 		if (chat) chats.set(row._id.toString(), chat);
 	}
 	if (chats.size === 0) return new Set();
+	// By reader, not by the chats' ids: an index holds that answer, where asking by id would read
+	// each of those chats whole, messages and all.
 	const own = await collections.conversations
-		.find(
-			{
-				_id: { $in: [...new Set(chats.values())].map((id) => new ObjectId(id)) },
-				userId: ownerMatch(reader),
-			},
-			{ projection: { _id: 1 } }
-		)
+		.find({ userId: ownerMatch(reader) }, { projection: { _id: 1 } })
 		.toArray();
 	const mine = new Set(own.map((row) => row._id.toString()));
 	return new Set([...chats].filter(([, chat]) => !mine.has(chat)).map(([id]) => id));
