@@ -18,7 +18,7 @@ const COMMAND: Record<Tool, string> = {
 	claude: "claude",
 };
 
-/** Where `galopin setup TOOL --default` puts its shim, under the install directory. */
+/** Where `galopin setup TOOL --default` put its shim up to 0.104.0, under the install directory. */
 export const shimFile = (installDir: string, tool: Tool) => join(installDir, "galopin-shims", tool);
 
 /** Where `galopin engine install` (and the install script) puts galopin's own engine, under its directory. */

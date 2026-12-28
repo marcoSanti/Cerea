@@ -221,6 +221,63 @@ func TestLaunchVibeNamedModelSkipsDiscoveryAndWarnsOnVersion(t *testing.T) {
 	}
 }
 
+// The user's own Mistral models are offered when the computer was paired with Vibe and
+// keeps its own providers; the choice made on a computer with another engine is about that one.
+func TestLaunchVibeOffersTheUsersOwnMistralModels(t *testing.T) {
+	const own = `alias = "own-account-mistral-5-flash"`
+	const searchOn, searchOff = "[tools.web_search]\npermission = \"ask\"", "[tools.web_search]\npermission = \"never\""
+	for _, c := range []struct {
+		name, engine, policy string
+		own, search          bool
+	}{
+		{"vibe, own providers", engineVibe, `{"allowEngineProviders":true}`, true, true},
+		{"vibe, own providers, no search", engineVibe, `{"allowEngineProviders":true,"noVibeSearch":true}`, true, false},
+		{"vibe, gateway only", engineVibe, `{"allowEngineProviders":false}`, false, false},
+		{"opencode, own providers", "", `{"allowEngineProviders":true}`, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newLaunchRig(t, 0, "x")
+			r.creds_.Engine = c.engine
+			if err := saveCredentials(r.creds, r.creds_); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(filepath.Dir(r.creds), policyFileName), []byte(c.policy), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			r.baseEnv = append(r.baseEnv, "MISTRAL_API_KEY=leak")
+			o := r.opts()
+			o.vibeBin = fakeLaunchTool(t, r, "vibe", "vibe "+packaging.VibeVersion(), 0, []string{"MISTRAL_API_KEY"}, []string{"$VIBE_HOME/config.toml"})
+			o.model = "gw-model"
+			if err := launchVibe(context.Background(), o); err != nil {
+				t.Fatal(err)
+			}
+			rec := r.recorded(t)
+			if got := strings.Contains(rec, own); got != c.own {
+				t.Errorf("own models offered = %v, want %v:\n%s", got, c.own, rec)
+			}
+			if got := strings.Contains(r.stderrBuf.String(), "(your Mistral account)"); got != c.own {
+				t.Errorf("billing line = %v, want %v:\n%s", got, c.own, r.stderrBuf.String())
+			}
+			if got := strings.Contains(r.stderrBuf.String(), "and Vibe's web search use the Mistral sign-in"); got != c.search {
+				t.Errorf("web search in the billing line = %v, want %v", got, c.search)
+			}
+			search := searchOff
+			if c.search {
+				search = searchOn
+			}
+			if !strings.Contains(rec, search) || strings.Contains(rec, `disabled_tools = ["web_search"]`) == c.search {
+				t.Errorf("web search on should be %v:\n%s", c.search, rec)
+			}
+			// the gateway's model stays the one in use, and the key never rides in the environment
+			for _, want := range []string{`active_model = "gw-model"`, "MISTRAL_API_KEY=<unset>"} {
+				if !strings.Contains(rec, want) {
+					t.Errorf("record lacks %q:\n%s", want, rec)
+				}
+			}
+		})
+	}
+}
+
 // assertToolSecret: the tool was given a per-launch secret, never the install's.
 func assertToolSecret(t *testing.T, rec string, r *launchRig) {
 	t.Helper()

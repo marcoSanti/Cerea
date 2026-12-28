@@ -20,9 +20,7 @@ import (
 
 const gooseSetupUsage = `galopin goose — use galopin's proxy from your own goose.
 
-('galopin goose setup' is the same as 'galopin setup goose --desktop'; see 'galopin setup -h'.
-Note: --default here makes galopin goose's default provider; in plain 'galopin setup TOOL' it
-means a shim named TOOL for your PATH.)
+('galopin goose setup' is the same as 'galopin setup goose --desktop'; see 'galopin setup -h'.)
 
 Usage:
   galopin goose setup [--default] [--no-connectors] [--creds PATH] [--state-dir PATH]

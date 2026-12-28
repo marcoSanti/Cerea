@@ -72,8 +72,7 @@ only this computer's connectors are offered. One stderr line says what is availa
 Calls follow the tool's OWN approval rules: convenience, not enforcement. galopin's
 Plan/Ask/Allow and review log do not apply.
 
-To make launch your default: 'galopin setup TOOL' installs a TOOL-galopin command;
-'galopin setup TOOL --default' adds a shim named TOOL for you to put first on PATH.
+'galopin setup TOOL' installs a TOOL-galopin command, a shorter way to type this.
 
 The tool never holds this machine's long-lived proxy secret: it gets a random
 one for this launch, valid until the tool exits (a running 'galopin run' or
@@ -102,13 +101,17 @@ review log do not apply.
 vibe: 'galopin launch vibe [--vibe PATH] [--model ID] [--creds PATH]
 [--state-dir PATH] [--port PORT] [-- vibe arguments…]'. Runs Mistral Vibe with a
 temporary VIBE_HOME holding galopin's supervised-engine config: the gateway's
-models through the local proxy (only those; Vibe's own Mistral models are not
-offered), the chosen model active (--model, else the first chat model),
+models through the local proxy, the chosen model active (--model, else the first
+chat model),
 telemetry, update checks and the model catalogue off, every file and shell tool
 asking first, auto-approve refused. Your own ~/.vibe (config, trusted folders,
 API key, sessions) is not read or written and the temporary home is removed at
 exit, so Vibe's sessions are not kept and each project's trust prompt appears
-afresh. VIBE_* and provider keys are stripped from the environment. Binary:
+afresh. VIBE_* and provider keys are stripped from the environment. On a computer
+enrolled with --engine vibe --allow-opencode-provider, Vibe's own Mistral models are
+offered too, marked (your Mistral account), and Vibe's web search is on (unless
+--no-vibe-search): both use the Mistral sign-in in the system keyring and are billed
+to that account. --model names a model of the gateway. Binary:
 --vibe, then vibe on PATH, then the copy galopin installed. galopin's protected
 paths, Plan/Ask/Auto and the review log do not apply.
 
@@ -176,7 +179,7 @@ func runLaunch(args []string) error {
 		return err
 	}
 	if os.Getenv(launchDepthEnv) != "" {
-		return fmt.Errorf("launch %s: already inside a 'galopin launch' (a 'galopin setup %s --default' shim found again from inside the tool?): refusing to start galopin within galopin", tool, tool)
+		return fmt.Errorf("launch %s: already inside a 'galopin launch' (a command 'galopin setup %s' wrote, found again from inside the tool?): refusing to start galopin within galopin", tool, tool)
 	}
 	addToolDirsToPath()
 	_ = os.Setenv(launchDepthEnv, "1")
