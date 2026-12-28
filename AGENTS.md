@@ -35,6 +35,9 @@ npm run lint         # Check formatting (Prettier) and linting (ESLint)
 npm run format       # Auto-format with Prettier
 npm run test         # Run all tests (Vitest)
 uv run --with-requirements docs/requirements.txt mkdocs build --strict   # the docs site (docs/, not docs/source)
+node scripts/build-help-kb.mjs       # Rebuild embedded help KB (src/lib/server/help/helpKb.json)
+node scripts/query-help-kb.mjs --stats   # Inspect or query the embedded help KB
+node scripts/embed-help-kb.mjs       # Optional: embed help KB via Pystino /v1/embeddings
 ```
 
 ### Against a running stack
@@ -396,6 +399,26 @@ stay Cerea-only.
 
 Full reference: [docs/dev/ui-dialogs-palettes.md](docs/dev/ui-dialogs-palettes.md).
 Tokens, scales, menus and icons (Lucide only): [docs/dev/design-tokens.md](docs/dev/design-tokens.md).
+
+### Embedded help knowledge base
+
+The Spotlight-style Help Guide (`⌘/` / `Ctrl+/` / `F1`, bottom sidebar Help
+button, `/help` in chat, and the `search_help` built-in tool) reads
+`src/lib/server/help/helpKb.json`, generated from `docs/*.md`, `docs/dev/*.md`,
+`agent/README.md`, `agent/PROTOCOL.md`, `kit/README.md`, `kit/.env.example`,
+and live source metadata (routes, slash commands, built-in tools, galopin CLI
+subcommands).
+
+Whenever you add or update user-facing docs, galopin docs/CLI commands, deploy
+kit docs/env variables, routes, keyboard shortcuts, slash commands, or built-in
+tools, regenerate and commit the KB:
+
+```bash
+node scripts/build-help-kb.mjs
+```
+
+If an embedding model is configured (e.g. via Pystino `/v1/embeddings`), run
+`node scripts/embed-help-kb.mjs` to refresh optional hybrid vector embeddings.
 
 ### Translations
 
