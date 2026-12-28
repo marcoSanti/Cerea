@@ -10,7 +10,7 @@ import {
 } from "./clientPool";
 import type { McpClientKind } from "./client";
 import { withElicitationContext, type ElicitationSink } from "./elicitation";
-import { isLocalServerUrl } from "./localUrl";
+import { isCereaOnlyTool, isLocalServerUrl } from "./localUrl";
 import { forgetLocalEra } from "./localEra";
 import { appConfig } from "#lib/server/appConfig.ts";
 
@@ -157,6 +157,7 @@ export async function callMcpTool(
 		elicitation,
 		resume,
 		clientKind = "session",
+		forCerea = false,
 	}: {
 		timeoutMs?: number;
 		signal?: AbortSignal;
@@ -166,10 +167,13 @@ export async function callMcpTool(
 		elicitation?: { sink: ElicitationSink; toolUuid: string };
 		/** Identity this connection introduces itself with at initialize. */
 		clientKind?: McpClientKind;
+		/** Set only by Cerea's own code calling a tool no one else may (`isCereaOnlyTool`). */
+		forCerea?: boolean;
 		/** Answers to a previous `input_required`, replayed verbatim to continue that call. */
 		resume?: { inputResponses: InputResponses; requestState?: string };
 	} = {}
 ): Promise<McpToolTextResponse> {
+	if (!forCerea && isCereaOnlyTool(server.url, tool)) throw new Error(`Unknown tool: ${tool}`);
 	const normalizedArgs =
 		typeof args === "object" && args !== null && !Array.isArray(args)
 			? (args as Record<string, unknown>)

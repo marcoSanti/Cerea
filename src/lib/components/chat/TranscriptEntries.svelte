@@ -8,6 +8,7 @@
 	import type { TranscriptEntry, TranscriptOutcome } from "#lib/types/SubAgentTranscript.ts";
 	import { toolStep } from "#lib/utils/toolStep.ts";
 	import MarkdownRenderer from "./MarkdownRenderer.svelte";
+	import FileUndoLine from "./FileUndoLine.svelte";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -95,6 +96,11 @@
 							{outcomeLabel(entry.outcome)}
 						</span>
 					</button>
+					{#if entry.undo}
+						<div class="px-2 pb-1.5">
+							<FileUndoLine undo={entry.undo} />
+						</div>
+					{/if}
 					{#if bad && entry.result}
 						<pre
 							class="mx-2 mb-2 scrollbar-custom max-h-40 overflow-auto rounded-md bg-warn-subtle p-2 font-mono break-words whitespace-pre-wrap text-warn"

@@ -204,6 +204,7 @@ export async function conversationView(locals: App.Locals, id: ObjectId) {
 			plan?: Conversation["plan"];
 			archivedSubAgents?: string[];
 			deletedSubAgents?: string[];
+			folderUndos?: Conversation["folderUndos"];
 			prunedArtifactVersions?: string[];
 		}>([
 			{ $match: { _id: id, ...ownerCondition(locals) } },
@@ -228,6 +229,7 @@ export async function conversationView(locals: App.Locals, id: ObjectId) {
 					archivedSubAgents: 1,
 					deletedSubAgents: 1,
 					prunedArtifactVersions: 1,
+					folderUndos: 1,
 					replies: {
 						$map: {
 							input: {
@@ -286,9 +288,19 @@ export async function conversationView(locals: App.Locals, id: ObjectId) {
 		plan: conv.plan ?? undefined,
 		archivedSubAgents: conv.archivedSubAgents,
 		deletedSubAgents: conv.deletedSubAgents,
-		...(isWebSession(locals) && conv.prunedArtifactVersions
-			? { web: { prunedArtifactVersions: conv.prunedArtifactVersions } }
-			: {}),
+		...(isWebSession(locals) ? webOnly(conv.prunedArtifactVersions, conv.folderUndos) : {}),
+	};
+}
+
+/** What only the web page takes; of the undos, no more than which are done. */
+function webOnly(prunedArtifactVersions?: string[], folderUndos?: Conversation["folderUndos"]) {
+	const undoneChanges = folderUndos?.filter((u) => u.undone).map((u) => u.id) ?? [];
+	if (!prunedArtifactVersions && undoneChanges.length === 0) return {};
+	return {
+		web: {
+			...(prunedArtifactVersions ? { prunedArtifactVersions } : {}),
+			...(undoneChanges.length > 0 ? { undoneChanges } : {}),
+		},
 	};
 }
 

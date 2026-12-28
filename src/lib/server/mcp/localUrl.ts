@@ -42,6 +42,17 @@ export function parseLocalConnectorId(id: string): LocalServerRef | null {
 /** The desktop app's built-in files connector (ADR 0138): the one local connector that is on by default. */
 export const FILES_CONNECTOR_NAME = "cerea-files";
 
+/** The one tool of `cerea-files` that is Cerea's alone: it puts back a replaced file, for the chat's Undo. */
+export const UNDO_TOOL_NAME = "undo_change";
+
+/**
+ * Whether a tool is never offered to a model, code, a sub-agent or an app, nor run for one. Judged by
+ * the machine address, like every check of a built-in server: a remote tool of the same name is not this.
+ */
+export function isCereaOnlyTool(url: string, tool: string): boolean {
+	return tool === UNDO_TOOL_NAME && parseLocalServerUrl(url)?.server === FILES_CONNECTOR_NAME;
+}
+
 /** What the built-in files connector says it is, when the computer gives no description. */
 export const FILES_DESCRIPTION = "Folders you share from this computer";
 

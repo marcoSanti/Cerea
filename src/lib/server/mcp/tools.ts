@@ -1,6 +1,6 @@
 import { forgetLocalConnection, getClient, releaseClient, retainClient } from "./clientPool";
 import { withUntrustedSuffix } from "#lib/server/textGeneration/untrusted.ts";
-import { isLocalServerUrl } from "./localUrl";
+import { isCereaOnlyTool, isLocalServerUrl } from "./localUrl";
 import { withPlaywrightHint } from "#lib/server/browser/playwrightHints.ts";
 import type { McpServerConfig } from "./httpClient";
 import { logger } from "#lib/server/logger.ts";
@@ -280,7 +280,7 @@ async function listServerTools(
 				"[mcp] listed tools from server"
 			);
 		} catch {}
-		return tools;
+		return tools.filter((t) => !isCereaOnlyTool(server.url, t?.name ?? ""));
 	} finally {
 		// Back to the pool, never closed: the sweeper owns disposal, and a
 		// retained call is what keeps it from closing one mid-listing.

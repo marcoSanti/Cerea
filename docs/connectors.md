@@ -100,10 +100,15 @@ offers nothing.
   document it read from the folder and changed, a new spreadsheet or a picture.
 - A file changed on the computer since the chat last read or saved it is not replaced: the
   assistant has to read it again. A file the chat never read can be replaced when the assistant
-  asks to. **A replaced file cannot be brought back from Cerea**: there is no undo and no earlier
-  version is kept.
+  asks to.
+- **Undo.** When the assistant replaces a file, the chat shows **Undo** under that change. The
+  computer keeps the replaced file for 30 days in galopin's own folder, never in yours, up to 1 GB
+  in all (the oldest copies go first). A file over 50 MB has no copy and cannot be brought back, and
+  neither a new file nor a move or a rename has an Undo. It needs the computer on, a folder that
+  still allows changes, and a file that has not changed again since: otherwise nothing is written.
+  If you stop sharing a folder, the copies of its files stay in galopin's folder until they expire.
 - A computer with an older version of galopin or the desktop app saves only text files of up to
-  1 MB. Update it to save other files.
+  1 MB, and offers no Undo. Update it to save other files.
 - Files whose names start with a dot are not listed, searched or read.
 - Office and PDF files arrive as files of the chat. To keep one in a knowledge base, ask the assistant
   to [add it](knowledge.md).

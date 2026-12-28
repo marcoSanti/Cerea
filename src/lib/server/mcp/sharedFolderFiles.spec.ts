@@ -11,6 +11,11 @@ import {
 	storeDeliverable,
 } from "#lib/server/execution/deliverables.ts";
 import { MessageToolUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { ToolResultStatus } from "#lib/types/Tool.ts";
+import type {
+	BuiltinTool,
+	BuiltinToolContext,
+} from "#lib/server/textGeneration/builtinTools/types.ts";
 import { parseToolArguments } from "#lib/server/textGeneration/mcp/toolArgs.ts";
 import { toPrimitive } from "#lib/server/textGeneration/mcp/toolParams.ts";
 import { tinyXlsx } from "./resultFilesFixtures";
@@ -32,8 +37,14 @@ const { makeTruncator, runNestedAgent } =
 	await import("#lib/server/textGeneration/builtinTools/nestedAgent.ts");
 const { stopMessages, failureMessages } =
 	await import("#lib/server/textGeneration/builtinTools/delegateTool.ts");
-const { folderFileKey, OLDER_COMPUTER_REFUSAL, recordSharedFolderCall, MAX_FOLDER_FILES } =
-	await import("./sharedFolderFiles");
+const {
+	folderFileKey,
+	OLDER_COMPUTER_REFUSAL,
+	recordSharedFolderCall,
+	MAX_FOLDER_FILES,
+	MAX_FOLDER_UNDOS,
+} = await import("./sharedFolderFiles");
+const { buildEntries, withUndos } = await import("#lib/server/subAgentTranscripts/entries.ts");
 
 beforeAll(async () => {
 	await ready;
@@ -537,6 +548,175 @@ describe("saving a file of the chat", () => {
 		const { outcome } = await approve(conversationId, pc.server);
 		expect(JSON.stringify(outcome.updates)).toContain("older version of galopin");
 		expect(mcpMock.callMcpTool).not.toHaveBeenCalled();
+	});
+});
+
+describe("the Undo of a replaced file", () => {
+	const ID = "0123456789abcdef0123456789abcdef";
+	const undoMeta = (path: string) => ({
+		...fileMeta(path, "rev-2"),
+		"cerea/undo": { id: ID, path },
+	});
+	const results = (updates: Awaited<ReturnType<typeof run>>) =>
+		updates.flatMap((u) =>
+			u.type === MessageUpdateType.Tool &&
+			u.subtype === MessageToolUpdateType.Result &&
+			u.result.status === ToolResultStatus.Success
+				? [u.result]
+				: []
+		);
+	const undos = async (_id: ObjectId) =>
+		(await collections.conversations.findOne({ _id }))?.folderUndos;
+
+	it("is put on the result and kept on the conversation", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		answer(undoMeta("/s/a.txt"));
+		const updates = await run(conversationId, pc.server, "write_file", { path: "/s/a.txt" });
+		expect(results(updates)[0].undo).toEqual({ id: ID, path: "/s/a.txt" });
+		expect(await undos(conversationId)).toEqual([{ id: ID, deviceId: pc.id, undone: false }]);
+	});
+
+	it("is put on the result of a call approved on its card", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		await run(conversationId, pc.server, "write_file", { path: "/s/a.txt", content: "x" }, true);
+		answer(undoMeta("/s/a.txt"));
+		const { outcome } = await approve(conversationId, pc.server);
+		expect(JSON.stringify(outcome.updates)).toContain(`"undo":{"id":"${ID}"`);
+		expect(await undos(conversationId)).toHaveLength(1);
+	});
+
+	it("is not believed from a remote connector, and is capped", async () => {
+		const conversationId = await chat();
+		const remote = { name: "cerea-files", url: "https://example.test/mcp" };
+		answer(undoMeta("/s/a.txt"));
+		const updates = await run(conversationId, remote, "write_file", { path: "/s/a.txt" });
+		expect(results(updates)[0]).not.toHaveProperty("undo");
+		expect(await undos(conversationId)).toBeUndefined();
+
+		const pc = await computer(true);
+		await collections.conversations.updateOne(
+			{ _id: conversationId },
+			{
+				$set: {
+					folderUndos: Array.from({ length: MAX_FOLDER_UNDOS }, (_, i) => ({
+						id: `${i}`,
+						deviceId: pc.id,
+						undone: false,
+					})),
+				},
+			}
+		);
+		await recordSharedFolderCall(pc.server, undoMeta("/s/a.txt"), conversationId);
+		const list = await undos(conversationId);
+		expect(list).toHaveLength(MAX_FOLDER_UNDOS);
+		expect([list?.[0].id, list?.at(-1)?.id]).toEqual(["1", ID]);
+	});
+
+	it("reaches a sub-agent's step, for its transcript", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		let round = 0;
+		const create = vi.fn(async () => ({
+			choices: [
+				{
+					message: round++
+						? { content: "done" }
+						: {
+								tool_calls: [
+									{
+										id: "call_w",
+										type: "function",
+										function: { name: "write_file", arguments: '{"path":"/s/a.txt"}' },
+									},
+								],
+							},
+					finish_reason: "stop",
+				},
+			],
+		}));
+		answer(undoMeta("/s/a.txt"));
+		const step = vi.fn();
+		await runNestedAgent(
+			{
+				label: "delegate",
+				displayName: "Sub-agent",
+				systemPrompt: "s",
+				task: "do it",
+				allowedTools: new Set(TOOLS),
+				maxIterations: 5,
+				truncateOutput: makeTruncator(1_000, 500, 200),
+				stop: stopMessages("the task"),
+				failure: failureMessages("Sub-agent"),
+				progress: { start: "start", done: "done" },
+				observer: { step },
+			},
+			{ uuid: "u", toolCallId: "c", conversationId },
+			{
+				openai: { chat: { completions: { create } } } as never,
+				completionBase: { model: "m", stream: true },
+				requestHeaders: {},
+				servers: [pc.server],
+				mapping: mappingFor(pc.server.name),
+				mcpTools: TOOLS.map((name) => ({
+					type: "function" as const,
+					function: { name, description: name, parameters: { type: "object" } },
+				})),
+				hostBuiltinTools: [],
+				toolApproval: { policy: "always-allow", approvedTools: new Set() },
+			}
+		);
+		expect(step.mock.calls[0][0].undo).toEqual({ id: ID, path: "/s/a.txt" });
+
+		const thread = [
+			{
+				role: "assistant" as const,
+				tool_calls: [
+					{
+						id: "call_w",
+						type: "function" as const,
+						function: { name: "write_file", arguments: "{}" },
+					},
+				],
+			},
+			{ role: "tool" as const, tool_call_id: "call_w", content: "Wrote" },
+		];
+		const [entry] = withUndos(buildEntries(thread), [
+			{ callId: "call_w", id: ID, path: "/s/a.txt" },
+		]);
+		expect(entry).toMatchObject({ undo: { id: ID, path: "/s/a.txt" } });
+	});
+
+	it("is put on a call made from code", async () => {
+		const conversationId = await chat();
+		const pc = await computer(true);
+		answer(undoMeta("/s/a.txt"));
+		const host = {
+			name: "host",
+			definition: { type: "function" as const, function: { name: "host" } },
+			async execute(_args: unknown, ctx: BuiltinToolContext) {
+				await ctx.nestedTools?.call("write_file", { path: "/s/a.txt" }, {
+					parentUuid: "p",
+				} as never);
+				return { resultText: "done" };
+			},
+		};
+		const updates = [];
+		for await (const event of executeToolCalls({
+			calls: [{ id: "c0", name: "host", arguments: "{}" }],
+			mapping: mappingFor(pc.server.name),
+			servers: [pc.server],
+			parseArgs: parseToolArguments,
+			toPrimitive,
+			processToolOutput: (text: string) => ({ annotated: text, sources: [] }),
+			elicitation: { conversationId, messageId: "msg-1" },
+			builtinTools: [host as BuiltinTool],
+			toolDefinitions: [{ type: "function", function: { name: "write_file", parameters: {} } }],
+		})) {
+			if (event.type === "update") updates.push(event.update);
+		}
+		expect(results(updates).map((r) => r.undo?.id)).toContain(ID);
 	});
 });
 

@@ -2973,6 +2973,14 @@
 	"chat.tool.size_mb": "{value} MB",
 	"chat.tool.spawned": "Avviata",
 	"chat.tool.spawning": "Avvio in corso",
+	"chat.file_undo.replaced": "Sostituito {name}",
+	"chat.file_undo.button": "Annulla",
+	"chat.file_undo.done": "Annullato: è tornata la versione precedente",
+	"chat.file_undo.offline": "Il computer non è raggiungibile. Controlla che sia acceso e riprova.",
+	"chat.file_undo.changed": "Il file è cambiato ancora, quindi non è stato annullato nulla.",
+	"chat.file_undo.gone": "La versione precedente non è più conservata.",
+	"chat.file_undo.folder": "La cartella non consente più modifiche.",
+	"chat.file_undo.failed": "Non è stato possibile annullare. Riprova.",
 	"chat.code_mode.calls": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

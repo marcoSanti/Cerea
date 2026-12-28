@@ -12,7 +12,11 @@ import {
 } from "#lib/server/textGeneration/builtinTools/nestedAgentCallLog.ts";
 import { stripLoneSurrogates } from "#lib/utils/cutText.ts";
 import { UNTRUSTED_PICTURE_INTRO_START } from "#lib/server/textGeneration/untrusted.ts";
-import type { TranscriptEntry, TranscriptOutcome } from "#lib/types/SubAgentTranscript.ts";
+import type {
+	TranscriptEntry,
+	TranscriptOutcome,
+	TranscriptUndo,
+} from "#lib/types/SubAgentTranscript.ts";
 import {
 	CALL_LIMIT_PREFIX,
 	COMPACTED_NOTE,
@@ -176,6 +180,22 @@ const sizeOf = (entry: TranscriptEntry): number =>
 	entry.kind === "call"
 		? entry.label.length + entry.args.length + (entry.result?.length ?? 0)
 		: entry.text.length;
+
+/** The entries with each replacement's Undo on the call that made it. */
+export function withUndos(
+	entries: TranscriptEntry[],
+	undos: TranscriptUndo[] = []
+): TranscriptEntry[] {
+	if (undos.length === 0) return entries;
+	const left = [...undos];
+	return entries.map((entry) => {
+		if (entry.kind !== "call" || entry.outcome !== "ok") return entry;
+		const at = left.findIndex((u) => u.callId === entry.id);
+		if (at < 0) return entry;
+		const [{ id, path }] = left.splice(at, 1);
+		return { ...entry, undo: { id, path } };
+	});
+}
 
 /**
  * Keep a transcript under its cap: the oldest results' text goes first, then the oldest

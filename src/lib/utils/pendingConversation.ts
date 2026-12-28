@@ -28,6 +28,8 @@ export interface ConversationData {
 	projectDefaults?: { defaultWebSearch?: boolean };
 	plan?: PlanState;
 	prunedArtifactVersions?: string[];
+	/** The file replacements of this chat already undone. */
+	undoneChanges?: string[];
 	archivedSubAgents?: string[];
 	deletedSubAgents?: string[];
 	/** Bases attached to this conversation, resolved to names for the composer. */

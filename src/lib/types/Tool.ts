@@ -11,6 +11,14 @@ export interface ToolCall {
 	toolId?: string;
 }
 
+/** A file of the user's computer that a call replaced, which the chat offers to put back. */
+export interface FileUndo {
+	/** The id of the copy the computer keeps. */
+	id: string;
+	/** The file's absolute path on that computer. */
+	path: string;
+}
+
 export interface ToolResultSuccess {
 	status: ToolResultStatus.Success;
 	call: ToolCall;
@@ -20,6 +28,8 @@ export interface ToolResultSuccess {
 	external?: boolean;
 	/** The MCP App page the tool linked to (ADR: mcp-apps): a reference to the stored HTML, rendered in the card. */
 	app?: McpAppSnapshot;
+	/** The call replaced a file in a shared folder (`cerea-files`), and can be undone. */
+	undo?: FileUndo;
 }
 
 export interface ToolResultError {

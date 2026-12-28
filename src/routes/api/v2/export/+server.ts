@@ -132,6 +132,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 							...conversation,
 							// Bookkeeping about the files of the user's computers, not part of the chat.
 							folderFiles: undefined,
+							folderUndos: undefined,
 							// The hidden values the gateway reported stay out of the file.
 							messages: stripRedactionValues(conversation.messages).map((message) => {
 								return {

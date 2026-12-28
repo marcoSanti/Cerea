@@ -189,7 +189,12 @@ function createCardState(
 		step(step) {
 			const at = stepIndex.get(step.id);
 			const { label } = describeCall(step.name, step.arguments);
-			const entry: SubAgentStep = { tool: step.name, label, outcome: step.outcome };
+			const entry: SubAgentStep = {
+				tool: step.name,
+				label,
+				outcome: step.outcome,
+				...(step.undo ? { undo: step.undo } : {}),
+			};
 			if (at !== undefined && steps[at]) steps[at] = entry;
 			else steps.push(entry);
 			if (step.outcome === "ok" && step.name === WEB_FETCH_TOOL_NAME) {
@@ -360,7 +365,13 @@ async function runSubAgent(
 		maxIterations: SUBAGENT_MAX_ROUNDS,
 		maxCalls: SUBAGENT_MAX_CALLS,
 		deadlineMs: SUBAGENT_TIMEOUT_MS,
-		observer: card.observer,
+		observer: {
+			...card.observer,
+			step: (step) => {
+				card.observer.step?.(step);
+				if (step.undo) transcript.undo(step.id, step.undo);
+			},
+		},
 		truncateOutput: makeTruncator(12_000, 8_000, 3_000),
 		stop: stopMessages("the task"),
 		failure: failureMessages(params.displayName),
