@@ -8,7 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **`galopin launch vibe` offers your own Mistral models.** On a computer paired with Vibe that keeps Vibe's own providers, Vibe started in a terminal now lists the models of your Mistral account next to the gateway's, each marked **(your Mistral account)**, and its web search is on unless you turned that off. They use the Mistral sign-in in the computer's system keyring and are billed to that account. Vibe still starts on the gateway's model. Update galopin (with the desktop app, update the app).
-- **galopin no longer replaces the `claude`, `goose`, `opencode` and `vibe` commands.** `galopin setup TOOL --default` and the desktop app's switch **Use it through this computer's pairing by default** are gone; start a tool with `galopin launch TOOL`, the `TOOL-galopin` command or the app's **Launch**. If you used it, it keeps working until you run `galopin setup TOOL --remove` (or press **Remove** in the desktop app) and take the `galopin-shims` line out of your shell profile. `galopin setup goose --desktop --default` is unchanged.
+- **galopin no longer replaces the `claude`, `goose`, `opencode` and `vibe` commands.** `galopin setup TOOL --default` and the desktop app's switch **Use it through this computer's pairing by default** are gone; start a tool with `galopin launch TOOL`, the `TOOL-galopin` command or the app's **Launch**. If you used it, take the `galopin-shims` line out of your shell profile: until then it keeps working. To delete the files too, run `galopin setup TOOL --remove`, or press **Remove** next to the tool in the desktop app if you had switched it on there. `galopin setup goose --desktop --default` is unchanged.
 
 ## v0.104.0 — 2026-12-28
 

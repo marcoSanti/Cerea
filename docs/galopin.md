@@ -442,8 +442,8 @@ galopin setup claude --remove
 ```
 
 The tool's own command stays yours. In 0.104.0 and older, `--default` could replace it:
-`--remove` also deletes what that left, and you can then take the `galopin-shims` line out of
-your shell profile.
+to undo that, take the `galopin-shims` line out of your shell profile. `--remove` also deletes
+the files it left; those made by the desktop app's switch are removed in the app.
 `galopin setup goose --desktop` wires [your own goose app](agent-engines.md#your-own-goose).
 
 ## Removing

@@ -705,19 +705,19 @@ function renderGalopin() {
 				launch.textContent = "Launch";
 				launch.onclick = () => void run("launch", call("galopin:launch", { tool: t.tool }));
 				li.append(launch);
-				// Left by an older app's switch; the shims follow the default pairing: only its owner removes them.
-				if (t.byDefault && i.ownsDefault) {
-					const note = document.createElement("span");
-					note.className = "muted note";
-					note.textContent = `An earlier version made the ${t.tool} command start with ${i.serverName} where ${i.shimDir} is on your PATH.`;
-					const undo = document.createElement("button");
-					undo.textContent = "Remove";
-					undo.setAttribute("aria-label", `Remove the ${t.tool} command an earlier version made`);
-					undo.onclick = () =>
-						void run("remove-default", call("galopin:remove-default", { tool: t.tool }));
-					note.append(" ", undo);
-					li.append(note);
-				}
+			}
+			// Left by an older app's switch; the shims follow the default pairing: only its owner removes them.
+			if (t.byDefault && i.ownsDefault) {
+				const note = document.createElement("span");
+				note.className = "muted note";
+				note.textContent = `An earlier version made the ${t.tool} command start with ${i.serverName} where ${i.shimDir} is on your PATH.`;
+				const undo = document.createElement("button");
+				undo.textContent = "Remove";
+				undo.setAttribute("aria-label", `Remove the ${t.tool} command an earlier version made`);
+				undo.onclick = () =>
+					void run("remove-default", call("galopin:remove-default", { tool: t.tool }));
+				note.append(" ", undo);
+				li.append(note);
 			}
 			return li;
 		})

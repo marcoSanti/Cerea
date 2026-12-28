@@ -317,7 +317,7 @@ give**, each with a check or a cross and its one action, from facts the main pro
   that it needs a newer version of the app.
 
 One row per coding tool appears only when coding agents are on (Launch; a tool not found on PATH is
-greyed with no buttons; galopin's own shims are not counted as the tool). Up to 0.104.0 a switch ran
+greyed with no **Launch**; galopin's own shims are not counted as the tool). Up to 0.104.0 a switch ran
 `setup TOOL --default`, which replaced the tool's own command; where it left a shim, the row says so and
 offers **Remove** (`setup TOOL --remove`). A collapsed
 Advanced holds the version and the log, de-duplicated so a repeated line shows once with a count,

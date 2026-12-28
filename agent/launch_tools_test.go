@@ -258,6 +258,9 @@ func TestLaunchVibeOffersTheUsersOwnMistralModels(t *testing.T) {
 			if got := strings.Contains(r.stderrBuf.String(), "(your Mistral account)"); got != c.own {
 				t.Errorf("billing line = %v, want %v:\n%s", got, c.own, r.stderrBuf.String())
 			}
+			if got := strings.Contains(r.stderrBuf.String(), "and Vibe's web search use the Mistral sign-in"); got != c.search {
+				t.Errorf("web search in the billing line = %v, want %v", got, c.search)
+			}
 			search := searchOff
 			if c.search {
 				search = searchOn

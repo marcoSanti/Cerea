@@ -37,7 +37,7 @@ export function setupRefusal(s: Store, p: Profile | undefined): string | undefin
 	if (!p) return "Choose a server first.";
 	if (p.defaultGalopin) return undefined;
 	const owner = s.profiles.find((x) => x.defaultGalopin)?.name;
-	return `Coding tools started by default use the pairing of ${owner ?? "galopin's own setup"}, not ${p.name}'s. Switch to that profile to change them.`;
+	return `Coding tools started by default use the pairing of ${owner ?? "galopin's own setup"}, not ${p.name}'s. Switch to that profile to remove them.`;
 }
 
 /** What a galopin action says when the profile is not paired for its own server. */
