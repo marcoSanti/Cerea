@@ -17,13 +17,13 @@ import (
 // files.push and files.pull (PROTOCOL.md §9.3, ADR 0152): a file moves between the workspace and
 // Cerea over HTTPS on Cerea's own origin with a ticket Cerea minted, not as base64 on the link.
 //
-//   - files.push reads the file under the files policy, confinement and deny list (the read side of
+//   - files.push reads the file under the confinement and deny list (the read side of
 //     files.download), refuses a secret file, uploads it (tus, resumable) and answers what it read.
 //   - files.pull downloads (Range, resumable), checks the sha256 Cerea named, and writes with
-//     files.write's confinement, word for word, behind the fileWrite policy, only while the file is
+//     files.write's confinement, word for word, only while the file is
 //     still at ifRevision (conflict with details.revision otherwise). Up to 50 MiB.
 //
-// Approval is the policy gate, like every file op: there is no per-call card. Each attempt that
+// There is no per-call card, like every file op. Each attempt that
 // reaches a workspace is one audit line: the op, path, size and outcome, never a byte or the ticket.
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -34,14 +34,6 @@ func (mc *machine) AttachTransfer(origin, machineID string, httpClient *http.Cli
 }
 
 func (mc *machine) opFilesTransfer(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
-	if !mc.pol.FilesAllowed() {
-		mc.audit.refusal(op, "files off by machine policy")
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to move files here")
-	}
-	if op == "files.pull" && !mc.pol.FileWriteAllowed() {
-		mc.audit.refusal(op, "file write denied by machine policy")
-		return nil, opErrf("forbidden", "file saving is off on this machine: run `galopin policy set --allow-file-write` (or re-enroll without --no-file-write) to receive files here")
-	}
 	var a struct {
 		WorkspaceID string          `json:"workspaceId"`
 		Path        string          `json:"path"`

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,17 +17,17 @@ Usage:
   galopin policy show [--creds PATH] [--state-dir PATH]
   galopin policy set [options] [--creds PATH] [--state-dir PATH]
 
-'set' may only TIGHTEN the policy (it also lifts denies and re-allows file saving, below): turn files, file writes, the terminal, command
+'set' may only TIGHTEN the policy (it also lifts denies, below): turn the terminal, command
 shell, agent tools or Vibe's web search off, lower maxTerminals, or add to the file deny list. This file is
 never writable over the link (PROTOCOL.md §4); the local CLI keeps that
-same one-way shape, so loosening anything back — files, terminal or
-command shell or file writes back on, a higher maxTerminals, dropping a deny entry —
+same one-way shape, so loosening anything back — terminal or
+command shell back on, a higher maxTerminals, dropping a deny entry —
 refuses and names the 'enroll' re-run that does it instead.
 
-  --no-files          Turn the /code explorer off.
-  --no-file-write     Stop the /code editor from saving files here.
-  --allow-file-write  Let the /code editor save files here again (the default
-                      on a fresh enroll; needs files on).
+  --no-files, --no-file-write, --allow-file-write
+                      Do nothing (accepted so that old commands still run): you
+                      can always browse and edit this computer's workspaces
+                      from Cerea.
   --no-terminal       Turn the terminal off.
   --no-command-shell  Refuse every command whose template expands shell,
                       and every command whose shell is unknown.
@@ -124,8 +125,11 @@ func runPolicyShow(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(filesPolicySummary(pol))
-	fmt.Println(fileWritePolicySummary(pol))
+	if creds != nil && creds.Mode == modeConnectors {
+		fmt.Println("Files: this computer only serves connectors, so Cerea cannot browse folders on it.")
+	} else {
+		fmt.Println(filesPolicySummary(pol))
+	}
 	fmt.Println(terminalPolicySummary(pol))
 	fmt.Println(commandShellPolicySummary(pol))
 	fmt.Println(agentToolsPolicySummary(pol))
@@ -145,9 +149,9 @@ func runPolicyShow(args []string) error {
 func runPolicySet(args []string) error {
 	fs := flagSetWithHelp("policy set", policyUsage)
 	var credsPath, stateDir string
-	noFiles := fs.Bool("no-files", false, "")
-	noFileWrite := fs.Bool("no-file-write", false, "")
-	allowFileWrite := fs.Bool("allow-file-write", false, "")
+	for _, name := range retiredFileFlags {
+		fs.Bool(name, false, "")
+	}
 	noTerminal := fs.Bool("no-terminal", false, "")
 	noCommandShell := fs.Bool("no-command-shell", false, "")
 	noAgentTools := fs.Bool("no-agent-tools", false, "")
@@ -188,24 +192,6 @@ func runPolicySet(args []string) error {
 	}
 
 	changed := false
-	if *noFileWrite && *allowFileWrite {
-		return fmt.Errorf("policy set: --no-file-write and --allow-file-write contradict each other")
-	}
-	if *allowFileWrite {
-		if *noFiles || !pol.FilesAllowed() {
-			return fmt.Errorf("policy set: file saving needs the explorer on; re-enroll without --no-files first")
-		}
-		pol.FileWrite = policy.FileWriteAllowed
-		changed = true
-	}
-	if *noFileWrite {
-		pol.FileWrite = policy.FileWriteDenied
-		changed = true
-	}
-	if *noFiles {
-		pol.Files = policy.FilesOff
-		changed = true
-	}
 	if *noTerminal {
 		pol.Terminal = policy.TerminalDenied
 		changed = true
@@ -240,6 +226,12 @@ func runPolicySet(args []string) error {
 	}
 	if *noAutoAccept {
 		fmt.Fprintln(os.Stderr, "warning: --no-auto-accept does nothing any more: auto-accept was replaced by the Deny / Ask / Allow selector, and there is no machine setting for it to turn off.")
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	retiredFiles := retiredFileFlagNotice(set)
+	if retiredFiles != "" {
+		fmt.Fprintln(os.Stderr, "warning: "+retiredFiles)
 	}
 	for _, n := range retiredFlagNotices(limits, permMax, permRules) {
 		fmt.Fprintln(os.Stderr, "warning: "+n)
@@ -302,6 +294,9 @@ func runPolicySet(args []string) error {
 		pol.FileDeny = append(pol.FileDeny, fileDeny...)
 		changed = true
 	}
+	if !changed && retiredFiles != "" {
+		return nil
+	}
 	if !changed {
 		return fmt.Errorf("policy set: nothing to change (see 'galopin policy set -h')")
 	}
@@ -309,7 +304,6 @@ func runPolicySet(args []string) error {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
-	fmt.Fprintln(os.Stderr, fileWritePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))

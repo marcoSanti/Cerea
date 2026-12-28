@@ -420,13 +420,12 @@ Cerea repository root.
 
 ## Machine powers: files and a terminal (PROTOCOL.md §9)
 
-Two more things `/code` can do on an enrolled machine, each behind its own
-veto that only `enroll` can loosen:
+Two more things `/code` can do on an enrolled machine:
 
-- **Files**, read-only, confined to each workspace: on by default
-  (`enroll --no-files` turns it off), with a secret deny list (`.env`,
-  private keys, credentials files — `--file-deny GLOB` extends it,
-  `--no-default-file-deny` drops the defaults). The same gate and deny list cover
+- **Files**, confined to each workspace: the computer's user can always browse
+  and edit them from Cerea (there is no setting for it), with a secret deny list
+  (private keys, credentials files; `.env` files are not on it — `--file-deny GLOB`
+  extends it, `--no-default-file-deny` drops the defaults). The deny list and confinement cover
   **search**: `files.find` (quick open) and `files.grep` (search in files) look
   only at files git does not ignore (`git ls-files -co --exclude-standard`, or,
   outside a git work tree, a walk that reads each `.gitignore`), never at
@@ -438,8 +437,8 @@ veto that only `enroll` can loosen:
   ticks while none is held. Both show in the hello as `fileSearch` and `fileWatch`.
   **The small git panel** (`git.status`, `git.diff`, `git.stage`, `git.unstage`, `git.commit`,
   `git.branch`; hello capability `git`) runs the computer's own `git` in the workspace folder (it
-  must be the top of its work tree), never a shell and never a remote. Reading needs `files`;
-  stage, unstage, commit and branch create/switch need `fileWrite` too, and each is one audit line
+  must be the top of its work tree), never a shell and never a remote.
+  Stage, unstage, commit and branch create/switch are each one audit line
   (op and outcome, no path or message). A commit uses the computer's own git identity and runs the repository's hooks
   like a terminal commit (stdin closed, stopped after 120 s, output returned); a deny-listed file is left out of the status and refused everywhere.
 - **What the agent may do without asking** has two parts: a per-session
@@ -582,14 +581,12 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
 has no limits of its own, the local deny, the safe directories, and any note a
 retired field owes (limits in `policy.json` that are ignored).
 `galopin policy set` can locally **tighten** it without a full re-enroll —
-turn files, file writes or the terminal off, lower `--max-terminals`, add a
+turn the terminal off, lower `--max-terminals`, add a
 local `--deny CLASS` (and `--no-deny CLASS` to lift one), remove a safe
 directory with `--no-safe-dir PATH`, or add a `--file-deny` entry — but never
-loosen the rest back (the exceptions are `--no-deny CLASS` and
-`--allow-file-write`, which turns the editor back on); loosening always requires `enroll` again, since the
-policy is never writable over the link (§4). The **file editor is on by default**
-(`enroll --no-file-write` turns it off; `enroll --allow-file-write` is accepted and
-restates the default).
+loosen the rest back (the exception is `--no-deny CLASS`); loosening always requires `enroll` again, since the
+policy is never writable over the link (§4). `--no-files`, `--no-file-write` and
+`--allow-file-write` are still accepted so that old commands run, and do nothing.
 
 ## The browser: `galopin browser`
 

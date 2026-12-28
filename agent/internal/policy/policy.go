@@ -43,21 +43,11 @@ type Policy struct {
 	// NoVibeSearch (`--no-vibe-search`) keeps Vibe's web search off although its own
 	// providers are kept. It has no effect on anything else.
 	NoVibeSearch bool `json:"noVibeSearch,omitempty"`
-	// Files is the /code explorer's read access to workspace files: "read"
-	// (the default, confined and redacted) or "off" (`enroll --no-files`).
-	Files string `json:"files,omitempty"`
 	// FileDeny adds globs to the default secret deny list (`--file-deny`).
 	FileDeny []string `json:"fileDeny,omitempty"`
 	// NoDefaultFileDeny drops the default deny list (`--no-default-file-deny`),
 	// leaving only FileDeny.
 	NoDefaultFileDeny bool `json:"noDefaultFileDeny,omitempty"`
-	// FileWrite gates files.write, the /code editor's save (PROTOCOL.md §9.3):
-	// "allowed" or "denied". A fresh enroll allows it (ADR 0107; `enroll
-	// --no-file-write` turns it off); a policy.json without the field reads
-	// denied. A write lands on disk with no model and no permission rule in
-	// the way, but only the owner's own enroll or local `galopin policy set
-	// --allow-file-write` / `--no-file-write` can change it.
-	FileWrite string `json:"fileWrite,omitempty"`
 	// Terminal gates every terminal.* op: "allowed" or "denied" (the
 	// default; `enroll --allow-terminal` opens it). ADR 0090: a terminal is
 	// a remote shell with no model and no permission rules in the way, so
@@ -301,17 +291,14 @@ func (p Permission) Validate() error {
 	return nil
 }
 
-// FilesRead and FilesOff are Policy.Files's two values.
-const (
-	FilesRead = "read"
-	FilesOff  = "off"
-)
+// Older versions had two settings, "files" ("read"/"off") and "fileWrite"
+// ("allowed"/"denied"). The computer's user can now always browse and edit its
+// workspaces from Cerea: Load ignores them and the next write drops them.
+var retiredKeys = []string{"files", "fileWrite"}
 
-// FileWriteAllowed and FileWriteDenied are Policy.FileWrite's two values.
-const (
-	FileWriteAllowed = "allowed"
-	FileWriteDenied  = "denied"
-)
+// FileSwitchesIgnoredNotice is what loading a policy.json that still turns the
+// file browser or saving off owes the owner.
+const FileSwitchesIgnoredNotice = "policy.json turns file browsing or saving off: that is ignored now, and you can always browse and edit this computer's workspaces from Cerea."
 
 // TerminalAllowed and TerminalDenied are Policy.Terminal's two values.
 const (
@@ -336,14 +323,6 @@ var DefaultFileDeny = []string{
 	".netrc", ".npmrc", ".pypirc", ".git-credentials",
 	".aws/credentials", ".docker/config.json", "*.tfstate", "secrets.y*ml",
 }
-
-// FilesAllowed reports whether the explorer may read this machine's
-// workspace files at all.
-func (p Policy) FilesAllowed() bool { return p.Files != FilesOff }
-
-// FileWriteAllowed reports whether the /code editor may save files on this
-// machine. A policy with no value reads denied; a fresh enroll sets allowed.
-func (p Policy) FileWriteAllowed() bool { return p.FileWrite == FileWriteAllowed }
 
 // TerminalAllowed reports whether this machine permits terminal.* ops at
 // all. Default denied: an owner opts in with `enroll --allow-terminal`.
@@ -449,8 +428,6 @@ func Default() Policy {
 	return Policy{
 		Permission:          Permission{},
 		AllowFreeModels:     false,
-		Files:               FilesRead,
-		FileWrite:           FileWriteDenied,
 		Terminal:            TerminalDenied,
 		CommandShell:        TerminalDenied,
 		AgentTools:          TerminalAllowed,
@@ -479,11 +456,12 @@ func Load(path string) (Policy, error) {
 	}
 	// Retired limits, ceilings and rules are dropped and reported (ADR 0109).
 	p.Permission.Normalize()
-	if p.Files == "" {
-		p.Files = FilesRead
+	var retired struct {
+		Files     any `json:"files"`
+		FileWrite any `json:"fileWrite"`
 	}
-	if p.FileWrite == "" {
-		p.FileWrite = FileWriteDenied
+	if json.Unmarshal(body, &retired) == nil && (retired.Files == "off" || retired.FileWrite == "denied") {
+		p.Permission.Notices = append(p.Permission.Notices, FileSwitchesIgnoredNotice)
 	}
 	if p.Terminal == "" {
 		p.Terminal = TerminalDenied
@@ -537,6 +515,9 @@ func SaveKeepingUnknown(path string, p Policy) error {
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeOf(p)) {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		delete(old, name)
+	}
+	for _, name := range retiredKeys {
 		delete(old, name)
 	}
 	for name, value := range old {

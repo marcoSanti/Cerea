@@ -167,7 +167,7 @@ func pullArgs(wsID, path, ticket, sum string, size int, ifRev any) json.RawMessa
 
 func TestFilesPushUploadsAndAnswersWhatItRead(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	pol := policy.Default() // read side: no fileWrite needed
+	pol := policy.Default()
 	mc, wsID, dir, auditPath := transferMachine(t, pol, f)
 	body := bytes.Repeat([]byte("0123456789"), 1_000_000) // 10 MB: three PATCHes
 	if err := os.WriteFile(filepath.Join(dir, "big.bin"), body, 0o644); err != nil {
@@ -253,12 +253,12 @@ func TestFilesPushRefusals(t *testing.T) {
 		t.Errorf("the audit log holds a ticket: %s", log)
 	}
 
-	// Files off by policy.
-	off := policy.Default()
-	off.Files = policy.FilesOff
-	mc2, ws2, _, _ := transferMachine(t, off, f)
-	if _, operr := mc2.Handle(ctx, "files.push", pushArgs(ws2, "main.go", f.ticket, 0)); operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "--no-files") {
-		t.Errorf("files off = %+v", operr)
+	// An old policy.json that turned the file browser off changes nothing.
+	mc2, ws2, dir2, _ := transferMachine(t, oldOffPolicy(t), f)
+	_ = os.WriteFile(filepath.Join(dir2, "a.txt"), []byte("abc"), 0o644)
+	f.data, f.done = nil, false
+	if _, operr := mc2.Handle(ctx, "files.push", pushArgs(ws2, "a.txt", f.ticket, 0)); operr != nil {
+		t.Errorf("push = %+v, want it allowed", operr)
 	}
 }
 
@@ -272,15 +272,9 @@ func TestFilesPushHashMismatchFromCerea(t *testing.T) {
 	}
 }
 
-func fileWritePolicy() policy.Policy {
-	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
-	return pol
-}
-
 func TestFilesPullWritesChecksAndConfines(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, auditPath := transferMachine(t, fileWritePolicy(), f)
+	mc, wsID, dir, auditPath := transferMachine(t, policy.Default(), f)
 	ctx := context.Background()
 	f.blob = bytes.Repeat([]byte("xyz"), 700_000) // 2.1 MB, over files.write's 1 MiB
 	sum := sumHex(f.blob)
@@ -335,7 +329,7 @@ func TestFilesPullWritesChecksAndConfines(t *testing.T) {
 
 func TestFilesPullHashMismatchWritesNothing(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, _ := transferMachine(t, fileWritePolicy(), f)
+	mc, wsID, dir, _ := transferMachine(t, policy.Default(), f)
 	f.blob = []byte("what Cerea sends")
 	_, operr := mc.Handle(context.Background(), "files.pull", pullArgs(wsID, "m.txt", f.ticket, sumHex([]byte("something else")), len(f.blob), nil))
 	if operr == nil || operr.Code != "backend" {
@@ -355,7 +349,7 @@ func TestFilesPullHashMismatchWritesNothing(t *testing.T) {
 func TestFilesPullResumesWithRange(t *testing.T) {
 	f := newFakeTransferCerea(t)
 	f.cutFirstAt = 5000
-	mc, wsID, dir, _ := transferMachine(t, fileWritePolicy(), f)
+	mc, wsID, dir, _ := transferMachine(t, policy.Default(), f)
 	f.blob = bytes.Repeat([]byte("q"), 20_000)
 	if _, operr := mc.Handle(context.Background(), "files.pull", pullArgs(wsID, "r.bin", f.ticket, sumHex(f.blob), len(f.blob), nil)); operr != nil {
 		t.Fatalf("files.pull: %+v", operr)
@@ -371,7 +365,7 @@ func TestFilesPullResumesWithRange(t *testing.T) {
 
 func TestFilesPullRefusals(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, _ := transferMachine(t, fileWritePolicy(), f)
+	mc, wsID, dir, _ := transferMachine(t, policy.Default(), f)
 	ctx := context.Background()
 	f.blob = []byte("data")
 	sum := sumHex(f.blob)
@@ -417,15 +411,18 @@ func TestFilesPullRefusals(t *testing.T) {
 	if _, operr := mc.Handle(ctx, "files.pull", pullArgs(wsID, "a.txt", "ctk_wrong", sum, 4, nil)); operr == nil || operr.Code != "forbidden" {
 		t.Errorf("refused ticket = %+v, want forbidden", operr)
 	}
-	// Without the fileWrite policy a pull is refused outright, a push is not.
-	mc2, ws2, _, _ := transferMachine(t, policy.Default(), f)
-	if _, operr := mc2.Handle(ctx, "files.pull", pullArgs(ws2, "a.txt", f.ticket, sum, 4, nil)); operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "allow-file-write") {
-		t.Errorf("pull without fileWrite = %+v", operr)
+	// An old policy.json that denied saving changes nothing: the pull lands.
+	mc2, ws2, dir2, _ := transferMachine(t, oldOffPolicy(t), f)
+	if _, operr := mc2.Handle(ctx, "files.pull", pullArgs(ws2, "a.txt", f.ticket, sum, 4, nil)); operr != nil {
+		t.Errorf("pull = %+v, want it allowed", operr)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir2, "a.txt")); string(got) != "data" {
+		t.Errorf("a.txt = %q", got)
 	}
 }
 
 func TestFilesTransferWithoutOrigin(t *testing.T) {
-	mc, wsID, _, _ := writeMachine(t, fileWritePolicy())
+	mc, wsID, _, _ := writeMachine(t, policy.Default())
 	if _, operr := mc.Handle(context.Background(), "files.push", pushArgs(wsID, "main.go", "ctk_x", 0)); operr == nil || operr.Code != "unavailable" {
 		t.Errorf("no origin = %+v, want unavailable", operr)
 	}
@@ -436,7 +433,7 @@ func TestFilesTransferWithoutOrigin(t *testing.T) {
 // revision) as much as a write that landed.
 func TestFilesPullEveryAttemptIsOneAuditLine(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, auditPath := transferMachine(t, fileWritePolicy(), f)
+	mc, wsID, dir, auditPath := transferMachine(t, policy.Default(), f)
 	ctx := context.Background()
 	f.blob = []byte("data")
 	sum := sumHex(f.blob)

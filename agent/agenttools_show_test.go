@@ -190,13 +190,12 @@ func TestShowUserTextLimitIsExact(t *testing.T) {
 	}
 }
 
-func TestShowUserRefusesWhenFilesPolicyIsOff(t *testing.T) {
-	pol := policy.Default()
-	pol.Files = policy.FilesOff
-	at, tc, root := showRig(t, permrules.Allow, pol)
+func TestShowUserAllowedWithAnOldOffPolicy(t *testing.T) {
+	at, tc, root := showRig(t, permrules.Allow, oldOffPolicy(t))
 	writeSized(t, filepath.Join(root, "p.html"), 5)
-	_, err := at.showUser(context.Background(), tc, showCall(`{"path":"p.html"}`))
-	showRefusedWith(t, err, "file browser off")
+	if _, err := at.showUser(context.Background(), tc, showCall(`{"path":"p.html"}`)); err != nil {
+		t.Errorf("show_user = %v, want it allowed", err)
+	}
 }
 
 func TestShowUserRateLimit(t *testing.T) {

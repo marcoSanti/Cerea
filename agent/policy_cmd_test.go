@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,101 +183,77 @@ func TestAgentToolsDirFollowsPolicy(t *testing.T) {
 	}
 }
 
-// fileWrite is tighten-only like the terminal: `policy set --no-file-write`
-// turns it off and `--allow-file-write` turns it back on.
-func TestPolicySetTightensFileWrite(t *testing.T) {
+// The retired file options stay accepted, change nothing and say so once.
+func TestPolicySetRetiredFileFlagsDoNothing(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, policyFileName)
-	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
-	if err := policy.Save(path, pol); err != nil {
+	old := []byte(`{"permission":{},"files":"off","fileWrite":"denied"}`)
+	if err := os.WriteFile(path, old, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := runPolicySet([]string{"--state-dir", dir, "--no-file-write"}); err != nil {
-		t.Fatalf("--no-file-write: %v", err)
-	}
-	got, err := policy.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.FileWriteAllowed() {
-		t.Error("file writes should now be denied")
-	}
-	// --allow-file-write is the one loosening policy set accepts (ADR 0107).
-	if err := runPolicySet([]string{"--state-dir", dir, "--allow-file-write"}); err != nil {
-		t.Fatalf("--allow-file-write: %v", err)
-	}
-	if got, _ = policy.Load(path); !got.FileWriteAllowed() {
-		t.Error("--allow-file-write should turn file writes back on")
-	}
-	if err := runPolicySet([]string{"--state-dir", dir, "--allow-file-write", "--no-file-write"}); err == nil {
-		t.Fatal("contradicting flags must be refused")
-	}
-}
-
-func TestDefaultPolicyDeniesFileWrite(t *testing.T) {
-	if policy.Default().FileWriteAllowed() {
-		t.Fatal("the default policy must deny file writes")
-	}
-	// A policy.json from before the field: denied.
-	path := filepath.Join(t.TempDir(), policyFileName)
-	if err := os.WriteFile(path, []byte(`{"permission":{},"workspaceRoots":[],"allowFreeModels":false,"terminal":"allowed"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	pol, err := policy.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pol.FileWriteAllowed() {
-		t.Fatal("a policy file without fileWrite must deny file writes")
-	}
-}
-
-func TestEnrollAllowFileWrite(t *testing.T) {
-	for _, tc := range []struct {
-		args []string
-		want bool
-	}{
-		// On by default (ADR 0107); --allow-file-write only restates it.
-		{nil, true},
-		{[]string{"--allow-file-write"}, true},
-		{[]string{"--no-file-write"}, false},
-		// Nothing to save from without the explorer.
-		{[]string{"--allow-file-write", "--no-files"}, false},
+	for _, args := range [][]string{
+		{"--no-files"}, {"--no-file-write"}, {"--allow-file-write"}, {"--no-files=false"},
+		{"--no-file-write", "--allow-file-write"},
 	} {
-		opts := enrollOptions{}
-		fs, _ := newEnrollFlagSet(&opts)
-		if err := fs.Parse(tc.args); err != nil {
+		var err error
+		out := captureStderr(t, func() { err = runPolicySet(append([]string{"--state-dir", dir}, args...)) })
+		if err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+		if strings.Count(out, "\n") != 1 || !strings.Contains(out, "nothing any more") {
+			t.Errorf("%v: stderr = %q, want one notice", args, out)
+		}
+		if got, _ := os.ReadFile(path); !bytes.Equal(got, old) {
+			t.Errorf("%v rewrote policy.json: %s", args, got)
+		}
+	}
+}
+
+func TestEnrollRetiredFileFlagsDoNothing(t *testing.T) {
+	srv := fakeEnrollServer(t)
+	for _, args := range [][]string{
+		{"--no-files"}, {"--no-file-write"}, {"--allow-file-write"}, {"--no-files=false"},
+		{"--no-files", "--no-file-write", "--allow-file-write"},
+	} {
+		creds := filepath.Join(t.TempDir(), "credentials.json")
+		var err error
+		out := captureStderr(t, func() { err = runEnroll(enrollArgs(srv.URL, creds, args...)) })
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if strings.Count(out, "nothing any more") != 1 {
+			t.Errorf("%v: stderr = %q, want one notice", args, out)
+		}
+		raw, _ := os.ReadFile(policyPathFor(creds))
+		if strings.Contains(string(raw), `"files"`) || strings.Contains(string(raw), `"fileWrite"`) {
+			t.Errorf("%v: policy.json = %s", args, raw)
+		}
+	}
+}
+
+// An old policy.json loads, is reported once, and loses the two keys at the next write.
+func TestOldFileSettingsAreIgnoredAndDropped(t *testing.T) {
+	for _, save := range []func(string, policy.Policy) error{policy.Save, policy.SaveKeepingUnknown} {
+		path := filepath.Join(t.TempDir(), policyFileName)
+		if err := os.WriteFile(path, []byte(`{"permission":{},"files":"off","fileWrite":"denied"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		pol, err := enrollPolicy(&opts)
+		pol, err := policy.Load(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if pol.FileWriteAllowed() != tc.want {
-			t.Errorf("enroll %v: fileWrite = %q, want allowed=%v", tc.args, pol.FileWrite, tc.want)
+		if n := pol.Permission.Notices; len(n) != 1 || n[0] != policy.FileSwitchesIgnoredNotice {
+			t.Errorf("notices = %v", n)
 		}
-	}
-}
-
-// `policy set --allow-file-write` re-enables saving, but never with the
-// explorer off: there is nothing to save from.
-func TestPolicySetAllowFileWriteNeedsFiles(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, policyFileName)
-	pol := policy.Default()
-	pol.Files = policy.FilesOff
-	if err := policy.Save(path, pol); err != nil {
-		t.Fatal(err)
-	}
-	if err := runPolicySet([]string{"--state-dir", dir, "--allow-file-write"}); err == nil {
-		t.Fatal("--allow-file-write with files off must be refused")
-	}
-	got, err := policy.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.FileWriteAllowed() {
-		t.Error("file writes must stay denied")
+		if err := save(path, pol); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := os.ReadFile(path)
+		if strings.Contains(string(raw), `"files"`) || strings.Contains(string(raw), `"fileWrite"`) {
+			t.Errorf("policy.json = %s", raw)
+		}
+		if again, _ := policy.Load(path); len(again.Permission.Notices) != 0 {
+			t.Errorf("notices after the rewrite = %v", again.Permission.Notices)
+		}
 	}
 }

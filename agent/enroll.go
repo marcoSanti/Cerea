@@ -167,21 +167,14 @@ Usage:
   --workspace-root PATH  Confine workspace.create to this path or below
                (repeatable; default unrestricted). Every occurrence is
                recorded; 'run' refuses a workspace outside all of them.
-  --no-files   Keep the /code explorer out of this machine's workspace files
-               (default: read-only browsing, confined to each workspace, with
-               secrets such as .env and private keys redacted).
+  Files        You can always browse and edit this computer's workspaces from
+               Cerea (confined to each workspace; private keys and credentials
+               files are hidden and never written).
   --file-deny GLOB  Also redact files matching GLOB (repeatable; a name like
                "*.secret", or a path tail like "config/prod.yml").
   --no-default-file-deny  Drop the built-in secret deny list, keeping only
                --file-deny's. The list prevents accidental exposure; it is
                not a boundary against the agent, which can read any file.
-  --no-file-write  Keep the /code file browser read-only on this machine
-               (default: it can open and save text files in the workspaces).
-               A save replaces the file atomically and only if it did not
-               change on disk since it was opened; files on the deny list
-               are never written. --allow-file-write is accepted and does
-               nothing (the default); 'galopin policy set --no-file-write'
-               and '--allow-file-write' switch it later.
   --no-terminal  Keep the /code panel from opening a real shell on this
                machine (default: terminals ALLOWED, which means anyone who
                controls your Cerea session can run commands as you here —
@@ -272,11 +265,8 @@ type enrollOptions struct {
 	permissionRules        []string
 	safeDirs               []string
 	noSafeDirs             bool
-	noFiles                bool
 	fileDeny               []string
 	noDefaultFileDeny      bool
-	allowFileWrite         bool
-	noFileWrite            bool
 	workspaceRoots         []string
 	allowTerminal          bool
 	allowCommandShell      bool
@@ -358,11 +348,13 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.Var(stringListFlag{&opts.workspaceRoots}, "workspace-root", "")
 	// Retired: still parsed so that an old pasted command enrolls, and ignored.
 	fs.Bool("allow-free-models", false, "")
-	fs.BoolVar(&opts.noFiles, "no-files", false, "")
 	fs.Var(stringListFlag{&opts.fileDeny}, "file-deny", "")
 	fs.BoolVar(&opts.noDefaultFileDeny, "no-default-file-deny", false, "")
-	fs.BoolVar(&opts.allowFileWrite, "allow-file-write", false, "")
-	fs.BoolVar(&opts.noFileWrite, "no-file-write", false, "")
+	// Retired: the computer's user can always browse and edit its workspaces.
+	// Accepted so that an older pasted command enrolls, and ignored.
+	for _, name := range retiredFileFlags {
+		fs.Bool(name, false, "")
+	}
 	// Terminals, the command shell and background subagents are on by default;
 	// the --allow-* spellings stay accepted (they now restate the default) so a
 	// command printed by an older panel still enrolls, and --no-* turns each off.
@@ -425,6 +417,9 @@ func runEnroll(args []string) error {
 	// Here and not in enrollPolicy, which runs twice.
 	if set["allow-free-models"] {
 		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing"+keepOwnProvidersHint(opts.engine))
+	}
+	if n := retiredFileFlagNotice(set); n != "" {
+		fmt.Fprintln(os.Stderr, "warning: "+n)
 	}
 	// A bad permission flag fails now, not after the person has signed in.
 	if _, err := enrollPolicy(&opts); err != nil {
@@ -1043,7 +1038,6 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
-	fmt.Fprintln(os.Stderr, fileWritePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))
@@ -1378,30 +1372,19 @@ func confirmOverwrite(output, creds string, yes bool) error {
 	return nil
 }
 
-// filesPolicySummary says, in plain words, what the explorer may see.
+// filesPolicySummary says, in plain words, that the workspaces can be browsed
+// and edited from Cerea, and what stays hidden.
 func filesPolicySummary(pol policy.Policy) string {
-	if !pol.FilesAllowed() {
-		return "Files: OFF — the /code explorer cannot browse this machine's workspaces."
-	}
-	redacted := "the default secret list (.env, private keys, credentials files)"
+	hidden := "the default secret list (private keys, credentials files)"
 	switch {
 	case pol.NoDefaultFileDeny && len(pol.FileDeny) == 0:
-		redacted = "nothing"
+		hidden = "nothing"
 	case pol.NoDefaultFileDeny:
-		redacted = strings.Join(pol.FileDeny, ", ")
+		hidden = strings.Join(pol.FileDeny, ", ")
 	case len(pol.FileDeny) > 0:
-		redacted += " and " + strings.Join(pol.FileDeny, ", ")
+		hidden += " and " + strings.Join(pol.FileDeny, ", ")
 	}
-	return "Files: READ-ONLY — the /code explorer can browse each workspace; redacted: " + redacted + "."
-}
-
-// fileWritePolicySummary says, in plain words, whether the /code editor may
-// save files on this machine.
-func fileWritePolicySummary(pol policy.Policy) string {
-	if !pol.FilesAllowed() || !pol.FileWriteAllowed() {
-		return "File writes: DENIED — the /code editor cannot save files on this machine."
-	}
-	return "File writes: ALLOWED — the /code editor can save text files in each workspace (not files on the deny list)."
+	return "Files: you can browse and edit this computer's workspaces from Cerea; hidden: " + hidden + "."
 }
 
 // terminalPolicySummary says, in plain words, whether a terminal is allowed
@@ -1491,11 +1474,10 @@ func keepOwnProvidersHint(engine string) string {
 
 // freshEnrollPolicy is what a machine with no policy gets from `enroll` with
 // no option, and what `galopin reset` returns it to: closed except the
-// terminal, command shell, background subagents and the file editor, which
+// terminal, command shell and background subagents, which
 // are on by default; no class limits (ADR 0109).
 func freshEnrollPolicy() policy.Policy {
 	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
 	pol.Terminal = policy.TerminalAllowed
 	pol.CommandShell = policy.TerminalAllowed
 	pol.BackgroundSubagents = policy.TerminalAllowed
@@ -1555,30 +1537,11 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	if given("no-vibe-search") {
 		pol.NoVibeSearch = opts.noVibeSearch
 	}
-	if given("no-files") && opts.noFiles {
-		pol.Files = policy.FilesOff
-	}
 	if given("file-deny") && (opts.set == nil || len(opts.fileDeny) > 0) {
 		pol.FileDeny = opts.fileDeny
 	}
 	if given("no-default-file-deny") && opts.noDefaultFileDeny {
 		pol.NoDefaultFileDeny = true
-	}
-	// The file editor is on by default; --no-file-write turns it off and
-	// --allow-file-write is the old spelling of the default.
-	switch {
-	case opts.noFileWrite:
-		pol.FileWrite = policy.FileWriteDenied
-	case opts.set == nil:
-		if !opts.noFiles {
-			pol.FileWrite = policy.FileWriteAllowed
-		}
-	case opts.set["allow-file-write"]:
-		pol.FileWrite = policy.FileWriteAllowed
-	}
-	if pol.Files == policy.FilesOff {
-		// Nothing to save from.
-		pol.FileWrite = policy.FileWriteDenied
 	}
 	if opts.set == nil {
 		if opts.allowTerminal && !opts.noTerminal {

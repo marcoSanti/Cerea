@@ -605,6 +605,17 @@ func forwardEvents(ctx context.Context, mat *sessions.Materializer, lnk *link.Li
 	}
 }
 
+// The hello's policy words for files. A computer that runs coding agents always
+// reports read and allowed (there is no setting; an older Cerea requires these
+// exact words); a connectors-only one offers no agent folders and reports off
+// and denied.
+const (
+	filesRead        = "read"
+	filesOff         = "off"
+	fileWriteAllowed = "allowed"
+	fileWriteDenied  = "denied"
+)
+
 // buildHello assembles the hello frame's payload from live backend and
 // policy state (PROTOCOL.md §5).
 func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
@@ -625,8 +636,7 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		},
 	}}
 	h.Machine = link.MachineInfo{Mode: "agent", Capabilities: map[string]bool{
-		// fileWrite: this build implements files.write; whether the owner
-		// allows it is the policy's fileWrite, reported separately.
+		// fileWrite: this build implements files.write.
 		"files": true, "fileSearch": true, "fileWatch": true, "fileWrite": true, "git": true, "fileUpload": true, "fileDownload": true, "fileDelete": true, "fileTransfer": true, "folderDownload": true, "browserStage": true, "terminal": terminal.Supported,
 		// Delegate profiles (PROTOCOL.md §6): the profiles.list/set ops, with
 		// the agent tools they are for.
@@ -683,9 +693,9 @@ func buildHelloBase(pol policy.Policy) link.Hello {
 			Permission:          permissionInfo(pol),
 			WorkspaceRoots:      roots,
 			AllowFreeModels:     pol.OutsideModelsAllowed(), // own providers count too
-			Files:               filesPolicyWord(pol),
+			Files:               filesRead,
 			FileDeny:            orEmptyStrings(pol.EffectiveFileDeny()),
-			FileWrite:           fileWritePolicyWord(pol),
+			FileWrite:           fileWriteAllowed,
 			Terminal:            terminalPolicyWord(pol),
 			MaxTerminals:        pol.EffectiveMaxTerminals(),
 			CommandShell:        commandShellPolicyWord(pol),
@@ -800,20 +810,6 @@ func rotateMachineID(stateDir string) (string, error) {
 		return "", err
 	}
 	return loadOrMintMachineID(filepath.Join(stateDir, machineIDFileName))
-}
-
-func filesPolicyWord(pol policy.Policy) string {
-	if pol.FilesAllowed() {
-		return policy.FilesRead
-	}
-	return policy.FilesOff
-}
-
-func fileWritePolicyWord(pol policy.Policy) string {
-	if pol.FileWriteAllowed() {
-		return policy.FileWriteAllowed
-	}
-	return policy.FileWriteDenied
 }
 
 func terminalPolicyWord(pol policy.Policy) string {
@@ -1027,8 +1023,8 @@ func buildConnectorsHello(pol policy.Policy) link.Hello {
 		"files": false, "fileSearch": false, "fileWatch": false, "fileWrite": false, "git": false,
 		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true, "sharedFileSave": true,
 	}}
-	h.Policy.Files = policy.FilesOff
-	h.Policy.FileWrite = policy.FileWriteDenied
+	h.Policy.Files = filesOff
+	h.Policy.FileWrite = fileWriteDenied
 	h.Policy.Terminal = policy.TerminalDenied
 	h.Policy.CommandShell = policy.TerminalDenied
 	h.Policy.AgentTools = policy.TerminalDenied

@@ -1116,6 +1116,11 @@ var reqExceptions = map[string]string{
 	"ops/git.status.req.json":                "the rig's workspace is a plain folder: the git ops refuse it by design (git_dispatch_test.go runs them on real repositories)",
 	"ops/git.diff.req.json":                  "same: a plain folder is no repository",
 	"ops/git.branch.req.json":                "same: a plain folder is no repository",
+	"ops/git.branch.req.create.json":         "same: a plain folder is no repository",
+	"ops/git.branch.req.switch.json":         "same: a plain folder is no repository",
+	"ops/git.commit.req.json":                "same: a plain folder is no repository",
+	"ops/git.stage.req.json":                 "same: a plain folder is no repository",
+	"ops/git.unstage.req.json":               "same: a plain folder is no repository",
 	"ops/workspace.archive.req.json":         "removeWorktree on a plain directory is refused by design (the rig's workspace is no worktree)",
 }
 

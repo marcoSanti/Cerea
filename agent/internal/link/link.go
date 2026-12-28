@@ -104,14 +104,14 @@ type PolicyInfo struct {
 	Permission      PermissionInfo `json:"permission"`
 	WorkspaceRoots  []string       `json:"workspaceRoots"`
 	AllowFreeModels bool           `json:"allowFreeModels"`
-	Files           string         `json:"files"`
-	FileDeny        []string       `json:"fileDeny"`
-	// FileWrite is the editor's save veto (PROTOCOL.md §9.3 files.write):
-	// "allowed" or "denied" (default). Older machines omit it, and have no
-	// files.write either.
-	FileWrite    string `json:"fileWrite,omitempty"`
-	Terminal     string `json:"terminal"`
-	MaxTerminals int    `json:"maxTerminals"`
+	// Files and FileWrite are not settings: a computer that runs coding agents
+	// always sends "read" and "allowed", a connectors-only one "off" and
+	// "denied" (PROTOCOL.md §5). An older Cerea requires these words.
+	Files        string   `json:"files"`
+	FileDeny     []string `json:"fileDeny"`
+	FileWrite    string   `json:"fileWrite,omitempty"`
+	Terminal     string   `json:"terminal"`
+	MaxTerminals int      `json:"maxTerminals"`
 	// CommandShell is the slash-command shell-expansion veto (PROTOCOL.md
 	// §6 session.command): "allowed" or "denied". While denied the machine
 	// refuses every command whose template expands shell, and every command

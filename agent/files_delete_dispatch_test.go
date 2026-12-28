@@ -16,14 +16,8 @@ func deleteArgs(wsID, path string, base *string) json.RawMessage {
 	return body
 }
 
-func allowedWrites() policy.Policy {
-	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
-	return pol
-}
-
 func TestFilesDeleteRemovesTheFileAgainstItsRevisionAndAudits(t *testing.T) {
-	mc, wsID, dir, auditPath := writeMachine(t, allowedWrites())
+	mc, wsID, dir, auditPath := writeMachine(t, policy.Default())
 	base := revisionOf(t, mc, wsID, "main.go")
 	if _, operr := mc.Handle(context.Background(), "files.delete", deleteArgs(wsID, "main.go", &base)); operr != nil {
 		t.Fatalf("files.delete: %+v", operr)
@@ -37,29 +31,22 @@ func TestFilesDeleteRemovesTheFileAgainstItsRevisionAndAudits(t *testing.T) {
 	}
 }
 
-func TestFilesDeleteIsRefusedWithoutFileWriteOrFiles(t *testing.T) {
-	mc, wsID, dir, auditPath := writeMachine(t, policy.Default()) // fileWrite denied by default
+func TestFilesDeleteAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, wsID, dir, auditPath := writeMachine(t, oldOffPolicy(t))
 	base := revisionOf(t, mc, wsID, "main.go")
-	_, operr := mc.Handle(context.Background(), "files.delete", deleteArgs(wsID, "main.go", &base))
-	if operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "allow-file-write") {
-		t.Fatalf("operr = %+v", operr)
+	if _, operr := mc.Handle(context.Background(), "files.delete", deleteArgs(wsID, "main.go", &base)); operr != nil {
+		t.Fatalf("files.delete = %+v, want it allowed", operr)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "main.go")); err != nil {
-		t.Errorf("main.go was deleted: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, "main.go")); !os.IsNotExist(err) {
+		t.Errorf("main.go still there: %v", err)
 	}
-	if log, _ := os.ReadFile(auditPath); !strings.Contains(string(log), `"op":"files.delete"`) {
-		t.Errorf("audit = %s, want the refusal", log)
-	}
-	pol := allowedWrites()
-	pol.Files = policy.FilesOff
-	mc, wsID, _, _ = writeMachine(t, pol)
-	if _, operr := mc.Handle(context.Background(), "files.delete", deleteArgs(wsID, "main.go", nil)); operr == nil || !strings.Contains(operr.Message, "--no-files") {
-		t.Errorf("files off = %+v", operr)
+	if log, _ := os.ReadFile(auditPath); !strings.Contains(string(log), `"action":"files.delete"`) {
+		t.Errorf("audit = %s, want the delete", log)
 	}
 }
 
 func TestFilesDeleteConflictDeniedOutsideAndDirectory(t *testing.T) {
-	mc, wsID, dir, _ := writeMachine(t, allowedWrites())
+	mc, wsID, dir, _ := writeMachine(t, policy.Default())
 	ctx := context.Background()
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
 		t.Fatal(err)
@@ -90,7 +77,7 @@ func TestFilesDeleteConflictDeniedOutsideAndDirectory(t *testing.T) {
 }
 
 func TestFilesDeleteNeverFollowsASymlink(t *testing.T) {
-	mc, wsID, dir, _ := writeMachine(t, allowedWrites())
+	mc, wsID, dir, _ := writeMachine(t, policy.Default())
 	outside := filepath.Join(t.TempDir(), "victim.txt")
 	_ = os.WriteFile(outside, []byte("keep"), 0o644)
 	if err := os.Symlink(outside, filepath.Join(dir, "link.txt")); err != nil {
