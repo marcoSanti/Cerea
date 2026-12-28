@@ -727,6 +727,17 @@ returned or written (a file that changes while it is read is refused). `move_fil
 nothing, and neither does a failed call. Cerea keeps the last revision per conversation and path,
 and sends it as `write_file`'s `revision`, so a file changed outside the chat is not replaced.
 
+`edit_file`'s `cerea/file` also has `"previous"`, the revision it edited from. An edit starts from
+the file as it is on disk, so Cerea moves a record on only when it equals `previous`; another record
+stays (the next `write_file` is refused until the file is read again), and none is added. A
+`cerea/moved` folder takes the records of the files below it along.
+
+**One spelling per file.** In these `_meta` paths, a folder below the shared root that is a symlink
+is replaced by where it leads, spelled under the root as the user shared it (the last name is not
+followed). `write_file` over an existing file through such a folder, with `overwrite: true` and no
+`revision`, is refused with the real path and writes nothing: Cerea has no record under that
+spelling. A root itself reached through a symlink, or a difference in case only, does not count.
+
 **Saving a file of the chat.** A machine that can take `encoding: "base64"` says
 `hello.machine.capabilities.sharedFileSave` (also a connectors machine). Cerea sends a binary file
 only there. An older galopin would write the base64 as text, so Cerea sends it nothing but UTF-8

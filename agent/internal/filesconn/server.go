@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -769,7 +770,7 @@ func (s *Server) readTextFile(ctx context.Context, args json.RawMessage) (*mcp.C
 		foot += "; more follows"
 	}
 	foot += fmt.Sprintf("; %d bytes; revision %s]", size, rev)
-	return withFile(text("%s%s", body, foot), res.abs, rev), nil
+	return withFile(text("%s%s", body, foot), res, rev), nil
 }
 
 var documentMime = map[string]string{
@@ -802,9 +803,45 @@ func (s *Server) openCapped(res resolved, max int64, kind string) ([]byte, strin
 
 // withFile says in the result's _meta which file it read or wrote, and at which
 // revision.
-func withFile(r *mcp.CallToolResult, path, revision string) *mcp.CallToolResult {
+func withFile(r *mcp.CallToolResult, res resolved, revision string) *mcp.CallToolResult {
+	path, _ := throughLink(res)
 	r.Meta = mcp.Meta{metaFile: map[string]any{"path": path, "revision": revision}}
 	return r
+}
+
+// throughLink reports whether a folder of res's path below its shared root is a
+// link leading somewhere else, and answers the path without it, spelled under
+// the root as the user shared it (res.abs when there is none). The root may
+// itself be reached through a link (/tmp on macOS), and a difference in case
+// only is the same path. The last name is not followed: a link to a file is not
+// written through, and moving a link moves only the link.
+func throughLink(res resolved) (string, bool) {
+	dir := path.Dir(res.rel)
+	if res.rel == "." || dir == "." {
+		return res.abs, false
+	}
+	// A short or differently composed name also differs once resolved, so a
+	// link has to be there (a Windows junction shows as irregular).
+	link, at := false, res.root.Path
+	for _, seg := range strings.Split(dir, "/") {
+		at = filepath.Join(at, seg)
+		if info, err := os.Lstat(at); err == nil && info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			link = true
+		}
+	}
+	if !link {
+		return res.abs, false
+	}
+	realRoot, err1 := filepath.EvalSymlinks(res.root.Path)
+	realDir, err2 := filepath.EvalSymlinks(at)
+	if err1 != nil || err2 != nil {
+		return res.abs, false
+	}
+	back, err := filepath.Rel(realRoot, realDir)
+	if err != nil || strings.EqualFold(filepath.ToSlash(back), dir) {
+		return res.abs, false
+	}
+	return filepath.Join(res.root.Path, back, filepath.Base(res.abs)), true
 }
 
 func (s *Server) readDocument(ctx context.Context, args json.RawMessage) (*mcp.CallToolResult, error) {
@@ -832,7 +869,7 @@ func (s *Server) readDocument(ctx context.Context, args json.RawMessage) (*mcp.C
 	}
 	return withFile(&mcp.CallToolResult{Content: []mcp.Content{&mcp.EmbeddedResource{
 		Resource: &mcp.ResourceContents{URI: u.String(), MIMEType: mime, Blob: body},
-	}}}, res.abs, rev), nil
+	}}}, res, rev), nil
 }
 
 func (s *Server) readImage(ctx context.Context, args json.RawMessage) (*mcp.CallToolResult, error) {
@@ -854,7 +891,7 @@ func (s *Server) readImage(ctx context.Context, args json.RawMessage) (*mcp.Call
 	if err != nil {
 		return nil, err
 	}
-	return withFile(&mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: body, MIMEType: mime}}}, res.abs, rev), nil
+	return withFile(&mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: body, MIMEType: mime}}}, res, rev), nil
 }
 
 func (s *Server) audit(op, path string, size int, err error) {
@@ -900,6 +937,9 @@ func (s *Server) writeFile(ctx context.Context, args json.RawMessage) (*mcp.Call
 			err = bad("%s already exists; pass overwrite=true to replace it", res.abs)
 		} else if a.Revision != "" {
 			base = &a.Revision
+		} else if real, linked := throughLink(res); linked {
+			// Cerea keeps revisions by path, so under another spelling it sends none.
+			err = bad("%s leads through a link to another folder: write to %s instead. Nothing was written", res.abs, real)
 		} else {
 			base = &cur.Revision
 		}
@@ -922,7 +962,7 @@ func (s *Server) writeFile(ctx context.Context, args json.RawMessage) (*mcp.Call
 		}
 		return nil, werr
 	}
-	return withFile(text("Wrote %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res.abs, e.Revision), nil
+	return withFile(text("Wrote %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision), nil
 }
 
 // decodeContent turns write_file's content into bytes: "utf-8" (the default) is
@@ -996,7 +1036,11 @@ func (s *Server) editFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 		}
 		return nil, werr
 	}
-	return withFile(text("Edited %s (%d replacement(s); revision %s)", res.abs, n, e.Revision), res.abs, e.Revision), nil
+	edited := withFile(text("Edited %s (%d replacement(s); revision %s)", res.abs, n, e.Revision), res, e.Revision)
+	// The edit starts from the file as it is now, not as the chat read it: Cerea
+	// takes the new revision only if it had this one.
+	edited.Meta[metaFile].(map[string]any)["previous"] = rev
+	return edited, nil
 }
 
 func (s *Server) createDirectory(ctx context.Context, args json.RawMessage) (*mcp.CallToolResult, error) {
@@ -1043,6 +1087,10 @@ func (s *Server) moveFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 		return nil, merr
 	}
 	moved := text("Moved %s to %s", from.abs, to.abs)
-	moved.Meta = mcp.Meta{metaMoved: map[string]any{"from": from.abs, "to": to.abs}}
+	// Spelled as the files under them were recorded; asked after the move, which
+	// leaves the parent folders where they were.
+	oldPath, _ := throughLink(from)
+	newPath, _ := throughLink(to)
+	moved.Meta = mcp.Meta{metaMoved: map[string]any{"from": oldPath, "to": newPath}}
 	return moved, nil
 }
