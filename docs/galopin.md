@@ -51,9 +51,10 @@ you to confirm.
 
 With the command from **Pair a computer** there is nothing else to confirm. That
 command gives `enroll` a one-time code in the environment variable
-`GALOPIN_PAIR_CODE`, which works once, for 15 minutes, and only for your account:
-do not share it. galopin keeps it beside its credentials until it first connects.
-A computer enrolled another way, or one where galopin starts after the 15 minutes,
+`GALOPIN_PAIR_CODE`, which works once, within 10 minutes of copying the command,
+and only for your account: do not share it. It also stops working if you sign out,
+or remove or reject a computer. galopin keeps it beside its credentials until it
+first connects. A computer enrolled another way, or after the code stopped working,
 appears as **Pending** until you click **Confirm this computer**.
 
 If `enroll` warns that model discovery failed, no model is available to you yet.
@@ -104,8 +105,8 @@ computer's name in the panel. Then add `/workspace`.
 
 The command the dialog prints also carries a one-time code
 (`GALOPIN_PAIR_CODE='…'` before `docker`, and `-e GALOPIN_PAIR_CODE`), so there
-is nothing to confirm. Without it, or after 15 minutes, confirm the computer
-in the panel first.
+is nothing to confirm. Without it, or more than 10 minutes after copying the
+command, confirm the computer in the panel first.
 
 - **Restarting.** With the `-v galopin-...:/home/galopin` volume, run the same
   command **without `start` and the flags**: a paired container starts the agent

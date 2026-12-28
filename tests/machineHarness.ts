@@ -246,7 +246,7 @@ export async function startMachine(input: {
 	 * (needs npm's registry) and attached to a stand-in for the app's browser (`standInApp.ts`).
 	 */
 	playwrightEngine?: boolean;
-	/** `GALOPIN_PAIR_CODE` for this run, as the command under Pair a computer sets it for `enroll`. */
+	/** The pairing code `enroll` keeps beside the credentials (file `pairing-code`), which `run` sends. */
 	pairingCode?: string;
 }): Promise<Machine> {
 	await buildAgent();
@@ -282,6 +282,9 @@ export async function startMachine(input: {
 		}),
 		{ mode: 0o600 }
 	);
+	if (input.pairingCode) {
+		writeFileSync(join(root, "pairing-code"), `${input.pairingCode}\n`, { mode: 0o600 });
+	}
 
 	const [providerId, modelId] = MACHINE_MODEL.split("/");
 	const opencodeConfig = join(root, "opencode.json");
@@ -413,7 +416,6 @@ export async function startMachine(input: {
 					// and a cold install per test would dominate the run.
 					XDG_CACHE_HOME:
 						process.env.PYSTINO_E2E_OPENCODE_CACHE ?? join(E2E_CACHE_ROOT, "opencode-cache"),
-					...(input.pairingCode ? { GALOPIN_PAIR_CODE: input.pairingCode } : {}),
 				},
 				stdio: ["ignore", "pipe", "pipe"],
 			}

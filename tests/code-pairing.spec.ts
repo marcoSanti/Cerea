@@ -1,7 +1,7 @@
 /**
  * Pairing with a code, with nothing stubbed: the Pair dialog of a signed-in user prints one, the
- * real `galopin` gets it in its environment, and the computer is paired with no click. galopin says
- * it is an agent computer with or without opencode on PATH, so this needs only Go.
+ * real `galopin` sends it from the file `enroll` keeps, and the computer is paired with no click.
+ * galopin says it is an agent computer with or without opencode on PATH, so this needs only Go.
  */
 import { randomUUID } from "node:crypto";
 import { test, expect, E2E_APP_BASE, openComputers, sidebarComputer } from "./fixtures";

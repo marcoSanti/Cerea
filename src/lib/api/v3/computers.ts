@@ -323,7 +323,7 @@ export const createPairingCodeEndpoint = defineEndpoint({
 	method: "POST",
 	path: "/api/v3/computers/pairing-code",
 	summary:
-		"A one-time code that pairs a computer with coding agents with no Confirm: hand it to galopin in the environment variable `GALOPIN_PAIR_CODE` when it enrolls. It works once, for 15 minutes, for a computer signed in as this user. `forbidden`: coding agents are not available to the user.",
+		"A one-time code that pairs a computer with coding agents with no Confirm: hand it to galopin in the environment variable `GALOPIN_PAIR_CODE` when it enrolls. It works once, for 15 minutes, for a computer signed in as this user, and stops working when the sign-in that asked for it ends or a computer of the user's is removed. `forbidden`: coding agents are not available to the user.",
 	recentSignIn: true,
 	errors: ["forbidden", "not_found"],
 	response: z.object({

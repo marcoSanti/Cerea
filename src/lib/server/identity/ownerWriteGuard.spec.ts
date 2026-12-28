@@ -117,7 +117,7 @@ async function drive(userId: ObjectId) {
 		marks: [],
 	} as never);
 	await pairing.mintAppPairing(userId, "machine-0001");
-	await pairingCodes.mintPairingCode(userId);
+	await pairingCodes.mintPairingCode(userId, "session");
 	await origins.recordPromptOrigin({ userId, deviceId, sessionId }, "m1", { origin: "typed" });
 	await approvals.recordApproval(
 		{ userId, deviceId, sessionId, rootId: sessionId, requestId: "r1" },

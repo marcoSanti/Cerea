@@ -82,8 +82,9 @@ tick **Remember me** get silent re-sign-in after an ordinary expiry.
   match, and ID tokens are refused. Its subject must belong to someone who has signed in to this chat.
 - A new computer is **pending** and receives nothing until its owner confirms it. The one exception is a
   computer started with the command from the owner's own **Pair a computer** dialog: it carries a one-time
-  code (15 minutes, that account only, kept by Cerea only as a hash), which needs a sign-in within the
-  last 7 days to make and which a computer's own token cannot ask for. **Reject** and
+  code (start galopin within 10 minutes of copying the command; that account only, kept by Cerea only
+  as a hash), which needs a sign-in within the last 7 days to make and which a computer's own token
+  cannot ask for. It stops working when you sign out, and when you remove or reject a computer. **Reject** and
   **Remove computer** refuse that computer id from then on and galopin revokes its own refresh token.
   On removal Cerea also asks the identity provider to end the computer's sign-in, also when the computer
   is off. Whether and when that ends it depends on the provider, so for a lost computer end the sign-in

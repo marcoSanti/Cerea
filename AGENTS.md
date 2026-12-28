@@ -320,7 +320,7 @@ Never write a conversation's `messages` array back from an earlier read: see
 - `connectorModes` - How the deployment offers its own connectors: `off` / `on` / `locked` and `alwaysLoaded`, keyed `base:<name>` or `connector:<id>`; no row means `on` (ADR 0104)
 - `connectorSwitches` - One row per person: the connectors they switched off (default-on) or on (default-off); owner-keyed (ADR 0104)
 - `customModels` - A person's own custom models: a base model plus a system prompt. Owner-keyed like `settings`
-- `codePairingCodes` - One-time codes, minted by the user's own signed-in Cerea, that pair a coding-agent computer with no Confirm; by hash, owner-keyed, TTL 15 minutes (`code/pairingCodes.ts`)
+- `codePairingCodes` - One-time codes, minted by the user's own signed-in Cerea, that pair a coding-agent computer with no Confirm; by hash, owner-keyed, TTL 15 minutes, worth nothing once the sign-in that asked for it ends, dropped when a computer is removed (`code/pairingCodes.ts`)
 - `cloudEnvironments`, `cloudEnvTokens` - A user's hosted agent environment (one per user: machine id, hashes of the one-time code and the credential, never the secrets) and the short-lived access tokens handed to it, by hash, TTL (ADR 0130)
 - `cloudRemovals` - Cloud machines still to be removed, of erased or merged accounts, failed creates and unconfirmed deletes (environment id
   and the manager's owner string only); retried until gone, never erased with an account

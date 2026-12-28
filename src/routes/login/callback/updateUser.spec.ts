@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Cookies } from "@sveltejs/kit";
 import { collections, ready } from "#lib/server/database.ts";
 import { updateUser } from "./updateUser";
+import { consumePairingCode, mintPairingCode } from "#lib/server/code/pairingCodes.ts";
 import { ObjectId } from "mongodb";
 import { DEFAULT_SETTINGS } from "#lib/types/Settings.ts";
 import { defaultModel } from "#lib/server/models.ts";
@@ -78,6 +79,38 @@ const insertRandomConversations = async (count: number) => {
 };
 
 describe("login", () => {
+	it("keeps the pairing codes of the session it replaces, this user's alone", async () => {
+		const userId = await insertRandomUser();
+		const before = locals.sessionId;
+		await collections.sessions.insertOne({
+			_id: new ObjectId(),
+			sessionId: before,
+			userId,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			expiresAt: new Date(Date.now() + 3_600_000),
+		});
+		const mine = await mintPairingCode(userId, before);
+		const otherUser = new ObjectId();
+		const theirs = await mintPairingCode(otherUser, before);
+
+		await updateUser({ userData, locals, cookies: cookiesMock, token });
+
+		expect(locals.sessionId).not.toBe(before);
+		expect(await consumePairingCode(userId, mine.code)).toEqual({});
+		expect(await consumePairingCode(otherUser, theirs.code)).toBeNull();
+		await collections.codePairingCodes.deleteMany({});
+	});
+
+	it("does not bring back the codes of a session that was already gone", async () => {
+		const userId = await insertRandomUser();
+		const { code } = await mintPairingCode(userId, locals.sessionId);
+
+		await updateUser({ userData, locals, cookies: cookiesMock, token });
+
+		expect(await consumePairingCode(userId, code)).toBeNull();
+	});
+
 	it("should update user if existing", async () => {
 		await insertRandomUser();
 

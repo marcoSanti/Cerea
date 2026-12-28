@@ -6,6 +6,7 @@
  */
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
+import { dropPairingCodes } from "#lib/server/code/pairingCodes.ts";
 import { dropMachineConnection, liveMachineToken } from "#lib/server/code/machines.ts";
 import { endDeviceSignIn, markSignInRemoved } from "#lib/server/code/endSignIn.ts";
 import { dropDeviceRemovals } from "#lib/server/code/sessionRemovals.ts";
@@ -50,6 +51,11 @@ export async function removeOwnedDevice(
 		},
 	});
 	if (!device) return { ok: false, reason: "not_found" };
+	// A code the removed computer's user still holds, or left on it, must not pair it again under a
+	// new machine id. After the tombstone; a hello that took its code before this may still finish.
+	await dropPairingCodes(userId).catch((err) =>
+		logger.error({ err, deviceId }, "failed to drop pairing codes after a removal")
+	);
 	// Read before the link is dropped. A cloud environment's link holds a token of Cerea's own.
 	const liveToken = device.cloudEnvironmentId ? undefined : liveMachineToken(deviceId);
 	await markSignInRemoved(device, liveToken).catch((err) =>

@@ -89,8 +89,9 @@ Usage:
 Environment:
   GALOPIN_PAIR_CODE   The one-time code from the command under "Pair a computer"
                       (default: the one enroll kept). A coding-agent computer
-                      that sends it needs no confirmation. It is removed from the
-                      environment at once, so agents never see it.
+                      that sends it needs no confirmation. galopin removes it from
+                      its own environment at once, so the programs it starts do
+                      not inherit it.
 `
 
 type runOptions struct {

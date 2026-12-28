@@ -49,6 +49,8 @@ func savePairCode(credsPath, code string) bool {
 	}
 	if err := fsutil.WriteFileAtomic(path, []byte(code+"\n"), 0o600); err != nil {
 		logf("warning: could not keep the pairing code: %v", err)
+		// An older one must not be left for 'run' to send.
+		savePairCode(credsPath, "")
 		return false
 	}
 	return true
@@ -81,4 +83,4 @@ func (s *pairCodeSender) welcomed() {
 }
 
 // pairCodeNote is what enroll says instead of asking for a Confirm when it kept a code.
-const pairCodeNote = "It needs no confirmation if galopin starts within 15 minutes of when the command was shown; otherwise confirm it under Computers."
+const pairCodeNote = "It needs no confirmation if galopin starts within 10 minutes of copying the command; otherwise confirm it under Computers."

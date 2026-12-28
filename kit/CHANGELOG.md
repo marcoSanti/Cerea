@@ -7,7 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
-- **A computer paired with the command from Pair a computer needs no Confirm.** The command carries a one-time code from your own sign-in: it works once, for 15 minutes, and only for your account, so do not share it. A computer enrolled another way, or whose galopin starts after the 15 minutes, still waits for **Confirm**. Update galopin for this (the command installs the current one). Apps that ship galopin can ask `POST /api/v3/computers/pairing-code` and pass the code in `GALOPIN_PAIR_CODE`.
+- **A computer paired with the command from Pair a computer needs no Confirm.** The command carries a one-time code from your own sign-in: galopin has to start within 10 minutes of copying the command, and it works once, only for your account, so do not share it. It also stops working when you sign out, or remove or reject a computer. A computer enrolled another way, or after the code stopped working, still waits for **Confirm**. Update galopin for this (the command installs the current one). Apps that ship galopin can ask `POST /api/v3/computers/pairing-code` and pass the code in `GALOPIN_PAIR_CODE`.
 
 ## v0.104.0 — 2026-12-28
 

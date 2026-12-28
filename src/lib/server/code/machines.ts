@@ -1968,7 +1968,9 @@ async function onHello(
 		helloMode === "agent" && mode === "agent" && !principal.cloudEnvironmentId && !isBrowser
 			? hello.pairingCode
 			: undefined;
-	let byCode: boolean | undefined;
+	let byCode: Awaited<ReturnType<typeof consumePairingCode>> | undefined;
+	/** This hello's write paired the computer because of the code. */
+	let codePaired = false;
 
 	let deviceId = "";
 	let status: CodeDevice["status"] = "pending";
@@ -2012,7 +2014,9 @@ async function onHello(
 			return null;
 		}
 
-		byCode ??= pairingCode ? await consumePairingCode(principal.userId, pairingCode, now) : false;
+		if (byCode === undefined) {
+			byCode = pairingCode ? await consumePairingCode(principal.userId, pairingCode, now) : null;
+		}
 
 		if (existing) {
 			// A known computer that was a connectors machine and now says it runs coding agents (the
@@ -2036,7 +2040,7 @@ async function onHello(
 				existing.status === "pending" && !existing.cloudEnvironmentId && helloMode === "connectors";
 			const demoted = gainsAgents && !byCode;
 			const pairedByCode =
-				byCode && !existing.cloudEnvironmentId && (gainsAgents || existing.status === "pending");
+				!!byCode && !existing.cloudEnvironmentId && (gainsAgents || existing.status === "pending");
 			const nextStatus: CodeDevice["status"] = demoted
 				? "pending"
 				: promoted || pairedByCode
@@ -2102,6 +2106,7 @@ async function onHello(
 				});
 			if (!written || written.matchedCount === 0) continue;
 			deviceId = existing._id.toHexString();
+			codePaired = pairedByCode;
 			status = nextStatus;
 			agentsOff = Boolean(existing.agentsOffAt);
 			settled = true;
@@ -2123,7 +2128,7 @@ async function onHello(
 			// servers (the server holds it to that, see MachineLink.call and deviceMode.ts). A
 			// coding-agent machine waits for the user's Confirm, unless it carries a pairing code.
 			const connectorsOnly = !principal.cloudEnvironmentId && helloMode === "connectors";
-			const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly || byCode;
+			const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly || !!byCode;
 			const pairedVia = principal.cloudEnvironmentId
 				? ("cloud" as const)
 				: connectorsOnly
@@ -2164,6 +2169,7 @@ async function onHello(
 				});
 				deviceId = inserted.insertedId.toHexString();
 				status = arrivesPaired ? "paired" : "pending";
+				codePaired = pairedVia === "code";
 				settled = true;
 			} catch (err) {
 				// A concurrent hello of the same machine inserted first (unique per user and machine):
@@ -2180,6 +2186,18 @@ async function onHello(
 			/* already gone */
 		}
 		return null;
+	}
+
+	// The trace of a pairing nobody clicked. Never the code or its hash, nor a web session's id.
+	if (codePaired && byCode) {
+		logger.info(
+			{
+				deviceId,
+				from: byCode.appSignInId ? "app" : "web",
+				...(byCode.appSignInId ? { appSignInId: byCode.appSignInId } : {}),
+			},
+			"machine link: paired with a pairing code"
+		);
 	}
 
 	// Dropped while this hello was being written: it would be held as it was before the drop. The

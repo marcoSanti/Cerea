@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -96,6 +97,60 @@ func TestAFailedEnrollKeepsNoPairCode(t *testing.T) {
 	}
 	if got := keptPairCode(t, creds); got != "" {
 		t.Errorf("kept code = %q", got)
+	}
+}
+
+// A code an earlier enrolment left goes before the credentials are replaced, so an enrolment that
+// fails after writing them leaves none.
+func TestAFailedEnrollRemovesAnEarlierPairCode(t *testing.T) {
+	srv := fakeEnrollServer(t)
+	creds := filepath.Join(t.TempDir(), "credentials.json")
+	if !savePairCode(creds, testPairCode) {
+		t.Fatal("setup")
+	}
+	var err error
+	captureStderr(t, func() { err = runEnroll(enrollArgs(srv.URL, creds, "--output", t.TempDir())) })
+	if err == nil {
+		t.Fatal("enroll succeeded")
+	}
+	if _, statErr := os.Stat(creds); statErr != nil {
+		t.Fatalf("the credentials were not saved, so the test proves nothing: %v", statErr)
+	}
+	if got := keptPairCode(t, creds); got != "" {
+		t.Errorf("a leftover code stayed: %q", got)
+	}
+}
+
+// The container's entrypoint takes the code out of its own environment once enroll has it.
+func TestDockerEntrypointDropsThePairCodeBeforeRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the entrypoint is a bash script")
+	}
+	bin := t.TempDir()
+	stub := "#!/bin/sh\necho \"$1:${GALOPIN_PAIR_CODE:-none}\" >>\"$SAID\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "galopin"), []byte(stub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ args, env []string }{
+		"with enroll's flags":               {args: []string{"--issuer", "https://idp.example"}},
+		"with addresses in the environment": {env: []string{"GATEWAY_BASE_URL=https://cerea.example"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			said := filepath.Join(t.TempDir(), "said")
+			cmd := exec.Command("bash", append([]string{"packaging/docker-entrypoint.sh", "start"}, c.args...)...)
+			cmd.Env = append([]string{"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir(),
+				"SAID=" + said, pairCodeEnv + "=" + testPairCode}, c.env...)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("entrypoint: %v\n%s", err, out)
+			}
+			body, err := os.ReadFile(said)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "enroll:" + testPairCode + "\nrun:none\n"; string(body) != want {
+				t.Errorf("galopin saw %q, want %q", body, want)
+			}
+		})
 	}
 }
 

@@ -227,7 +227,7 @@ re-enroll: run 'galopin models refresh'.
 Environment:
   GALOPIN_PAIR_CODE  The one-time code from the command under "Pair a computer".
                A coding-agent computer enrolled with it needs no confirmation if
-               galopin starts within 15 minutes of when the command was shown.
+               galopin starts within 10 minutes of copying the command.
                It is kept beside the credentials until 'run' has sent it. It is
                not an option, because other users of this computer can read
                command lines.
@@ -1004,6 +1004,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if goose {
 		pol.AllowEngineProviders = nil
 	}
+	// Before anything here is written: a code an earlier enrolment left does not belong to the new
+	// credentials, also when this enrolment fails part way. This one's is kept last.
+	savePairCode(opts.creds, "")
 	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
 	// the machine id (see keepsMachineID).
 	keepID := !connectors && opts.cloud == nil && keepsMachineID(opts.creds, creds)
@@ -1019,7 +1022,6 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		return err
 	}
 	if connectors {
-		savePairCode(opts.creds, "")
 		return finishConnectorsEnroll(opts)
 	}
 	if goose {

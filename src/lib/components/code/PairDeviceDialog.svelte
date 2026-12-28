@@ -155,11 +155,15 @@
 	);
 	const upgradeCommand = $derived(buildUpgradeCommand(origin));
 
-	// A code lasts 15 minutes; a new one after 10 leaves whatever is copied at least 5.
-	const CODE_RENEW_MS = 10 * 60_000;
-	const CODE_LIFE_MS = 15 * 60_000;
+	// A code lasts 15 minutes; a new one every 5 leaves whatever is copied at least 10, which is
+	// what the note promises. One that could not be renewed is not printed any more.
+	const CODE_RENEW_MS = 5 * 60_000;
 	const CODE_RETRY_MS = 60_000;
 	const CODE_CHECK_MS = 5_000;
+	const CODE_SHOWN_MS = CODE_RENEW_MS + 2 * CODE_CHECK_MS;
+
+	/** Replace the printed code now: Cerea has dropped it. */
+	let renewCode = () => {};
 
 	/** Keep `pairingCode` fresh until the returned stop is called. */
 	function keepCodeFresh(): () => void {
@@ -167,24 +171,38 @@
 		let busy = false;
 		let mintedAt = 0;
 		let nextAt = 0;
+		/** Goes up when the codes minted so far are dead. */
+		let generation = 0;
 		const tick = async () => {
 			// By the clock, not by a long timer: one is late after the computer has slept.
-			if (pairingCode && Date.now() - mintedAt >= CODE_LIFE_MS) pairingCode = undefined;
-			if (busy || Date.now() < nextAt) return;
+			if (pairingCode && Date.now() - mintedAt >= CODE_SHOWN_MS) pairingCode = undefined;
+			if (stopped || busy || Date.now() < nextAt) return;
 			busy = true;
 			const asked = Date.now();
+			const current = generation;
 			try {
 				const { code } = await mintPairingCode();
-				if (stopped) return;
+				if (stopped || current !== generation) return;
 				pairingCode = code;
 				mintedAt = asked;
 				nextAt = asked + CODE_RENEW_MS;
 			} catch {
 				// The command still works without one: the computer then waits for Confirm.
+				pairingCode = undefined;
 				nextAt = asked + CODE_RETRY_MS;
 			} finally {
 				busy = false;
+				if (current !== generation) {
+					nextAt = 0;
+					void tick();
+				}
 			}
+		};
+		renewCode = () => {
+			generation += 1;
+			pairingCode = undefined;
+			nextAt = 0;
+			void tick();
 		};
 		void tick();
 		const timer = setInterval(() => void tick(), CODE_CHECK_MS);
@@ -374,7 +392,11 @@
 		{/if}
 
 		<div class="mt-6">
-			<PendingComputers empty={m["code.pair.none_yet"]()} onpaired={paired} />
+			<PendingComputers
+				empty={m["code.pair.none_yet"]()}
+				onpaired={paired}
+				onrejected={() => renewCode()}
+			/>
 		</div>
 
 		<div class="mt-6" data-testid="pair-keep-running">

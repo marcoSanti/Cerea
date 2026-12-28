@@ -50,6 +50,11 @@ const upgrade = await import("../../../../../routes/api/v3/computers/upgrade/+se
 const pairing = await import("../../../../../routes/api/v3/computers/pairing-code/+server.ts");
 const { mintPairingCode } = await import("#lib/server/code/pairingCodes.ts");
 const { mintAppPairing } = await import("#lib/server/code/appPairing.ts");
+const { POST: signOutOfWeb } = await import("../../../../../routes/logout/+server.ts");
+const { logger } = await import("#lib/server/logger.ts");
+const { authenticateRequest } = await import("#lib/server/auth.ts");
+const { disableRekey } = await import("#lib/server/identity/restPersonKey.testHelpers.ts");
+const { forcePersonKeyStateForTests } = await import("#lib/server/identity/personKey.ts");
 const detail = await import("../../../../../routes/api/v3/connectors/detail/+server.ts");
 const signInRoute = await import("../../../../../routes/api/v3/connectors/sign-in/+server.ts");
 const signOut = await import("../../../../../routes/api/v3/connectors/sign-out/+server.ts");
@@ -1132,7 +1137,8 @@ describe("POST /computers/pairing-code", () => {
 });
 
 describe("a hello with a pairing code", () => {
-	const codeFor = async (user: User = owner) => (await mintPairingCode(user.user._id)).code;
+	const codeFor = async (user: User = owner) =>
+		(await mintPairingCode(user.user._id, user.locals.sessionId)).code;
 	const left = () => db().codePairingCodes.countDocuments({});
 	const connectorsHello = {
 		backends: [],
@@ -1190,8 +1196,8 @@ describe("a hello with a pairing code", () => {
 	});
 
 	it("counts a wrong, expired or foreign code as none", async () => {
-		const expired = (await mintPairingCode(owner.user._id, new Date(Date.now() - 16 * 60_000)))
-			.code;
+		const past = new Date(Date.now() - 16 * 60_000);
+		const expired = (await mintPairingCode(owner.user._id, owner.locals.sessionId, past)).code;
 		const foreign = await codeFor(stranger);
 		const wrong = `cerea_pc_${"a".repeat(43)}`;
 		for (const pairingCode of [wrong, "nonsense", expired, foreign]) {
@@ -1240,6 +1246,177 @@ describe("a hello with a pairing code", () => {
 		});
 		expect(await left()).toBe(2);
 	});
+
+	/** A hello that is not expected to be welcomed. */
+	const tryHello = async (machineId: string, pairingCode: string) => {
+		const m = new FakeMachine(
+			`ws://127.0.0.1:${port}/api/v2/code/machine`,
+			{ "x-test-machine": machineId },
+			{ pairingCode }
+		);
+		open.push(m);
+		void m.hello();
+		await settle(300);
+	};
+	const mintedBy = async (as: Parameters<typeof call>[1]): Promise<string> =>
+		(await call(pairing.POST, as)).body.code;
+
+	it("stays pending once the computer it came with is removed, under a new machine id", async () => {
+		const first = await codeFor();
+		const second = await codeFor();
+		const paired = await machine("agent", { pairingCode: first });
+		expect((await row(paired.id))?.status).toBe("paired");
+		await remove(paired.id);
+		expect(await left()).toBe(0);
+		const again = await machine("agent", { pairingCode: second });
+		expect((await row(again.id))?.status).toBe("pending");
+	});
+
+	it("is dropped when a waiting computer is rejected, another user's kept", async () => {
+		const waiting = await machine("agent");
+		const pairingCode = await codeFor();
+		await codeFor(stranger);
+		await remove(waiting.id);
+		expect((await db().codePairingCodes.find({}).toArray()).map((r) => String(r.userId))).toEqual([
+			String(stranger.user._id),
+		]);
+		const again = await machine("agent", { pairingCode });
+		expect((await row(again.id))?.status).toBe("pending");
+	});
+
+	it("is worth nothing once the app sign-in that asked for it has ended", async () => {
+		const pairingCode = await mintedBy(await appOf(owner));
+		await db().appSignIns.updateMany({}, { $set: { revokedAt: new Date() } });
+		const agent = await machine("agent", { pairingCode });
+		expect((await row(agent.id))?.status).toBe("pending");
+		expect(await left()).toBe(0);
+	});
+
+	it("is worth nothing after the web sign-out of the session that asked for it", async () => {
+		const pairingCode = await mintedBy(await freshWeb());
+		await expect(
+			signOutOfWeb({
+				locals: owner.locals,
+				cookies: { delete: () => {} },
+				url: new URL("http://localhost/logout"),
+			} as never)
+		).rejects.toMatchObject({ status: expect.any(Number) });
+		const agent = await machine("agent", { pairingCode });
+		expect((await row(agent.id))?.status).toBe("pending");
+	});
+
+	it("goes with a web sign-in the server refuses while its row stays", async () => {
+		await codeFor();
+		// An expired token with nothing to renew it: the sign-in is over, the row is not removed.
+		await db().sessions.updateOne(
+			{ sessionId: owner.locals.sessionId },
+			{ $set: { oauth: { token: { value: "old", expiresAt: new Date(Date.now() - 1000) } } } }
+		);
+		const signedOut = await authenticateRequest(
+			{ get: () => owner.secretSessionId } as never,
+			new URL("http://localhost")
+		);
+		expect(signedOut.user).toBeUndefined();
+		expect(await left()).toBe(0);
+	});
+
+	it("leaves a trace of which computer and which kind of sign-in, never the code", async () => {
+		const info = vi.spyOn(logger, "info");
+		const traced = () =>
+			info.mock.calls.filter(([, text]) => text === "machine link: paired with a pairing code");
+		const fromWeb = await codeFor();
+		const web = await machine("agent", { pairingCode: fromWeb });
+		const fromApp = await mintedBy(await appOf(owner));
+		const app = await machine("agent", { pairingCode: fromApp });
+		const signInId = (await db().appSignIns.findOne({}))?._id.toHexString();
+		expect(traced().map(([fields]) => fields)).toEqual([
+			{ deviceId: web.id, from: "web" },
+			{ deviceId: app.id, from: "app", appSignInId: signInId },
+		]);
+		const said = JSON.stringify(info.mock.calls);
+		for (const secret of [fromWeb, fromApp, owner.locals.sessionId]) {
+			expect(said).not.toContain(secret);
+		}
+		info.mockRestore();
+	});
+
+	it("pairs exactly one of several computers presenting it at once", async () => {
+		const pairingCode = await codeFor();
+		const found = await Promise.all(
+			["a", "b", "c", "d", "e"].map((name) => machine(name, { pairingCode }))
+		);
+		const statuses = await Promise.all(found.map(async (f) => (await row(f.id))?.status));
+		expect(statuses.filter((s) => s === "paired")).toHaveLength(1);
+		expect(statuses.filter((s) => s === "pending")).toHaveLength(4);
+	});
+
+	it("leaves one row when a computer says hello with and without it at once", async () => {
+		const id = randomUUID();
+		const pairingCode = await codeFor();
+		principals.set(id, {
+			userId: owner.user._id,
+			sub: owner.user.hfUserId,
+			iss: "http://fake-issuer.invalid",
+			exp: Math.floor(Date.now() / 1000) + 3600,
+			machineId: id,
+			machineName: "twice",
+		});
+		for (const options of [{ pairingCode }, {}]) {
+			const m = new FakeMachine(
+				`ws://127.0.0.1:${port}/api/v2/code/machine`,
+				{ "x-test-machine": id },
+				options
+			);
+			open.push(m);
+			void m.hello();
+		}
+		await settle(500);
+		const rows = await db().codeDevices.find({ machineId: id }).toArray();
+		expect(rows.map((r) => r.status)).toEqual(["paired"]);
+		expect(await left()).toBe(0);
+	});
+
+	it.each(["ObjectId", "person key"])(
+		"stays refused in the re-key window with a revoked row under the %s",
+		async (key) => {
+			await db().users.updateOne({ _id: owner.user._id }, { $set: { gatewayUserId: "gw-o" } });
+			forcePersonKeyStateForTests("running");
+			try {
+				const id = randomUUID();
+				// Beside it a waiting row under the other key, which a code would otherwise pair.
+				const [revoked, other] =
+					key === "ObjectId" ? [owner.user._id, "gw-o"] : ["gw-o", owner.user._id];
+				for (const [userId, status] of [
+					[revoked, "revoked"],
+					[other, "pending"],
+				]) {
+					await db().codeDevices.insertOne({
+						_id: new ObjectId(),
+						userId,
+						machineId: id,
+						name: "gone",
+						status,
+						createdAt: new Date(),
+						updatedAt: new Date(),
+					} as never);
+				}
+				principals.set(id, {
+					userId: owner.user._id,
+					sub: owner.user.hfUserId,
+					iss: "http://fake-issuer.invalid",
+					exp: Math.floor(Date.now() / 1000) + 3600,
+					machineId: id,
+					machineName: "gone",
+				});
+				await tryHello(id, await codeFor());
+				const rows = await db().codeDevices.find({ machineId: id }).toArray();
+				expect(rows.map((r) => r.status).sort()).toEqual(["pending", "revoked"]);
+				expect(await left()).toBe(1);
+			} finally {
+				await disableRekey();
+			}
+		}
+	);
 
 	it("is the only way: the desktop app's record pairs no computer with agents", async () => {
 		const id = randomUUID();

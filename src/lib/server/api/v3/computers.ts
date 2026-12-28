@@ -294,7 +294,7 @@ export async function createPairingCode(locals: App.Locals) {
 	if (!caller.rights.agents) {
 		throw problem("forbidden", "Coding agents are not available to you.");
 	}
-	const { code, expiresAt } = await mintPairingCode(caller.userId);
+	const { code, expiresAt } = await mintPairingCode(caller.userId, locals.sessionId);
 	return { code, expiresAt: expiresAt.toISOString() };
 }
 

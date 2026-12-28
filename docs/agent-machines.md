@@ -31,11 +31,12 @@ group has to be allowed to use them.
    prints a link and a code that you can open on your phone. The computer then
    appears in the panel, ready to use: there is nothing to confirm.
 
-The command works without confirmation once, for 15 minutes, and only for your
-account, so do not share it. A computer paired any other way, or with galopin
-starting after those 15 minutes, appears as **Pending**: click the green check
-(**Confirm this computer**). Nothing is sent to it until you do. Use the red
-cross for one you did not expect.
+The command works without confirmation once, if galopin starts within 10 minutes
+of copying it, and only for your account, so do not share it. It also stops
+working if you sign out, or remove or reject a computer: copy it again then. A
+computer paired any other way, or after the command stopped working, appears as
+**Pending**: click the green check (**Confirm this computer**). Nothing is sent
+to it until you do. Use the red cross for one you did not expect.
 
 Now add a **workspace** (a folder on the computer, by its full path) and start a
 **session** in it with **New session**.

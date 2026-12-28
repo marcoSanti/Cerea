@@ -597,7 +597,7 @@
 	],
 	"code.nav.worktree_on": "git worktree on {branch}",
 	"code.pair.build": "Or build it from the Cerea repository's {#code}agent/{/code} (see its README).",
-	"code.pair.code_note": "With this command the computer needs no confirmation. That works once, for 15 minutes, and only on your account, so do not share it.",
+	"code.pair.code_note": "With this command the computer needs no confirmation. That works once, within 10 minutes of copying it, and only on your account, so do not share it.",
 	"code.pair.close": "Close",
 	"code.pair.confirm": "Confirm",
 	"code.pair.could_not_confirm": "Could not confirm the computer.",

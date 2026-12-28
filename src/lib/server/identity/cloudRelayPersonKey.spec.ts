@@ -60,12 +60,21 @@ describe("app pairing", () => {
 describe("pairing codes", () => {
 	it("are used up by their owner under either key, never another user's", async () => {
 		h.switchOffRekey();
-		const { code } = await codes.mintPairingCode(a._id);
+		await dbm.collections.sessions.insertOne({
+			_id: new ObjectId(),
+			sessionId: "pairing-session",
+			userId: a._id,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			expiresAt: new Date(Date.now() + 3_600_000),
+		});
+		const { code } = await codes.mintPairingCode(a._id, "pairing-session");
 		expect((await dbm.collections.codePairingCodes.findOne({}))?.userId).toEqual(a._id);
 		await h.enableRekey();
-		expect(await codes.consumePairingCode(b._id, code)).toBe(false);
-		expect(await codes.consumePairingCode(a._id, code)).toBe(true);
-		await codes.mintPairingCode(a._id);
+		expect(await codes.consumePairingCode(b._id, code)).toBeNull();
+		expect(await codes.consumePairingCode(a._id, code)).toEqual({});
+		await codes.mintPairingCode(a._id, "pairing-session");
+		await dbm.collections.sessions.deleteMany({ sessionId: "pairing-session" });
 		expect((await dbm.collections.codePairingCodes.findOne({}))?.userId).toBe("gw-a");
 	});
 });

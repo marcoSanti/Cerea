@@ -7,6 +7,7 @@ import {
 	tokenSetToSessionOauth,
 } from "#lib/server/auth.ts";
 import { collections } from "#lib/server/database.ts";
+import { carryPairingCodes } from "#lib/server/code/pairingCodes.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import type { UserinfoResponse, TokenSet } from "#lib/server/auth.ts";
@@ -293,7 +294,7 @@ export async function updateUser(params: {
 		);
 
 		// remove previous session if it exists and add new one
-		await collections.sessions.deleteOne({ sessionId: previousSessionId });
+		const replaced = await collections.sessions.deleteOne({ sessionId: previousSessionId });
 		await collections.sessions.insertOne({
 			_id: new ObjectId(),
 			sessionId: locals.sessionId,
@@ -307,6 +308,12 @@ export async function updateUser(params: {
 			...(oauthData ? { oauth: oauthData } : {}),
 			...(authTime ? { authTime } : {}),
 		});
+		// Only from a session that was still there: codes of a signed-out one stay dead.
+		if (replaced.deletedCount) {
+			await carryPairingCodes(existingUser._id, previousSessionId, sessionId).catch((err) =>
+				logger.warn({ err }, "Could not keep the pairing codes across the sign-in")
+			);
+		}
 	} else {
 		// user doesn't exist yet, create a new one
 		const { insertedId } = await collections.users.insertOne({

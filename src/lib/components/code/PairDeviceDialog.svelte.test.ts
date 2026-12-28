@@ -29,6 +29,9 @@ const codes = vi.hoisted(() => ({ next: [] as string[], asked: 0 }));
 vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: async () => ({ devices: listed.devices }),
+	revokeDevice: async (id: string) => {
+		listed.devices = listed.devices.filter((device) => device.id !== id);
+	},
 	mintPairingCode: async () => {
 		codes.asked += 1;
 		const code = codes.next.shift();
@@ -961,7 +964,7 @@ describe("the pairing code", () => {
 		expect(screen.getByTestId("pair-code-note").elements()).toHaveLength(0);
 	});
 
-	it("is renewed after ten minutes, dropped when it has expired, and no longer asked for once closed", async () => {
+	it("is renewed after five minutes, dropped when it cannot be, and no longer asked for once closed", async () => {
 		vi.useFakeTimers({
 			toFake: ["Date", "setInterval", "clearInterval"],
 			shouldAdvanceTime: true,
@@ -969,20 +972,30 @@ describe("the pairing code", () => {
 		codes.next = [CODE, NEXT];
 		const screen = await mount();
 		await expect.poll(() => command(screen)).toContain(CODE);
-		await vi.advanceTimersByTimeAsync(9 * 60_000);
+		await vi.advanceTimersByTimeAsync(4 * 60_000);
 		expect(codes.asked).toBe(1);
 		await vi.advanceTimersByTimeAsync(61_000);
 		await expect.poll(() => command(screen)).toContain(NEXT);
-		// No more codes: the last one is kept while it lasts, then none is printed.
-		await vi.advanceTimersByTimeAsync(11 * 60_000);
-		expect(command(screen)).toContain(NEXT);
+		// No more codes: what cannot be renewed is not printed, and it is asked for again.
 		await vi.advanceTimersByTimeAsync(5 * 60_000);
 		await expect.poll(() => command(screen)).toBe(PLAIN);
+		codes.next = [CODE];
+		await vi.advanceTimersByTimeAsync(65_000);
+		await expect.poll(() => command(screen)).toContain(CODE);
 
 		await unmountRendered();
 		const asked = codes.asked;
 		await vi.advanceTimersByTimeAsync(20 * 60_000);
 		expect(codes.asked).toBe(asked);
+	});
+
+	it("is replaced when a computer is rejected, which drops the one printed", async () => {
+		listed.devices = [computer("w", "pending")];
+		codes.next = [CODE, NEXT];
+		const screen = await mount();
+		await expect.poll(() => command(screen)).toContain(CODE);
+		await screen.getByRole("button", { name: "Reject" }).click();
+		await expect.poll(() => command(screen)).toContain(NEXT);
 	});
 
 	it("closes on a computer that shows up paired, once, and not for one paired already", async () => {
