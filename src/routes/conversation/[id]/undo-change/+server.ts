@@ -16,6 +16,7 @@ const STATUS: Record<UndoFailure, number> = {
 	changed: 409,
 	gone: 410,
 	folder: 403,
+	missing: 404,
 	failed: 502,
 };
 

@@ -3,6 +3,8 @@ package filesconn
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,11 +126,8 @@ func TestUndoRestoresTheReplacedBytesAndMode(t *testing.T) {
 	if info, _ := os.Stat(p); runtime.GOOS != "windows" && info.Mode().Perm() != 0o640 {
 		t.Fatalf("mode %v", info.Mode())
 	}
-	if left := stored(t, r.undo); len(left) != 0 {
+	if left := stored(t, r.undo); len(left) != 1 || left[0] != id+".json" {
 		t.Fatalf("still kept: %v", left)
-	}
-	if code := r.undoCode(id); code != "gone" {
-		t.Fatalf("a second undo answered %q", code)
 	}
 	if got := r.audit[len(r.audit)-1]; got != "undo_change ok" {
 		t.Fatalf("audit %q", got)
@@ -271,11 +270,10 @@ func TestUndoTwiceAtOnceRestoresOnce(t *testing.T) {
 	for _, c := range codes {
 		if c == "" {
 			ok++
-		} else if c != "gone" {
-			t.Fatalf("codes %v", codes)
 		}
 	}
-	if ok != 1 {
+	// One restores; the others find it done.
+	if ok != len(codes) || len(r.audit) != 2 {
 		t.Fatalf("codes %v", codes)
 	}
 	holds(t, p, []byte("old"))
@@ -414,5 +412,90 @@ func TestUndoChangeIsNotListedButCanBeCalled(t *testing.T) {
 	}
 	if code := r.undoCode("../../etc/passwd"); code != "gone" {
 		t.Fatalf("%q", code)
+	}
+}
+
+func TestAnUndoRepeatedAfterALostAnswerSucceedsAndTouchesNothing(t *testing.T) {
+	r := newUndoRig(t, "", nil)
+	p := filepath.Join(r.dir, "a.txt")
+	put(t, p, []byte("old"))
+	id := r.replace(p, []byte("new"))
+	first, isErr := r.meta("undo_change", map[string]any{"id": id})
+	if isErr || first[metaReplaced] == nil {
+		t.Fatalf("%v", first)
+	}
+	put(t, p, []byte("changed afterwards"))
+	// A restarted galopin, on the same folder.
+	again := newUndoRig(t, r.undo, nil)
+	again.roots = r.roots
+	meta, isErr := again.meta("undo_change", map[string]any{"id": id})
+	if isErr || fmt.Sprint(meta[metaReplaced]) != fmt.Sprint(first[metaReplaced]) {
+		t.Fatalf("a repeat: %v %v", isErr, meta)
+	}
+	holds(t, p, []byte("changed afterwards"))
+	again.srv.undo.now = func() time.Time { return time.Now().Add(undoMaxAge + time.Minute) }
+	again.srv.undo.sweep("")
+	if code := again.undoCode(id); code != "gone" || len(stored(t, r.undo)) != 0 {
+		t.Fatalf("%q %v", code, stored(t, r.undo))
+	}
+}
+
+func TestUndoSaysTheSharedFolderIsNotThere(t *testing.T) {
+	r := newUndoRig(t, "", nil)
+	p := filepath.Join(r.dir, "a.txt")
+	put(t, p, []byte("old"))
+	id := r.replace(p, []byte("new"))
+	r.roots = []Root{{Path: r.dir, Write: true, Missing: true, Kind: KindFolder}}
+	if code := r.undoCode(id); code != "missing" {
+		t.Fatalf("%q", code)
+	}
+}
+
+func TestCompletingAnEntryNeedsNoNewRoom(t *testing.T) {
+	r := newUndoRig(t, "", nil)
+	u := r.srv.undo
+	id, err := u.keep(undoEntry{Path: "/p", Before: "1:2:3"}, []byte("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(u.meta(id))
+	if err := u.commit(id, strings.Repeat("9", 80)); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.Stat(u.meta(id))
+	if !os.SameFile(before, after) || before.Size() != after.Size() {
+		t.Fatalf("written anew: %d then %d bytes", before.Size(), after.Size())
+	}
+	if _, body, ok := u.load(id); !ok || string(body) != "old" {
+		t.Fatal("not readable")
+	}
+}
+
+func TestAnEntryThatCannotBeCompletedKeepsTheBytesAndSaysNoUndo(t *testing.T) {
+	r := newUndoRig(t, "", nil)
+	u := r.srv.undo
+	u.write = func(path string, body []byte) error {
+		if bytes.Contains(body, []byte(`"after":""`)) {
+			return writeInPlace(path, body)
+		}
+		return errors.New("no space left on device")
+	}
+	p := filepath.Join(r.dir, "a.txt")
+	put(t, p, []byte("old"))
+	res, err := r.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "write_file", Arguments: map[string]any{"path": p, "content": "new", "overwrite": true}})
+	if err != nil || res.IsError || res.Meta[metaUndo] != nil {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if got := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(got, "Wrote") || !strings.Contains(got, "cannot be undone") {
+		t.Fatalf("said %q", got)
+	}
+	holds(t, p, []byte("new"))
+	if left := stored(t, r.undo); len(left) != 2 {
+		t.Fatalf("kept: %v", left)
+	}
+	u.now = func() time.Time { return time.Now().Add(undoStale + time.Minute) }
+	u.sweep("")
+	if left := stored(t, r.undo); len(left) != 0 {
+		t.Fatalf("left: %v", left)
 	}
 }

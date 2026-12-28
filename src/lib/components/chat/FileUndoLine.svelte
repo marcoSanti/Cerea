@@ -20,6 +20,7 @@
 		changed: m["chat.file_undo.changed"],
 		gone: m["chat.file_undo.gone"],
 		folder: m["chat.file_undo.folder"],
+		missing: m["chat.file_undo.missing"],
 		failed: m["chat.file_undo.failed"],
 	} as const;
 

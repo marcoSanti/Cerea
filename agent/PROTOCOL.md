@@ -746,7 +746,10 @@ text of up to 1 MiB.
 **Undo.** Before `write_file` or `edit_file` replaces a file, galopin keeps the bytes of exactly
 the revision being replaced in `<state dir>/undo` (0700, files 0600; never inside a shared folder):
 `<id>.data` and `<id>.json` (`id` 128 random bits in hex, shared root, path without links, revision
-before and after, size, mode, time). If the copy cannot be made the file is not replaced; a file
+before and after, size, mode, time). The `.json` is written with room to spare and completed in
+place, so that no new space is needed after the file is replaced; if completing it fails all the
+same, the result's text says the change is saved but cannot be undone, no `cerea/undo` is given and
+the bytes stay until the cleanup of half-made entries. If the copy cannot be made the file is not replaced; a file
 over 50 MiB is replaced without one, and the result's text says it cannot be undone. A write that
 fails keeps nothing, and a new file, a move or a rename keeps none. The result of a replacement
 adds `_meta["cerea/undo"] = {"id", "path"}`. Copies last 30 days and 1 GiB per computer (the oldest
@@ -758,11 +761,23 @@ shared.
 from a model, code, a sub-agent or an app page, telling the connector by its machine address. It
 applies the rules of a write as they are now (a shared folder that allows changes, no dot name, not
 on the deny list, no link out), writes the kept bytes only while the file is at the revision after
-that change (the file's mode is kept), and removes the entry. An entry that ended where this one
-started moves to the restored revision, so consecutive changes are undone newest first. An error
-result carries `_meta["cerea/undo_error"]`: `"gone"` (unknown or expired id), `"changed"` (changed,
-moved or deleted since), `"folder"` (changes not allowed there now) or `"failed"`. Each attempt on a
-kept entry writes a `cerea-files.undo_change` audit line.
+that change (the file's mode is kept), and removes the bytes. The description stays, marked undone,
+until its 30 days end: a repeat of the same undo succeeds and touches nothing, so a lost reply is
+harmless. An entry that ended where this one started moves to the restored revision, so consecutive
+changes are undone newest first. A success carries `_meta["cerea/replaced"] = {"path", "revision"}`,
+the revision the undone change had left, which Cerea keeps for a file it has no revision of, so that
+the next save is refused until the file is read. An error result carries `_meta["cerea/undo_error"]`:
+`"gone"` (unknown or expired id), `"changed"` (changed, moved or deleted since), `"folder"` (changes
+not allowed there now), `"missing"` (the shared folder is not there, e.g. a drive unplugged) or
+`"failed"`. Each attempt on a kept entry writes a `cerea-files.undo_change` audit line.
+
+**galopin's own folder is never part of a shared folder.** Its state folders and files (this
+pairing's, the default one, the desktop app's other profiles), a custom `mcp.json`, the kept copies
+and its temporary files are out of reach of every `cerea-files` tool, also when a shared folder or a
+workspace holds them or lies inside them. They are told apart by the file itself, so case, links and
+short names make no difference; a path that does not exist yet is judged by the folders that do.
+Such a path is "not found", listings leave it out, `move_file` refuses a folder that holds one, and
+a shared folder that is one of them or inside one serves nothing.
 
 The tool descriptions and schemas together are about 2,300 characters. Because `read_document`
 hands a document over whole and `write_file` takes one, this connector's messages may be larger

@@ -9,12 +9,13 @@ import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { callMcpTool } from "./httpClient";
 import { FILES_CONNECTOR_NAME, UNDO_TOOL_NAME, localServerUrl } from "./localUrl";
+import { recordUndone } from "./sharedFolderFiles";
 
 /**
  * Why nothing was put back: the computer did not answer, the file changed again, the copy is gone,
- * the folder no longer allows changes, or anything else.
+ * the folder no longer allows changes or is not there now, or anything else.
  */
-export type UndoFailure = "offline" | "changed" | "gone" | "folder" | "failed";
+export type UndoFailure = "offline" | "changed" | "gone" | "folder" | "missing" | "failed";
 export type UndoOutcome = { ok: true } | { ok: false; reason: UndoFailure };
 
 const UNDO_TIMEOUT_MS = 60_000;
@@ -65,12 +66,16 @@ async function undo({
 	}
 	if (response.isError) {
 		const code = response.meta?.["cerea/undo_error"];
-		const reason = code === "changed" || code === "gone" || code === "folder" ? code : "failed";
+		const reason =
+			code === "changed" || code === "gone" || code === "folder" || code === "missing"
+				? code
+				: "failed";
 		if (reason === "failed") logger.warn({ text: response.text }, "folder_undo_failed");
 		return { ok: false, reason };
 	}
-	// The record of the file's revision stays as it was: the chat still has its own version, so its
-	// next save is refused until it reads the file again.
+	// A record of the file's revision stays as it was: the chat still has its own version, so its
+	// next save is refused until it reads the file again. Without one, one is made to that end.
+	await recordUndone(kept.deviceId, response.meta?.["cerea/replaced"], conversationId);
 	await collections.conversations.updateOne(
 		{ _id: conversationId, "folderUndos.id": undoId },
 		{ $set: { "folderUndos.$.undone": true } }

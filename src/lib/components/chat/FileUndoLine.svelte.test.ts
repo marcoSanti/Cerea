@@ -71,6 +71,14 @@ describe("the Undo line", () => {
 		await expect.element(button()).toBeEnabled();
 	});
 
+	it("says when the shared folder is not there, and can be tried again", async () => {
+		answers(404, { ok: false, reason: "missing" });
+		await mount();
+		await button().click();
+		await expect.element(page.getByText(/folder was not found/)).toHaveAttribute("role", "alert");
+		await expect.element(button()).toBeEnabled();
+	});
+
 	it("drops the button once the copy is gone", async () => {
 		answers(410, { ok: false, reason: "gone" });
 		await mount();

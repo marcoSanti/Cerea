@@ -20,6 +20,8 @@ const undoTool = "undo_change"
 const (
 	metaUndo      = "cerea/undo"
 	metaUndoError = "cerea/undo_error"
+	// metaReplaced names the revision that an undone change had left.
+	metaReplaced = "cerea/replaced"
 )
 
 // copyBeforeReplace keeps the file at res, which must be at revision base, so
@@ -59,7 +61,13 @@ func (s *Server) replaced(r *mcp.CallToolResult, res resolved, id string, tooBig
 			t.Text += fmt.Sprintf(". This cannot be undone: the file it replaced was over %s", humanSize(files.MaxTransferBytes))
 		}
 	}
-	if id == "" || s.undo.commit(id, revision) != nil {
+	if id == "" {
+		return
+	}
+	if err := s.undo.commit(id, revision); err != nil {
+		if t, ok := r.Content[0].(*mcp.TextContent); ok {
+			t.Text += ". This cannot be undone: the copy for Undo could not be completed"
+		}
 		return
 	}
 	s.undo.sweep(id)
@@ -89,6 +97,13 @@ func (s *Server) undoChange(ctx context.Context, args json.RawMessage) (*mcp.Cal
 	if !ok {
 		return undoFailure("gone", "The earlier version is no longer kept on this computer"), nil
 	}
+	replaced := map[string]any{"path": entry.Path, "revision": entry.After}
+	if entry.Undone {
+		// A repeat, after an answer that got lost: nothing is touched.
+		done := text("Already restored %s", entry.Path)
+		done.Meta = mcp.Meta{metaReplaced: replaced}
+		return done, nil
+	}
 	refuse := func(code, format string, args ...any) *mcp.CallToolResult {
 		s.audit(undoTool, entry.Path, len(body), errors.New(code))
 		return undoFailure(code, format, args...)
@@ -97,6 +112,9 @@ func (s *Server) undoChange(ctx context.Context, args json.RawMessage) (*mcp.Cal
 		return refuse("changed", "%s changed again since, so nothing was written", entry.Path)
 	}
 	res, err := s.resolve(entry.Path, true)
+	if errors.Is(err, errMissing) {
+		return refuse("missing", "Nothing was written: %v", err), nil
+	}
 	if err != nil {
 		return refuse("folder", "Nothing was written: %v", err), nil
 	}
@@ -121,5 +139,7 @@ func (s *Server) undoChange(ctx context.Context, args json.RawMessage) (*mcp.Cal
 	}
 	s.audit(undoTool, entry.Path, len(body), nil)
 	s.undo.restored(entry, e.Revision)
-	return withFile(text("Restored %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision), nil
+	done := withFile(text("Restored %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision)
+	done.Meta[metaReplaced] = replaced
+	return done, nil
 }

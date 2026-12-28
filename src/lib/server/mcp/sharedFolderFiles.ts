@@ -314,6 +314,33 @@ export async function recordSharedFolderCall(
 	return undo;
 }
 
+/**
+ * After an undo, for a file the chat keeps no revision of: keeps the one the undone change had left,
+ * which the file is no longer at, so that the next save is refused until the file is read. A record
+ * there is stays as it is.
+ */
+export async function recordUndone(
+	deviceId: string,
+	meta: unknown,
+	conversationId: ObjectId
+): Promise<void> {
+	const found = strings(meta, "path", "revision");
+	if (!found) return;
+	const [path, revision] = [folderFileKey(found[0]), found[1]];
+	try {
+		await collections.conversations.updateOne(
+			{ _id: conversationId, folderFiles: { $not: { $elemMatch: { deviceId, path } } } },
+			{
+				$push: {
+					folderFiles: { $each: [{ deviceId, path, revision }], $slice: -MAX_FOLDER_FILES },
+				},
+			}
+		);
+	} catch (err) {
+		logger.warn({ err: String(err) }, "folder_files_write_failed");
+	}
+}
+
 async function recordUndo(
 	deviceId: string,
 	meta: unknown,

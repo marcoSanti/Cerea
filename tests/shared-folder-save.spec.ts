@@ -170,7 +170,6 @@ test.describe("saving files of the chat into a shared folder", () => {
 		await expect(details).toContainText('"$file": "/mnt/data/figures.xlsx"');
 		await expect(details).toContainText('"overwrite": true');
 		expect(readFileSync(join(folder, "chart.png")).equals(PNG)).toBe(true);
-		await card.screenshot({ path: "/tmp/c449-card.png" });
 		await card.getByRole("button", { name: "Allow once" }).click();
 		expect(await chat.answer()).toContain("Wrote");
 		expect(readFileSync(join(folder, "chart.png")).equals(xlsx)).toBe(true);
@@ -211,7 +210,6 @@ test.describe("saving files of the chat into a shared folder", () => {
 		const undo = line.getByRole("button", { name: "Undo" });
 		await expect(undo).toHaveAttribute("title", join(folder, "report.docx"));
 		await line.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: "/tmp/undo-desktop.png" });
 		const desktop = page.viewportSize() ?? { width: 1280, height: 720 };
 		await page.setViewportSize({ width: 390, height: 844 });
 		await line.scrollIntoViewIfNeeded();
@@ -219,14 +217,11 @@ test.describe("saving files of the chat into a shared folder", () => {
 		expect(
 			await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 		).toBe(true);
-		await page.screenshot({ path: "/tmp/undo-phone.png" });
 		await page.setViewportSize(desktop);
 
 		await undo.click();
 		await expect(line).toContainText("Undone: the earlier version is back");
 		expect(readFileSync(join(folder, "report.docx")).equals(original)).toBe(true);
-		await line.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: "/tmp/undo-done.png" });
 
 		await page.reload();
 		await waitForHydration(page);

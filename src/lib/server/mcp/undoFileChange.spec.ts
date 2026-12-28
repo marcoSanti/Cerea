@@ -32,6 +32,7 @@ vi.mock("#lib/server/logger.ts", () => ({
 
 const { POST } = await import("../../../routes/conversation/[id]/undo-change/+server.ts");
 const { callMcpTool } = await import("./httpClient");
+const { prepareSharedFolderCall } = await import("./sharedFolderFiles");
 const { getOpenAiToolsForMcp, listMcpServerTools, resetMcpToolsCache } = await import("./tools");
 
 beforeAll(async () => {
@@ -129,6 +130,34 @@ describe("POST undo-change", () => {
 		expect(computerMock.callTool).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps the revision the change left for a file the chat never read, and no other", async () => {
+		const id = await chat();
+		await collections.conversations.updateOne({ _id: id }, { $set: { folderFiles: [] } });
+		computerMock.callTool.mockResolvedValue({
+			content: [{ type: "text", text: "Restored" }],
+			_meta: { "cerea/replaced": { path: "/s/A.txt", revision: "rev-after" } },
+		});
+		await press(id);
+		expect((await rowOf(id))?.folderFiles).toEqual([
+			{ deviceId, path: "/s/a.txt", revision: "rev-after" },
+		]);
+		// The next save of that file is sent with it, so the computer refuses it until a read.
+		const sent = await prepareSharedFolderCall(
+			filesServer,
+			"write_file",
+			{ path: "/s/A.txt", content: "x" },
+			undefined,
+			id
+		);
+		expect(sent).toMatchObject({ ok: true, args: { revision: "rev-after" } });
+
+		const read = await chat();
+		await press(read);
+		expect((await rowOf(read))?.folderFiles).toEqual([
+			{ deviceId, path: "/s/a.txt", revision: "rev-2" },
+		]);
+	});
+
 	it("answers two presses at once from one call", async () => {
 		const id = await chat();
 		restored();
@@ -154,6 +183,7 @@ describe("POST undo-change", () => {
 		["changed", 409],
 		["gone", 410],
 		["folder", 403],
+		["missing", 404],
 		["failed", 502],
 	])("says %s and marks nothing", async (reason, status) => {
 		const id = await chat();

@@ -1,6 +1,7 @@
 package filesconn
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -31,6 +32,9 @@ const (
 	undoStale = time.Hour
 	// undoSweepEvery is how often a running galopin expires copies.
 	undoSweepEvery = time.Hour
+	// undoRoom is kept spare in an entry, so that completing it after the file
+	// was replaced needs no new room on a disk that may be full.
+	undoRoom = 256
 )
 
 var undoID = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -44,18 +48,23 @@ type undoEntry struct {
 	Size   int64     `json:"size"`
 	Mode   uint32    `json:"mode"`
 	Time   time.Time `json:"time"`
+	// Undone marks what is left of an entry that was used: it answers a repeat
+	// of the same undo, and has no bytes.
+	Undone bool `json:"undone,omitempty"`
 }
 
 type undoStore struct {
 	dir      string
 	now      func() time.Time
 	maxBytes int64
+	// write stores an entry's description (a variable for tests).
+	write func(path string, body []byte) error
 	// mu serialises what changes the directory in this process.
 	mu sync.Mutex
 }
 
 func newUndoStore(dir string) *undoStore {
-	return &undoStore{dir: dir, now: time.Now, maxBytes: undoMaxBytes}
+	return &undoStore{dir: dir, now: time.Now, maxBytes: undoMaxBytes, write: writeInPlace}
 }
 
 func (u *undoStore) meta(id string) string { return filepath.Join(u.dir, id+".json") }
@@ -66,7 +75,35 @@ func (u *undoStore) save(e undoEntry) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(u.meta(e.ID), body, 0o600)
+	return u.write(u.meta(e.ID), body)
+}
+
+// writeInPlace writes body over the file at path when it fits in it, padded
+// with spaces to the same size, so that nothing has to be allocated; else (a new
+// entry, with undoRoom to spare) it replaces the file atomically.
+func writeInPlace(path string, body []byte) error {
+	info, err := os.Lstat(path)
+	if err != nil || info.Size() < int64(len(body)) {
+		return fsutil.WriteFileAtomic(path, padded(body, len(body)+undoRoom), 0o600)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(padded(body, int(info.Size())))
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+func padded(body []byte, size int) []byte {
+	out := bytes.Repeat([]byte{' '}, size)
+	copy(out, body)
+	return out
 }
 
 // keep stores body as what e's file held, and answers the new entry's id.
@@ -106,19 +143,18 @@ func (u *undoStore) keep(e undoEntry, body []byte) (string, error) {
 	return e.ID, nil
 }
 
-// commit says the file was replaced and is now at revision after.
+// commit says the file was replaced and is now at revision after. When that
+// cannot be stored, the entry stays incomplete, bytes and all, until the sweep
+// takes it as left over.
 func (u *undoStore) commit(id, after string) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	e, err := u.read(id)
-	if err == nil {
-		e.After = after
-		err = u.save(e)
-	}
 	if err != nil {
-		u.remove(id)
+		return err
 	}
-	return err
+	e.After = after
+	return u.save(e)
 }
 
 func (u *undoStore) drop(id string) {
@@ -147,7 +183,8 @@ func (u *undoStore) read(id string) (undoEntry, error) {
 	return e, nil
 }
 
-// load answers a finished entry that has not expired, with its bytes.
+// load answers a finished entry that has not expired, with its bytes; an undone
+// one has none.
 func (u *undoStore) load(id string) (undoEntry, []byte, bool) {
 	if !undoID.MatchString(id) {
 		return undoEntry{}, nil, false
@@ -157,6 +194,9 @@ func (u *undoStore) load(id string) (undoEntry, []byte, bool) {
 	e, err := u.read(id)
 	if err != nil || e.After == "" || u.now().Sub(e.Time) > undoMaxAge {
 		return undoEntry{}, nil, false
+	}
+	if e.Undone {
+		return e, nil, true
 	}
 	f, err := os.Open(u.data(id))
 	if err != nil {
@@ -187,15 +227,20 @@ func (u *undoStore) entries() (list []undoEntry, ids map[string]bool, names []fs
 	return list, ids, names
 }
 
-// restored moves on the entry that ended where the undone one started, so that
-// the change before it can be undone next.
+// restored notes that an entry was used, keeping only what answers a repeat,
+// and moves on the entry that ended where it started, so that the change before
+// it can be undone next.
 func (u *undoStore) restored(undone undoEntry, revision string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.remove(undone.ID)
+	_ = os.Remove(u.data(undone.ID))
+	undone.Undone = true
+	if err := u.save(undone); err != nil {
+		u.remove(undone.ID)
+	}
 	list, _, _ := u.entries()
 	for _, e := range list {
-		if e.Path == undone.Path && e.After == undone.Before {
+		if !e.Undone && e.Path == undone.Path && e.After == undone.Before {
 			e.After = revision
 			if err := u.save(e); err != nil {
 				u.remove(e.ID)
@@ -225,6 +270,9 @@ func (u *undoStore) sweep(keepID string) {
 		info, err := os.Lstat(u.data(e.ID))
 		switch {
 		case now.Sub(e.Time) > undoMaxAge:
+		case e.Undone:
+			whole[e.ID] = true
+			continue
 		case err != nil || e.After == "":
 			if age(e.ID+".json") > undoStale {
 				break

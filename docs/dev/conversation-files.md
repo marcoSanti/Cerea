@@ -158,6 +158,8 @@ not exported; the web session reads only the ids already undone), and the stored
 transcript (`undos` beside a transcript's or background task's thread), on the chat's page only.
 `POST /conversation/[id]/undo-change` (`mcp/undoFileChange.ts`) is the only caller of `undo_change`:
 `isCereaOnlyTool` keeps the tool out of every listing and `callMcpTool` refuses it without
-`forCerea`. An undo does not move the `folderFiles` revision, so the chat's next save is refused
-until it reads the file again. A call a sub-agent makes from its own code keeps a copy but shows no
+`forCerea`. An undo does not move a `folderFiles` revision, and where there is none it records the
+one the undone change had left (`cerea/replaced`), so the chat's next save is refused until it reads
+the file again. galopin answers a repeated undo with success, so a lost reply is harmless.
+galopin's own folder is never part of a shared folder (PROTOCOL.md §10.8). A call a sub-agent makes from its own code keeps a copy but shows no
 line.
