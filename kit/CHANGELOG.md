@@ -7,8 +7,20 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
-- **The chat can save any file into a folder you share.** In a folder with **Allow changes**, the assistant could only write text files of up to 1 MB. Now it can save the chat's files as they are, up to 30 MB: a Word document read from the folder, changed in the chat and saved back, a new spreadsheet, a picture. A file that was changed on your computer after the chat read or saved it is not replaced: the assistant is told to read it again. A replaced file cannot be brought back from Cerea. Until the computer is updated it still saves only text of up to 1 MB, and the assistant says so. Update galopin (with the desktop app, update the app).
+## v0.104.0 — 2026-12-28
+
+Pins: Cerea `0.104.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.1`, other images unchanged.
+**To update from v0.103.0:** back up first, then `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.104.0` (or `git pull`), then `docker compose pull && docker compose up -d`. There is no new setting, and no stored data is rewritten. From an older version, read the notes of the versions in between too: v0.98.0 changes Pystino's database.
+**With several chat replicas,** stop all the old ones before you start the new ones.
+**Users with Cerea open** reload the page once after the update.
+**Update galopin** on every computer that shares folders, right after Cerea: the **Computers** page offers the update, and with the desktop app, update the app. Restart running cloud environments. If the sandbox host is a separate machine, update it too.
+**Going back to v0.103.0** needs no database step: put the v0.103.0 files back and run `docker compose up -d`. Reload pages that are still open. Replaced files that galopin kept stay on the computer until their 30 days are up; the chat no longer offers **Undo** for them.
+
+- **The chat can save any file into a folder you share.** In a folder with **Allow changes**, the assistant could only write text files of up to 1 MB. Now it can save the chat's files as they are, up to 30 MB: a Word document read from the folder, changed in the chat and saved back, a new spreadsheet, a picture. A file that was changed on your computer after the chat read or saved it is not replaced: the assistant is told to read it again. Until the computer is updated it still saves only text of up to 1 MB, and the assistant says so. Update galopin (with the desktop app, update the app).
+- **A replaced file can be brought back.** When the assistant replaces a file in a folder you share, the chat shows **Undo** under that change. Before a file is replaced, galopin keeps the old one on the computer for 30 days, up to 1 GB in all, oldest first; a file over 50 MB gets no copy. Undo puts it back, unless the file has changed again since, the folder is gone, or it no longer allows changes. New files, moves and renames have no Undo, and there is no list of versions. galopin keeps its own files apart from the folders you share. An older galopin offers no Undo.
 - **In a shared project, the assistant searches only your own past chats.** With **Search this project's past chats** on, each member's assistant now finds that member's chats only, also among chats already indexed. To share something from a chat, add it as a project note or file. The project's settings say so. No action needed on update.
+- **Tools is a list with one page per screen,** like Settings, Resources and Administration: a list on the left of a wide window, one screen at a time on a phone, **Back to chat** on every screen. A schedule's page and its editor are one level below Schedules, and typed text in a schedule asks before it is lost. Old addresses keep working. No action needed on update.
+- **Computers no longer says "Updated to X."** under each computer. The update button and its notices stay.
 
 ## v0.103.0 — 2026-12-27
 
