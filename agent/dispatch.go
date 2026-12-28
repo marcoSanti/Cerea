@@ -55,7 +55,10 @@ type machine struct {
 	live *policy.Live
 	// protected is galopin's own paths and the credential stores (decide.Protected).
 	protected decide.Protected
-	files     *files.Service
+	// ownPaths is galopin's own folders and files (own_paths.go), which no
+	// file op changes.
+	ownPaths []string
+	files    *files.Service
 	// xfer is the client of Cerea's ticketed transfer endpoint (files_transfer.go); nil until
 	// AttachTransfer.
 	xfer      *transfer.Client
@@ -2236,6 +2239,9 @@ func (mc *machine) opFilesWrite(args json.RawMessage) (any, *link.OpError) {
 	}
 	body, err := files.DecodeContent(*a.Content, a.Encoding)
 	if err == nil {
+		err = mc.refuseOwn(w.Path, a.Path)
+	}
+	if err == nil {
 		var entry files.Entry
 		entry, err = mc.files.Write(w.Path, a.Path, body, a.BaseRevision)
 		if err == nil {
@@ -2268,13 +2274,36 @@ func (mc *machine) opFilesDelete(args json.RawMessage) (any, *link.OpError) {
 	if !ok {
 		return nil, notFound("workspace")
 	}
-	if err := mc.files.Delete(w.Path, a.Path, a.BaseRevision); err != nil {
+	err := mc.refuseOwn(w.Path, a.Path)
+	if err == nil {
+		err = mc.files.Delete(w.Path, a.Path, a.BaseRevision)
+	}
+	if err != nil {
 		operr := filesErr(err)
 		mc.audit.fileDelete(w.ID, a.Path, operr.Code)
 		return nil, operr
 	}
 	mc.audit.fileDelete(w.ID, a.Path, "ok")
 	return map[string]any{}, nil
+}
+
+// refuseOwn is the error for a change to one of galopin's own folders or files,
+// or to anything inside them: they are not workspace files, also when a
+// workspace holds them. parts make the workspace-relative path; one the file
+// layer refuses anyway is left to it.
+func (mc *machine) refuseOwn(root string, parts ...string) error {
+	abs := root
+	for _, part := range parts {
+		rel, err := files.CleanRel(part)
+		if err != nil {
+			return nil
+		}
+		abs = filepath.Join(abs, filepath.FromSlash(rel))
+	}
+	if !filesconn.IsOwn(mc.ownPaths, abs) {
+		return nil
+	}
+	return fmt.Errorf("%w: galopin's own files are not changed from Cerea", files.ErrForbidden)
 }
 
 // opGit answers the small git panel's ops (PROTOCOL.md §9.3 git.*, ADR 0135).
@@ -2360,7 +2389,11 @@ func (mc *machine) opFilesUpload(op string, args json.RawMessage) (any, *link.Op
 		if !ok {
 			return nil, notFound("workspace")
 		}
-		id, err := mc.files.UploadBegin(w.Path, a.Dir, a.Path, a.Size, a.Overwrite, a.Mkdirs)
+		var id string
+		err := mc.refuseOwn(w.Path, a.Dir, a.Path)
+		if err == nil {
+			id, err = mc.files.UploadBegin(w.Path, a.Dir, a.Path, a.Size, a.Overwrite, a.Mkdirs)
+		}
 		if err != nil {
 			operr := filesErr(err)
 			mc.audit.fileUpload(w.ID, a.Dir, a.Path, int(a.Size), operr.Code)
@@ -2378,9 +2411,21 @@ func (mc *machine) opFilesUpload(op string, args json.RawMessage) (any, *link.Op
 		}
 		return map[string]any{"received": received}, nil
 	case "files.upload.commit":
-		entry, err := mc.files.UploadCommit(a.UploadID)
 		meta, _ := mc.uploadMeta.LoadAndDelete(a.UploadID)
 		m, _ := meta.([3]string)
+		var (
+			entry files.Entry
+			err   error
+		)
+		// Asked again: the folders may lead elsewhere since the upload began.
+		if w, ok := mc.workspaces.Get(m[0]); ok {
+			err = mc.refuseOwn(w.Path, m[1], m[2])
+		}
+		if err == nil {
+			entry, err = mc.files.UploadCommit(a.UploadID)
+		} else {
+			mc.files.UploadAbort(a.UploadID)
+		}
 		if err != nil {
 			operr := filesErr(err)
 			mc.audit.fileUpload(m[0], m[1], m[2], 0, operr.Code)

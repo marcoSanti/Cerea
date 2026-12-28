@@ -326,6 +326,7 @@ A power is live only when the machine policy (§4), the deployment switch (`CODE
 - Paths are **workspace-relative**, `/`-separated, with no leading `/` and no `..` segments (`invalid` otherwise). `"."` is the root.
 - Every access goes through Go's `os.Root` for the workspace (openat-based, so no TOCTOU). A symlink whose target escapes the root is listed with `escapes: true` and never followed or read.
 - `.git/` is skipped. Dotfiles are listed with `hidden: true`. `fileDeny` matches are redacted.
+- galopin's own folders and files (state, credentials, configuration) are not workspace files: `files.write`, `files.delete`, `files.upload.*` and `files.pull` answer `forbidden` for a target that is one of them or lies inside one, compared as for `cerea-files` (§10.8).
 
 ### 9.2 Binary frames (terminal streams only)
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"galopin/internal/foldname"
 )
@@ -72,6 +73,28 @@ func (g *guard) covers(p string) bool {
 		below = slices.Insert(below, 0, foldname.Fold(filepath.Base(at)))
 	}
 }
+
+// reaches reports whether p, as spelled or where its links lead, is one of
+// galopin's own or below one. A path whose real location cannot be worked out
+// counts as reaching one.
+func (g *guard) reaches(p string) bool {
+	if g.covers(p) {
+		return true
+	}
+	anc := p
+	for filepath.Dir(anc) != anc {
+		if _, err := os.Lstat(anc); err == nil {
+			break
+		}
+		anc = filepath.Dir(anc)
+	}
+	real, err := filepath.EvalSymlinks(anc)
+	return err != nil || g.covers(filepath.Join(real, strings.TrimPrefix(p, anc)))
+}
+
+// IsOwn reports whether the absolute path p is, or lies inside, one of the
+// folders and files in own, by the same comparison the shared folders use.
+func IsOwn(own []string, p string) bool { return newGuard(own).reaches(p) }
 
 // spellings is an item's path as given and with its links resolved.
 func (it ownItem) spellings() []string {

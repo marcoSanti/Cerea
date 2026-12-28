@@ -187,7 +187,9 @@ You can always browse and edit the workspaces of a computer that runs coding
 agents from Cerea (see [Files](agents-panel.md#files)). To keep its folders out
 of Cerea, pair it with `--connectors-only`. The old options `--no-files`,
 `--no-file-write` and `--allow-file-write` are still accepted, so that old
-commands run, and do nothing.
+commands run, and do nothing. `--no-terminal` and `--deny` do not stop you from
+editing files or committing from Cerea (a commit runs the repository's own
+hooks); `--connectors-only` does.
 
 !!! warning
 
@@ -197,6 +199,9 @@ commands run, and do nothing.
     `--file-deny '.env' --file-deny '.env.*'`.
     The hidden list prevents accidents. It does not stop the agent, which can
     read files with a shell command.
+
+Cerea cannot save, delete or upload over galopin's own files (its settings and
+credentials), also when a workspace holds them.
 
 The `--deny` classes are `edit`, `command`, `web`, `outside`, `secrets`,
 `agents` and `tools`. A denied class is refused whatever the session's setting,

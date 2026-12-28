@@ -153,6 +153,9 @@ func (mc *machine) filesPull(ctx context.Context, wsID, root, rel, ticket, sum s
 	}
 	// Refuse what the write would refuse, and a stale revision, before any byte is downloaded (a
 	// finished download uses the ticket up).
+	if err := mc.refuseOwn(root, rel); err != nil {
+		return fail(err)
+	}
 	if mc.files.Redacted(rel) {
 		return fail(files.ErrForbidden)
 	}
