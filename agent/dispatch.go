@@ -44,10 +44,12 @@ type machine struct {
 	stager *browserstage.Stager
 	// sharedFiles is the cerea-files connector: the rules for what counts as a shared file.
 	sharedFiles *filesconn.Server
-	workspaces  *workspaces.Registry
-	back        backend.Backend
-	mat         *sessions.Materializer
-	pol         policy.Policy
+	// credsPath is this pairing's credential file, when run set it.
+	credsPath  string
+	workspaces *workspaces.Registry
+	back       backend.Backend
+	mat        *sessions.Materializer
+	pol        policy.Policy
 	// live is the permission part of the policy as it stands now (it can only
 	// tighten while the agent runs); the materializer reads the same one.
 	live *policy.Live

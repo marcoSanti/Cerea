@@ -354,6 +354,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc := newMachine(reg, back, mat, pol)
 	mc.gateway = sh
 	mc.upgradeSelf = selfUpgrade(credsPath)
+	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
 	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
@@ -944,6 +945,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 	defer auditLog.Close()
 	mc := &machine{pol: pol}
 	mc.upgradeSelf = selfUpgrade(credsPath)
+	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	mc.AttachAudit(auditLog)
 	if err := mc.AttachBrowserStage(stateDir); err != nil {

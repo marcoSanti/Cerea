@@ -70,7 +70,7 @@ func resolveMcpConfig(flagValue string, getenv func(string) string, stateDir str
 // sends, so it may be built before the link exists.
 func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 	hub := mcpconn.New(mcpconn.Config{
-		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir)},
+		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir, ownPaths(stateDir, mc.credsPath, mcpPath))},
 		Path:     mcpPath,
 		StateDir: stateDir,
 		Lookup:   os.LookupEnv,
@@ -233,7 +233,7 @@ const filesMaxMessage = filesconn.MaxDocumentBytes*4/3 + 1<<20
 // filesBuiltin is the built-in connector cerea-files (PROTOCOL.md §10.8, ADR 0138): the
 // folders of files.json beside credentials.json, plus (on an agent pairing) the active
 // workspaces, read-only. The list is read on every call, so a change needs no restart.
-func (mc *machine) filesBuiltin(stateDir string) *mcpconn.Builtin {
+func (mc *machine) filesBuiltin(stateDir string, own []string) *mcpconn.Builtin {
 	var warnMu sync.Mutex
 	var warned string
 	srv := filesconn.New(filesconn.Options{
@@ -261,6 +261,8 @@ func (mc *machine) filesBuiltin(stateDir string) *mcpconn.Builtin {
 		Version: agentVersion,
 		// The files a change replaced, for Cerea's Undo.
 		UndoDir: filepath.Join(stateDir, "undo"),
+		// Never part of a shared folder.
+		Own: own,
 		// The Playwright engine's download folder, read only, for read_download (ADR 0144).
 		Downloads: func() string {
 			out := pathsFor(stateDir).pwOut
