@@ -321,7 +321,8 @@ workspace is refused. An older galopin cannot show files.
   and each session keeps at most **200 copies and 250 MiB**. Copies go when you delete or archive the
   session, when the computer is removed, and with your account. Secret files are never copied.
 - **All of them in one place.** The **Artifacts** button, beside Files and Terminal, lists every file
-  the session showed, newest first. Click one to open it, or download it from its row. In a long
+  the session showed, newest first. Click one to open it, or download it from its row; a file
+  no viewer knows, such as an archive, can only be downloaded. In a long
   session, a file shown in a part that is not loaded yet is listed only if it was opened before.
 - **Versions.** Showing a changed file again and opening it makes a new version (up to 20 are kept).
   If the file has changed since it was shown, the card says so and the panel shows the current file.

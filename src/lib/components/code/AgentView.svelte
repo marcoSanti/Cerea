@@ -2335,7 +2335,13 @@
 			</SidePane>
 		{:else if sidePane.open && sidePane.view === "artifacts" && presentedOffered && presentedStore}
 			<SidePane label={m["code.view.artifacts"]()} title={m["code.view.artifacts"]()}>
-				<CodeArtifacts files={sessionFiles} store={presentedStore} />
+				<CodeArtifacts
+					files={sessionFiles}
+					store={presentedStore}
+					pending={historyPending && !deviceOffline}
+					partial={historyHasMore === true || (historyPending && deviceOffline)}
+					offline={deviceOffline}
+				/>
 			</SidePane>
 		{/if}
 	</div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -402,13 +403,10 @@ func (b *Backend) handleToolCall(st *sessionState, upd map[string]any) {
 		// erase images an earlier one delivered.
 		part.Attachments, part.AttachmentsOmitted = atts, omitted
 	}
-	switch ownShowUser(upd, part.Tool) {
-	case showYes:
+	if isOwnShowUser(upd, part.Tool) {
 		// the one name Cerea knows the call by, whatever the engine writes: it keeps a copy only
 		// of a file a "show_user" call showed
 		part.Tool = "show_user"
-		backend.LiftPresented(&part)
-	case showUnknown:
 		backend.LiftPresented(&part)
 	}
 	childSess := b.noteSubagent(st, &part, upd)
@@ -527,37 +525,27 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 	return b.Prompt(ctx, workspaceDir, sessionID, backend.Prompt{Text: b.cfg.CompactCommand})
 }
 
-type showVerdict int
-
-const (
-	showUnknown showVerdict = iota // the name decides (backend.LiftPresented)
-	showYes
-	showNo
-)
-
-// ownShowUserNames are the exact names the engines give galopin's show_user, as ownAskUserNames.
-var ownShowUserNames = map[string]bool{
-	"show_user":             true, // a part already named by handleToolCall
-	"galopin: show user":    true,
-	"galopin__show_user":    true,
-	"galopin_show_user":     true,
-	"mcp_galopin.show_user": true,
+// ownShowUserNames are the names the engines give galopin's show_user, as ownAskUserNames.
+var ownShowUserNames = []string{
+	"show_user", // a part already named by handleToolCall
+	"galopin: show user",
+	"galopin__show_user",
+	"galopin_show_user",
+	"mcp__galopin__show_user",
+	"mcp_galopin_show_user",
+	"mcp_galopin.show_user",
 }
 
-// ownShowUser says whether a call is galopin's show_user. Vibe says which tool ran in
+// isOwnShowUser says whether a call is galopin's show_user. Vibe says which tool ran in
 // _meta.tool_name, apart from the title, which can be the agent's own words: there only that
-// name counts. On an engine that sends none, the name the part has.
-func ownShowUser(upd map[string]any, tool string) showVerdict {
+// name counts. On an engine that sends none, the name the part has, which goose may follow
+// with the call's argument ("galopin: show user · page.html").
+func isOwnShowUser(upd map[string]any, tool string) bool {
 	if name := getStr(getMap(upd, "_meta"), "tool_name"); name != "" {
-		if name == "mcp_galopin.show_user" {
-			return showYes
-		}
-		return showNo
+		return name == "mcp_galopin.show_user"
 	}
-	if ownShowUserNames[tool] {
-		return showYes
-	}
-	return showUnknown
+	tool, _, _ = strings.Cut(tool, " · ")
+	return slices.Contains(ownShowUserNames, tool)
 }
 
 // toolName is the name a tool call is shown and judged under: its kind (a

@@ -1177,6 +1177,36 @@ describe("the session's Artifacts view", () => {
 		await expect.element(screen.getByText("Could not load the artifacts.")).not.toBeInTheDocument();
 	});
 
+	it("downloads the file as last shown, and says so when only an earlier copy is there", async () => {
+		stubCerea();
+		cerea.list = [kept("data.pdf")];
+		cerea.bodies = { "1": "old" };
+		fake.files["data.pdf"] = { revision: "r1", text: "new" };
+		cerea.answer = { copied: false, reason: "unavailable" };
+		const screen = await mount();
+		await arrive(
+			presentedFrames({ path: "data.pdf", kind: "pdf", title: "Data", callId: "call_1" })
+		);
+		await press(screen.getByRole("button", { name: "Artifacts", exact: true }));
+		await press(screen.getByRole("button", { name: "Download Data" }));
+		await vi.waitFor(() => expect(cerea.posts).toHaveLength(1));
+		expect(cerea.posts[0]).toMatchObject({ path: "data.pdf", callId: "call_1" });
+		await expect
+			.element(
+				screen.getByText("This is the copy kept for another time the agent showed this file.")
+			)
+			.toBeInTheDocument();
+	});
+
+	it("does not say nothing was shown while earlier messages are not loaded", async () => {
+		stubCerea();
+		const screen = await mount();
+		await arrive([{ type: "historyMeta", hasMore: true }]);
+		await press(screen.getByRole("button", { name: "Artifacts", exact: true }));
+		await expect.element(screen.getByText("Nothing in the messages loaded here")).toBeVisible();
+		await expect.element(screen.getByText("Nothing shown yet")).not.toBeInTheDocument();
+	});
+
 	it("is not offered where files cannot be shown", async () => {
 		const screen = await mount(false);
 		await arrive([]);

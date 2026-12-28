@@ -160,7 +160,8 @@ export class PresentedFilesStore {
 	 */
 	async openCopy(p: PresentedFile): Promise<void> {
 		const session = this.#sessionId;
-		if (!session || !this.copyable(p)) return;
+		// `kept:` is a file known only from its copy, with no show left to copy for.
+		if (!session || !this.copyable(p) || p.callId.startsWith("kept:")) return;
 		await this.loadCopies();
 		const have = this.copies[p.path];
 		if (have?.versions.some((v) => callIdsOf(v).includes(p.callId))) return;

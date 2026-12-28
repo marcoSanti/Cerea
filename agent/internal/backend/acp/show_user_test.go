@@ -33,6 +33,8 @@ func TestVibeShowUserCallIsPresented(t *testing.T) {
 	// goose sends no tool_name: its exact title is the tool's
 	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "goose", "title": "galopin: show user", "status": "completed",
 		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": out}}}})
+	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "goose-other", "title": "other: show user", "status": "completed",
+		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": out}}}})
 	// a bare "other" does not replace a name learned earlier
 	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "read", "kind": "read", "title": "Reading a.go"})
 	fa.update(s.ID, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "read", "kind": "other", "status": "completed"})
@@ -55,7 +57,7 @@ func TestVibeShowUserCallIsPresented(t *testing.T) {
 	if parts["read"].Tool != "read" {
 		t.Errorf("a bare kind other renamed the call to %q", parts["read"].Tool)
 	}
-	for _, id := range []string{"titled", "elsewhere"} {
+	for _, id := range []string{"titled", "elsewhere", "goose-other"} {
 		if p, ok := parts[id]; !ok || p.Presented != nil {
 			t.Errorf("%s: found %v, presented %+v", id, ok, p.Presented)
 		}
