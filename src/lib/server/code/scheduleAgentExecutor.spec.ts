@@ -21,8 +21,13 @@ import {
 } from "../../../routes/api/v2/code/devices/+server";
 import { FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
 import { getExecutor } from "#lib/server/schedules/executors.ts";
-import { runNow } from "#lib/server/schedules/scheduler.ts";
-import { createSchedule, getSchedule, listRuns } from "#lib/server/schedules/store.ts";
+import { runDue, runNow } from "#lib/server/schedules/scheduler.ts";
+import {
+	createSchedule,
+	getSchedule,
+	listRuns,
+	updateSchedule,
+} from "#lib/server/schedules/store.ts";
 import { runStamp } from "./scheduleAgentExecutor";
 import type { Schedule } from "#lib/types/Schedule.ts";
 
@@ -158,9 +163,9 @@ describe("validateTarget", () => {
 			workspaceId: "ws1",
 			labels: { machine: "build box", workspace: "repo" },
 		});
-		expect(await getExecutor("agent")?.describeTarget(row.target, { userId: row.userId })).toBe(
-			"build box › repo › new session"
-		);
+		expect(
+			await getExecutor("agent")?.describeTarget(row.target, { userId: row.userId as ObjectId })
+		).toBe("build box › repo › new session");
 	});
 
 	it("names an existing session by its title", async () => {
@@ -169,9 +174,9 @@ describe("validateTarget", () => {
 			{ session: null });
 		void session;
 		const row = await make({}, { sessionMode: "existing", sessionId: "s1" });
-		expect(await getExecutor("agent")?.describeTarget(row.target, { userId: row.userId })).toBe(
-			"build box › repo › Fix flaky test"
-		);
+		expect(
+			await getExecutor("agent")?.describeTarget(row.target, { userId: row.userId as ObjectId })
+		).toBe("build box › repo › Fix flaky test");
 	});
 
 	it("refuses a machine that is not the caller's, as though it did not exist", async () => {
@@ -212,7 +217,7 @@ describe("validateTarget", () => {
 			message: "This computer does not offer that model.",
 		});
 		await expect(make({}, { modelId: "opencode/coder" })).rejects.toMatchObject({
-			message: "This computer was enrolled without --allow-free-models.",
+			message: "This computer offers only the gateway's models.",
 		});
 		await expect(make({}, { permissionMode: "yolo" })).rejects.toMatchObject({ status: 400 });
 	});
@@ -273,6 +278,65 @@ describe("a new session each run", () => {
 		});
 	});
 
+	it("records the step the user chose, as their evidence for calls to other computers", async () => {
+		const rows = () =>
+			collections.codeAudit
+				.find({ action: "permission.mode" }, { projection: { _id: 0, mode: 1, outcome: 1 } })
+				.toArray();
+		const body = {
+			name: "Nightly",
+			prompt: "run the suite",
+			recurrence: { type: "daily", at: "02:00" },
+			timezone: "Europe/Rome",
+		};
+		const own = await createSchedule(
+			person.user._id,
+			{ ...body, target: target() },
+			{ promptWrittenBy: "person" }
+		);
+		await runNow(person.user._id, own._id.toString());
+		expect(await rows()).toEqual([{ mode: "auto", outcome: "sent" }]);
+
+		// A step an agent wrote, at creation or by changing the user's, is not the user's choice.
+		await collections.codeAudit.deleteMany({});
+		const agents = await createSchedule(
+			person.user._id,
+			{ ...body, name: "Theirs", target: target() },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, agents._id.toString());
+		const id = own._id.toString();
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ target: target({ permissionMode: "ask" }) },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([]);
+
+		// Saving it again makes the step theirs.
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ target: target({ permissionMode: "ask" }) },
+			{ promptWrittenBy: "person" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([{ mode: "ask", outcome: "sent" }]);
+
+		// Not once an agent has rewritten the prompt, though the step is still the user's.
+		await collections.codeAudit.deleteMany({});
+		await updateSchedule(
+			person.user._id,
+			id,
+			{ prompt: "do something else" },
+			{ promptWrittenBy: "agent" }
+		);
+		await runNow(person.user._id, id);
+		expect(await rows()).toEqual([]);
+	});
+
 	it("applies Deny and Ask as chosen, and leaves a new session's Ask alone", async () => {
 		const deny = await make({}, { permissionMode: "deny" });
 		await runNow(person.user._id, deny._id.toString());
@@ -326,6 +390,16 @@ describe("a new session each run", () => {
 		const row = await make();
 		await runNow(person.user._id, row._id.toString());
 		machine.model.sessions.length = 0;
+		const run = await runNow(person.user._id, row._id.toString());
+		expect(run.status).toBe("sent");
+	});
+
+	it("carries on when the computer cannot look the previous run's session up", async () => {
+		const row = await make();
+		await runNow(person.user._id, row._id.toString());
+		machine.onOp("session.get", () => {
+			throw new OpError("unavailable", "not all listed", { reason: "listing_incomplete" });
+		});
 		const run = await runNow(person.user._id, row._id.toString());
 		expect(run.status).toBe("sent");
 	});
@@ -394,6 +468,100 @@ describe("always this session", () => {
 		const run = await runNow(person.user._id, row._id.toString());
 		expect(run.status).toBe("failed");
 		expect(run.detail).toBe('The session "Long-running" no longer exists.');
+	});
+
+	it("says the session could not be checked, not that the computer went offline", async () => {
+		const row = await make({}, { sessionMode: "existing", sessionId: "s1" });
+		machine.onOp("session.get", () => {
+			throw new OpError("unavailable", "not all listed", { reason: "listing_incomplete" });
+		});
+		const run = await runNow(person.user._id, row._id.toString());
+		expect(run.status).toBe("failed");
+		expect(run.detail).toBe(
+			'The session "Long-running" could not be checked: the computer could not list all its sessions.'
+		);
+		expect(ops("session.prompt")).toHaveLength(0);
+	});
+});
+
+describe("Plan on an engine without a plan agent", () => {
+	/** A galopin that ignores the word: the session takes the engine's own mode, on Ask. */
+	function otherEngine(usual: string) {
+		machine.onOp<{ workspaceId: string; title?: string }>("session.create", (args) => {
+			const session = sessionRow(`s-${usual}`, args.workspaceId, args.title ?? "t", {
+				backend: `acp:${usual === "approve" ? "goose" : "vibe"}`,
+				modeId: usual,
+				permissionMode: "ask",
+			});
+			machine.model.sessions.push(session);
+			return { session };
+		});
+		machine.onOp<{ sessionId: string }>("session.setMode", ({ sessionId }) => ({
+			session: { ...machine.model.sessions.find((s) => s.id === sessionId) },
+		}));
+	}
+
+	const words = () =>
+		ops("session.setPermissionMode").map((o) => (o.args as { mode: string }).mode);
+
+	it.each(["ask", "approve"])("holds a new session on Plan (usual mode %s)", async (usual) => {
+		otherEngine(usual);
+		const row = await make({}, { modeId: "plan", permissionMode: "allow" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+		expect(ops("session.prompt")).toHaveLength(1);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
+			"with Plan permissions"
+		);
+	});
+
+	it("holds a reused session when the schedule says Plan", async () => {
+		otherEngine("ask");
+		machine.model.sessions.push(
+			sessionRow("s1", "ws1", "Pinned", { backend: "acp:vibe", modeId: "ask" })
+		);
+		const row = await make(
+			{},
+			{ sessionMode: "existing", sessionId: "s1", modeId: "plan", permissionMode: "ask" }
+		);
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+		expect(ops("session.prompt")).toHaveLength(1);
+	});
+
+	it("keeps the step of a schedule stored with the engine's own mode", async () => {
+		otherEngine("ask");
+		const row = await make({}, { modeId: "ask", permissionMode: "allow" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(words()).toEqual(["ask"]);
+	});
+
+	it("runs a schedule with no stored mode on its step, not on Plan", async () => {
+		otherEngine("ask");
+		await collections.codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { "backends.0.id": "acp:vibe" } }
+		);
+		const row = await make({}, { modeId: undefined, permissionMode: "ask" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		// no mode goes to the computer, so it has no reason to hold the session on Deny
+		expect(ops("session.create")[0].args).not.toHaveProperty("modeId");
+		expect(words()).not.toContain("deny");
+		expect(ops("session.prompt")).toHaveLength(1);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].detail).toContain(
+			"with Ask permissions"
+		);
+	});
+
+	it("sends nothing when Deny cannot be set", async () => {
+		otherEngine("ask");
+		machine.onOp("session.setPermissionMode", () => {
+			throw new OpError("unsupported", "no selector");
+		});
+		const row = await make({}, { modeId: "plan", permissionMode: "ask" });
+		await runNow(row.userId as ObjectId, row._id.toString());
+		expect(ops("session.prompt")).toHaveLength(0);
+		expect((await listRuns(row.userId as ObjectId, row._id.toString()))[0].status).toBe("failed");
 	});
 });
 
@@ -486,7 +654,7 @@ describe("the run header", () => {
 		const row = await make({ prompt: "line one\n\nline two" });
 		await runNow(person.user._id, row._id.toString());
 		expect(sent()).toBe(
-			'[Scheduled run of "Nightly", every day at 02:00 (Europe/Rome); previous run none]\n\nline one\n\nline two'
+			'[Scheduled run of "Nightly", every day at 02:00 (Europe/Rome); previous run none; you can check again later or stop this schedule]\n\nline one\n\nline two'
 		);
 		expect((await listRuns(person.user._id, row._id.toString()))[0].detail).not.toContain(
 			"Scheduled"
@@ -501,8 +669,20 @@ describe("the run header", () => {
 			{ $set: { firedAt: new Date(Date.now() - 3 * 3_600_000 - 60_000) } }
 		);
 		await runNow(person.user._id, row._id.toString());
-		expect(sent()).toContain("previous run 3 h ago]");
+		expect(sent()).toContain(
+			"previous run 3 h ago; you can check again later or stop this schedule]"
+		);
 		expect(sent()).not.toContain("coordination");
+	});
+
+	it("does not offer a check to a computer whose galopin has no tool for it", async () => {
+		await collections.codeDevices.updateOne(
+			{ userId: person.user._id },
+			{ $unset: { "backends.0.capabilities.scheduleAgain": "" } }
+		);
+		const row = await make();
+		await runNow(person.user._id, row._id.toString());
+		expect(sent()).toContain("previous run none; you can stop this schedule]");
 	});
 
 	it("keeps a hostile name on the one line", async () => {
@@ -515,6 +695,103 @@ describe("the run header", () => {
 		expect(header.indexOf("]")).toBe(header.length - 1);
 		expect(header.length).toBeLessThan(260);
 	});
+});
+
+describe("who wrote the prompt (ADR 0156)", () => {
+	const sentId = () =>
+		(ops("session.prompt").at(-1)?.args as { clientMessageId: string }).clientMessageId;
+	const recorded = () =>
+		collections.codeMessageOrigins
+			.find({ userId: person.user._id, origin: { $ne: "created" } })
+			.toArray();
+
+	it("records `schedule` for a prompt a person wrote, under the id the machine got, and never the text", async () => {
+		const row = await createSchedule(
+			person.user._id,
+			{
+				name: "Nightly",
+				prompt: "a secret plan",
+				recurrence: { type: "daily", at: "02:00" },
+				timezone: "Europe/Rome",
+				target: target(),
+			},
+			{ promptWrittenBy: "person" }
+		);
+		await runNow(person.user._id, row._id.toString());
+		const rows = await recorded();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			deviceId,
+			clientMessageId: sentId(),
+			origin: "schedule",
+		});
+		expect(JSON.stringify(rows[0])).not.toContain("secret plan");
+		expect(
+			await collections.codeMessageOrigins.countDocuments({
+				userId: person.user._id,
+				sessionId: rows[0].sessionId,
+				origin: "created",
+			})
+		).toBe(1);
+	});
+
+	it("a note from the previous run makes the text a model's, whoever wrote the prompt", async () => {
+		const row = await createSchedule(
+			person.user._id,
+			{
+				name: "Nightly",
+				prompt: "run the suite",
+				// Counted from now, so that the timetable is never due in the same minute.
+				recurrence: { type: "hours", every: 4 },
+				timezone: "Europe/Rome",
+				target: target(),
+			},
+			{ promptWrittenBy: "person" }
+		);
+		const at = new Date(Date.now() - 60_000);
+		await collections.schedules.updateOne(
+			{ _id: row._id },
+			{ $set: { again: { at, note: "red" }, nextRunAt: at } }
+		);
+		await runDue();
+		expect(ops("session.prompt").at(-1)?.args).toMatchObject({
+			text: expect.stringContaining(
+				"planned; you can check again later or stop this schedule]\n\nrun the suite\n\n[Note from the previous run, written by the agent: red]"
+			),
+		});
+		expect(await recorded()).toMatchObject([{ origin: "schedule-model", writer: "agent" }]);
+	});
+
+	it("reads a row with no stamp as an agent's: an agent may have rewritten it", async () => {
+		const row = await make();
+		await runNow(person.user._id, row._id.toString());
+		expect(await recorded()).toMatchObject([{ origin: "schedule-model", writer: "agent" }]);
+	});
+
+	it.each([["agent"], ["chat"]] as const)(
+		"records `schedule-model` with the writer for a prompt the %s wrote",
+		async (writer) => {
+			const row = await createSchedule(
+				person.user._id,
+				{
+					name: "Nightly",
+					prompt: "run the suite",
+					recurrence: { type: "daily", at: "02:00" },
+					timezone: "Europe/Rome",
+					target: target(),
+				},
+				{ promptWrittenBy: writer }
+			);
+			await runNow(person.user._id, row._id.toString());
+			const rows = await recorded();
+			expect(rows).toHaveLength(1);
+			expect(rows[0]).toMatchObject({
+				clientMessageId: sentId(),
+				origin: "schedule-model",
+				writer,
+			});
+		}
+	);
 });
 
 describe("coordination", () => {
@@ -546,7 +823,12 @@ describe("the deployment switch for /code", () => {
 	});
 });
 
-function sessionRow(id: string, workspaceId: string, title: string) {
+function sessionRow(
+	id: string,
+	workspaceId: string,
+	title: string,
+	over: Record<string, unknown> = {}
+) {
 	const now = new Date().toISOString();
 	return {
 		id,
@@ -562,5 +844,6 @@ function sessionRow(id: string, workspaceId: string, title: string) {
 		createdAt: now,
 		updatedAt: now,
 		usage: null,
+		...over,
 	};
 }

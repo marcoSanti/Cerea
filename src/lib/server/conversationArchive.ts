@@ -16,8 +16,9 @@
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { detachConversation } from "#lib/server/conversationProject.ts";
+import { ringChats } from "#lib/server/bus/channels.ts";
 
 export interface ArchiveResult {
 	archivedAt: Date | null;
@@ -35,13 +36,14 @@ export async function setConversationArchived(options: {
 	if (!ObjectId.isValid(conversationId)) error(400, "Invalid conversation ID");
 	const _id = new ObjectId(conversationId);
 	const conversation = await collections.conversations.findOne(
-		{ _id, ...authCondition(locals) },
+		{ _id, ...ownerCondition(locals) },
 		{ projection: { projectId: 1, archivedAt: 1 } }
 	);
 	if (!conversation) error(404, "Conversation not found");
 
 	if (!archived) {
 		await collections.conversations.updateOne({ _id }, { $unset: { archivedAt: "" } });
+		ringChats(locals);
 		return { archivedAt: null, leftProject: false };
 	}
 
@@ -49,5 +51,6 @@ export async function setConversationArchived(options: {
 	await collections.conversations.updateOne({ _id }, { $set: { archivedAt } });
 	const leftProject = !!conversation.projectId;
 	if (leftProject) await detachConversation(_id);
+	ringChats(locals);
 	return { archivedAt, leftProject };
 }

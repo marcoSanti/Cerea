@@ -106,6 +106,12 @@ func TestHelloAdvertisesEveryCapability(t *testing.T) {
 // policy says separately whether the owner allows it (denied by default).
 func TestHelloReportsFileWriteCapabilityAndPolicy(t *testing.T) {
 	h := buildHello(allCapsBackend{}, policy.Default())
+	if !h.Machine.Capabilities["relayedByRule"] {
+		t.Errorf("machine capabilities = %v, want relayedByRule true", h.Machine.Capabilities)
+	}
+	if !h.Machine.Capabilities["sharedFileSave"] {
+		t.Errorf("machine capabilities = %v, want sharedFileSave true", h.Machine.Capabilities)
+	}
 	if !h.Machine.Capabilities["fileWrite"] {
 		t.Errorf("machine capabilities = %v, want fileWrite true", h.Machine.Capabilities)
 	}
@@ -119,6 +125,9 @@ func TestHelloReportsFileWriteCapabilityAndPolicy(t *testing.T) {
 	}
 	// A connectors-only machine serves no files at all.
 	c := buildConnectorsHello(pol)
+	if !c.Machine.Capabilities["sharedFileSave"] {
+		t.Errorf("connectors hello capabilities = %v, want sharedFileSave true", c.Machine.Capabilities)
+	}
 	if c.Machine.Capabilities["fileWrite"] || c.Policy.FileWrite != policy.FileWriteDenied {
 		t.Errorf("connectors hello: capability %v, policy %q", c.Machine.Capabilities["fileWrite"], c.Policy.FileWrite)
 	}

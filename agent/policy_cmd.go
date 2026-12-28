@@ -17,7 +17,7 @@ Usage:
   galopin policy set [options] [--creds PATH] [--state-dir PATH]
 
 'set' may only TIGHTEN the policy (it also lifts denies and re-allows file saving, below): turn files, file writes, the terminal, command
-shell or agent tools off, lower maxTerminals, or add to the file deny list. This file is
+shell, agent tools or Vibe's web search off, lower maxTerminals, or add to the file deny list. This file is
 never writable over the link (PROTOCOL.md §4); the local CLI keeps that
 same one-way shape, so loosening anything back — files, terminal or
 command shell or file writes back on, a higher maxTerminals, dropping a deny entry —
@@ -32,6 +32,8 @@ refuses and names the 'enroll' re-run that does it instead.
                       and every command whose shell is unknown.
   --no-agent-tools    Stop installing the session_* and schedule_* agent tools
                       into opencode (takes effect at the next 'run').
+  --no-vibe-search    Do not let Vibe search the web with your Mistral account
+                      (takes effect at the next 'run').
    --no-relayed-coordination  Refuse every request from this owner's other
                       computers to list, read, message or start sessions here
                       (relayed coordination, through Cerea; takes effect at
@@ -88,7 +90,7 @@ func runPolicy(args []string) error {
 func policyStateDir(credsPath, stateDir string) (string, error) {
 	if credsPath == "" && stateDir == "" {
 		var err error
-		credsPath, err = defaultCredsPath()
+		credsPath, err = pickCredsPath("")
 		if err != nil {
 			return "", err
 		}
@@ -108,7 +110,17 @@ func runPolicyShow(args []string) error {
 	if err != nil {
 		return err
 	}
-	pol, err := policy.Load(filepath.Join(dir, policyFileName))
+	// The computer's own pairing, for what an older policy.json leaves to opencode.json.
+	if credsPath == "" && stateDir != "" {
+		credsPath = filepath.Join(dir, "credentials.json")
+	} else if credsPath == "" {
+		credsPath, _ = defaultCredsPath()
+	}
+	creds, err := loadCredentials(credsPath)
+	if err != nil {
+		creds = nil
+	}
+	pol, err := loadMachinePolicy(dir, creds)
 	if err != nil {
 		return err
 	}
@@ -123,7 +135,9 @@ func runPolicyShow(args []string) error {
 	fmt.Println(remoteUpgradePolicySummary(pol))
 	fmt.Println(permissionPolicySummary(pol))
 	fmt.Printf("allowFreeModels: %v\n", pol.AllowFreeModels)
-	fmt.Printf("allowEngineProviders: %v\n", pol.AllowEngineProviders)
+	fmt.Printf("allowEngineProviders: %v\n", pol.OwnProviders())
+	fmt.Printf("noVibeSearch: %v\n", pol.NoVibeSearch)
+	fmt.Printf("models outside the gateway allowed: %v\n", pol.OutsideModelsAllowed())
 	fmt.Printf("workspaceRoots: %v\n", pol.WorkspaceRoots)
 	return nil
 }
@@ -137,6 +151,7 @@ func runPolicySet(args []string) error {
 	noTerminal := fs.Bool("no-terminal", false, "")
 	noCommandShell := fs.Bool("no-command-shell", false, "")
 	noAgentTools := fs.Bool("no-agent-tools", false, "")
+	noVibeSearch := fs.Bool("no-vibe-search", false, "")
 	noRelayed := fs.Bool("no-relayed-coordination", false, "")
 	noProjectConfig := fs.Bool("no-project-config", false, "")
 	noBackground := fs.Bool("no-background-subagents", false, "")
@@ -201,6 +216,10 @@ func runPolicySet(args []string) error {
 	}
 	if *noAgentTools {
 		pol.AgentTools = policy.TerminalDenied
+		changed = true
+	}
+	if *noVibeSearch {
+		pol.NoVibeSearch = true
 		changed = true
 	}
 	if *noRelayed {

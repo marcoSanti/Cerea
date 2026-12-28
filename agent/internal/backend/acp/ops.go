@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,13 +24,30 @@ var _ backend.Backend = (*Backend)(nil)
 const maxListPages = 20
 
 func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]backend.Session, error) {
+	out, _, err := b.ListSessionsComplete(ctx, workspaceDir)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListsFromMemory implements backend.MemoryLister.
+func (b *Backend) ListsFromMemory() bool {
+	b.infoMu.Lock()
+	defer b.infoMu.Unlock()
+	return !b.agentCaps.sessionList
+}
+
+// ListSessionsComplete implements backend.CompleteLister.
+func (b *Backend) ListSessionsComplete(ctx context.Context, workspaceDir string) ([]backend.Session, bool, error) {
 	b.infoMu.Lock()
 	canList := b.agentCaps.sessionList
 	b.infoMu.Unlock()
+	complete := true
 	if canList {
 		conn, err := b.currentConn()
 		if err != nil {
-			return nil, err
+			return b.held(workspaceDir), false, err
 		}
 		// session/list is filtered by cwd by the agent and paged by cursor
 		// (session-list.md). The agent's filter is not trusted alone: a cwd that
@@ -45,20 +63,24 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]back
 			cancel()
 			if err != nil {
 				if page > 0 {
-					break // a later page failing keeps what was listed
+					complete = false // a later page failing keeps what was listed
+					break
 				}
-				return nil, fmt.Errorf("acp: session/list: %w", err)
+				return b.held(workspaceDir), false, fmt.Errorf("acp: session/list: %w", err)
 			}
 			var m map[string]any
 			if err := json.Unmarshal(raw, &m); err != nil {
-				return nil, fmt.Errorf("acp: session/list: parsing response: %w", err)
+				return b.held(workspaceDir), false, fmt.Errorf("acp: session/list: parsing response: %w", err)
 			}
 			for _, sm := range asMaps(getSlice(m, "sessions")) {
 				id := getStr(sm, "sessionId", "id")
-				if id == "" || !sameDir(getStr(sm, "cwd"), workspaceDir) || b.reg.isGone(id) {
+				if id == "" || !sameDir(getStr(sm, "cwd"), workspaceDir) {
 					continue
 				}
-				st := b.reg.getOrCreate(id, workspaceDir)
+				st, ok := b.reg.getOrCreateListed(id, workspaceDir)
+				if !ok {
+					continue
+				}
 				st.mu.Lock()
 				if st.title == "" {
 					st.title = getStr(sm, "title")
@@ -75,6 +97,9 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]back
 			if cursor == "" {
 				break
 			}
+			if page == maxListPages-1 {
+				complete = false
+			}
 		}
 	}
 	// Whether or not session/list is advertised, the answer is built from
@@ -82,6 +107,11 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]back
 	// registry (populated by CreateSession/session/load) is the only
 	// source of truth this backend has (PROTOCOL.md/the task: "else keep
 	// an in-memory registry per cwd").
+	return b.held(workspaceDir), complete, nil
+}
+
+// held is this process's own sessions of a workspace, subagents apart.
+func (b *Backend) held(workspaceDir string) []backend.Session {
 	var out []backend.Session
 	for _, st := range b.reg.list(workspaceDir) {
 		st.mu.Lock()
@@ -89,24 +119,31 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]back
 			st.mu.Unlock()
 			continue
 		}
-		out = append(out, st.toSession(b.ID()))
+		out = append(out, b.toSession(st))
 		st.mu.Unlock()
 	}
-	return out, nil
+	return out
 }
 
 func sameDir(a, b string) bool {
 	return filepath.Clean(a) == filepath.Clean(b)
 }
 
+// unknownSession is a session this adapter does not hold.
+type unknownSession string
+
+func (id unknownSession) Error() string { return fmt.Sprintf("acp: unknown session %q", string(id)) }
+
+func (unknownSession) Is(target error) bool { return target == backend.ErrSessionNotFound }
+
 func (b *Backend) GetSession(ctx context.Context, workspaceDir, sessionID string) (backend.Session, error) {
 	st, ok := b.reg.get(sessionID)
 	if !ok {
-		return backend.Session{}, fmt.Errorf("acp: unknown session %q", sessionID)
+		return backend.Session{}, unknownSession(sessionID)
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.toSession(b.ID()), nil
+	return b.toSession(st), nil
 }
 
 func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts backend.CreateSessionOptions) (backend.Session, error) {
@@ -126,7 +163,7 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts b
 		if ep != nil {
 			ep.Revoke()
 		}
-		return backend.Session{}, fmt.Errorf("acp: session/new: %w", err)
+		return backend.Session{}, b.hintErr(fmt.Errorf("acp: session/new: %w", err))
 	}
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
@@ -138,6 +175,28 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts b
 			ep.Revoke()
 		}
 		return backend.Session{}, fmt.Errorf("acp: session/new: response carried no sessionId")
+	}
+	if b.startClean(id) {
+		// An id given out again. goose 1.63 keeps an id it closed
+		// closed: session/new answers, and every prompt is then refused with "Session
+		// not found" until the session is loaded.
+		b.infoMu.Lock()
+		canLoad := b.agentCaps.loadSession
+		b.infoMu.Unlock()
+		if canLoad {
+			newParams["sessionId"] = id
+			loaded, err := b.callOpen(callCtx, conn, "session/load", workspaceDir, newParams)
+			if err != nil {
+				if ep != nil {
+					ep.Revoke()
+				}
+				return backend.Session{}, b.hintErr(fmt.Errorf("acp: session/load: %w", err))
+			}
+			m = map[string]any{}
+			if err := json.Unmarshal(loaded, &m); err != nil {
+				return backend.Session{}, fmt.Errorf("acp: session/load: parsing response: %w", err)
+			}
+		}
 	}
 	cfg := parseSessionConfig(m, b.cfg.ModelProvider)
 	curMode, curModel := cfg.modeID, cfg.modelID
@@ -158,7 +217,10 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts b
 	b.adoptMCP(st, ep)
 	b.syncEffort(ctx, workspaceDir, st)
 
-	if opts.ModeID != "" && opts.ModeID != curMode {
+	// "plan" and "build" are not sent to an engine with no mode of that name: they are
+	// then the permission mode's business (LacksMode).
+	word := isModeWord(opts.ModeID) && !hasMode(b.visibleModes(cfg.modes), opts.ModeID)
+	if opts.ModeID != "" && opts.ModeID != curMode && !word {
 		if _, err := b.SetMode(ctx, workspaceDir, id, opts.ModeID); err != nil {
 			b.cfg.Logf("acp: session/new: setting initial mode %q: %v", opts.ModeID, err)
 		}
@@ -171,47 +233,63 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts b
 	return b.GetSession(ctx, workspaceDir, id)
 }
 
+// startClean is for an id the engine has just given to a new session: when it
+// was another's, nothing of that one stays under it. It says whether it was.
+func (b *Backend) startClean(id string) bool {
+	old, _ := b.reg.get(id)
+	revived := b.reg.revive(id)
+	// a Plan kept under this id was another session's
+	b.sels.forget(id)
+	// a level chosen under this id was another session's
+	b.reg.efforts.set(id, "")
+	if st, ok := b.reg.get(id); ok { // early notifications of the new one
+		st.mu.Lock()
+		st.effort = ""
+		st.mu.Unlock()
+	}
+	if !revived {
+		return false
+	}
+	gone := []string{id}
+	if old != nil {
+		old.mu.Lock()
+		ep, kids := old.mcp, slices.Clone(old.children)
+		old.mu.Unlock()
+		if ep != nil {
+			ep.Revoke()
+		}
+		for _, k := range kids {
+			b.reg.delete(k)
+		}
+		gone = append(gone, kids...)
+	}
+	b.att.Forget(id)
+	b.sels.forget(gone...)
+	b.diffs.Forget(id)
+	return true
+}
+
 // RenameSession is best effort: ACP has no rename/set-title method, so the
 // title lives only in this process's overlay (PROTOCOL.md/the task).
 func (b *Backend) RenameSession(ctx context.Context, workspaceDir, sessionID, title string) (backend.Session, error) {
 	st, ok := b.reg.get(sessionID)
 	if !ok {
-		return backend.Session{}, fmt.Errorf("acp: unknown session %q", sessionID)
+		return backend.Session{}, unknownSession(sessionID)
 	}
 	st.mu.Lock()
 	st.title = title
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
 }
 
-// DeleteSession is best effort: session/close if the agent advertised it,
-// otherwise this just forgets the session locally (PROTOCOL.md/the task).
+// DeleteSession deletes the session in the agent and only then forgets it here:
+// session/delete where advertised, else the engine's own extension method, else
+// backend.ErrDeleteUnsupported. On any error the session stays tracked and usable.
 func (b *Backend) DeleteSession(ctx context.Context, workspaceDir, sessionID string) error {
-	b.infoMu.Lock()
-	canClose := b.agentCaps.sessionClose
-	canDelete := b.agentCaps.sessionDelete
-	b.infoMu.Unlock()
-	// Close frees the agent's live resources; delete removes the session from
-	// its list (session-delete.md), so a session deleted here does not come
-	// back from session/list. -32002 (unknown session) counts as done.
-	if conn, err := b.currentConn(); err == nil {
-		for _, step := range []struct {
-			method string
-			on     bool
-		}{{"session/close", canClose}, {"session/delete", canDelete}} {
-			if !step.on {
-				continue
-			}
-			callCtx, cancel := context.WithTimeout(ctx, rpcCallTimeout)
-			_, callErr := conn.call(callCtx, step.method, map[string]any{"sessionId": sessionID})
-			cancel()
-			var re *rpcError
-			if callErr != nil && !(errors.As(callErr, &re) && re.Code == -32002) {
-				b.cfg.Logf("acp: %s %s: %v", step.method, sessionID, callErr)
-			}
-		}
+	if err := b.deleteInAgent(ctx, sessionID); err != nil {
+		return err
 	}
 	var kids []string
 	if st, ok := b.reg.get(sessionID); ok {
@@ -227,12 +305,91 @@ func (b *Backend) DeleteSession(ctx context.Context, workspaceDir, sessionID str
 		issuer.RevokeSession(sessionID)
 	}
 	b.reg.delete(sessionID)
+	b.reg.efforts.set(sessionID, "")
 	for _, k := range kids { // a subagent goes with its parent
 		b.reg.delete(k)
 	}
 	b.att.Forget(sessionID)
+	b.sels.forget(append(kids, sessionID)...)
 	b.diffs.Forget(sessionID)
 	return nil
+}
+
+// deleteInAgent returns nil only when the agent confirmed the session is gone.
+func (b *Backend) deleteInAgent(ctx context.Context, sessionID string) error {
+	b.infoMu.Lock()
+	canClose := b.agentCaps.sessionClose
+	canDelete := b.agentCaps.sessionDelete
+	b.infoMu.Unlock()
+	method := ""
+	switch {
+	case canDelete:
+		method = "session/delete"
+	case b.cfg.DeleteExtension:
+		method = "_session/delete"
+	default:
+		return backend.ErrDeleteUnsupported
+	}
+	conn, err := b.currentConn()
+	if err != nil {
+		b.cfg.Logf("acp: %s %s: %v", method, sessionID, err)
+		return backend.ErrDeleteNoAnswer
+	}
+	call := func(m string) error {
+		callCtx, cancel := context.WithTimeout(ctx, rpcCallTimeout)
+		defer cancel()
+		_, err := conn.call(callCtx, m, map[string]any{"sessionId": sessionID})
+		return err
+	}
+	// Close frees the agent's live resources (a failure is not the delete's). An
+	// agent with the extension closes by itself, and needs the live session to
+	// know what it saved, so it is not closed first.
+	letGo, closed := b.cfg.DeleteExtension, false
+	if canClose && !b.cfg.DeleteExtension {
+		if err := call("session/close"); err == nil {
+			letGo, closed = true, true
+		} else if !isUnknownSession(err) {
+			b.cfg.Logf("acp: session/close %s: %v", sessionID, err)
+		}
+	}
+	err = call(method)
+	if err == nil || isUnknownSession(err) {
+		return nil
+	}
+	b.cfg.Logf("acp: %s %s: %v", method, sessionID, err)
+	var re *rpcError
+	answered := errors.As(err, &re) && !re.lost
+	// With the extension nothing was closed first, so an agent that does not know
+	// the method did nothing to the session.
+	if answered && re.Code == -32601 && b.cfg.DeleteExtension {
+		letGo = false
+	}
+	// The agent may hold the session no longer: the next prompt opens it again.
+	if st, ok := b.reg.get(sessionID); ok && letGo {
+		st.mu.Lock()
+		// without a close, it may hold it still: offer the same endpoint then
+		st.agentHolds = !closed && (st.agentHolds || st.active)
+		st.active = false
+		st.mu.Unlock()
+	}
+	switch {
+	case !answered:
+		return backend.ErrDeleteNoAnswer
+	case re.Code == -32601:
+		return backend.ErrDeleteUnsupported
+	}
+	return fmt.Errorf("the engine refused to delete the session: %s", re.text())
+}
+
+// isUnknownSession says the agent answered that it has no such session: ACP's
+// -32002, or, as goose 1.63 (-32603, data "Session not found") and Vibe 3.1.3
+// (-32603, data.details "Session not found: <id>") answer a delete, those words.
+func isUnknownSession(err error) bool {
+	var re *rpcError
+	if !errors.As(err, &re) || re.lost {
+		return false
+	}
+	return re.Code == -32002 || strings.HasPrefix(re.text(), "Session not found")
 }
 
 // Prompt sends session/prompt and returns as soon as it is on the wire
@@ -254,9 +411,9 @@ func (b *Backend) prompt(ctx context.Context, workspaceDir, sessionID string, pr
 	if err != nil {
 		return err
 	}
-	st, ok := b.reg.get(sessionID)
-	if !ok {
-		st = b.reg.getOrCreate(sessionID, workspaceDir)
+	st, ok := b.reg.getOrCreateListed(sessionID, workspaceDir)
+	if !ok { // deleted: reading or prompting it must not bring it back
+		return unknownSession(sessionID)
 	}
 
 	// A session found by session/list, or one the agent forgot in a restart,
@@ -364,25 +521,53 @@ func (b *Backend) prompt(ctx context.Context, workspaceDir, sessionID string, pr
 
 func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionState, respCh <-chan rpcMessage) {
 	msg := <-respCh
+	st.mu.Lock()
+	deleted := st.deleted
+	st.mu.Unlock()
+	if cur, ok := b.reg.get(sessionID); deleted && ok && cur != st {
+		return // the id is a new session's by now: the old turn's end is not its
+	}
 	// The turn is over: per-call snapshots of edits that never finished go.
 	b.diffs.EndTurn(sessionID)
-
 	st.mu.Lock()
 	st.busy = false
 	finished := b.finishChildrenLocked(st)
 	st.draining = len(st.queue) > 0
 	assistantMsgID := st.assistantMsgID
+	modelID := st.modelID
 	st.status = backend.StatusIdle
 	st.updatedAt = time.Now()
 
 	if msg.Error != nil {
+		// The reason stays with the turn's answer: an event alone is gone at the idle
+		// that follows. A cancel is no error, and a lost process is shown as before.
+		var failed *backend.Message
+		var reason string
+		status := providerStatus(msg.Error.Message)
+		if !msg.Error.lost && msg.Error.Code != errRequestCancelled {
+			reason = b.turnHint(modelID, msg.Error.Message)
+			failed = st.failTurnLocked(assistantMsgID, reason)
+			if status != "" {
+				failed.ErrorVerbatim = false
+				st.upsertMessage(*failed)
+			}
+		}
 		st.mu.Unlock()
 		b.emitSessions(workspaceDir, finished...)
 		// -32800 is "request cancelled" (cancellation.md): an agent may answer a
 		// cancelled prompt with it instead of stopReason "cancelled". Either way
 		// a cancel is a quiet end of turn, never an error.
-		if msg.Error.Code != errRequestCancelled {
-			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventError, ErrorMessage: b.hint(msg.Error.Message), ErrorCode: fmt.Sprint(msg.Error.Code)})
+		switch {
+		case msg.Error.lost:
+			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventError,
+				ErrorMessage: backend.ProcessRestartedMessage, ErrorCode: backend.ProcessRestartedCode})
+		case failed != nil:
+			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventMessage, Message: failed})
+			code := fmt.Sprint(msg.Error.Code)
+			if status != "" {
+				code = status
+			}
+			b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventError, ErrorMessage: reason, ErrorCode: code})
 		}
 		b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventStatus, Status: backend.StatusIdle})
 		b.drainQueue(workspaceDir, st)
@@ -398,9 +583,13 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 
 	now := time.Now()
 	errMsg := stopReasonError(res.StopReason)
-	if idx, ok := st.msgIndex[assistantMsgID]; ok {
+	var failed *backend.Message
+	if errMsg != "" {
+		failed = st.failTurnLocked(assistantMsgID, errMsg)
+	} else if idx, ok := st.msgIndex[assistantMsgID]; ok {
 		st.messages[idx].Message.CompletedAt = &now
-		st.messages[idx].Message.Error = errMsg
+		st.messages[idx].Message.Error = ""
+		st.messages[idx].Message.ErrorVerbatim = false
 	}
 	st.mu.Unlock()
 	b.emitSessions(workspaceDir, finished...)
@@ -414,7 +603,8 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 	if turn != nil {
 		b.applyTurnUsage(workspaceDir, st, turn)
 	}
-	if errMsg != "" {
+	if failed != nil {
+		b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventMessage, Message: failed})
 		b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventError, ErrorMessage: errMsg})
 	}
 	// cancelled and end_turn all just mean "the turn is over" (PROTOCOL.md/the
@@ -423,6 +613,30 @@ func (b *Backend) awaitPromptResult(workspaceDir, sessionID string, st *sessionS
 	// JSON-RPC error (above).
 	b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventStatus, Status: backend.StatusIdle})
 	b.drainQueue(workspaceDir, st)
+}
+
+// providerStatusRe is how Vibe words a request its provider answered with an HTTP error.
+var providerStatusRe = regexp.MustCompile(`^(?:Client|Server) error '([45]\d\d) `)
+
+// providerStatus is the HTTP status of such a message, "" for any other failure.
+func providerStatus(message string) string {
+	if m := providerStatusRe.FindStringSubmatch(message); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// failTurnLocked ends the turn's assistant message with reason, making the message
+// if the turn produced none (s.mu held).
+func (s *sessionState) failTurnLocked(id, reason string) *backend.Message {
+	now := time.Now()
+	msg := backend.Message{ID: id, Role: "assistant", CreatedAt: now}
+	if idx, ok := s.msgIndex[id]; ok {
+		msg = s.messages[idx].Message
+	}
+	msg.CompletedAt, msg.Error, msg.ErrorVerbatim = &now, reason, true
+	s.upsertMessage(msg)
+	return &msg
 }
 
 // errRequestCancelled is ACP's -32800 (error.md).
@@ -461,6 +675,8 @@ func (b *Backend) Cancel(ctx context.Context, workspaceDir, sessionID string) er
 			_ = conn.respond(p.jsonrpcID, map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, nil)
 		}
 	}
+	// galopin's own asks are answered here, not by the agent
+	b.dismissAsks(workspaceDir, sessionID)
 	// a question held for the person goes with the turn it was asked in
 	b.dismissQuestions(workspaceDir, sessionID)
 	// and so do the follow-ups waiting for that turn: Stop means stop
@@ -480,7 +696,7 @@ func (b *Backend) SetMode(ctx context.Context, workspaceDir, sessionID, modeID s
 	}
 	st, ok := b.reg.get(sessionID)
 	if !ok {
-		return backend.Session{}, fmt.Errorf("acp: unknown session %q", sessionID)
+		return backend.Session{}, unknownSession(sessionID)
 	}
 	st.mu.Lock()
 	configID := st.modeConfigID
@@ -509,7 +725,7 @@ func (b *Backend) SetMode(ctx context.Context, workspaceDir, sessionID, modeID s
 	st.modeID = modeID
 	st.modeGen++
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
 }
@@ -530,10 +746,10 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	}
 	st, ok := b.reg.get(sessionID)
 	if !ok {
-		return backend.Session{}, fmt.Errorf("acp: unknown session %q", sessionID)
+		return backend.Session{}, unknownSession(sessionID)
 	}
 	st.mu.Lock()
-	configID := st.modelConfigID
+	configID, prev := st.modelConfigID, st.modelID
 	st.mu.Unlock()
 	callCtx, cancel := context.WithTimeout(ctx, rpcCallTimeout)
 	defer cancel()
@@ -564,11 +780,14 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	st.modelID = modelID
 	st.updatedAt = time.Now()
 	st.mu.Unlock()
+	if modelID != prev {
+		b.dropEffort(st)
+	}
 	// the agent puts the new model on that model's own thinking level: the person's choice
 	// (or the default) goes back on
 	b.syncEffort(ctx, workspaceDir, st)
 	st.mu.Lock()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
 }
@@ -628,7 +847,7 @@ func (b *Backend) ReplyPermission(ctx context.Context, workspaceDir, sessionID, 
 	}
 	st, ok := b.reg.get(sessionID)
 	if !ok {
-		return fmt.Errorf("acp: unknown session %q", sessionID)
+		return unknownSession(sessionID)
 	}
 	if err := b.waitReasserted(ctx, st, decision); err != nil {
 		return err
@@ -707,14 +926,20 @@ func (b *Backend) Models(ctx context.Context, workspaceDir string) ([]backend.Mo
 // the connection's reader sees before the load response, so by the time the
 // call returns the registry holds all of it (PROTOCOL.md §7's no-gap guarantee).
 func (b *Backend) Transcript(ctx context.Context, workspaceDir, sessionID string) (backend.Transcript, error) {
+	if b.reg.isGone(sessionID) { // deleted: reading it must not bring it back
+		return backend.Transcript{}, unknownSession(sessionID)
+	}
 	st, ok := b.reg.get(sessionID)
 	if ok {
 		st.mu.Lock()
-		ok = st.loaded || st.busy || len(st.messages) > 0
+		// While a load runs only part of the history is here: wait for it in openSession.
+		ok = st.loaded || st.busy || (len(st.messages) > 0 && !st.lateReplay && !st.replaying)
 		st.mu.Unlock()
 	}
 	if !ok {
-		st = b.reg.getOrCreate(sessionID, workspaceDir)
+		if st, ok = b.reg.getOrCreateListed(sessionID, workspaceDir); !ok {
+			return backend.Transcript{}, unknownSession(sessionID)
+		}
 		if err := b.openSession(ctx, workspaceDir, st, true); err != nil {
 			return backend.Transcript{}, err
 		}
@@ -727,18 +952,30 @@ func (b *Backend) Transcript(ctx context.Context, workspaceDir, sessionID string
 // openSession makes the agent hold a session this process did not create (one
 // session/list found, or one the agent forgot when it restarted). withHistory
 // asks for the transcript: session/load is then preferred, because only it
-// replays the conversation; without it session/resume is preferred (no replay
-// to rebuild or duplicate) and session/load is the fallback. An agent with
+// replays the conversation. So it is when galopin holds no whole transcript of the
+// session (none, or part of a replay that was given up): a resume would leave it opened with its older messages missing, from the
+// view and from what a rollback pairs its messages with (rewind.go). With the
+// transcript held session/resume is preferred (no replay to rebuild or duplicate)
+// and session/load is the fallback. An agent with
 // neither is left alone, as before. One open at a time: a second caller finds
 // the first one's result.
+//
+// A load is not cancelled with its caller (a dropped link, say): the agent would go on
+// replaying, and what still arrived would be taken for new messages. It finishes, the next
+// caller finds the session open, and this one gets its context's error, so nothing is
+// sent for a caller that is gone.
 func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sessionState, withHistory bool) error {
 	b.loadMu.Lock()
 	defer b.loadMu.Unlock()
 	st.mu.Lock()
 	done := st.active || (withHistory && st.loaded)
+	withHistory = withHistory || !st.loaded
 	st.mu.Unlock()
 	if done {
 		return nil
+	}
+	if err := ctx.Err(); err != nil { // gone while it waited: do not start a load for it
+		return err
 	}
 	b.infoMu.Lock()
 	canLoad, canResume := b.agentCaps.loadSession, b.agentCaps.sessionResume
@@ -762,6 +999,10 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	if err != nil {
 		return err
 	}
+	caller, timeout := ctx, rpcCallTimeout
+	if method == "session/load" {
+		ctx, timeout = context.WithoutCancel(ctx), loadTimeout
+	}
 	sessionID := st.id
 	var (
 		raw json.RawMessage
@@ -776,10 +1017,19 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 			st.msgIndex, st.partIndex, st.partOwner = map[string]int{}, map[string]int{}, map[string]int{}
 			st.replaying, st.replayRole, st.replaySeq, st.replayMsgID = true, "", 0, ""
 		}
+		var kept backend.MCPEndpoint
+		if st.agentHolds {
+			kept = st.mcp
+		}
 		st.mu.Unlock()
-		callCtx, cancel := context.WithTimeout(ctx, rpcCallTimeout)
+		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		var servers []any
-		servers, ep = b.mcpServers()
+		if kept != nil && b.MCPCapable() {
+			// ep stays nil: the endpoint is already bound, and no failure here may revoke it
+			servers = mcpEntry(kept)
+		} else {
+			servers, ep = b.mcpServers()
+		}
 		params := map[string]any{"sessionId": sessionID, "cwd": workspaceDir, "mcpServers": servers}
 		if len(b.cfg.SessionMeta) > 0 {
 			params["_meta"] = b.cfg.SessionMeta
@@ -788,6 +1038,14 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 		cancel()
 		st.mu.Lock()
 		st.replaying = false
+		if err != nil && method == "session/load" {
+			// Part of a history is not shown as the history: the next read loads it again.
+			st.messages, st.todos = nil, nil
+			st.msgIndex, st.partIndex, st.partOwner = map[string]int{}, map[string]int{}, map[string]int{}
+			if errors.Is(err, context.DeadlineExceeded) {
+				st.lateReplay = true
+			}
+		}
 		st.mu.Unlock()
 		if err == nil || !isSessionBusy(err) || attempt >= len(openBusyDelays) {
 			break
@@ -806,10 +1064,19 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 		}
 	}
 	if err != nil {
-		if ep != nil {
+		switch {
+		case ep == nil:
+		case method == "session/load" && errors.Is(err, context.DeadlineExceeded):
+			// The agent may finish the load and keep the session with this endpoint,
+			// ignoring the servers of the next: keep it, and offer it again.
+			b.adoptMCP(st, ep)
+			st.mu.Lock()
+			st.agentHolds = true
+			st.mu.Unlock()
+		default:
 			ep.Revoke()
 		}
-		return fmt.Errorf("acp: %s: %w", method, err)
+		return b.hintErr(fmt.Errorf("acp: %s: %w", method, err))
 	}
 	var m map[string]any
 	if json.Unmarshal(raw, &m) == nil {
@@ -829,7 +1096,7 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	}
 	st.mu.Lock()
 	st.loaded = true
-	st.active = true
+	st.active, st.agentHolds = true, false
 	st.replayed = method == "session/load"
 	st.mu.Unlock()
 	b.adoptMCP(st, ep)
@@ -837,7 +1104,7 @@ func (b *Backend) openSession(ctx context.Context, workspaceDir string, st *sess
 	if method == "session/load" {
 		b.trimReplays(sessionID)
 	}
-	return nil
+	return caller.Err()
 }
 
 // openBusyDelays are the waits between retries of a session/load or session/resume
@@ -873,6 +1140,17 @@ func (b *Backend) hint(message string) string {
 	return message
 }
 
+// turnHint is hint for a failed turn, which may also go by the model.
+func (b *Backend) turnHint(modelID, message string) string {
+	if h := b.hint(message); h != message || b.cfg.ModelErrorHint == nil {
+		return h
+	}
+	if h := b.cfg.ModelErrorHint(modelID, message); h != "" {
+		return h
+	}
+	return message
+}
+
 func (b *Backend) promptCaps() acpAgentCapabilities {
 	b.infoMu.Lock()
 	defer b.infoMu.Unlock()
@@ -887,6 +1165,9 @@ func (b *Backend) callOpen(ctx context.Context, conn *rpcConn, method, workspace
 	}
 	b.openMu.Lock()
 	defer b.openMu.Unlock()
+	if err := ctx.Err(); err != nil { // timed out while it waited: a session made now would be nobody's
+		return nil, err
+	}
 	b.cfg.BeforeSession(workspaceDir)
 	if b.cfg.AfterSession != nil {
 		defer b.cfg.AfterSession()

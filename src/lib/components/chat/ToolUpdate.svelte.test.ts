@@ -39,6 +39,9 @@ async function open(tool: MessageToolUpdate[]) {
 	return view.baseElement.querySelectorAll<HTMLImageElement>("img[alt^='Tool result image']");
 }
 
+const shot = (agent: string, sha: string, computer = "b".repeat(24)) =>
+	`/api/v3/agents/images?computerId=${computer}&agentId=${agent}&sha256=${sha}`;
+
 describe("a tool result's images", () => {
 	it("renders an inline data image, as it always has", async () => {
 		const images = await open([
@@ -50,7 +53,7 @@ describe("a tool result's images", () => {
 	});
 
 	it("renders a coding-agent image from its same-origin url, beside a data one", async () => {
-		const url = `/api/v2/code/v1/agents/s1/attachments/${"a".repeat(64)}?device=${"b".repeat(24)}`;
+		const url = shot("s1", "a".repeat(64));
 		const images = await open([
 			call,
 			result([
@@ -70,12 +73,13 @@ describe("a tool result's images", () => {
 		const hostile = [
 			"/api/v2/conversation/abc/delete",
 			"/logout",
-			`/api/v2/code/v1/agents/s1/attachments/${sha}?device=${device}&x=1`,
-			`/api/v2/code/v1/agents/s1/attachments/${sha}`,
-			`/api/v2/code/v1/agents/s1/attachments/${"A".repeat(64)}?device=${device}`,
-			`/api/v2/code/v1/agents/s1/attachments/${sha}?device=d1`,
-			`/api/v2/code/v1/agents/../../../logout/attachments/${sha}?device=${device}`,
-			`/api/v2/code/v1/agents/s1/attachments/${sha}?device=${device}#frag`,
+			`${shot("s1", sha)}&x=1`,
+			shot("s1", "A".repeat(64)),
+			shot("s1", sha, "d1"),
+			shot("s1", sha).replace("&agentId=s1", ""),
+			shot("s1/../../../logout", sha),
+			`${shot("s1", sha)}#frag`,
+			`/api/v2/code/v1/agents/s1/attachments/${sha}?device=${device}`,
 		];
 		const images = await open([
 			call,
@@ -166,8 +170,7 @@ describe("the card's Input for an object argument (a document spec)", () => {
 
 describe("the collapsed card's thumbnail strip", () => {
 	const device = "b".repeat(24);
-	const urlOf = (n: number) =>
-		`/api/v2/code/v1/agents/s1/attachments/${n.toString(16).padStart(64, "0")}?device=${device}`;
+	const urlOf = (n: number) => shot("s1", n.toString(16).padStart(64, "0"), device);
 	const urlImage = (n: number, size = 1000) => ({
 		type: "image",
 		mimeType: "image/png",
@@ -465,6 +468,7 @@ describe("load_tools (ADR 0104)", () => {
 			subtype: MessageToolUpdateType.Call,
 			uuid: "l1",
 			call: { name: "load_tools", parameters: { connectors } },
+			builtin: true,
 		}) as MessageToolUpdate;
 	const loadResult = (text: string): MessageToolUpdate =>
 		({
@@ -490,6 +494,16 @@ describe("load_tools (ADR 0104)", () => {
 		});
 		expect(line(view)?.textContent?.trim()).toBe("Loaded Maps");
 		expect(view.baseElement.querySelector("button[aria-label='Expand']")).toBeNull();
+	});
+
+	it("keeps a connector's tool named load_tools as a card", async () => {
+		const view = await renderWithApp(ToolUpdate, {
+			tool: [
+				{ ...loadCall(["Maps"]), builtin: undefined } as MessageToolUpdate,
+				loadResult("Loaded Maps."),
+			],
+		});
+		expect(line(view)).toBeNull();
 	});
 
 	it("says so when a connector could not be loaded", async () => {
@@ -619,5 +633,92 @@ describe("load_tools (ADR 0104)", () => {
 	it("reads as loading until the answer arrives", async () => {
 		const view = await renderWithApp(ToolUpdate, { tool: [loadCall(["Maps"])] });
 		expect(line(view)?.textContent?.trim()).toBe("Loading Maps");
+	});
+});
+
+describe("steps in plain words", () => {
+	const tool = (name: string, parameters: Record<string, unknown>, done = true) =>
+		[
+			{ type: "tool", subtype: "call", uuid: "s1", call: { name, parameters } },
+			...(done
+				? [
+						{
+							type: "tool",
+							subtype: "result",
+							uuid: "s1",
+							result: {
+								status: ToolResultStatus.Success,
+								call: { name, parameters },
+								outputs: [{ text: "ok" }],
+								display: true,
+							},
+						},
+					]
+				: []),
+		] as unknown as MessageToolUpdate[];
+	const agent = (updates: MessageToolUpdate[]) =>
+		renderWithApp(
+			ToolUpdate,
+			{ tool: updates },
+			{
+				context: new Map([[CODE_SESSION_LINKS, { title: () => undefined, href: () => "#" }]]),
+			}
+		);
+
+	it("says what an agent did, with the whole path as the tooltip and the name once opened", async () => {
+		const view = await agent(tool("read", { filePath: "/w/src/cart.py" }));
+		const label = view.getByText("Read cart.py");
+		await expect.element(label).toBeVisible();
+		await expect.element(label).toHaveAttribute("title", "/w/src/cart.py");
+		expect(view.baseElement.textContent).not.toContain("Used tool");
+		expect(view.baseElement.querySelector("code")).toBeNull();
+		await view.getByRole("button", { name: "Expand" }).click();
+		await expect.element(view.getByText("read", { exact: true })).toBeVisible();
+	});
+
+	it("never renders an input as markup", async () => {
+		const view = await agent(tool("grep", { pattern: "<img src=x onerror=alert(1)>" }));
+		await expect.element(view.getByText(/Searched for/)).toBeVisible();
+		expect(view.baseElement.querySelector("img")).toBeNull();
+	});
+
+	it("keeps a chat's connector tool named after an engine's tool as it was", async () => {
+		const view = await renderWithApp(ToolUpdate, { tool: tool("read", { path: "a" }) });
+		await expect.element(view.getByText("Used tool")).toBeVisible();
+	});
+});
+
+describe("Cerea's own tools and a connector's of the same name", () => {
+	const call = (builtin: boolean) =>
+		[
+			{
+				type: "tool",
+				subtype: "call",
+				uuid: "m1",
+				call: { name: "remember", parameters: {} },
+				...(builtin ? { builtin: true } : {}),
+			},
+			{
+				type: "tool",
+				subtype: "result",
+				uuid: "m1",
+				result: {
+					status: ToolResultStatus.Success,
+					call: { name: "remember", parameters: {} },
+					outputs: [{ text: "ok" }],
+					display: true,
+				},
+			},
+		] as unknown as MessageToolUpdate[];
+
+	it("words a call marked as Cerea's own", async () => {
+		const view = await renderWithApp(ToolUpdate, { tool: call(true) });
+		await expect.element(view.getByText("Saved to memory")).toBeVisible();
+	});
+
+	it("keeps an unmarked call as Used tool: a connector's, or one stored before the mark", async () => {
+		const view = await renderWithApp(ToolUpdate, { tool: call(false) });
+		await expect.element(view.getByText("Used tool")).toBeVisible();
+		expect(view.baseElement.textContent).not.toContain("Saved to memory");
 	});
 });

@@ -51,17 +51,31 @@ export function createApi(
 
 		// The per-sandbox numbers a model needs to describe its own sandbox truthfully. Behind the
 		// token (health stays public and says nothing about capacity), no owner needed, and only
-		// plain numbers: never a path, image, token or runtime detail.
+		// plain numbers: never a path, image, token or runtime detail. Each class adds its own: a
+		// manager that hosts machines says how many one owner may hold, which Cerea shows and applies.
 		if (method === "GET" && path === "/v1/limits") {
-			if (!config.execEnabled) {
+			if (!config.execEnabled && !config.machinesEnabled) {
 				throw new HttpError(403, "exec_disabled", "code execution is not enabled on this manager");
 			}
 			return sendJson(res, 200, {
-				cpus: config.defaults.cpus,
-				memoryMb: config.defaults.memoryMb,
-				timeoutSeconds: config.defaults.timeoutSeconds,
-				maxLeases: config.maxLeases,
-				maxLeasesPerOwner: config.maxLeasesPerOwner,
+				...(config.execEnabled
+					? {
+							cpus: config.defaults.cpus,
+							memoryMb: config.defaults.memoryMb,
+							timeoutSeconds: config.defaults.timeoutSeconds,
+							maxLeases: config.maxLeases,
+							maxLeasesPerOwner: config.maxLeasesPerOwner,
+						}
+					: {}),
+				// The limit on all machines together also bounds what one owner can reach. Whole: the
+				// settings take a fraction, and a create is refused at the first count that is not below it.
+				...(config.machinesEnabled
+					? {
+							machinesPerOwner: Math.ceil(
+								Math.min(config.machines.perUser, config.machines.maxEnvironments)
+							),
+						}
+					: {}),
 			});
 		}
 

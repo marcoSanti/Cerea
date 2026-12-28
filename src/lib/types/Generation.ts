@@ -1,9 +1,9 @@
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { ObjectId } from "mongodb";
 import type { Conversation } from "./Conversation";
 import type { Message } from "./Message";
 import type { MessageUpdate } from "./MessageUpdate";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
 
 export type GenerationStatus = "running" | "completed" | "interrupted" | "error";
 
@@ -21,10 +21,21 @@ export interface Generation extends Timestamps {
 	messageId: Message["id"];
 
 	// Denormalised from the conversation so user-scoped queries need no join.
-	userId?: User["_id"];
+	userId?: OwnerKey;
 	sessionId?: string;
 
 	status: GenerationStatus;
+	/** A stop of this reply alone was asked (`generation/replyStop.ts`). */
+	stop?: {
+		at: Date;
+		/** How much of the message's content the user had seen, when they said. */
+		contentLength?: number;
+	};
+	/**
+	 * The length of the message's content when this run began: its final answer replaces only what
+	 * follows. Absent on runs recorded before it was.
+	 */
+	initialContentLength?: number;
 	/** Highest seq assigned so far. */
 	seq: number;
 	lastHeartbeatAt: Date;

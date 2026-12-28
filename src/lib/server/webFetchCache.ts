@@ -9,6 +9,8 @@
  * not kept), and one conversation holds at most `MAX_CONVERSATION_BYTES` and
  * `MAX_CONVERSATION_ENTRIES`, the oldest fetched going first.
  */
+import { findOwnedRow, withOwnerSet, writeOwnedRow } from "#lib/server/identity/ownedRow.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { createHash } from "node:crypto";
 import type { ObjectId } from "mongodb";
 
@@ -54,10 +56,14 @@ export function sha256Hex(data: ArrayBuffer | string): string {
 }
 
 function scopeFilter(scope: CacheScope, url: string) {
+	return { conversationId: scope.conversationId, url };
+}
+
+/** The filter for every row of this scope, under each of its owner's keys (ADR 0161). */
+async function allScopeFilter(scope: CacheScope, url: string) {
 	return {
-		conversationId: scope.conversationId,
-		url,
-		userId: scope.userId ?? { $exists: false },
+		...scopeFilter(scope, url),
+		userId: scope.userId ? await ownerFilterValue(scope.userId) : { $exists: false },
 	};
 }
 
@@ -69,15 +75,63 @@ export async function getCachedFetch(
 ): Promise<WebFetchCacheEntry | null> {
 	if (cacheDays() === 0) return null;
 	// The TTL monitor runs about once a minute; an expired row is not served meanwhile.
-	return collections.webFetchCache.findOne({
-		...scopeFilter(scope, url),
-		expiresAt: { $gt: now },
-	} as never);
+	const rest = { ...scopeFilter(scope, url), expiresAt: { $gt: now } };
+	if (!scope.userId) {
+		return collections.webFetchCache.findOne({ ...rest, userId: { $exists: false } });
+	}
+	return findOwnedRow(collections.webFetchCache, scope.userId, rest);
+}
+
+/**
+ * The picture addresses listed by the pages this conversation (and owner) has read and still keeps,
+ * and those of them that gave something else, which no other listing clears again.
+ */
+export async function listedPicturesOf(
+	scope: CacheScope,
+	now = new Date()
+): Promise<{ listed: string[]; notPictures: string[] }> {
+	if (cacheDays() === 0) return { listed: [], notPictures: [] };
+	const rows = await collections.webFetchCache
+		.find({
+			conversationId: scope.conversationId,
+			userId: scope.userId ? await ownerFilterValue(scope.userId) : { $exists: false },
+			expiresAt: { $gt: now },
+		})
+		.project<Pick<WebFetchCacheEntry, "pictures" | "notPictures">>({
+			_id: 0,
+			pictures: 1,
+			notPictures: 1,
+		})
+		.toArray();
+	const notPictures = new Set(rows.flatMap((row) => row.notPictures ?? []));
+	const listed = rows.flatMap((row) => row.pictures ?? []).filter((url) => !notPictures.has(url));
+	return { listed, notPictures: [...notPictures] };
+}
+
+/** A listed address gave something else: it is asked about from now on, also in later turns. */
+export async function recordNotAPicture(scope: CacheScope, picture: string): Promise<void> {
+	await collections.webFetchCache.updateMany(
+		{
+			conversationId: scope.conversationId,
+			userId: scope.userId ? await ownerFilterValue(scope.userId) : { $exists: false },
+			pictures: picture,
+		},
+		{ $pull: { pictures: picture }, $addToSet: { notPictures: picture } }
+	);
+}
+
+/** Whether a page of this conversation listed the address as a picture and it was not one. */
+export async function knownNotAPicture(conversationId: ObjectId, url: string): Promise<boolean> {
+	const row = await collections.webFetchCache.findOne(
+		{ conversationId, notPictures: url },
+		{ projection: { _id: 1 } }
+	);
+	return row !== null;
 }
 
 export type NewCacheEntry = Pick<
 	WebFetchCacheEntry,
-	"finalUrl" | "title" | "text" | "contentHash" | "contentType" | "extractedBy"
+	"finalUrl" | "title" | "text" | "pictures" | "contentHash" | "contentType" | "extractedBy"
 >;
 
 /**
@@ -96,23 +150,35 @@ export async function putCachedFetch(
 	if (days === 0) return false;
 	const textBytes = Buffer.byteLength(entry.text, "utf8");
 	if (entry.text.length > MAX_ENTRY_CHARS || textBytes > MAX_CONVERSATION_BYTES) {
-		await collections.webFetchCache.deleteOne(scopeFilter(scope, url) as never);
+		await collections.webFetchCache.deleteMany(await allScopeFilter(scope, url));
 		return false;
 	}
+	const update = {
+		$set: {
+			...entry,
+			pictures: entry.pictures ?? [],
+			textBytes,
+			fetchedAt: now,
+			extractedAt: now,
+			expiresAt: new Date(now.getTime() + days * 86_400_000),
+		},
+	};
 	// Equality fields of the filter (conversation, URL, owner) seed an inserted row.
-	await collections.webFetchCache.updateOne(
-		scopeFilter(scope, url) as never,
-		{
-			$set: {
-				...entry,
-				textBytes,
-				fetchedAt: now,
-				extractedAt: now,
-				expiresAt: new Date(now.getTime() + days * 86_400_000),
-			},
-		} as never,
-		{ upsert: true }
-	);
+	if (!scope.userId) {
+		await collections.webFetchCache.updateOne(
+			{ ...scopeFilter(scope, url), userId: { $exists: false } },
+			update,
+			{ upsert: true }
+		);
+	} else {
+		await writeOwnedRow(
+			collections.webFetchCache,
+			scope.userId,
+			scopeFilter(scope, url),
+			(filter, set) =>
+				collections.webFetchCache.updateOne(filter, withOwnerSet(update, set), { upsert: true })
+		);
+	}
 	await trimConversation(scope.conversationId, url);
 	return true;
 }
@@ -125,7 +191,7 @@ export async function refreshCachedFetch(
 ): Promise<void> {
 	const days = cacheDays();
 	if (days === 0) return;
-	await collections.webFetchCache.updateOne(scopeFilter(scope, url) as never, {
+	await collections.webFetchCache.updateMany(await allScopeFilter(scope, url), {
 		$set: { fetchedAt: now, expiresAt: new Date(now.getTime() + days * 86_400_000) },
 	});
 }

@@ -1,5 +1,5 @@
 <!--
-	A paired computer's upgrade, in the Agents panel (C159). Two parts, both about galopin's
+	A paired computer's upgrade, in the Computers tree and on the Computers page (C159). Two parts, both about galopin's
 	version on that computer:
 
 	- the outdated notice, with the way to upgrade that fits it. The **Upgrade** button appears
@@ -7,7 +7,8 @@
 	  as its systemd user unit and the owner has not opted out); every other case keeps the
 	  instructions that fit it (`upgradeInstructions`, galopinUpgrade.ts); the desktop app's galopin
 	  gets a link to the app's releases and no command, as the installer would add a second galopin;
-	- the state of an upgrade started from here: Upgrading, Updated to vX, or did not complete.
+	- the state of an upgrade started from here: Upgrading, or did not complete. One that worked says
+	  nothing: the notice is gone.
 
 	Cerea lists only a user's own computers, so whoever sees the button is the owner; the
 	endpoint refuses anyone else anyway.
@@ -39,9 +40,11 @@
 	interface Props {
 		device: CodeDeviceView;
 		origin: string;
+		/** The card's own margins; the default lines it up under a row of the Computers tree. */
+		indent?: string;
 	}
 
-	let { device, origin }: Props = $props();
+	let { device, origin, indent = "mb-1.5 ml-7" }: Props = $props();
 
 	const outdated = $derived(galopinNeedsUpgrade(device.agentVersion, GALOPIN_LAST_CHANGED));
 	const required = $derived(galopinUnsupported(device.agentVersion, MIN_SUPPORTED_GALOPIN));
@@ -81,19 +84,15 @@
 		data-testid="device-upgrade-desktop-releases">{text}</a
 	>{/snippet}
 
-{#if run}
+{#if run && run.state !== "done"}
 	<div
-		class="mb-1.5 ml-7 rounded-lg border border-line bg-sunken p-2 text-xs text-ink-muted"
+		class="{indent} rounded-lg border border-line bg-sunken p-2 text-xs text-ink-muted"
 		data-testid="device-upgrade-state"
 		data-state={run.state}
 		role="status"
 	>
 		{#if run.state === "running"}
 			<p class="font-medium text-ink">{m["code.nav.upgrade_running"]({ name: device.name })}</p>
-		{:else if run.state === "done"}
-			<p class="font-medium text-ink">
-				{m["code.nav.upgrade_done"]({ version: run.version ?? run.targetVersion })}
-			</p>
 		{:else}
 			<p class="font-medium text-ink">{m["code.nav.upgrade_failed"]()}</p>
 			<p class="mt-1">
@@ -106,7 +105,7 @@
 
 {#if outdated && !running}
 	<div
-		class="mb-1.5 ml-7 rounded-lg border p-2 text-xs text-ink-muted {required
+		class="{indent} rounded-lg border p-2 text-xs text-ink-muted {required
 			? 'border-warn/30 bg-warn-subtle'
 			: 'border-line bg-sunken'}"
 		data-testid="device-upgrade"

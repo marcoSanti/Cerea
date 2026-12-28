@@ -15,6 +15,10 @@ import {
 	sidebarContrastDefault,
 } from "./sidebarContrastDefault";
 
+import { MIGRATION_BACKFILL_STARTING_CHAT, backfillStartingChat } from "./backfillStartingChat";
+
+import { MIGRATION_LASTING_SESSION_LINKS, lastingSessionLinks } from "./lastingSessionLinks";
+
 import { MIGRATION_PERSON_KEY, personKeyMigrationUp } from "./rekeyPersonKey";
 import { personKeyMigrationEnabled } from "#lib/server/identity/personKey.ts";
 
@@ -78,6 +82,25 @@ const baseMigrations: Migration[] = [
 		name: "Move settings stored with the old Flat sidebar default to the new Contrast default",
 		up: async (client) => {
 			await sidebarContrastDefault(client.getCollections());
+			return true;
+		},
+		runForFreshInstall: "never",
+	},
+	{
+		_id: MIGRATION_BACKFILL_STARTING_CHAT,
+		name: "Record which chat started each coding-agent session",
+		up: async (client) => {
+			await backfillStartingChat(client.getCollections());
+			return true;
+		},
+		runForFreshInstall: "never",
+	},
+	{
+		// After the one above: it reads `startedIn`.
+		_id: MIGRATION_LASTING_SESSION_LINKS,
+		name: "Keep a chat's agent sessions linked to it for as long as it exists",
+		up: async (client) => {
+			await lastingSessionLinks(client.getCollections());
 			return true;
 		},
 		runForFreshInstall: "never",

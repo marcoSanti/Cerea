@@ -82,6 +82,12 @@ describe("createGatewaySearchBuiltins", () => {
 		});
 	});
 
+	it("searches with the current token in a long run", async () => {
+		const [tool] = builtins() as BuiltinTool[];
+		await tool.execute({ query: "x" }, { ...CTX, freshToken: async () => "fresh-token" });
+		expect(gatewayPostMock).toHaveBeenCalledWith("fresh-token", "search", expect.anything());
+	});
+
 	it("names the administrator's chosen backend to the gateway, and only then", async () => {
 		const [named] = createGatewaySearchBuiltins({
 			token: "bearer-token",
@@ -152,14 +158,21 @@ describe("createGatewaySearchBuiltins", () => {
 
 	it("registers result URLs as later fetch targets", async () => {
 		const allowedFetchUrls = new Set<string>();
+		const rememberAddresses = vi.fn(async () => {});
 		const [tool] = createGatewaySearchBuiltins({
 			token: "bearer-token",
 			searchModelIds: ["exa"],
 			allowedFetchUrls,
+			rememberAddresses,
 		}) as BuiltinTool[];
 
 		await tool.execute({ query: "anything" }, CTX);
 		expect(allowedFetchUrls).toEqual(new Set(["https://example.org/1", "https://example.org/2"]));
+		// Also for the conversation's later messages.
+		expect(rememberAddresses).toHaveBeenCalledWith([
+			"https://example.org/1",
+			"https://example.org/2",
+		]);
 	});
 });
 

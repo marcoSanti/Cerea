@@ -1,3 +1,4 @@
+import { routeComputers } from "./computersStub";
 /**
  * The Agents list's machine bands, hermetically (the /code endpoints are stubbed at the network
  * layer, as in code-kebab-layout.spec.ts): every machine kind — the cloud environment, a service
@@ -6,9 +7,8 @@
  *
  * Set E2E_BAND_SHOTS=<dir> to also write the full-viewport screenshots the owner reviews.
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures";
+import { test, expect, E2E_APP_BASE, openComputers } from "./fixtures";
 import type { Page } from "playwright/test";
-import superjson from "superjson";
 
 const CLOUD_ID = "a".repeat(24);
 const DEVICES = [
@@ -28,7 +28,7 @@ const WORKSPACES: Record<string, unknown[]> = {
 	"d-nas": [{ id: "w-n", name: "cloud_sync", path: "/srv/cloud_sync" }],
 	"d-lap": [{ id: "w-l", name: "Home - this deployment", path: "/home/me" }],
 };
-const AGENTS: Record<string, unknown[]> = {
+const AGENTS: Record<string, Array<Record<string, unknown>>> = {
 	"d-nas": [
 		{
 			id: "a1",
@@ -74,46 +74,50 @@ const ENV = {
 };
 
 async function stub(page: Page) {
-	const ok = (body: unknown) => ({
-		contentType: "application/json",
-		body: superjson.stringify(body),
+	await routeComputers(page, DEVICES);
+	await page.route("**/api/v3/workspaces?*", (r) => {
+		const d = new URL(r.request().url()).searchParams.get("computerId") ?? "";
+		return r.fulfill({
+			contentType: "application/json",
+			body: JSON.stringify({ items: WORKSPACES[d] ?? [], nextCursor: null }),
+		});
 	});
-	await page.route("**/api/v2/code/devices", (r) => r.fulfill(ok({ devices: DEVICES })));
-	await page.route("**/api/v2/code/v1/workspaces?*", (r) => {
-		const d = new URL(r.request().url()).searchParams.get("device") ?? "";
-		return r.fulfill(ok({ workspaces: WORKSPACES[d] ?? [] }));
-	});
-	await page.route("**/api/v2/code/v1/agents?*", (r) => {
-		const d = new URL(r.request().url()).searchParams.get("device") ?? "";
-		return r.fulfill(ok({ agents: AGENTS[d] ?? [] }));
+	await page.route("**/api/v3/agents?*", (r) => {
+		const d = new URL(r.request().url()).searchParams.get("computerId") ?? "";
+		const items = (AGENTS[d] ?? []).map((agent) => ({ ...agent, engineId: agent.provider }));
+		return r.fulfill({
+			contentType: "application/json",
+			body: JSON.stringify({ items, nextCursor: null, complete: true }),
+		});
 	});
 	const plain = (body: unknown) => ({
 		contentType: "application/json",
 		body: JSON.stringify(body),
 	});
-	await page.route("**/api/v2/code/cloud/availability", (r) =>
-		r.fulfill(
-			plain({
-				enabled: true,
-				reason: null,
-				manager: { reachable: true, runscRegistered: true, ready: true },
-				gatewayAccess: { available: true, reason: null },
-				limit: 3,
-				used: 1,
-				environments: [ENV],
-			})
-		)
-	);
-	await page.route("**/api/v2/code/cloud", (r) =>
+	const { deviceId, ...env } = ENV;
+	await page.route("**/api/v3/cloud-environments", (r) =>
 		r.request().method() === "GET"
-			? r.fulfill(plain({ environments: [ENV], limit: 3, used: 1 }))
+			? r.fulfill(
+					plain({
+						enabled: true,
+						reason: null,
+						hostAvailable: true,
+						gatewayAccess: { available: true, reason: null },
+						limit: 3,
+						used: 1,
+						environments: [{ ...env, computerId: deviceId }],
+					})
+				)
 			: r.continue()
 	);
 }
 
 async function open(page: Page) {
 	await page.goto(`${E2E_APP_BASE}/code?device=d-nas`);
-	await page.getByRole("button", { name: "Open Agents panel" }).click();
+	// On a phone the panel is in the drawer; on a wider screen it is already beside the page.
+	if ((page.viewportSize()?.width ?? 0) < 768)
+		await page.getByRole("button", { name: "Show computers in the menu" }).click();
+	await openComputers(page);
 	await expect(page.locator('[data-testid="device-band"]:visible')).toHaveCount(3 + 1);
 }
 
@@ -137,15 +141,14 @@ for (const size of SIZES) {
 			await open(page);
 
 			const bands = page.locator('[data-testid="device-band"]:visible');
-			const first = await bands.first().boundingBox();
-			const rowBox = await page
-				.getByTestId("device-band")
-				.first()
-				.getByTestId("device-row")
-				.boundingBox();
-			if (!first || !rowBox) throw new Error("no boxes");
+			// layout widths, not boxes on screen: the phone's drawer is still sliding in, and two
+			// boxes read at different moments of a transform round differently
+			const width = (el: HTMLElement) => el.offsetWidth;
+			const bandWidth = await bands.first().evaluate(width);
+			const rowWidth = await bands.first().getByTestId("device-row").evaluate(width);
+			expect(rowWidth).toBeGreaterThan(0);
 			// a machine is a heading with its own ground-less group: no band, no full-bleed wash
-			expect(first.width).toBeGreaterThanOrEqual(rowBox.width);
+			expect(bandWidth).toBeGreaterThanOrEqual(rowWidth);
 			const bg = await bands.first().evaluate((el) => getComputedStyle(el).backgroundColor);
 			expect(bg).toBe("rgba(0, 0, 0, 0)");
 

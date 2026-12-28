@@ -104,7 +104,7 @@ fresh() {
 	chmod 600 "$cfg/credentials.json"
 	echo '{"keep":"me"}' > "$cfg/policy.json"
 	echo '{}' > "$cfg/browser/browser.json"; echo big > "$cfg/browser/runtime/huge.bin"; echo big > "$cfg/opencode-tools/x"
-	printf '#!/bin/sh\necho %s\n' "$ocver" > "$HOME/.opencode/bin/opencode"; chmod 755 "$HOME/.opencode/bin/opencode"
+	printf '#!/bin/sh\necho "opencode v%s"\n' "$ocver" > "$HOME/.opencode/bin/opencode"; chmod 755 "$HOME/.opencode/bin/opencode"
 	echo db1 > "$HOME/.local/share/opencode/opencode.db"; echo wal1 > "$HOME/.local/share/opencode/opencode.db-wal"
 	rm -rf "$t/cfg-before"; cp -R "$cfg" "$t/cfg-before"
 	: > "$UNIT"; : > "$CALLS"
@@ -127,7 +127,7 @@ has "$t/out" "nothing to upgrade, run the normal install"
 [ -f "$UNIT" ] || fail "refusal must not stop the service"
 echo "ok 1: refuses without an enrollment"
 
-# 2. The upgrade: stop, back up, install, refresh the browser, restart.
+# 2. The upgrade: stop, back up, install, restart. galopin runs no browser of its own to refresh.
 fresh
 run --upgrade
 [ "$rc" -eq 0 ] || fail "upgrade failed ($rc)"
@@ -145,7 +145,7 @@ cmp "$bk/galopin/policy.json" "$t/cfg-before/policy.json" || fail "policy not ba
 settings_untouched
 [ "$(cat "$HOME/.local/share/opencode/opencode.db")" = db1 ] || fail "opencode db was touched"
 [ "$(sed -n '1p;$p' "$CALLS" | tr '\n' ' ')" = "stop start " ] || fail "expected stop then start, got: $(tr '\n' ' ' < "$CALLS")"
-has "$CALLS" "new browser browser setup --creds $cfg/credentials.json"
+hasnt "$CALLS" "browser setup"
 [ -f "$UNIT" ] || fail "the service was not restarted"
 [ ! -e "$bk/was-running" ] || fail "the was-running marker must go after a success"
 has "$t/out" "0.1.0 -> 9.9.9"
@@ -158,8 +158,11 @@ run --upgrade
 [ "$rc" -eq 0 ] || fail "second upgrade failed ($rc)"
 [ "$(ls -d "$cfg"/backups/pre-upgrade-* | wc -l)" -eq 2 ] || fail "expected a second backup"
 [ "$("$bin/galopin.prev" version)" = 0.1.0 ] || fail "a rerun must not overwrite galopin.prev with the incoming binary"
-for _ in 1 2 3; do run --upgrade; sleep 1; done
+# Mistral Vibe keeps its plugin packages in read-only folders: an old backup of them goes too.
+mkdir -p "$cfg/vibe/plugins/p"; echo x > "$cfg/vibe/plugins/p/f"; chmod 555 "$cfg/vibe/plugins/p"
+for _ in 1 2 3 4; do run --upgrade; hasnt "$t/out" "ermission denied"; sleep 1; done
 [ "$(ls -d "$cfg"/backups/pre-upgrade-* | wc -l)" -le 3 ] || fail "only the last 3 backups are kept"
+chmod -R u+w "$cfg"
 echo "ok 3: idempotent, prev kept, 3 backups kept"
 
 # 4. A bad checksum: found before anything is stopped.
@@ -186,11 +189,11 @@ echo "ok 5: engine download failure changes nothing"
 
 # 5b. A newer opencode than the pin is not downgraded.
 fresh
-printf '#!/bin/sh\necho 99.0.0\n' > "$HOME/.opencode/bin/opencode"
+printf '#!/bin/sh\necho opencode v99.0.0\n' > "$HOME/.opencode/bin/opencode"
 run --upgrade
 [ "$rc" -eq 0 ] || fail "upgrade with a newer opencode failed ($rc)"
 has "$t/out" "is newer than the $ocver this Cerea pins"
-[ "$("$HOME/.opencode/bin/opencode" --version)" = 99.0.0 ] || fail "opencode was downgraded"
+[ "$("$HOME/.opencode/bin/opencode" --version)" = "opencode v99.0.0" ] || fail "opencode was downgraded"
 echo "ok 5b: no opencode downgrade"
 
 # 6. A new galopin that does not run: the old one is put back at once, and the service restarted.

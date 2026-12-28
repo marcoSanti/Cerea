@@ -18,7 +18,15 @@
  */
 import { randomUUID } from "node:crypto";
 import { paneButton } from "./codePanes";
-import { test, expect, E2E_APP_BASE, E2E_APP_URL, MOCK_OIDC_ISSUER } from "./fixtures";
+import {
+	test,
+	expect,
+	E2E_APP_BASE,
+	E2E_APP_URL,
+	MOCK_OIDC_ISSUER,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures";
 import { seedUser } from "./machineHarness";
 import { FakeMachine } from "./fake-machine";
 import type { Page } from "playwright/test";
@@ -65,14 +73,8 @@ function visibleTreeButton(page: Page, title: string) {
 	return page.locator(`button[title='${title}']:visible`);
 }
 
-/** Same disambiguation as `visibleTreeButton`, for plain text nodes (a
- * device or workspace name) that also render twice. */
-function visibleText(page: Page, text: string) {
-	return page.locator(`:text-is("${text}"):visible`);
-}
-
 async function openAgentsPanel(page: Page) {
-	await page.getByRole("button", { name: "Open Agents panel" }).click();
+	await page.getByRole("button", { name: "Show computers in the menu" }).click();
 }
 
 /** Pairs a fresh fake machine, adds one workspace and creates one agent —
@@ -81,7 +83,7 @@ async function openAgentsPanel(page: Page) {
 async function pairAndOpenWorkspace(page: Page, name: string) {
 	await page.goto(`${E2E_APP_BASE}/code`);
 	await openAgentsPanel(page);
-	await expect(visibleText(page, name)).toBeVisible({ timeout: 15_000 });
+	await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 	await visibleTreeButton(page, "Confirm this computer").click();
 	await visibleTreeButton(page, "Add a workspace to this computer").click();
 	await page.getByLabel("Directory on the computer").fill("/repo");
@@ -89,7 +91,7 @@ async function pairAndOpenWorkspace(page: Page, name: string) {
 	await page.getByRole("dialog").getByRole("button", { name: "Add workspace" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 
-	// A new workspace opens its own screen, which has no "Open Agents panel"
+	// A new workspace opens its own screen, which has no "Show computers in the menu"
 	// button: start again from the plain /code page, where the drawer's button is.
 	await page.goto(`${E2E_APP_BASE}/code`);
 	await openAgentsPanel(page);
@@ -420,8 +422,8 @@ test.describe("the terminal on desktop", () => {
 		fake = await connectFakeMachine(sub, name);
 
 		await page.goto(`${E2E_APP_BASE}/code`);
-		await page.getByRole("button", { name: "Agents", exact: true }).click();
-		await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+		await openComputers(page);
+		await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 		await page.getByRole("button", { name: "Confirm this computer" }).click();
 		await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 		await page.getByLabel("Directory on the computer").fill("/repo");

@@ -103,6 +103,45 @@ describe("load_tools", () => {
 		expect(tools.map((t) => t.function.name)).toEqual(["maps_find"]);
 	});
 
+	it("names the close connectors for a mistyped name, and loads none of them", async () => {
+		const real = "notes-files · on laptop";
+		const { runtime, tools, persisted } = setup(
+			[connector(real), connector("maps")],
+			[{ key: "base:nates", name: "nates-files · on lapton", reason: "switched off" }]
+		);
+		const tool = createLoadToolsBuiltin(runtime);
+		const said = await tool.execute(
+			{ connectors: ["nates-files · on laptop"] },
+			{ uuid: "u", toolCallId: "t" }
+		);
+		expect(said).toEqual({
+			resultText: `nates-files · on laptop: no connector with that name is available. Close names: ${real}. If you meant one of these, call load_tools again with its exact name.`,
+		});
+		expect(tools).toEqual([]);
+		expect(persisted).toEqual([]);
+	});
+
+	it("suggests at most three names, closest first, and none when nothing is close", async () => {
+		const { runtime, tools } = setup(
+			["files-server-zz", "files-server-a", "files-server-b", "files-server-c"].map((n) =>
+				connector(n)
+			)
+		);
+		expect(await runtime.load(["files-server-x", "weather"])).toEqual([
+			{
+				name: "files-server-x",
+				status: "unknown",
+				suggestions: ["files-server-a", "files-server-b", "files-server-c"],
+			},
+			{ name: "weather", status: "unknown", suggestions: [] },
+		]);
+		expect(tools).toEqual([]);
+		const short = setup([connector("maps")]).runtime;
+		expect(await short.load(["mops"])).toEqual([
+			{ name: "mops", status: "unknown", suggestions: [] },
+		]);
+	});
+
 	it("reports a switched-off connector instead of loading one whose name starts with it", async () => {
 		const { runtime, tools } = setup(
 			[connector("Google Drive")],
@@ -159,6 +198,20 @@ describe("load_tools", () => {
 		expect(mapping.maps_find).toBeDefined();
 		// Nothing owns this one: nothing is loaded for it.
 		expect(await runtime.loadForCalls(["made_up"])).toEqual([]);
+	});
+});
+
+describe("a call to a tool no connector is known to offer", () => {
+	it("opens nothing, and names the connectors whose tools were never listed", async () => {
+		const { runtime, mapping } = setup([
+			connector("maps"),
+			connector("files on laptop", { toolNames: [] }),
+		]);
+		expect(await runtime.loadForCalls(["read_file"])).toEqual([
+			{ name: "read_file", status: "not loaded", candidates: ["files on laptop"] },
+		]);
+		expect(mapping).toEqual({});
+		expect(runtime.loadedKeys()).toEqual([]);
 	});
 });
 

@@ -1,3 +1,4 @@
+import { routeComputers } from "./computersStub";
 /**
  * The composer's one-row mobile toolbar (/code and chat), hermetically: the
  * /code endpoints are stubbed at the network layer (the pills/answer specs'
@@ -18,13 +19,18 @@
  */
 import { test, expect, E2E_APP_BASE } from "./fixtures";
 import type { Locator, Page } from "playwright/test";
-import superjson from "superjson";
+import {
+	routeAgent,
+	routeAgents,
+	routeModels,
+	routeModes,
+	routeRules,
+	routeStream,
+} from "./agentsStub";
 
 const DEVICE = "srv_e2e_device";
 const WS = "ws_e2e";
 const AGENT = "agent_e2e";
-
-const superjsonBody = (data: unknown) => superjson.stringify(data);
 
 const BACKEND = {
 	id: "opencode",
@@ -42,9 +48,6 @@ const BACKEND = {
 	},
 };
 
-/** One SSE frame in the bridge's wire shape, as `code-context-meter.spec.ts` uses it. */
-const frame = (payload: unknown) => `event: update\ndata: ${JSON.stringify(payload)}\n\n`;
-
 async function installStubs(
 	page: Page,
 	options: {
@@ -52,92 +55,63 @@ async function installStubs(
 		ceiling?: Record<string, "ask" | "deny">;
 	} = {}
 ) {
-	await page.route("**/api/v2/code/devices", (route) =>
+	await routeComputers(page, () => [
+		{ id: DEVICE, name: "e2e box", status: "paired", backends: [BACKEND] },
+	]);
+	await routeAgent(page, AGENT, () => ({
+		agent: {
+			id: AGENT,
+			title: "e2e agent",
+			provider: "opencode",
+			state: "idle",
+			cwd: "/repo",
+			workspaceId: WS,
+			modeId: "build",
+			modelId: "pystino/coder-large",
+			effort: "high",
+			permissionMode: options.permissionMode ?? "ask",
+		},
+		cwd: "/repo",
+	}));
+	await page.route("**/api/v3/workspaces?*", (route) =>
 		route.fulfill({
 			contentType: "application/json",
-			body: superjsonBody({
-				devices: [{ id: DEVICE, name: "e2e box", status: "paired", backends: [BACKEND] }],
-			}),
+			body: JSON.stringify({ items: [{ id: WS, name: "repo", path: "/repo" }], nextCursor: null }),
 		})
 	);
-	await page.route(`**/api/v2/code/v1/agents/${AGENT}?*`, (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({
-				agent: {
-					id: AGENT,
-					title: "e2e agent",
-					provider: "opencode",
-					state: "idle",
-					cwd: "/repo",
-					workspaceId: WS,
-					modeId: "build",
-					modelId: "pystino/coder-large",
-					effort: "high",
-					permissionMode: options.permissionMode ?? "ask",
-				},
-				cwd: "/repo",
-			}),
-		})
-	);
-	await page.route("**/api/v2/code/v1/workspaces?*", (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({ workspaces: [{ id: WS, name: "repo", path: "/repo" }] }),
-		})
-	);
-	await page.route("**/api/v2/code/v1/agents?*", (route) =>
-		route.fulfill({ contentType: "application/json", body: superjsonBody({ agents: [] }) })
-	);
-	await page.route("**/api/v2/code/v1/providers/opencode/modes?*", (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({
-				modes: [
-					{ id: "plan", label: "Plan", description: "Proposes; asks before it writes." },
-					{ id: "build", label: "Build", description: "May edit files." },
-				],
-			}),
-		})
-	);
-	await page.route("**/api/v2/code/v1/providers/opencode/models?*", (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({
-				models: [
-					{
-						id: "pystino/coder-large",
-						label: "Coder Large With A Rather Long Name",
-						isDefault: true,
-						efforts: ["low", "medium", "high"],
-					},
-				],
-			}),
-		})
-	);
-	await page.route(`**/api/v2/code/v1/agents/${AGENT}/permission-rules?*`, (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({
-				mode: options.permissionMode ?? "ask",
-				rules: [],
-				savedApprovals: [],
-				ceiling: options.ceiling ?? {},
-			}),
-		})
-	);
+	await routeAgents(page, () => ({ agents: [] }));
+	await routeModes(page, () => ({
+		modes: [
+			{ id: "plan", label: "Plan", description: "Proposes; asks before it writes." },
+			{ id: "build", label: "Build", description: "May edit files." },
+		],
+	}));
+	await routeModels(page, () => ({
+		models: [
+			{
+				id: "pystino/coder-large",
+				label: "Coder Large With A Rather Long Name",
+				isDefault: true,
+				efforts: ["low", "medium", "high"],
+			},
+		],
+	}));
+	await routeRules(page, AGENT, () => ({
+		mode: options.permissionMode ?? "ask",
+		rules: [],
+		savedApprovals: [],
+		ceiling: options.ceiling ?? {},
+	}));
 
 	// No `max`: a raw token count, "20.2k" — the brief's own repro number.
 	const stream = [
-		frame({ type: "turnState", state: "done", serverNow: Date.now() }),
-		frame({
+		{ type: "turnState", state: "done", serverNow: Date.now() },
+		{
 			type: "usage",
 			usage: { used: 20200, input: 18000, output: 1500, cacheRead: 700, reasoning: 0 },
-		}),
-	].join("");
-	await page.route(`**/api/v2/code/agents/${AGENT}/stream?*`, (route) =>
-		route.fulfill({ status: 200, contentType: "text/event-stream", body: stream })
-	);
+		},
+	];
+	await routeStream(page, AGENT, () => stream);
 }
 
 const goto = (page: Page) =>
@@ -203,7 +177,7 @@ test.describe("/code composer at 390×844", () => {
 		expect(modelBox.y).toBeGreaterThan(boxes[0].y + boxes[0].height);
 
 		// The `+`, ring and send sit inside the viewport; the pill group
-		// between them is free to run past it (it scrolls, checked below).
+		// between them scrolls if it has to (at 390px it does not, checked below).
 		for (const locator of [attach, ring, send]) {
 			const b = await box(locator);
 			expect(b.x + b.width).toBeLessThanOrEqual(390 + 0.5);
@@ -215,6 +189,12 @@ test.describe("/code composer at 390×844", () => {
 		const selectorBox = await box(selector);
 		expect(selectorBox.height).toBeLessThanOrEqual(32);
 		await expect(selector.getByRole("radio")).toHaveText(["Plan", "Ask", "Auto", "Allow"]);
+		// All four steps and the shield fit: nothing of "Allow" is clipped at 390px.
+		const overflow = await selector.evaluate((el) => {
+			const row = el.parentElement as HTMLElement;
+			return row.scrollWidth - row.clientWidth;
+		});
+		expect(overflow).toBeLessThanOrEqual(0);
 
 		// The model name itself truncates rather than pushing the row wider
 		// (the pill's own bounding box also carries the
@@ -254,7 +234,7 @@ test.describe("/code composer: no note beside the shield on mobile", () => {
 		await expect(page.getByTestId("permission-mode-note")).toBeHidden();
 		await expect(selector.getByRole("radio", { name: "Allow" })).toHaveAttribute(
 			"title",
-			/Nothing is ever asked/
+			/Everything runs without asking/
 		);
 		const attach = page.getByRole("button", { name: "Add attachment" });
 		const send = page.getByRole("button", { name: "Send message" });
@@ -414,7 +394,7 @@ test.describe("chat composer at 390×844", () => {
 
 		await page.getByTestId("permission-shield").click();
 		await page.getByTestId("permission-shield-settings").click();
-		await page.waitForURL(/\/settings\/application#tool-approvals$/);
+		await page.waitForURL(/\/settings\/chats#tool-approvals$/);
 
 		const row = page.locator("#tool-approvals");
 		await expect(row).toBeInViewport();

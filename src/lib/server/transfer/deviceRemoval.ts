@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongodb";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 import { logger } from "#lib/server/logger.ts";
 import { deleteDeviceScopes } from "./fileRegistry";
@@ -11,7 +11,7 @@ import { revokeDeviceTickets } from "./tickets";
  * row is gone or revoked, so a failure here (or a revoked machine, which only loses its tickets
  * at once) is collected there.
  */
-export async function onDeviceRemoved(userId: ObjectId, deviceId: string): Promise<void> {
+export async function onDeviceRemoved(userId: OwnerKey, deviceId: string): Promise<void> {
 	await revokeDeviceTickets(deviceId).catch((err) =>
 		logger.error({ err, deviceId }, "failed to revoke a removed device's transfer tickets")
 	);

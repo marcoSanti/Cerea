@@ -80,6 +80,25 @@ describe("Delete older versions", () => {
 			.toBeVisible();
 	});
 
+	it("names what the newest version counts from, for a hand edit of one branch", async () => {
+		const asked: string[] = [];
+		vi.stubGlobal("fetch", async (url: RequestInfo | URL) => {
+			asked.push(String(url));
+			return Response.json({ deleted: 1, keptShared: 0, freedFiles: 0, web: { pruned: [] } });
+		});
+		sidePane.openArtifact("notes");
+		const edit = { id: "e1", identifier: "notes", content: "# mine", at: new Date() };
+		const screen = await panel(
+			collectArtifacts([
+				{ ...messages[0], artifactEdits: [{ ...edit, branchId: "b" }] },
+				{ id: "b", from: "user" as const, content: "Thanks" },
+			])
+		);
+		await screen.getByTestId("delete-older-versions").click();
+		await screen.getByTestId("delete-older-confirm").click();
+		await vi.waitFor(() => expect(asked.join()).toContain("leafId=b"));
+	});
+
 	it("is not offered without older versions, or away from the owner's chat", async () => {
 		sidePane.openArtifact("notes");
 		const single = await panel(collectArtifacts(messages.slice(0, 1)));
@@ -97,7 +116,7 @@ describe("Delete older versions", () => {
 						deleted: 1,
 						keptShared: 1,
 						freedFiles: 0,
-						pruned: [artifactOpKey("m2", 0)],
+						web: { pruned: [artifactOpKey("m2", 0)] },
 					})
 				)
 		);
@@ -111,12 +130,10 @@ describe("Delete older versions", () => {
 			.element(screen.getByText("1 version deleted; 1 kept because they are shared."))
 			.toBeVisible();
 		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-		expect(url).toContain("/api/v2/artifacts/versions");
-		expect(JSON.parse(String(init.body))).toEqual({
-			conversationId: "conv123456",
-			identifier: "notes",
-			leafMessageId: "m3",
-		});
+		expect(url).toBe(
+			"/api/v3/conversations/conv123456/artifacts/older-versions?identifier=notes&leafId=m3"
+		);
+		expect(init.method).toBe("DELETE");
 		expect(prunedVersions.all.has("m2:0")).toBe(true);
 	});
 

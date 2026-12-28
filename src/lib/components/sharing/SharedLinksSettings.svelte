@@ -39,13 +39,8 @@
 	}
 </script>
 
-<section class="flex flex-col gap-4">
-	<div>
-		<h2 class="text-md font-semibold text-ink">
-			{m["share.list.title"]()}
-		</h2>
-		<p class="text-sm text-ink-muted">{m["share.list.intro"]()}</p>
-	</div>
+<section class="flex max-w-3xl flex-col gap-4">
+	<p class="text-sm text-ink-muted">{m["share.list.intro"]()}</p>
 	{#if !enabled}
 		<p class="rounded-lg bg-hover px-3 py-2 text-sm text-ink-muted">
 			{m["share.list.off"]()}

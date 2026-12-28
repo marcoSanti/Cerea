@@ -50,6 +50,7 @@ vi.mock("#lib/server/codeEnabled.ts", () => ({
 	codeFilesEnabled: () => true,
 	codeFileWriteEnabled: () => true,
 	codeTerminalEnabled: () => terminalGate.enabled,
+	localConnectorsEnabled: () => false,
 }));
 
 const VALID_ORIGIN = "https://vitest.invalid"; // matches the mocked PUBLIC_ORIGIN (vitest-setup-server.ts)
@@ -308,9 +309,7 @@ function waitOpen(ws: WebSocket): Promise<void> {
 /** The relay's own first attach happens asynchronously right after the
  * upgrade (§9.3 terminal.attach): a brand-new terminal has never had an
  * offset given before, so that first attach is always a reset, and its
- * `{t:"reset",…}` control frame is the signal that `currentChannel` is now
- * set server-side — input sent before it would otherwise be silently
- * dropped (the relay ignores binary frames with no channel yet). */
+ * `{t:"reset",…}` control frame is the signal that the relay is attached. */
 async function waitForReset(ws: WebSocket): Promise<void> {
 	const msg = await nextMessage(ws);
 	expect(msg.text).toBeDefined();
@@ -759,5 +758,207 @@ describe("the terminal WebSocket", () => {
 		expect(frame?.payload.toString()).toBe("after-reconnect");
 
 		reconnected.close();
+	});
+
+	const ackTo = (ws: WebSocket, offset: number) =>
+		ws.send(
+			encodeBinaryFrame({
+				kind: BIN_TERM_ACK,
+				channel: "x",
+				offset,
+				payload: Buffer.alloc(0),
+			})
+		);
+
+	const viewerOf = (machine: FakeMachine, terminalId: string) =>
+		[...(machine.model.terminals.get(terminalId)?.viewers.values() ?? [])][0];
+
+	it("never forwards an acknowledgement past what it has sent", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		const ws = connectTerminalSocket(await mintTicket(deviceId, terminalId), VALID_ORIGIN);
+		await waitOpen(ws);
+		await waitForReset(ws);
+		machine.pushTerminalOutput(terminalId, Buffer.from("ten bytes!"));
+		await nextMessage(ws);
+
+		ackTo(ws, Number.MAX_SAFE_INTEGER);
+		await vi.waitFor(() => expect(viewerOf(machine, terminalId)?.acked).toBe(10), {
+			timeout: 5000,
+		});
+	});
+
+	it("drops the connection of a client that acknowledges without reading", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		const ws = connectTerminalSocket(await mintTicket(deviceId, terminalId), VALID_ORIGIN);
+		await waitOpen(ws);
+		await waitForReset(ws);
+		const socket = (ws as unknown as { _socket: { pause(): void; resume(): void } })._socket;
+		socket.pause();
+		const ended = new Promise<number>((resolve) => ws.once("close", resolve));
+
+		// Far more than the kernel's own buffers and the 1 MiB hold between them.
+		const chunk = Buffer.alloc(256 * 1024, 0x41);
+		for (let i = 0; i < 200 && viewerOf(machine, terminalId); i++) {
+			machine.pushTerminalOutput(terminalId, chunk);
+			ackTo(ws, Number.MAX_SAFE_INTEGER);
+			await new Promise((r) => setTimeout(r, 25));
+		}
+		// The viewer is given up: the server has ended this socket.
+		expect(viewerOf(machine, terminalId)).toBeUndefined();
+		socket.resume();
+		expect(await ended).toBe(1006);
+	}, 30_000);
+});
+
+describe("input typed while the terminal is being attached", () => {
+	const sendInput = (ws: WebSocket, payload: Buffer | string) =>
+		ws.send(
+			encodeBinaryFrame({
+				kind: BIN_TERM_INPUT,
+				channel: "b",
+				offset: 0,
+				payload: Buffer.from(payload),
+			})
+		);
+
+	/** Leaves `terminal.attach` unanswered until the returned function is called. */
+	function holdAttach(machine: FakeMachine, answer: Record<string, unknown> = {}): () => void {
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const fake = machine as unknown as {
+			defaultAnswer(op: string, args: unknown): { terminal: object };
+		};
+		machine.onOp("terminal.attach", async (args) => {
+			await gate;
+			const result = fake.defaultAnswer("terminal.attach", args);
+			return { ...result, terminal: { ...result.terminal, ...answer } };
+		});
+		return release;
+	}
+
+	/** The socket's messages are handled in order: once the computer has this resize, the server
+	 * has handled all the input sent before it. */
+	async function handled(ws: WebSocket, machine: FakeMachine): Promise<void> {
+		const resizes = () => machine.opLog.filter((sent) => sent.op === "terminal.resize").length;
+		const before = resizes();
+		ws.send(JSON.stringify({ t: "resize", cols: 100, rows: 30 }));
+		await vi.waitFor(() => expect(resizes()).toBeGreaterThan(before), { timeout: 5000 });
+	}
+
+	/** Everything the fake shell was typed (it echoes into its history). */
+	const typed = (machine: FakeMachine, terminalId: string) =>
+		machine.model.terminals.get(terminalId)?.history.toString() ?? "";
+
+	async function open(deviceId: string, terminalId: string): Promise<WebSocket> {
+		const ws = connectTerminalSocket(await mintTicket(deviceId, terminalId), VALID_ORIGIN);
+		ws.binaryType = "nodebuffer";
+		await waitOpen(ws);
+		return ws;
+	}
+
+	function reconnect(machine: FakeMachine): FakeMachine {
+		const next = new FakeMachine(
+			`ws://127.0.0.1:${port}${MACHINE_PATH}`,
+			{},
+			{ machine: { capabilities: { terminal: true } }, policy: TERMINAL_ALLOWED_POLICY },
+			machine.model
+		);
+		openMachines.push(next);
+		return next;
+	}
+
+	async function expectMessage(ws: WebSocket, t: string): Promise<void> {
+		for (;;) {
+			const msg = await nextMessage(ws);
+			if (msg.text && JSON.parse(msg.text).t === t) return;
+		}
+	}
+
+	it("arrives once, in order, before newer input", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		const release = holdAttach(machine);
+		const ws = await open(deviceId, terminalId);
+		sendInput(ws, "one ");
+		sendInput(ws, "two ");
+		await handled(ws, machine);
+		expect(typed(machine, terminalId)).toBe("");
+
+		release();
+		await waitForReset(ws);
+		sendInput(ws, "three");
+		await vi.waitFor(() => expect(typed(machine, terminalId)).toBe("one two three"), {
+			timeout: 5000,
+		});
+	});
+
+	it("is kept up to 64 KiB, and what is newer than that is dropped", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		const release = holdAttach(machine);
+		const ws = await open(deviceId, terminalId);
+		const frame = 16 * 1024;
+		for (const letter of ["a", "b", "c"]) sendInput(ws, letter.repeat(frame));
+		sendInput(ws, "d".repeat(frame - 1));
+		sendInput(ws, "over");
+		sendInput(ws, "e"); // would fit, but is newer than what was dropped
+		await handled(ws, machine);
+
+		release();
+		await waitForReset(ws);
+		sendInput(ws, "z");
+		const kept = ["a", "b", "c"].map((l) => l.repeat(frame)).join("") + "d".repeat(frame - 1);
+		await vi.waitFor(() => expect(typed(machine, terminalId).endsWith("z")).toBe(true), {
+			timeout: 5000,
+		});
+		expect(typed(machine, terminalId)).toBe(`${kept}z`);
+	});
+
+	it("is dropped when the computer goes offline meanwhile", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		holdAttach(machine);
+		const ws = await open(deviceId, terminalId);
+		sendInput(ws, "lost");
+		await handled(ws, machine);
+		machine.close();
+		await expectMessage(ws, "machine-offline");
+		sendInput(ws, "also lost");
+
+		const next = reconnect(machine);
+		const release = holdAttach(next);
+		await next.hello();
+		await expectMessage(ws, "machine-online");
+		sendInput(ws, "kept");
+		await handled(ws, next);
+		release();
+		await vi.waitFor(() => expect(typed(next, terminalId)).toBe("kept"), { timeout: 5000 });
+	});
+
+	it("is kept for a new attach when an earlier, unanswered one fails", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		holdAttach(machine);
+		const ws = await open(deviceId, terminalId);
+		await handled(ws, machine);
+
+		// A newer connection of the same computer, while the first has not answered.
+		const next = reconnect(machine);
+		const release = holdAttach(next);
+		await next.hello();
+		await expectMessage(ws, "machine-online");
+		sendInput(ws, "kept");
+		await handled(ws, next);
+		release();
+		await vi.waitFor(() => expect(typed(next, terminalId)).toBe("kept"), { timeout: 5000 });
+	});
+
+	it("is dropped when the attach finds the terminal exited", async () => {
+		const { machine, deviceId, terminalId } = await terminalMachine();
+		const release = holdAttach(machine, { state: "exited", exitCode: 3 });
+		const ws = await open(deviceId, terminalId);
+		sendInput(ws, "lost");
+		await handled(ws, machine);
+		release();
+		await expectMessage(ws, "exit");
+		sendInput(ws, "also lost");
+		await handled(ws, machine);
+		expect(typed(machine, terminalId)).toBe("");
 	});
 });

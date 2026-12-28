@@ -3,6 +3,7 @@ import type { OpenAiTool } from "#lib/server/mcp/tools.ts";
 import type { MessageUpdate } from "#lib/types/MessageUpdate.ts";
 import type { ElicitationSink } from "#lib/server/mcp/elicitation.ts";
 import type { BridgeCallOutcome, BridgeToolView } from "#lib/server/codeExecution/toolBridge.ts";
+import type { FreshToken } from "../utils/freshAuth.ts";
 
 /** A call a code run makes that needs the person's approval, as the card shows it. */
 export interface NestedApprovalTarget {
@@ -82,6 +83,12 @@ export interface BuiltinToolContext {
 	/** Provider-issued tool_call id. */
 	toolCallId: string;
 	/**
+	 * How the approval gate cleared this very call: it ran without a card (`policy`: Allow, or the
+	 * reviewer on Auto), or the person confirmed it on the card of a code run (`person`). Absent where
+	 * no gate judged the call; a tool that only acts on a cleared call then does nothing.
+	 */
+	cleared?: "policy" | "person";
+	/**
 	 * The assistant message this run writes into. On a resumed parked call this
 	 * is the recorded (parked) message id, never the client's current last one.
 	 */
@@ -97,6 +104,16 @@ export interface BuiltinToolContext {
 	abortSignal?: AbortSignal;
 	/** Present when the turn can run a code run's calls (code mode): see `NestedTools`. */
 	nestedTools?: NestedTools;
+	/**
+	 * A current gateway token in place of the one the tool was built with, for a run long enough
+	 * to outlast it (`utils/freshAuth.ts`). Read through `tokenNow`; absent, keep the held one.
+	 */
+	freshToken?: FreshToken;
+}
+
+/** The page reads one sub-agent run has used, counted over every tool that reads pages. */
+export interface PageReads {
+	used: number;
 }
 
 /**
@@ -107,6 +124,20 @@ export interface BuiltinToolContext {
 export interface BuiltinTool {
 	name: string;
 	definition: OpenAiTool;
+	/**
+	 * The arguments with what the tool would fill in itself, so that the card and the reviewer see
+	 * exactly what will be made. Read by the approval gate only.
+	 */
+	completeArgs?(args: Record<string, unknown>): Record<string, unknown>;
+	/**
+	 * Settles what the call acts on before the approval gate asks about it, so that what is approved is
+	 * what runs, however long the answer takes. An error refuses the call: no card, nothing runs. Read
+	 * by the approval gate only, for the tools it asks about.
+	 */
+	pinTarget?(
+		args: Record<string, unknown>,
+		ctx: Pick<BuiltinToolContext, "userId" | "sessionId">
+	): Promise<{ args: Record<string, unknown> } | { error: string }>;
 	/** Static guidance appended to the tool preprompt while the tool is offered. */
 	preprompt?: string;
 	/** Whether execute may return `{awaitingInput: true}`. See BuiltinToolResult. */
@@ -114,4 +145,24 @@ export interface BuiltinTool {
 	/** Refusal sent for a second parking-capable call in the same round. */
 	parkRefusalMessage?: string;
 	execute(args: Record<string, unknown>, ctx: BuiltinToolContext): Promise<BuiltinToolResult>;
+	/**
+	 * A fresh instance for one sub-agent run, with its own counters and memory; what it allows,
+	 * who it acts as and any persistent cache are this one's. Tools without this method are shared
+	 * with the turn. `state` is what `runState` returned before the run paused. A tool that reads
+	 * pages counts them in `pageReads`, which the run's tools share and which already holds what
+	 * was read before the pause.
+	 */
+	forSubAgent?(state: unknown, pageReads: PageReads): BuiltinTool;
+	/**
+	 * Whether this call must pass the reviewer first on Auto (ADR 0147). The chat's gate decides that
+	 * for its own calls; a sub-agent's loop asks the tool, and refuses the call unless the reviewer
+	 * allows it.
+	 */
+	needsReview?(args: Record<string, unknown>): boolean;
+	/** The reviewer allowed this call. A sub-agent's instance runs no call that needs it without this. */
+	reviewed?(args: Record<string, unknown>): void;
+	/** True once the run has used all this instance allows: it is then no longer offered. */
+	usedUp?(): boolean;
+	/** What must survive a pause of the run, as plain JSON. */
+	runState?(): unknown;
 }

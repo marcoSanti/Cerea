@@ -95,8 +95,8 @@ const SPRING_SNAP_PX = 0.75;
 /** Minimum spring speed so long tails converge instead of crawling. */
 const SPRING_MIN_PX_PER_MS = 0.2;
 /** Animated moves longer than this teleport most of the way first. */
-const LONG_JUMP_PX = 2500;
-const LONG_JUMP_LANDING_PX = 1200;
+export const LONG_JUMP_PX = 2500;
+export const LONG_JUMP_LANDING_PX = 1200;
 
 interface Animation {
 	/** Live target — re-read every frame so streaming growth retargets the spring. */
@@ -107,6 +107,8 @@ interface Animation {
 	 * same-frame user scroll — whose scroll event dispatches before rAF
 	 * callbacks — is classified first and its unpin cancels the write. */
 	snap?: boolean;
+	/** Called when the move gets to its target, not when it is stopped. */
+	onLanded?: () => void;
 }
 
 export class StickToBottomController {
@@ -134,6 +136,12 @@ export class StickToBottomController {
 	private lastMax: number;
 	private upwardDrift = 0;
 
+	/** The reader moved the view, either way, since it last landed. A view that is merely
+	 * parked (read mode's landing) does not count. */
+	private readerMoved = false;
+	private downwardDrift = 0;
+	private gestureTimer: ReturnType<typeof setTimeout> | undefined;
+
 	private anim: Animation | null = null;
 	private rafId: number | null = null;
 
@@ -143,6 +151,8 @@ export class StickToBottomController {
 	/** Content activity stamps (see CONTENT_ACTIVITY_MS). */
 	private lastMutationAt = Number.NEGATIVE_INFINITY;
 	private lastResizeAt = Number.NEGATIVE_INFINITY;
+	/** The column is holding the view itself (see suspendNativeAnchoring). */
+	private anchoringSuspended = false;
 	private lastTouchY: number | null = null;
 	private lastTouchX: number | null = null;
 	/** Where the current touch started; a touch is a gesture once it has moved. */
@@ -241,6 +251,32 @@ export class StickToBottomController {
 		return this.state.pinned;
 	}
 
+	get readerScrolled(): boolean {
+		return this.readerMoved;
+	}
+
+	/** Set by a move the reader asked for (jump to previous); cleared by a landing made for
+	 * them. */
+	setReaderScrolled(value: boolean) {
+		this.readerMoved = value;
+		this.upwardDrift = 0;
+		this.downwardDrift = 0;
+	}
+
+	/** Calls `then` once no gesture is in progress; a later call replaces the earlier one. */
+	afterGesture(then: () => void) {
+		clearTimeout(this.gestureTimer);
+		this.gestureTimer = setTimeout(() => {
+			if (this.gestureActive) this.afterGesture(then);
+			else then();
+		}, GESTURE_CHAIN_MS);
+	}
+
+	/** A finger or the scrollbar is held, or a scrolling input was just seen. */
+	get gestureActive(): boolean {
+		return this.touchStart !== null || this.gesturedUp() || this.gesturedDown();
+	}
+
 	private recomputeState(forceNotify = false, geometry?: { top: number; distance: number }) {
 		const distance = geometry?.distance ?? this.maxScrollTop() - this.clampedTop();
 		const top = geometry?.top ?? this.clampedTop();
@@ -268,6 +304,7 @@ export class StickToBottomController {
 			return;
 		}
 		this.state = { ...this.state, pinned };
+		if (pinned) this.setReaderScrolled(false);
 		this.applyOverflowAnchor();
 		// recomputeState compares everything except pinned (which we just
 		// changed), so force exactly one notification for the transition.
@@ -285,7 +322,15 @@ export class StickToBottomController {
 	 * way.
 	 */
 	private applyOverflowAnchor() {
-		this.container.style.overflowAnchor = this.state.pinned ? "none" : "auto";
+		this.container.style.overflowAnchor =
+			this.state.pinned || this.anchoringSuspended ? "none" : "auto";
+	}
+
+	/** Off while the caller keeps the view in place itself, so that the same
+	 * growth is not compensated twice. */
+	suspendNativeAnchoring(suspended: boolean) {
+		this.anchoringSuspended = suspended;
+		this.applyOverflowAnchor();
 	}
 
 	// --- programmatic writes ------------------------------------------------------
@@ -310,6 +355,7 @@ export class StickToBottomController {
 
 	/** Instant to bottom + pinned. Conversation load/switch, coarse-pointer send. */
 	jumpToBottom() {
+		this.setReaderScrolled(false);
 		this.stopAnimation();
 		this.setPinned(true);
 		this.write(this.maxScrollTop());
@@ -319,6 +365,7 @@ export class StickToBottomController {
 	/** Animated to bottom + pinned, chasing the live bottom. Button click,
 	 * fine-pointer send/anchor. */
 	animateToBottom() {
+		this.setReaderScrolled(false);
 		this.setPinned(true);
 		if (this.shouldSkipAnimation()) {
 			this.jumpToBottom();
@@ -361,18 +408,19 @@ export class StickToBottomController {
 	 * content (a placeholder unmounting, the composer settling) still shifts
 	 * that geometry; either way the target is clamped to what is reachable
 	 * each tick, so the glide always terminates instead of chasing a position
-	 * the page cannot scroll to.
+	 * the page cannot scroll to. `onLanded` runs if the move gets there.
 	 */
-	animateTo(top: number | (() => number)) {
+	animateTo(top: number | (() => number), onLanded?: () => void) {
 		this.unpin();
 		this.adoptBaselines();
 		const resolve = typeof top === "function" ? top : () => top;
 		if (this.shouldSkipAnimation()) {
 			this.write(resolve());
 			this.recomputeState();
+			onLanded?.();
 			return;
 		}
-		this.startAnimation(() => Math.min(Math.max(resolve(), 0), this.maxScrollTop()));
+		this.startAnimation(() => Math.min(Math.max(resolve(), 0), this.maxScrollTop()), { onLanded });
 	}
 
 	/** Instant move that does NOT engage following (deterministic view anchors,
@@ -393,6 +441,7 @@ export class StickToBottomController {
 	destroy() {
 		this.destroyed = true;
 		this.stopAnimation();
+		clearTimeout(this.gestureTimer);
 		const c = this.container;
 		c.style.overflowAnchor = "";
 		c.removeEventListener("scroll", this.onScroll);
@@ -415,8 +464,8 @@ export class StickToBottomController {
 
 	// --- animation ------------------------------------------------------------------
 
-	private startAnimation(target: () => number, opts?: { snap?: boolean }) {
-		this.anim = { target, lastTime: performance.now(), snap: opts?.snap };
+	private startAnimation(target: () => number, opts?: Pick<Animation, "snap" | "onLanded">) {
+		this.anim = { target, lastTime: performance.now(), ...opts };
 		if (this.rafId === null) this.rafId = requestAnimationFrame(this.tick);
 		this.recomputeState();
 	}
@@ -444,8 +493,10 @@ export class StickToBottomController {
 
 		if (this.anim.snap || Math.abs(delta) <= SPRING_SNAP_PX) {
 			this.write(target);
+			const { onLanded } = this.anim;
 			this.anim = null;
 			this.recomputeState();
+			onLanded?.();
 			return;
 		}
 
@@ -520,9 +571,11 @@ export class StickToBottomController {
 
 		if (clamped) {
 			this.upwardDrift = 0;
+			this.downwardDrift = 0;
 			if (!this.state.pinned) this.setPinned(true);
 		} else if (!anchorAdjust) {
 			if (top < this.lastTop) {
+				this.downwardDrift = 0;
 				// Upward movement. Our own writes moved the baselines already, so
 				// a delta here is either the user's (or a coalesced event's user
 				// share) — or the browser's own doing, which only the absence of
@@ -542,15 +595,22 @@ export class StickToBottomController {
 					// The user's own movement — or, with a quiet DOM, the browser
 					// navigating on the reader's behalf (find-in-page, assistive
 					// technology), which is theirs to keep just the same.
-					if (this.gesturedUp()) this.lastUpGestureAt = performance.now();
 					this.upwardDrift += this.lastTop - top;
+					if (this.gesturedUp()) {
+						this.lastUpGestureAt = performance.now();
+						if (this.upwardDrift >= UNPIN_DRIFT_PX) this.readerMoved = true;
+					}
 					if (this.upwardDrift >= UNPIN_DRIFT_PX && (this.state.pinned || this.anim)) {
 						this.unpin();
 					}
 				}
 			} else if (top > this.lastTop) {
-				if (this.gesturedDown()) this.lastDownGestureAt = performance.now();
 				this.upwardDrift = 0;
+				if (this.gesturedDown()) {
+					this.lastDownGestureAt = performance.now();
+					this.downwardDrift += top - this.lastTop;
+					if (this.downwardDrift >= UNPIN_DRIFT_PX) this.readerMoved = true;
+				}
 				if (!this.state.pinned && distance <= this.opts.nearBottomPx) {
 					// User came back to the bottom zone: re-engage and glide the
 					// remaining gap closed.

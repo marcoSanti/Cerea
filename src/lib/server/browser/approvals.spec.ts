@@ -82,6 +82,7 @@ describe("the browse approver (the existing approval card, a durable row, a wait
 
 		await expect(pending).resolves.toEqual({
 			verdict: "approved",
+			withdraw: expect.any(Function),
 			id: raised.request.elicitationId,
 		});
 		const resolved = h.updates.find(isMessageElicitationResolvedUpdate);
@@ -108,6 +109,7 @@ describe("the browse approver (the existing approval card, a durable row, a wait
 		});
 		await expect(pending).resolves.toEqual({
 			verdict: "approved",
+			withdraw: expect.any(Function),
 			id: raised.request.elicitationId,
 			scope: "site",
 		});
@@ -155,8 +157,48 @@ describe("the browse approver (the existing approval card, a durable row, a wait
 		});
 		await expect(pending).resolves.toEqual({
 			verdict: "approved",
+			withdraw: expect.any(Function),
 			id: raised.request.elicitationId,
 		});
+	});
+
+	it("offers 'Allow again in this task' only when asked to, and reports the choice", async () => {
+		const h = harness();
+		const pending = h.approve({ ...ask, taskScope: true });
+		const raised = await h.requested();
+		expect(raised.request.browse).toMatchObject({ taskScope: true });
+		expect(raised.request.fields?.[0]).toMatchObject({
+			options: [
+				{ value: "once", label: "Allow this action" },
+				{ value: "task", label: "Allow again in this task" },
+			],
+		});
+		await submitElicitationAnswer({
+			elicitationId: raised.request.elicitationId,
+			conversationId: h.conversationId,
+			action: "accept",
+			content: { scope: "task" },
+		});
+		await expect(pending).resolves.toMatchObject({ verdict: "approved", scope: "task" });
+	});
+
+	it('counts a "task" answer the card never offered as once', async () => {
+		for (const over of [{}, { taskScope: true, challenge: { kind: "captcha" } }]) {
+			const h = harness();
+			const pending = h.approve({ ...ask, ...over });
+			const raised = await h.requested();
+			expect(raised.request.browse).not.toHaveProperty("taskScope");
+			// Past the endpoint's own check of the options, as a row written by anything else.
+			await collections.mcpElicitations.updateOne(
+				{ elicitationId: raised.request.elicitationId },
+				{ $set: { status: "resolved", action: "accept", content: { scope: "task" } } }
+			);
+			await expect(pending).resolves.toEqual({
+				verdict: "approved",
+				withdraw: expect.any(Function),
+				id: raised.request.elicitationId,
+			});
+		}
 	});
 
 	it("returns denied on decline", async () => {
@@ -285,6 +327,48 @@ describe("the push that says an approval is waiting", () => {
 	});
 });
 
+describe("a card for an action nobody can run any more", () => {
+	it("closes itself as withdrawn, and a late click is refused", async () => {
+		const h = harness();
+		const withdraw = new AbortController();
+		const pending = h.approve(ask, undefined, withdraw.signal);
+		const raised = await h.requested();
+		withdraw.abort("stopped");
+
+		expect(await pending).toEqual({ verdict: "aborted" });
+		expect(h.updates.at(-1)).toMatchObject({ action: "cancel", resolution: "withdrawn" });
+		const late = await submitElicitationAnswer({
+			elicitationId: raised.request.elicitationId,
+			conversationId: h.conversationId,
+			action: "accept",
+			content: { scope: "once" },
+		});
+		expect(late).toMatchObject({ ok: false, status: 409 });
+	});
+});
+
+describe("an Allow taken back after it was given", () => {
+	it("says so on the card and in the row", async () => {
+		const h = harness();
+		const pending = h.approve(ask);
+		const { elicitationId } = (await h.requested()).request;
+		await submitElicitationAnswer({
+			elicitationId,
+			conversationId: h.conversationId,
+			action: "accept",
+			content: { scope: "once" },
+		});
+		const outcome = await pending;
+		if (outcome.verdict !== "approved") throw new Error(outcome.verdict);
+		await outcome.withdraw?.();
+
+		expect(h.updates.at(-1)).toMatchObject({ action: "cancel", resolution: "withdrawn" });
+		const row = await collections.mcpElicitations.findOne({ elicitationId });
+		expect(row?.action).toBe("cancel");
+		expect(row?.content).toBeUndefined();
+	});
+});
+
 describe("safeScreenshot", () => {
 	it("passes a plain picture", () => {
 		expect(safeScreenshot({ mime: "image/png", base64: TINY_PNG_BASE64 })).toBeDefined();
@@ -308,5 +392,28 @@ describe("safeScreenshot", () => {
 		const raised = await h.requested();
 		expect(raised.request.browse?.screenshot).toBeUndefined();
 		expect(raised.request.browse?.sentence).toBe(ask.sentence);
+	});
+
+	it("does not say it was allowed when the Allow came just before the withdrawal", async () => {
+		const h = harness();
+		const withdraw = new AbortController();
+		const pending = h.approve(ask, undefined, withdraw.signal);
+		const { elicitationId } = (await h.requested()).request;
+		const clicked = await submitElicitationAnswer({
+			elicitationId,
+			conversationId: h.conversationId,
+			action: "accept",
+			content: { scope: "once" },
+		});
+		expect(clicked.ok).toBe(true);
+		withdraw.abort("stopped");
+
+		expect(await pending).toEqual({ verdict: "aborted" });
+		const settled = h.updates.find(isMessageElicitationResolvedUpdate);
+		expect(settled).toMatchObject({ action: "cancel", resolution: "withdrawn" });
+		expect(settled).not.toHaveProperty("content");
+		const row = await collections.mcpElicitations.findOne({ elicitationId });
+		expect(row?.action).toBe("cancel");
+		expect(row?.content).toBeUndefined();
 	});
 });

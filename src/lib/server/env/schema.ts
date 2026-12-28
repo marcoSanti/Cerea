@@ -139,12 +139,16 @@ export const ENV_KEYS = {
 	MODELS: json(MODELS, "JSON5 per-model overrides (artifacts, image limits, tool images).", {
 		defaultText: "empty (no overrides)",
 	}),
-	TASK_MODEL: str(MODELS, "The model for background tasks such as titles and summaries.", {
+	TASK_MODEL: str(MODELS, "The fallback model for reasoning summaries. It does not write titles.", {
 		defaultText: "empty (the first model)",
 	}),
-	TITLE_MODEL: str(MODELS, "The model that titles chats; the administrator's saved choice wins.", {
-		defaultText: "empty",
-	}),
+	TITLE_MODEL: str(
+		MODELS,
+		"A public model that titles chats (else each chat's own); a saved choice wins.",
+		{
+			defaultText: "empty",
+		}
+	),
 	HIDDEN_MODELS: str(
 		MODELS,
 		"Comma-separated model ids hidden from users; the administrator's saved list wins.",
@@ -152,7 +156,7 @@ export const ENV_KEYS = {
 	),
 	LLM_SUMMARIZATION: off(
 		MODELS,
-		"Titles and summaries come from the task model instead of the first words."
+		"Titles and summaries are written by a model instead of the first words."
 	),
 	REASONING_SUMMARY: off(
 		MODELS,
@@ -167,6 +171,9 @@ export const ENV_KEYS = {
 	CHAT_IMAGE_MODEL: str(MODELS, "The gateway image model.", { defaultText: "empty (none)" }),
 	CHAT_TRANSCRIPTION_MODEL: str(MODELS, "The gateway transcription model.", {
 		defaultText: "empty (none)",
+	}),
+	CHAT_SPEECH_MODEL: str(MODELS, "The gateway text-to-speech model.", {
+		defaultText: "empty (the first speech model)",
 	}),
 	TRANSCRIPTION_MODEL: str(MODELS, "The legacy dictation model name.", { defaultText: "empty" }),
 	TRANSCRIPTION_BASE_URL: url(MODELS, "The legacy dictation endpoint.", { defaultText: "empty" }),
@@ -403,6 +410,12 @@ export const ENV_KEYS = {
 
 	// --- Chat features ---
 	CHAT_CODE_MODE: on(CHAT, "Code mode for the chat; the administrator's saved choice wins."),
+	CHAT_COMPACTION_PERCENT: num(
+		CHAT,
+		"Share of the model's context window (30 to 90) at which a long chat is summarised; the administrator's saved choice wins.",
+		"80 (outside the range is clamped; unreadable reads as 80)",
+		{ parsedBy: "compactionPercent.ts" }
+	),
 	CHAT_DELEGATION: on(
 		CHAT,
 		"Delegating work to sub-agents; the administrator's saved choice wins."
@@ -501,9 +514,14 @@ export const ENV_KEYS = {
 		"Minutes a cached page is reused without a new download.",
 		"10 (max 1440)"
 	),
-	CHAT_TURN_MAX_MINUTES: num(CHAT, "Hard cap on one chat turn.", "30 (at least 1)", {
-		readAsInt: true,
-	}),
+	CHAT_TURN_MAX_MINUTES: num(
+		CHAT,
+		"Hard cap on one chat turn. Time a sub-agent works is not counted.",
+		"30 (at least 1)",
+		{
+			readAsInt: true,
+		}
+	),
 	CHAT_STREAM_IDLE_TIMEOUT_MS: num(
 		CHAT,
 		"Longest silence inside a model stream.",
@@ -817,6 +835,9 @@ export const NOT_CONFIGURATION: readonly string[] = [
 	// Docker build variables in `.env`, read by the build and the adapter, not by application code.
 	"APP_BASE",
 	"BODY_SIZE_LIMIT",
+	// The Node adapter's own, read again for the browser extension's endpoint (`machineServer.ts`).
+	"ADDRESS_HEADER",
+	"XFF_DEPTH",
 	"MODE",
 	// Vite built-in, import.meta.env.DEV.
 	"DEV",

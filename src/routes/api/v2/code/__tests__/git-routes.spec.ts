@@ -360,6 +360,8 @@ describe("git writes (stage, unstage, commit, branch)", () => {
 
 	it("gives a commit's hook output on success, and on a hook that failed or timed out; commits get 130 s", async () => {
 		expect(opDeadlineMs("git.commit")).toBe(130_000);
+		expect(opDeadlineMs("session.revert")).toBe(60_000);
+		expect(opDeadlineMs("session.revertPreview")).toBe(60_000);
 		expect(opDeadlineMs("git.stage")).toBeLessThan(130_000);
 		const machine = await connectAndPair(GIT);
 		const deviceId = machine.deviceId as string;

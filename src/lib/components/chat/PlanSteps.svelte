@@ -4,6 +4,7 @@
 	pane (the session's current list), so the two never drift apart.
 -->
 <script lang="ts">
+	import InlineCode from "./InlineCode.svelte";
 	import { m } from "#lib/paraglide/messages.js";
 	import type { PlanStep, PlanStepStatus } from "#lib/types/Plan.ts";
 	import LucideCheck from "~icons/lucide/check";
@@ -42,7 +43,7 @@
 					<LucideCircle class="size-3.5 text-ink-faint" />
 				{/if}
 			</span>
-			<span class="min-w-0 break-words">{step.step}</span>
+			<span class="min-w-0 break-words"><InlineCode text={step.step} /></span>
 			{#if step.priority === "high"}
 				<span
 					class="mt-0.5 shrink-0 rounded-sm bg-danger-subtle px-1 text-xs font-medium text-danger uppercase"

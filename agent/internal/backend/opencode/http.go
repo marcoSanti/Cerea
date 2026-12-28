@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -66,6 +67,12 @@ func (e *statusError) Error() string { return e.err.Error() }
 
 // Unwrap exposes the formatted error behind it.
 func (e *statusError) Unwrap() error { return e.err }
+
+// Is says when the 404 is of the session itself, not of something in it.
+func (e *statusError) Is(target error) bool {
+	return target == backend.ErrSessionNotFound && e.status == http.StatusNotFound &&
+		strings.Contains(e.err.Error(), `"SessionNotFoundError"`)
+}
 
 // notFound reports whether err is opencode answering 404.
 func notFound(err error) bool {
@@ -152,23 +159,23 @@ func (b *Backend) noteDir(dir string) {
 
 // sessionDir is a session's directory as events or listings showed it, else as
 // the session record says ("" when unknown).
-func (b *Backend) sessionDir(sessionID string) string {
+func (b *Backend) sessionDir(ctx context.Context, sessionID string) string {
 	b.asm.mu.Lock()
 	dir := b.asm.dirs[sessionID]
 	b.asm.mu.Unlock()
 	if dir != "" {
 		return dir
 	}
-	if info := b.fetchSessionInfo(sessionID); info != nil {
+	if info := b.fetchSessionInfo(ctx, sessionID); info != nil {
 		return getStr(info, "directory")
 	}
 	return ""
 }
 
 // fetchSessionInfo reads one session as a 1.x info map, nil when it cannot be read.
-func (b *Backend) fetchSessionInfo(sessionID string) map[string]any {
+func (b *Backend) fetchSessionInfo(ctx context.Context, sessionID string) map[string]any {
 	var m map[string]any
-	ctx, cancel := context.WithTimeout(context.Background(), doJSONTimeout)
+	ctx, cancel := context.WithTimeout(ctx, doJSONTimeout)
 	defer cancel()
 	if err := b.doData(ctx, http.MethodGet, "/api/session/"+url.PathEscape(sessionID), nil, &m); err != nil || m == nil {
 		return nil
@@ -198,6 +205,7 @@ func (b *Backend) Capabilities() backend.Capabilities {
 		CoordinationGrant: false,
 		// The schedule tools are installed with the others.
 		ScheduleTools: b.toolsEnabled(),
+		ScheduleAgain: b.toolsEnabled(),
 		// show_user is installed with the others.
 		ShowUser: b.toolsEnabled(),
 		// transcribe and extract_document are installed with the others.
@@ -234,6 +242,13 @@ func (b *Backend) revertPoint(ctx context.Context, sessionID string) string {
 }
 
 func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]backend.Session, error) {
+	out, _, err := b.ListSessionsComplete(ctx, workspaceDir)
+	return out, err
+}
+
+// ListSessionsComplete implements backend.CompleteLister.
+func (b *Backend) ListSessionsComplete(ctx context.Context, workspaceDir string) ([]backend.Session, bool, error) {
+	complete := true
 	var out []backend.Session
 	cursor := ""
 	for page := 0; page < 50; page++ {
@@ -251,7 +266,7 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]back
 			} `json:"cursor"`
 		}
 		if err := b.doJSON(ctx, http.MethodGet, path, nil, &env); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		for _, m := range env.Data {
 			info := sessionInfoV1(m)
@@ -259,17 +274,24 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceDir string) ([]back
 			s := sessionFromMap(info)
 			b.nameUntitled(&s)
 			b.noteSession(s)
+			// The choices GetSession reports, but for a sub-agent's model,
+			// which would take a request for each.
+			ov := b.getOverlay(s.ID)
+			s.ModeID, s.ModelID, s.Effort = ov.ModeID, ov.ModelID, ov.Effort
 			out = append(out, b.withUsage(s))
 		}
 		if env.Cursor.Next == "" || len(env.Data) == 0 {
 			break
 		}
 		cursor = env.Cursor.Next
+		if page == 49 {
+			complete = false
+		}
 	}
 	if out == nil {
 		out = []backend.Session{}
 	}
-	return out, nil
+	return out, complete, nil
 }
 
 func (b *Backend) GetSession(ctx context.Context, _ string, sessionID string) (backend.Session, error) {
@@ -341,28 +363,30 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceDir string, opts b
 	return b.withUsage(s), nil
 }
 
-func (b *Backend) RenameSession(ctx context.Context, _ string, sessionID, title string) (backend.Session, error) {
-	var m map[string]any
-	if err := b.doData(ctx, http.MethodPatch, "/api/session/"+url.PathEscape(sessionID), map[string]any{"title": title}, &m); err != nil {
+// RenameSession reads the session back: 2.x answers the PATCH without it.
+func (b *Backend) RenameSession(ctx context.Context, workspaceDir, sessionID, title string) (backend.Session, error) {
+	if err := b.doJSON(ctx, http.MethodPatch, "/api/session/"+url.PathEscape(sessionID), map[string]any{"title": title}, nil); err != nil {
 		return backend.Session{}, err
 	}
-	s := sessionFromMap(sessionInfoV1(m))
-	b.nameUntitled(&s)
-	ov := b.getOverlay(sessionID)
-	s.ModeID, s.ModelID = ov.ModeID, ov.ModelID
-	return b.withUsage(s), nil
+	return b.GetSession(ctx, workspaceDir, sessionID)
 }
 
 func (b *Backend) DeleteSession(ctx context.Context, _ string, sessionID string) error {
+	err := b.doJSON(ctx, http.MethodDelete, "/api/session/"+url.PathEscape(sessionID), nil, nil)
+	// A 404 is already deleted (from another place, or by opencode itself): the
+	// state the caller asked for.
+	if err != nil && !notFound(err) {
+		var answered *statusError
+		if !errors.As(err, &answered) {
+			b.cfg.Logf("opencode: deleting %s: %v", sessionID, err)
+			return backend.ErrDeleteNoAnswer
+		}
+		return err
+	}
 	b.att.Forget(sessionID)
 	b.diffs.Forget(sessionID)
-	err := b.doJSON(ctx, http.MethodDelete, "/api/session/"+url.PathEscape(sessionID), nil, nil)
-	if notFound(err) {
-		// Already deleted (from another place, or by opencode itself): the
-		// state the caller asked for.
-		return nil
-	}
-	return err
+	b.injectBackground(b.forgetJobs(sessionID))
+	return nil
 }
 
 // forgetSelection drops the record of the agent/model last written to a session, so the next
@@ -390,40 +414,75 @@ func (b *Backend) applySelection(ctx context.Context, sessionID string) error {
 		}
 		cur.agent = ov.ModeID
 	}
-	if ov.ModelID != "" && (ov.ModelID != cur.model || ov.Effort != cur.effort) {
-		providerID, modelID := splitModelID(ov.ModelID)
-		ref := map[string]any{"id": modelID, "providerID": providerID}
-		if ov.Effort != "" {
-			ref["variant"] = ov.Effort
-		}
-		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
-			return err
-		}
-		cur.model, cur.effort = ov.ModelID, ov.Effort
-	} else if ov.ModelID == "" && ov.Effort != cur.effort {
+	model, write := ov.ModelID, ov.ModelID != "" && (ov.ModelID != cur.model || ov.Effort != cur.effort)
+	if ov.ModelID == "" && ov.Effort != cur.effort {
 		// A variant belongs to a model reference, and the overlay chose no
 		// model: write the session's own (or the default) model with it.
-		base := cur.model
-		if base == "" {
-			base = b.sessionOrDefaultModel(ctx, sessionID)
+		model = cur.model
+		if model == "" {
+			model = b.sessionOrDefaultModel(ctx, sessionID)
 		}
-		if base == "" {
+		if model == "" {
 			return fmt.Errorf("opencode: no model known to apply the %q effort to", ov.Effort)
 		}
-		providerID, modelID := splitModelID(base)
+		write = true
+	}
+	if !write && cur.recheck {
+		// Written again only when the level turns out not to be offered.
+		if offered, known := b.offersEffort(ctx, sessionID, cur.model, cur.effort); known {
+			model, write, cur.recheck = cur.model, !offered, false
+		}
+	}
+	if write {
+		// opencode 2 fails a turn whose variant the model does not have, so a
+		// stored effort the model no longer offers is written as the default.
+		// While the server does not list the model (it has just started), the
+		// effort goes out as stored and is checked again before the next prompt.
+		effort, recheck := ov.Effort, false
+		if effort != "" {
+			offered, known := b.offersEffort(ctx, sessionID, model, effort)
+			if known && !offered {
+				effort = ""
+			}
+			recheck = !known
+		}
+		providerID, modelID := splitModelID(model)
 		ref := map[string]any{"id": modelID, "providerID": providerID}
-		if ov.Effort != "" {
-			ref["variant"] = ov.Effort
+		if effort != "" {
+			ref["variant"] = effort
 		}
 		if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/model", map[string]any{"model": ref}, nil); err != nil {
 			return err
 		}
-		cur.model, cur.effort = base, ov.Effort
+		cur.model, cur.effort, cur.recheck = model, effort, recheck
+		// Read again: the user may have picked another model or effort meanwhile.
+		if now := b.getOverlay(sessionID); effort != ov.Effort && now.ModelID == ov.ModelID && now.Effort == ov.Effort {
+			now.Effort = effort
+			if err := b.setOverlay(sessionID, now); err != nil {
+				return err
+			}
+		}
 	}
 	b.selMu.Lock()
 	b.selApplied[sessionID] = cur
 	b.selMu.Unlock()
 	return nil
+}
+
+// offersEffort reports whether the server lists the effort among the variants of
+// model ("provider/model"). known is false when the list cannot be read or lacks
+// the model.
+func (b *Backend) offersEffort(ctx context.Context, sessionID, model, effort string) (offered, known bool) {
+	var list []any
+	if err := b.doData(ctx, http.MethodGet, withLoc("/api/model", b.sessionDir(ctx, sessionID)), nil, &list); err != nil {
+		return false, false
+	}
+	for _, mm := range asMaps(list) {
+		if getStr(mm, "providerID")+"/"+getStr(mm, "modelID", "id") == model {
+			return slices.Contains(variantIDsV2(getSlice(mm, "variants")), effort), true
+		}
+	}
+	return false, false
 }
 
 // sessionOrDefaultModel is "provider/model" of the session's own model, else the
@@ -436,7 +495,7 @@ func (b *Backend) sessionOrDefaultModel(ctx context.Context, sessionID string) s
 		}
 	}
 	var def map[string]any
-	if err := b.doData(ctx, http.MethodGet, withLoc("/api/model/default", b.sessionDir(sessionID)), nil, &def); err == nil {
+	if err := b.doData(ctx, http.MethodGet, withLoc("/api/model/default", b.sessionDir(ctx, sessionID)), nil, &def); err == nil {
 		return modelRefString(def)
 	}
 	return ""
@@ -474,6 +533,9 @@ func (b *Backend) Prompt(ctx context.Context, workspaceDir string, sessionID str
 	// A session an older galopin gave rules is neutralised once (ADR 0097);
 	// every other session has none and nothing is written to it.
 	b.prepareSession(ctx, workspaceDir, sessionID)
+	if err := b.confirmFloor(ctx, workspaceDir, sessionID); err != nil {
+		return err
+	}
 	b.connectPendingMCP(ctx, workspaceDir)
 	if err := b.applySelection(ctx, sessionID); err != nil {
 		return err
@@ -508,7 +570,11 @@ func (b *Backend) Prompt(ctx context.Context, workspaceDir string, sessionID str
 	}
 	if prompt.ClientMessageID != "" {
 		b.recordExactClientMessageID(messageID, prompt.ClientMessageID)
-		b.claimPendingClientMessageID(sessionID, messageID, prompt.ClientMessageID)
+		// Not for another session's message: the fallback tags the next new
+		// user message, and its id is what that session's answer is matched by.
+		if prompt.SentBy == nil {
+			b.claimPendingClientMessageID(sessionID, messageID, prompt.ClientMessageID)
+		}
 	}
 	if err := b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/prompt", body, nil); err != nil {
 		return err
@@ -549,7 +615,34 @@ func (b *Backend) Dequeue(ctx context.Context, _ string, sessionID, id string) e
 var _ backend.Dequeuer = (*Backend)(nil)
 
 func (b *Backend) Cancel(ctx context.Context, _ string, sessionID string) error {
-	return b.doJSON(ctx, http.MethodPost, "/api/session/"+url.PathEscape(sessionID)+"/interrupt", nil, nil)
+	base := "/api/session/" + url.PathEscape(sessionID)
+	if err := b.doJSON(ctx, http.MethodPost, base+"/interrupt", nil, nil); err != nil {
+		return err
+	}
+	// Messages made from here on belong to a later turn: ids ascend with time.
+	b.rejectPending(ctx, base, mintMessageID())
+	return nil
+}
+
+// rejectPending rejects what an interrupted session is still asking: the ask of
+// a tool that opencode does not ask for itself outlives the interrupt. With no
+// message, so that nothing carries on. Only the asks of messages before `before`:
+// a prompt sent after the interrupt may be asking already.
+func (b *Backend) rejectPending(ctx context.Context, base, before string) {
+	var pending []any
+	if err := b.doData(ctx, http.MethodGet, base+"/permission", nil, &pending); err != nil {
+		b.cfg.Logf("opencode: could not list what a stopped session still asks: %v", err)
+		return
+	}
+	for _, p := range asMaps(pending) {
+		if getStr(getMap(p, "source"), "messageID") >= before {
+			continue
+		}
+		err := b.doJSON(ctx, http.MethodPost, base+"/permission/"+url.PathEscape(getStr(p, "id"))+"/reply", map[string]any{"decision": "reject"}, nil)
+		if err != nil && !strings.Contains(err.Error(), "PermissionNotFoundError") {
+			b.cfg.Logf("opencode: could not withdraw an ask of a stopped session: %v", err)
+		}
+	}
 }
 
 func (b *Backend) SetMode(ctx context.Context, workspaceDir, sessionID, modeID string) (backend.Session, error) {
@@ -620,48 +713,82 @@ func (b *Backend) ReplyPermission(ctx context.Context, workspaceDir string, sess
 	return err
 }
 
-// agentEntries is GET /api/agent for a directory. A location opencode has just
-// opened answers with the agents loaded so far (the config layers, the project's
-// own agents and the plugins' arrive one after another), so the first read per
-// directory and process is repeated until two answers in a row agree; later
-// reads are single, since a warm location is already complete.
-func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) ([]map[string]any, error) {
+// agentLoadWait bounds the wait for a complete list; a caller's own deadline
+// ends it earlier (floorSendMargin), so that it still gets what was read.
+const agentLoadWait = 10 * time.Second
+
+// agentEntries is GET /api/agent for a directory, and whether the list is
+// complete. A location opencode has just opened answers with the agents loaded so
+// far: the built-in ones, which can hold still for a second on a busy machine,
+// and only then the config's and the project's own. The permission plugin becomes
+// active after those (measured on 2.6.0), so until a directory's list has been
+// complete once in this process, it is read until the plugin was active before
+// the read and two answers in a row agree. Later reads are single.
+func (b *Backend) agentEntries(ctx context.Context, workspaceDir string) (entries []map[string]any, complete bool, err error) {
+	loaded := func(context.Context) bool { return true }
+	if b.cfg.Permissions != nil {
+		want, err := floorPluginDir(b.cfg)
+		if err != nil {
+			return nil, false, err
+		}
+		start := time.Now()
+		loaded = func(ctx context.Context) bool {
+			state, _ := b.floorState(ctx, workspaceDir, want)
+			// One that stays listed wrong will not become active: nothing more is coming.
+			return state == floorActive || state == floorWrong && time.Since(start) > floorRestoreWait
+		}
+	}
+	return b.settledAgents(ctx, workspaceDir, loaded)
+}
+
+// settledAgents reads a directory's agents until loaded says that opencode has
+// finished opening it and two answers in a row agree.
+func (b *Backend) settledAgents(ctx context.Context, workspaceDir string, loaded func(context.Context) bool) (entries []map[string]any, complete bool, err error) {
 	b.perm.agentMu.Lock()
 	warm := b.perm.agentsWarm[workspaceDir]
 	b.perm.agentMu.Unlock()
+	until := time.Now().Add(agentLoadWait)
+	if d, ok := ctx.Deadline(); ok && d.Add(-floorSendMargin).Before(until) {
+		until = d.Add(-floorSendMargin)
+	}
+	waiting, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
 	var last []map[string]any
 	prev := ""
-	for attempt := 0; attempt < 16; attempt++ {
+	for {
+		ready := warm || loaded(waiting) // before the read: the list is at least as new
 		var raw []any
 		if err := b.doData(ctx, http.MethodGet, withLoc("/api/agent", workspaceDir), nil, &raw); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		last = asMaps(raw)
 		if warm {
-			return last, nil
+			return last, true, nil
 		}
 		enc, _ := json.Marshal(last)
-		if len(last) > 0 && string(enc) == prev {
+		if ready && len(last) > 0 && string(enc) == prev {
 			b.perm.agentMu.Lock()
 			if b.perm.agentsWarm == nil {
 				b.perm.agentsWarm = map[string]bool{}
 			}
 			b.perm.agentsWarm[workspaceDir] = true
 			b.perm.agentMu.Unlock()
-			return last, nil
+			return last, true, nil
 		}
 		prev = string(enc)
 		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
+		case <-waiting.Done():
+			if ctx.Err() == nil {
+				b.cfg.Logf("opencode: the agents of %s may be incomplete: opencode has not finished opening it", workspaceDir)
+			}
+			return last, false, ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return last, nil
 }
 
 func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mode, error) {
-	entries, err := b.agentEntries(ctx, workspaceDir)
+	entries, _, err := b.agentEntries(ctx, workspaceDir)
 	if err != nil {
 		return nil, err
 	}
@@ -685,7 +812,7 @@ func (b *Backend) Modes(ctx context.Context, workspaceDir string) ([]backend.Mod
 // opencode answers /api/agent per directory: a project's own agents exist only
 // for that workspace, so the directory is always sent.
 func (b *Backend) AgentModels(ctx context.Context, workspaceDir string) map[string]string {
-	entries, err := b.agentEntries(ctx, workspaceDir)
+	entries, _, err := b.agentEntries(ctx, workspaceDir)
 	if err != nil {
 		b.cfg.Logf("opencode: listing agents for the command gate: %v", err)
 		return nil
@@ -775,15 +902,50 @@ func modelRefString(ref map[string]any) string {
 // /api/model (empty, or lacking the default model) is read as "still loading"
 // rather than as the answer; modelsSettle is how long opencode 2.4 takes to
 // load its models, before which no answer is trusted.
+//
+// opencode loads its providers per folder, at the first request naming it: a
+// server that has been up for hours answers a folder nobody opened yet with the
+// same empty or built-in list (seen on 2.5.1). modelsFolderWait
+// bounds the wait for that, from the read's own start; it stays well inside the
+// link's 15 s deadline for an op.
 const (
 	modelsWarmup = 15 * time.Second
 	modelsSettle = 2 * time.Second
 )
 
+// A var so a test need not wait it out.
+var modelsFolderWait = 8 * time.Second
+
+// modelsGaveUp says whether a read of this folder already waited the whole
+// modelsFolderWait on this start of the server: a list that never settles (the
+// config declares a model opencode does not offer) is waited for once, not at
+// every read.
+func (b *Backend) modelsGaveUp(dir string) bool {
+	b.modelsMu.Lock()
+	defer b.modelsMu.Unlock()
+	at, ok := b.modelsUnsettled[dir]
+	return ok && at == b.healthyAt.Load()
+}
+
+func (b *Backend) noteModelsSettled(dir string, settled bool) {
+	b.modelsMu.Lock()
+	defer b.modelsMu.Unlock()
+	if settled {
+		delete(b.modelsUnsettled, dir)
+		return
+	}
+	if b.modelsUnsettled == nil {
+		b.modelsUnsettled = map[string]int64{}
+	}
+	b.modelsUnsettled[dir] = b.healthyAt.Load()
+}
+
 func (b *Backend) Models(ctx context.Context, workspaceDir string) ([]backend.Model, error) {
 	var list []any
 	var def map[string]any
 	configured := configuredModelRefs(b.cfg.ConfigPath)
+	started := time.Now()
+	gaveUp := b.modelsGaveUp(workspaceDir)
 	for {
 		list, def = nil, nil
 		if err := b.doData(ctx, http.MethodGet, withLoc("/api/model", workspaceDir), nil, &list); err != nil {
@@ -798,11 +960,18 @@ func (b *Backend) Models(ctx context.Context, workspaceDir string) ([]backend.Mo
 		// any fixed wait), but it is recognisable: the models the machine's own
 		// config file declares are not in the list yet. So a list is trusted once
 		// it holds every one of them (and the server's default model); an empty
-		// one, or one without them, is retried until modelsWarmup, after which
+		// one, or one without them, is retried until modelsWarmup, and for
+		// modelsFolderWait on a folder the server had not loaded, after which
 		// the answer is believed whatever it is. modelsSettle stays as the floor
 		// for a server with no config file to compare against.
 		since := time.Since(time.Unix(0, b.healthyAt.Load()))
-		if since > modelsWarmup || (since > modelsSettle && len(list) > 0 && listHasDefault(list, def) && listHasAll(list, configured)) {
+		settled := len(list) > 0 && listHasDefault(list, def) && listHasAll(list, configured)
+		if settled && since > modelsSettle {
+			b.noteModelsSettled(workspaceDir, true)
+			break
+		}
+		if since > modelsWarmup && (gaveUp || time.Since(started) > modelsFolderWait) {
+			b.noteModelsSettled(workspaceDir, false)
 			break
 		}
 		select {
@@ -1199,7 +1368,7 @@ func splitModelID(id string) (providerID, modelID string) {
 }
 
 // effortOrder ranks the usual variant ids, so a picker lists them low to high.
-var effortOrder = map[string]int{"minimal": 0, "low": 1, "medium": 2, "high": 3, "max": 4}
+var effortOrder = map[string]int{"minimal": 0, "low": 1, "medium": 2, "high": 3, "xhigh": 4, "max": 5}
 
 // variantIDs lists a model's enabled variant ids (opencode's thinking-effort
 // levels), usual ones in low-to-high order, any others after, alphabetically.

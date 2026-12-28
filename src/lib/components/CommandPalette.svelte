@@ -12,6 +12,7 @@
 	except to close this one, which is the Modal's own Escape.
 -->
 <script lang="ts">
+	import { listProjects } from "#lib/utils/projectsApi.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
@@ -88,6 +89,7 @@
 							"/tools/transcription",
 							tools
 						),
+						page("t-speech", m["tools.section.speech"](), "/tools/speech", tools),
 					]
 				: []),
 			page("workspace", workspace, "/resources"),
@@ -103,7 +105,15 @@
 			...(signedIn && data.codeAgentsEnabled === true
 				? [page("w-agents", m["workspace.tab.agents"](), "/resources?tab=agents", workspace)]
 				: []),
-			page("s-app", m["settings.tabs.application"](), "/settings/application", settings),
+			page("settings", settings, "/settings"),
+			page(
+				"s-appearance",
+				m["settings.application.appearance.heading"](),
+				"/settings/appearance",
+				settings
+			),
+			page("s-language", m["settings.menu.language"](), "/settings/language", settings),
+			page("s-chats", m["settings.menu.chats"](), "/settings/chats", settings),
 			...(signedIn
 				? [
 						page(
@@ -156,9 +166,13 @@
 			for (const [deviceId, tree] of Object.entries(codeTreeCache.trees)) {
 				const device = codeDeviceList.devices.find((d) => d.id === deviceId)?.name ?? "";
 				for (const agent of tree.agents) {
+					const key = `agent:${deviceId}:${agent.id}`;
+					// Listed once per workspace when a folder is registered twice.
+					if (seen.has(key)) continue;
+					seen.add(key);
 					const workspace = tree.workspaces.find((w) => w.id === agent.workspaceId);
 					agents.push({
-						key: `agent:${deviceId}:${agent.id}`,
+						key,
 						kind: "agent",
 						label: agent.title,
 						detail: [device, workspace?.name].filter(Boolean).join(" › "),
@@ -215,11 +229,7 @@
 	async function load() {
 		if (signedIn && !projectsTreeCache.loaded) {
 			try {
-				const res = await fetch(`${base}/api/v2/projects`);
-				if (res.ok) {
-					const body = (await res.json()) as { data?: { id: string; name: string }[] };
-					fetchedProjects = body.data ?? [];
-				}
+				fetchedProjects = await listProjects();
 			} catch {
 				// No projects in the list; everything else still works.
 			}

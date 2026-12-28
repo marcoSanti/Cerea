@@ -2,7 +2,7 @@
  * Relayed coordination against real machines (ADR 0121): two computers of one user, and one of
  * another user, each the real `galopin` supervising a real `opencode serve` (only the LLM and the
  * IdP are mocked). An agent on one computer sends to, reads and starts sessions on the other,
- * every use behind a card the user answers in Cerea; Cerea's own audit and the target's own log
+ * behind a card the user answers in Cerea or, where the user's permissions say so, none; Cerea's own audit and the target's own log
  * carry the same relay id; the other user's computer is not addressable.
  *
  * The cases the real binary cannot produce are in the vitest specs beside `machineCoord.ts`: a
@@ -162,6 +162,8 @@ test.describe("relayed coordination across computers", () => {
 				}
 			)
 			.toHaveLength(1);
+		// A card that cannot be approved says why: a failure here then names the reason.
+		expect(cards[0].request.metadata.relay?.reason).toBeUndefined();
 		return cards[0];
 	};
 
@@ -199,7 +201,7 @@ test.describe("relayed coordination across computers", () => {
 			.filter(Boolean)
 			.map((l) => JSON.parse(l) as Record<string, unknown>);
 
-	test("A on Allow sends to B: a card on A's session, delivered labelled, audited on both machines", async ({
+	test("A on Allow sends to B: no card, delivered labelled, audited on both machines", async ({
 		page,
 		db,
 		session,
@@ -220,23 +222,13 @@ test.describe("relayed coordination across computers", () => {
 		await page.goto(`${E2E_APP_BASE}/code?device=${a.deviceId}&agent=${a.sessionId}`);
 		await say(page, a.deviceId, a.sessionId, "tell the other computer");
 
-		// A card, although the session is on Allow: the words of the other computer are Cerea's record.
+		// The user put the session on Allow: it runs with no card.
 		const transcript = page.getByLabel("Chat messages");
-		await expect(transcript.getByTestId("relay-badge")).toBeVisible({ timeout: 90_000 });
-		await expect(transcript.getByTestId("relay-from")).toContainText("desk-repo on desk");
-		await expect(transcript.getByTestId("relay-to")).toContainText(
-			"laptop session, in laptop-repo on laptop"
-		);
-		await expect(transcript.getByTestId("relay-body")).toContainText(MESSAGE);
-		await expect(
-			transcript.getByRole("button", { name: "Always allow (this session)" })
-		).toHaveCount(0);
-		// Approved by clicking the card in the browser: the click carries the card's ticket, or the
-		// route refuses it and nothing reaches B (this test fails if the ticket is not passed).
-		await transcript.getByRole("button", { name: "Allow once" }).click();
 		await expect(transcript.getByText("Sent it.")).toBeVisible({ timeout: 90_000 });
+		await expect(transcript.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+		expect(await pending(page, a.deviceId)).toEqual([]);
 
-		// B's session shows who sent it, and the envelope names the approval.
+		// B's session shows who sent it.
 		await page.goto(`${E2E_APP_BASE}/code?device=${b.deviceId}&agent=${b.sessionId}`);
 		const sent = page.getByTestId("sent-by-agent").first();
 		await expect(sent).toBeVisible({ timeout: 90_000 });
@@ -246,7 +238,7 @@ test.describe("relayed coordination across computers", () => {
 		);
 		await expect(sent).toContainText(MESSAGE);
 		await expect(page.getByTestId("sent-by-approved").first()).toContainText(
-			"You approved sending it"
+			"Allowed by you or your permissions"
 		);
 		await expect(sent).not.toContainText("peer-message");
 
@@ -262,10 +254,12 @@ test.describe("relayed coordination across computers", () => {
 		const recv = targetLog(b).find((l) => l.action === "coord.recv" && l.op === "coord.send");
 		expect(recv).toMatchObject({ outcome: "ok", relayId: row.relayId, fromComputer: a.deviceId });
 		expect(JSON.stringify([row, recv])).not.toContain("migration");
-		expect((await auditRows(db, /^coord\.approval$/)).map((r) => r.outcome)).toEqual(["approved"]);
+		expect(await auditRows(db, /^coord\.approval$/)).toMatchObject([
+			{ outcome: "approved", approver: "rule" },
+		]);
 	});
 
-	test("Ask and Auto (Agents runs) are a card each too, and the reviewer answers none", async ({
+	test("Ask is a card; Auto to a session on Ask runs with the agents row on Runs", async ({
 		page,
 		db,
 		session,
@@ -279,7 +273,7 @@ test.describe("relayed coordination across computers", () => {
 		expect((await answerCard(page, a.deviceId, first, "reject")).status).toBe(200);
 		await expect.poll(async () => (await pending(page, a.deviceId)).length).toBe(0);
 
-		// Auto: the user's rows let agents run, and a relayed call still asks.
+		// Auto: the user's agents row lets it run (the default).
 		expect(
 			(
 				await api(
@@ -292,16 +286,14 @@ test.describe("relayed coordination across computers", () => {
 		).toBe(200);
 		await mockOpenAI.setDefaultScenario(sendScenario(b, "second message"));
 		await say(page, a.deviceId, a.sessionId, "again");
-		const second = await waitForCard(page, a.deviceId);
-		expect(second.request.id).not.toBe(first.request.id);
-		expect(await db.collection("agentReviewLog").countDocuments({})).toBe(0);
-		expect((await answerCard(page, a.deviceId, second, "once")).status).toBe(200);
 		await expect
 			.poll(async () => (await auditRows(db, /^coord\.send$/)).length, { timeout: 90_000 })
 			.toBe(1);
-		expect((await auditRows(db, /^coord\.approval$/)).map((r) => r.outcome)).toEqual([
-			"rejected",
-			"approved",
+		expect(await pending(page, a.deviceId)).toEqual([]);
+		expect(await db.collection("agentReviewLog").countDocuments({})).toBe(0);
+		expect((await auditRows(db, /^coord\.approval$/)).map((r) => [r.outcome, r.approver])).toEqual([
+			["rejected", "user"],
+			["approved", "rule"],
 		]);
 	});
 
@@ -326,7 +318,7 @@ test.describe("relayed coordination across computers", () => {
 		expect(await auditRows(db, /^coord\./)).toEqual([]);
 	});
 
-	test("read, then start a session on B in a chosen workspace: each a card, the new session on Ask", async ({
+	test("on Ask, read then start a session on B in a chosen workspace: each a card, the new session on Ask", async ({
 		page,
 		db,
 		session,

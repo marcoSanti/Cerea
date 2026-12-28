@@ -20,10 +20,10 @@ const limitProperty = {
 export const SEARCH_PAST_CHATS_DEFINITION = {
 	name: SEARCH_PAST_CHATS_TOOL_NAME,
 	description:
-		"Search this project's earlier chats. Use it when the user refers to earlier work, a past " +
+		"Search the user's own earlier chats in this project. Use it when the user refers to earlier work, a past " +
 		"decision, or a command or result from another chat in this project. Do not use it for " +
-		"what this chat or the project's notes already answer. Returns short passages, each with the " +
-		"chat's title, date and link.",
+		"what this chat or the project's notes already answer. Other members' chats are private and " +
+		"never searched. Returns short passages, each with the chat's title, date and link.",
 	parameters: {
 		type: "object",
 		properties: {

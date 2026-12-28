@@ -21,6 +21,7 @@ import { ObjectId } from "mongodb";
 import { Pool } from "pg";
 import { collections, ready } from "#lib/server/database.ts";
 import { putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
+import { ownerKeysFor } from "#lib/server/identity/personKey.ts";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -82,6 +83,12 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		email,
 		groups: [],
 		isAdmin: false,
+	});
+
+	/** The caller as a request makes it: with every key this user's rows may carry (ADR 0161). */
+	const signedIn = async (userId: ObjectId) => ({
+		...caller(userId),
+		ownerKeys: await ownerKeysFor(userId),
 	});
 
 	async function chunkCount(where: string, ids: ObjectId[]): Promise<number> {
@@ -177,12 +184,12 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		`${seed}: ` + "A sentence about the quarterly plan and its risks. ".repeat(12);
 
 	async function makeStore(owner: ObjectId) {
-		const made = await svc.createStore(caller(owner), { name: "store" });
+		const made = await svc.createStore(await signedIn(owner), { name: "store" });
 		return new ObjectId(made.id);
 	}
 
 	async function indexTranscript(store: ObjectId, owner: ObjectId, conv: ObjectId, seed: string) {
-		await svc.addText(store.toString(), caller(owner), "tok", {
+		await svc.addText(store.toString(), await signedIn(owner), "tok", {
 			text: longText(seed),
 			title: "chat",
 			source_ref: derived.conversationSourceRef(conv),
@@ -372,7 +379,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				{ name: "p.txt", bytes: Buffer.from(longText("private file")), mime: "text/plain" },
 				person
 			);
-			await svc.attachFile(mine1.toString(), caller(person), "tok", { file_id: up.id });
+			await svc.attachFile(mine1.toString(), await signedIn(person), "tok", { file_id: up.id });
 			expect(await chunksOfStores([mine1, mine2])).toBeGreaterThan(0);
 
 			const result = await runErasure("erase-1", "gw-person", []);
@@ -381,7 +388,9 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			expect(
 				await collections.knowledgeDocuments.countDocuments({ storeId: { $in: [mine1, mine2] } })
 			).toBe(0);
-			expect(await collections.vectorStores.countDocuments({ ownerId: person })).toBe(0);
+			expect(
+				await collections.vectorStores.countDocuments({ ownerId: { $in: [person, "gw-person"] } })
+			).toBe(0);
 			expect(await collections.blobStore.count("files", {})).toBe(0);
 			expect(await chunksOfStores([theirs])).toBeGreaterThan(0);
 			// The registry's own counts still say what went.
@@ -625,6 +634,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				orphanChunkStores: 0,
 				orphanFiles: 0,
 				orphanTranscripts: 0,
+				orphanSubAgentTranscripts: 0,
 				orphanDocuments: 0,
 				orphanAttachments: 0,
 				orphanShares: 0,
@@ -694,6 +704,10 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 		}
 		const convOf = (id: ObjectId, userId: ObjectId, projectId: ObjectId) =>
 			({ _id: id, userId, projectId, title: "Budget talk" }) as never;
+		const talk = [
+			{ from: "user", content: "What is the plan for the quarterly budget review?" },
+			{ from: "assistant", content: "The plan is to review the quarterly budget in March." },
+		] as never;
 		// Indexing runs after a turn, so the conversation row always exists —
 		// and the delete-during-index guard (H1) removes the transcript when
 		// it does not. Every indexing below therefore inserts its row first.
@@ -704,16 +718,12 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				projectId,
 				title: "Budget talk",
 				model: "m",
-				messages: [],
+				messages: talk,
 				createdAt: new Date(),
 				updatedAt: new Date(),
 			} as never);
-		const talk = [
-			{ from: "user", content: "What is the plan for the quarterly budget review?" },
-			{ from: "assistant", content: "The plan is to review the quarterly budget in March." },
-		] as never;
 
-		it("indexes a member's conversation into a base the project's owner owns, retrievable by another member", async () => {
+		it("indexes a member's conversation into a base the project's owner owns, readable by its author only", async () => {
 			const { indexConversation, projectContext } = await import("#lib/server/projects.ts");
 			const { ownerId, memberId, project, memberLocals, ownerLocals } = await setup();
 			const conv = new ObjectId();
@@ -721,7 +731,6 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			await indexConversation({
 				project: project as never,
 				conversation: convOf(conv, memberId, project._id),
-				messages: talk,
 				token: "member-token",
 				locals: memberLocals,
 			});
@@ -730,25 +739,24 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const base = need(
 				await collections.vectorStores.findOne({ _id: new ObjectId(stored.memoryBaseId) })
 			);
-			expect(base.ownerId.equals(ownerId)).toBe(true);
+			expect(base.ownerId).toStrictEqual(ownerId);
 			expect(base.shares).toEqual([]);
 			expect(await docFor(base._id, conv)).not.toBeNull();
 
-			// The owner reads what the member said; the member reads it too.
-			// Through the tool's search (ADR 0139): the prompt no longer carries transcripts.
+			// Through the tool's search (ADR 0139): the prompt never carries transcripts.
 			const { searchPastChats, asOwner } = await import("#lib/server/projects.ts");
-			for (const [locals, userId] of [
-				[ownerLocals, ownerId],
-				[memberLocals, memberId],
+			for (const [locals, userId, found] of [
+				[ownerLocals, ownerId, 0],
+				[memberLocals, memberId, 1],
 			] as const) {
 				const hits = await searchPastChats({
 					project: stored,
-					caller: asOwner(userId),
+					caller: await asOwner(userId),
 					token: locals.token as string,
 					query: "quarterly budget review",
 					limit: 5,
 				});
-				expect(hits.map((hit) => hit.text).join("\n")).toContain("quarterly budget");
+				expect(hits.map((hit) => hit.conversationId)).toEqual(found ? [conv.toString()] : []);
 				const context = await projectContext({
 					project: stored,
 					question: "quarterly budget review",
@@ -756,6 +764,171 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 					locals,
 				});
 				expect(context ?? "").not.toContain("quarterly budget");
+			}
+		});
+
+		it("keeps a member's transcript from the owner of the space in every read of it", async () => {
+			const { asOwner, indexConversation } = await import("#lib/server/projects.ts");
+			const { listBaseRows } = await import("./assistantFiles");
+			const { ownerId, memberId, project, memberLocals, ownerLocals } = await setup();
+			const theirs = new ObjectId();
+			const own = new ObjectId();
+			await insertConv(theirs, memberId, project._id);
+			await insertConv(own, ownerId, project._id);
+			for (const [id, userId, locals] of [
+				[theirs, memberId, memberLocals],
+				[own, ownerId, ownerLocals],
+			] as const) {
+				await indexConversation({
+					project: need(await collections.projects.findOne({ _id: project._id })),
+					conversation: convOf(id, userId, project._id),
+					token: locals.token,
+					locals,
+				});
+			}
+			const { memoryBaseId } = need(await collections.projects.findOne({ _id: project._id }));
+			const spaceId = memoryBaseId as string;
+			const store = new ObjectId(spaceId);
+			const owner = await asOwner(ownerId);
+			const ref = `chat:conversation:${own}`;
+			const theirDoc = need(await docFor(store, theirs))._id.toString();
+			const ownDoc = need(await docFor(store, own))._id.toString();
+
+			const listed = await svc.listDocuments(spaceId, owner);
+			expect(listed.data.map((d) => d.source_ref)).toEqual([ref]);
+			const found = await svc.search(spaceId, owner, "t", { query: "quarterly budget review" });
+			expect([...new Set(found.data.map((d) => d.source_ref))]).toEqual([ref]);
+			await expect(svc.readDocumentText(spaceId, theirDoc, owner)).rejects.toMatchObject({
+				status: 404,
+			});
+			expect((await svc.readDocumentText(spaceId, ownDoc, owner)).text).toContain("budget");
+			await expect(svc.readDocumentDownload(spaceId, theirDoc, owner)).rejects.toMatchObject({
+				message: "No such document.",
+			});
+			expect(await svc.retryDocument(spaceId, theirDoc, owner, "t")).toMatchObject({
+				title: "",
+				source_ref: null,
+			});
+			for (const source_ref of [
+				`chat:conversation:${theirs}`,
+				{ $regex: `${theirs}$` },
+				[`chat:conversation:${theirs}`],
+			]) {
+				await expect(
+					svc.addTextFromRequest(spaceId, owner, "t", {
+						text: "x",
+						source_ref: source_ref as string,
+					})
+				).rejects.toMatchObject({ status: 400 });
+			}
+			expect(need(await docFor(store, theirs)).text).toContain("quarterly budget");
+			expect((await svc.retryDocument(spaceId, ownDoc, owner, "t")).title).toBe("Budget talk");
+			const rows = await listBaseRows({ _id: store, ownerId });
+			expect(rows.map((row) => row.sourceRef)).toEqual([ref]);
+
+			// Still so once the base is no longer the project's space, and once the chat is gone.
+			await collections.projects.updateOne({ _id: project._id }, { $unset: { memoryBaseId: "" } });
+			await collections.conversations.deleteOne({ _id: theirs });
+			const later = await svc.listDocuments(spaceId, owner);
+			expect(later.data.map((d) => d.source_ref)).toEqual([ref]);
+			const reindexed = await svc.reindex(spaceId, owner, "t");
+			expect(reindexed.data.map((d) => d.source_ref)).toEqual([ref]);
+		});
+
+		it("finds a member's one chat among many of another member's", async () => {
+			const { asOwner, indexConversation, searchPastChats } =
+				await import("#lib/server/projects.ts");
+			const { ownerId, memberId, project, memberLocals } = await setup();
+			const conv = new ObjectId();
+			await insertConv(conv, memberId, project._id);
+			await indexConversation({
+				project: project as never,
+				conversation: convOf(conv, memberId, project._id),
+				token: "t",
+				locals: memberLocals,
+			});
+			const stored = need(await collections.projects.findOne({ _id: project._id }));
+			const spaceId = stored.memoryBaseId as string;
+			// More than the search takes as candidates (`candidateCount`), and each as good a match.
+			const others = Array.from({ length: 60 }, () => new ObjectId());
+			for (const id of others) {
+				await insertConv(id, ownerId, project._id);
+				await svc.addText(spaceId, await asOwner(ownerId), "t", {
+					text: "Asked: quarterly budget review quarterly budget review",
+					title: "Budget talk",
+					source_ref: `chat:conversation:${id}`,
+				});
+			}
+			const hits = await searchPastChats({
+				project: stored,
+				caller: await asOwner(memberId),
+				token: "t",
+				query: "quarterly budget review",
+				limit: 5,
+			});
+			expect([...new Set(hits.map((hit) => hit.conversationId))]).toEqual([conv.toString()]);
+			// The same through the base's own search, where the others are not named but left out.
+			const direct = await svc.search(
+				spaceId,
+				{ ...(await asOwner(ownerId)), ownerKeys: [ownerId, memberId] },
+				"t",
+				{ query: "quarterly budget review" }
+			);
+			expect(direct.data).toHaveLength(8);
+			await collections.vectorStores.updateOne(
+				{ _id: new ObjectId(spaceId) },
+				{ $set: { ownerId: memberId } }
+			);
+			const asMember = await svc.search(spaceId, await asOwner(memberId), "t", {
+				query: "quarterly budget review",
+			});
+			expect([...new Set(asMember.data.map((d) => d.source_ref))]).toEqual([
+				`chat:conversation:${conv}`,
+			]);
+		});
+
+		it("finds a user's own chat stored under their gateway id", async () => {
+			const personKey = await import("#lib/server/identity/personKey.ts");
+			const { searchPastChats } = await import("#lib/server/projects.ts");
+			const { ownerId, memberId, project, memberLocals } = await setup();
+			const gatewayUserId = `gw-${memberId}`;
+			const user = { _id: memberId, gatewayUserId, email: "member@example.org" };
+			await collections.users.insertOne(user as never);
+			personKey.setPersonKeyMigrationEnabledForTests(true);
+			try {
+				const { indexConversation, asOwner } = await import("#lib/server/projects.ts");
+				const conv = new ObjectId();
+				await insertConv(conv, gatewayUserId as never, project._id);
+				await indexConversation({
+					project: project as never,
+					conversation: convOf(conv, memberId, project._id),
+					token: "t",
+					locals: memberLocals,
+				});
+				const stored = need(await collections.projects.findOne({ _id: project._id }));
+				const search = async (userId: ObjectId) =>
+					(
+						await searchPastChats({
+							project: stored,
+							caller: { userId, email: null, groups: [], isAdmin: false },
+							token: "t",
+							query: "quarterly budget review",
+							limit: 5,
+						})
+					).map((hit) => hit.conversationId);
+				expect(await search(memberId)).toEqual([conv.toString()]);
+				expect(await search(ownerId)).toEqual([]);
+				const { othersTranscripts } = await import("./transcripts");
+				const doc = need(await docFor(new ObjectId(stored.memoryBaseId), conv));
+				expect(
+					(await othersTranscripts([doc], (await asOwner(memberId)).ownerKeys ?? [])).size
+				).toBe(0);
+				expect(
+					(await othersTranscripts([doc], (await asOwner(ownerId)).ownerKeys ?? [])).size
+				).toBe(1);
+			} finally {
+				personKey.setPersonKeyMigrationEnabledForTests(undefined);
+				await collections.users.deleteOne({ _id: memberId });
 			}
 		});
 
@@ -774,7 +947,6 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			await indexConversation({
 				project: stored,
 				conversation: convOf(conv, memberId, project._id),
-				messages: talk,
 				token: "t",
 				locals: memberLocals,
 			});
@@ -783,7 +955,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const fresh = need(
 				await collections.vectorStores.findOne({ _id: new ObjectId(after.memoryBaseId) })
 			);
-			expect(fresh.ownerId.equals(ownerId)).toBe(true);
+			expect(fresh.ownerId).toStrictEqual(ownerId);
 			expect(await docFor(fresh._id, conv)).not.toBeNull();
 			expect(await collections.knowledgeDocuments.countDocuments({ storeId: legacy })).toBe(0);
 			expect(await chunksOfStores([legacy])).toBe(0);
@@ -800,14 +972,12 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				indexConversation({
 					project: project as never,
 					conversation: convOf(convA, memberId, project._id),
-					messages: talk,
 					token: "t",
 					locals: memberLocals,
 				}),
 				indexConversation({
 					project: project as never,
 					conversation: convOf(convB, ownerId, project._id),
-					messages: talk,
 					token: "t",
 					locals: ownerLocals,
 				}),
@@ -825,7 +995,6 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			await indexConversation({
 				project: project as never,
 				conversation: convOf(first, memberId, project._id),
-				messages: talk,
 				token: "t",
 				locals: memberLocals,
 			});
@@ -837,15 +1006,12 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				{ $unset: { embeddingModel: "" } }
 			);
 			const conv = new ObjectId();
-			await collections.conversations.insertOne(
-				convOf(conv, memberId, project._id) as unknown as never
-			);
+			await insertConv(conv, memberId, project._id);
 			const gone = new ObjectId();
 			for (const id of [conv, gone]) {
 				await indexConversation({
 					project: stored,
 					conversation: convOf(id, memberId, project._id),
-					messages: talk,
 					token: "t",
 					locals: memberLocals,
 				});
@@ -889,7 +1055,10 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				projectId: project._id,
 				title: "t",
 				model: "m",
-				messages: [],
+				messages: [
+					{ from: "user", content: "What is the plan for the quarterly budget review?" },
+					{ from: "assistant", content: "The plan is to review the quarterly budget in March." },
+				],
 				createdAt: now,
 				updatedAt: now,
 			} as never);
@@ -901,10 +1070,6 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 					projectId: project._id,
 					title: "t",
 				} as never,
-				messages: [
-					{ from: "user", content: "What is the plan for the quarterly budget review?" },
-					{ from: "assistant", content: "The plan is to review the quarterly budget in March." },
-				] as never,
 				token: "t",
 				locals,
 			});
@@ -972,7 +1137,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				projectId: project._id,
 				title: "doomed",
 				model: "m",
-				messages: [],
+				messages: talkAbout("the mid-index deletion race"),
 				createdAt: now,
 				updatedAt: now,
 			} as never);
@@ -990,7 +1155,6 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 					projectId: project._id,
 					title: "doomed",
 				} as never,
-				messages: talkAbout("the mid-index deletion race"),
 				token: "t",
 				locals,
 			});
@@ -1006,8 +1170,8 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const query = "quarterly budget review";
 			await svc.addText(store.toString(), caller(owner), "tok", {
 				text: `${query}: ` + "A sentence about the quarterly plan and its risks. ".repeat(12),
-				title: "chat",
-				source_ref: derived.conversationSourceRef(new ObjectId()),
+				title: "note",
+				source_ref: "note:budget",
 			});
 			// An orphan carrying the query's own vector: it outranks everything live.
 			await pg.query(
@@ -1066,7 +1230,6 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 					projectId: project._id,
 					title: "redactable",
 				} as never,
-				messages,
 				token: "t",
 				locals,
 			});
@@ -1080,6 +1243,245 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const after = await svc.search(baseId.toString(), caller(ownerId), "tok", { query: seed });
 			expect(after.data.some((hit) => hit.text.includes(seed))).toBe(false);
 			expect(await docFor(baseId, conv)).toBeNull();
+		});
+
+		it("H4: a message deleted while the transcript is indexed does not stay in memory", async () => {
+			const { indexConversation } = await import("#lib/server/projects.ts");
+			const { DELETE } =
+				await import("../../../routes/api/v2/conversations/[id]/message/[messageId]/+server");
+			const { project, ownerId, locals } = await projectWithOwner("H4");
+			const conv = new ObjectId();
+			const now = new Date();
+			const message = (id: string, from: string, content: string, ancestors: string[]) => ({
+				id,
+				from,
+				content,
+				ancestors,
+				children: [],
+			});
+			await collections.conversations.insertOne({
+				_id: conv,
+				userId: ownerId,
+				projectId: project._id,
+				rootMessageId: "m1",
+				title: "redactable",
+				model: "m",
+				messages: [
+					message("m1", "user", "What is the plan for the quarterly budget review?", []),
+					message("m2", "assistant", "It is to review the quarterly budget in March.", ["m1"]),
+					message("m3", "user", "And the zebra password is stripes.", ["m1", "m2"]),
+				],
+				createdAt: now,
+				updatedAt: now,
+			} as never);
+			// Delete lands after the transcript was read and before its chunks do.
+			embedMock.mockImplementationOnce(async (_t: string, _m: string, texts: string[]) => {
+				await DELETE({ locals, params: { id: conv.toString(), messageId: "m3" } } as never);
+				return texts.map(vectorFor);
+			});
+			await indexConversation({
+				project: project as never,
+				conversation: { _id: conv, title: "redactable" } as never,
+				token: "t",
+				locals,
+			});
+			const stored = need(await collections.projects.findOne({ _id: project._id }));
+			const baseId = new ObjectId(stored.memoryBaseId);
+			const rows = await pg.query("SELECT text FROM knowledge_chunks WHERE store_id = $1", [
+				svcToUuid(baseId),
+			]);
+			const text = rows.rows.map((row) => row.text).join("\n");
+			expect(text).toContain("quarterly budget");
+			expect(text).not.toContain("zebra");
+			expect((await docFor(baseId, conv))?.status).toBe("ready");
+		});
+
+		const line = (id: string, from: string, content: string, ancestors: string[] = []) => ({
+			id,
+			from,
+			content,
+			ancestors,
+			children: [],
+		});
+		const budget = () => [
+			line("m1", "user", "What is the plan for the quarterly budget review?"),
+			line("m2", "assistant", "It is to review the quarterly budget in March.", ["m1"]),
+		];
+		async function chatIn(
+			project: { _id: ObjectId },
+			ownerId: ObjectId,
+			messages: ReturnType<typeof line>[] = budget()
+		) {
+			const _id = new ObjectId();
+			const now = new Date();
+			await collections.conversations.insertOne({
+				_id,
+				userId: ownerId,
+				projectId: project._id,
+				rootMessageId: "m1",
+				title: "Secret title",
+				model: "m",
+				messages,
+				createdAt: now,
+				updatedAt: now,
+			} as never);
+			return _id;
+		}
+		/** Index into the project as it is stored now; a first one is made a space. */
+		async function index(id: ObjectId, projectId: ObjectId, locals: App.Locals) {
+			const { indexConversation } = await import("#lib/server/projects.ts");
+			await indexConversation({
+				project: need(await collections.projects.findOne({ _id: projectId })),
+				conversation: { _id: id, title: "Secret title" } as never,
+				token: "t",
+				locals,
+			});
+		}
+		const spaceOf = async (projectId: ObjectId) =>
+			new ObjectId(need(await collections.projects.findOne({ _id: projectId })).memoryBaseId);
+		/** Runs `hook` between a transcript being read and its chunks landing. */
+		const midIndex = (hook: () => Promise<unknown>) =>
+			embedMock.mockImplementationOnce(async (_t: string, _m: string, texts: string[]) => {
+				await hook();
+				return texts.map(vectorFor);
+			});
+		const ready = async (projectId: ObjectId, id: ObjectId) => {
+			const doc = need(await docFor(await spaceOf(projectId), id));
+			expect(doc.status).toBe("ready");
+			return doc.text;
+		};
+
+		it("a chat taken out of its project while being indexed leaves nothing there", async () => {
+			const { detachConversation } = await import("#lib/server/conversationProject.ts");
+			const { project, ownerId, locals } = await projectWithOwner("Out");
+			const id = await chatIn(project, ownerId);
+			midIndex(() => detachConversation(id));
+			await index(id, project._id, locals);
+			expect(await docFor(await spaceOf(project._id), id)).toBeNull();
+		});
+
+		it("a chat moved to another project keeps only that project's transcript", async () => {
+			const { detachConversation } = await import("#lib/server/conversationProject.ts");
+			const p = await projectWithOwner("P");
+			const q = await projectWithOwner("Q");
+			await collections.projects.updateOne({ _id: q.project._id }, { $set: { userId: p.ownerId } });
+			const id = await chatIn(p.project, p.ownerId);
+			const move = async () => {
+				await detachConversation(id);
+				await collections.conversations.updateOne(
+					{ _id: id },
+					{ $set: { projectId: q.project._id } }
+				);
+				await index(id, q.project._id, p.locals);
+			};
+			midIndex(move);
+			await index(id, p.project._id, p.locals);
+			expect(await docFor(await spaceOf(p.project._id), id)).toBeNull();
+			expect(await ready(q.project._id, id)).toContain("quarterly budget");
+
+			// And a turn end that still holds the old project.
+			await index(id, p.project._id, p.locals);
+			expect(await docFor(await spaceOf(p.project._id), id)).toBeNull();
+			expect(await ready(q.project._id, id)).toContain("quarterly budget");
+		});
+
+		it("a project deleted while a chat is indexed gets no row for it", async () => {
+			const { DELETE } = await import("../../../routes/api/v2/projects/[id]/+server");
+			const { project, ownerId, locals } = await projectWithOwner("Doomed");
+			const id = await chatIn(project, ownerId);
+			await index(id, project._id, locals);
+			const space = await spaceOf(project._id);
+			await collections.conversations.updateOne({ _id: id }, {
+				$push: { messages: line("m3", "user", "And the next one?", ["m1", "m2"]) },
+			} as never);
+			const stale = need(await collections.projects.findOne({ _id: project._id }));
+			midIndex(() =>
+				Promise.resolve(
+					DELETE({
+						locals,
+						params: { id: project._id.toString() },
+						url: new URL("http://localhost/x?keepChats=1"),
+					} as never)
+				)
+			);
+			const { indexConversation } = await import("#lib/server/projects.ts");
+			await indexConversation({
+				project: stale,
+				conversation: { _id: id, title: "Secret title" } as never,
+				token: "t",
+				locals,
+			});
+			expect(await collections.knowledgeDocuments.countDocuments({ storeId: space })).toBe(0);
+			// Nor is a space made for a project that is gone.
+			const stores = await collections.vectorStores.countDocuments({});
+			await indexConversation({
+				project: { ...stale, memoryBaseId: undefined },
+				conversation: { _id: id } as never,
+				token: "t",
+				locals,
+			});
+			expect(await collections.vectorStores.countDocuments({})).toBe(stores);
+		});
+
+		it("deleting a message with no text keeps the memory", async () => {
+			const { DELETE } =
+				await import("../../../routes/api/v2/conversations/[id]/message/[messageId]/+server");
+			const { deleteMessageSubtree } = await import("#lib/server/conversation/messageStore.ts");
+			const { project, ownerId, locals } = await projectWithOwner("Empty");
+			const id = await chatIn(project, ownerId, [
+				...budget(),
+				line("m3", "assistant", "", ["m1"]),
+				line("m4", "user", "", ["m1"]),
+			]);
+			// While it is being indexed, and afterwards through the route.
+			midIndex(() => deleteMessageSubtree(id, "m4"));
+			await index(id, project._id, locals);
+			expect(await ready(project._id, id)).toContain("quarterly budget");
+			await DELETE({ locals, params: { id: id.toString(), messageId: "m3" } } as never);
+			expect(await ready(project._id, id)).toContain("quarterly budget");
+		});
+
+		it("deleting an answer still being written keeps the rest of the chat in memory", async () => {
+			const { DELETE } =
+				await import("../../../routes/api/v2/conversations/[id]/message/[messageId]/+server");
+			const { project, ownerId, locals } = await projectWithOwner("Streaming");
+			const id = await chatIn(project, ownerId, [
+				...budget(),
+				line("m3", "assistant", "Half of the zebra answ", ["m1"]),
+			]);
+			await collections.generations.insertOne({
+				_id: new ObjectId(),
+				conversationId: id,
+				messageId: "m3",
+				status: "running",
+			} as never);
+			midIndex(async () =>
+				DELETE({ locals, params: { id: id.toString(), messageId: "m3" } } as never)
+			);
+			await index(id, project._id, locals);
+			const text = await ready(project._id, id);
+			expect(text).toContain("quarterly budget");
+			expect(text).not.toContain("zebra");
+		});
+
+		it("writes what is left after a delete, also when the attempts are used up", async () => {
+			const { deleteMessageSubtree } = await import("#lib/server/conversation/messageStore.ts");
+			const { project, ownerId, locals } = await projectWithOwner("Busy");
+			const id = await chatIn(project, ownerId, [
+				...budget(),
+				line("m3", "user", "And the zebra password is stripes.", ["m1", "m2"]),
+			]);
+			const grow = (n: number) => () =>
+				collections.conversations.updateOne({ _id: id }, {
+					$push: { messages: line(`n${n}`, "user", `Another question ${n}?`, ["m1"]) },
+				} as never);
+			midIndex(grow(1));
+			midIndex(grow(2));
+			midIndex(() => deleteMessageSubtree(id, "m3"));
+			await index(id, project._id, locals);
+			const text = await ready(project._id, id);
+			expect(text).toContain("Another question 2");
+			expect(text).not.toContain("zebra");
 		});
 	});
 });

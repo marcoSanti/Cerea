@@ -19,10 +19,9 @@ import (
 	"galopin/internal/fsutil"
 )
 
-// galopin's agent-coordination tools (PROTOCOL.md §6 "Agent tools"). opencode
-// custom tools are files in a config directory's tools/ folder; galopin owns
-// one such directory (Config.ToolsDir, exported as OPENCODE_CONFIG_DIR) and
-// writes the tool files itself at every start. A tool's execute(args, ctx)
+// galopin's agent-coordination tools (PROTOCOL.md §6 "Agent tools"). They are
+// an opencode plugin that galopin writes at every start into a directory of its
+// own (Config.ToolsDir) and names in its config. A tool's execute(args, ctx)
 // receives ctx.sessionID and relays the call to a loopback server this
 // package runs, guarded by a per-process random bearer token that only the
 // opencode child's environment holds. A local MCP server is the wrong route:
@@ -63,7 +62,7 @@ var galopinTools = []toolDef{
 		name: "session_read",
 		description: "Read another session's recent text (by id from session_list): its last user and assistant messages, oldest first, with role and time; no tool output or reasoning. " +
 			"A session you spawned is readable with no card; any other asks the person unless this machine's rules allow it. Not for yourself. You do not need it to collect a spawned session's result: that is reported to you.",
-		args: `{ target: { type: "string", description: "The session id to read, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person)." },` +
+		args: `{ target: { type: "string", description: "The session id to read, from session_list; <computerId>:<sessionId> for a session on another computer (the person's permissions decide whether they are asked)." },` +
 			` last: { type: "number", description: "How many recent messages: 1 to 50 (0 for the default, 10)." } }`,
 	},
 	{
@@ -77,7 +76,7 @@ var galopinTools = []toolDef{
 			` mode: { type: "string", description: "The new session's mode: \"plan\", \"build\", or \"inherit\" for your own." },` +
 			` profile: { type: "string", description: "A delegate profile name from session_profiles; \"\" for the machine's default profile (or your own model when it has none)." },` +
 			` report: { type: "boolean", description: "Default true: its result is delivered to you. false for fire-and-forget." },` +
-			` computer: { type: "string", description: "A computerId from session_list (computers:true) to start the session on the person's OTHER computer, in workspaceId; \"\" for this one. It always asks the person, starts on Ask, does not report back and uses that computer's own default model." },` +
+			` computer: { type: "string", description: "A computerId from session_list (computers:true) to start the session on the person's OTHER computer, in workspaceId; \"\" for this one. The person's permissions decide whether they are asked; it starts on Ask, does not report back and uses that computer's own default model." },` +
 			` workspaceId: { type: "string", description: "With computer: the workspace id on that computer (from session_list, computers:true); \"\" otherwise." } }`,
 	},
 	{
@@ -98,8 +97,9 @@ var galopinTools = []toolDef{
 	{
 		name: "session_send",
 		description: "Send a message to ANOTHER session (by id from session_list); it arrives as a prompt marked as coming from you, folded into its running turn if it is busy. " +
+			"The answer comes back by itself, as a message to you, when the target's turn ends: do not poll or ask it to send the answer (not from a session on another computer). " +
 			"Between you and a session you spawned (either way) it needs no card; any other session asks the person unless this machine's rules allow it. A task subagent must never use this to reply to its parent: its final message is the reply. Not for your own subagents (use task) or yourself. Limits apply (hops, rate).",
-		args: `{ target: { type: "string", description: "The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person; the text arrives marked as a peer's)." },` +
+		args: `{ target: { type: "string", description: "The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (the person's permissions decide whether they are asked; the text arrives marked as a peer's)." },` +
 			` text: { type: "string", description: "The message." } }`,
 	}, {
 		name:        "session_cleanup",
@@ -141,13 +141,13 @@ var galopinTools = []toolDef{
 			` offset: { type: "number", description: "0 for the start; the offset a long answer named, for its next part." } }`,
 	}, {
 		name:        "schedule_list",
-		description: "List this machine's scheduled actions (the person's schedules that run a prompt in a session here): id, name, timetable, timezone, paused, status, next and last run, workspace, session, mode, coordination grant, who created it, and self (true when you are a run of that schedule). Read-only; asks nothing. Use it before creating one, so you update an existing schedule instead of duplicating it.",
+		description: "List this machine's scheduled actions (the person's schedules that run a prompt in a session here): id, name, timetable, timezone, paused, status, next and last run, workspace, session, mode, coordination grant, who created it, self (true when you are a run of that schedule) and again (an extra check already planned). Read-only; asks nothing. Use it before creating one, so you update an existing schedule instead of duplicating it.",
 		args:        `{ note: { type: "string", description: "Anything, e.g. why you are listing. Ignored." } }`,
 	},
 	{
 		name: "schedule_create",
 		description: "Create a scheduled action: a prompt Cerea runs on this machine on a timetable, long after this session ends. " +
-			"It follows this session's Deny / Ask / Allow like other tools (Ask shows the person a card with the whole schedule, prompt included; Deny refuses); when you are yourself a scheduled run, every create asks the person. " +
+			"It follows this session's Deny / Ask / Allow like other tools (Ask shows the person a card with the whole schedule, prompt included; Deny refuses); from a scheduled run whose schedule was itself made by a run, it asks the person. " +
 			"The schedule's mode can be no looser than yours, its coordination no wider than yours; at most 5 active agent-created schedules per machine, runs at least 15 minutes apart. Name it clearly: the person will see it in their Schedules list. " +
 			"Pass \"\" for a string you want defaulted and [] for no coordination.",
 		args: `{ name: { type: "string", description: "Short, clear name: what it does and why (it outlives you)." },` +
@@ -173,6 +173,13 @@ var galopinTools = []toolDef{
 		name:        "schedule_delete",
 		description: "Delete one of this machine's schedules (id from schedule_list). Deleting a schedule you are a run of (self:true) goes through without a card, whatever this session's mode; deleting any other asks the person (and this session's Deny refuses it).",
 		args:        `{ id: { type: "string", description: "The schedule id, from schedule_list." } }`,
+	},
+	{
+		name:        "schedule_again",
+		description: "Plan ONE extra run of the schedule you are a run of, when what it checks is not finished yet (a build, a release, a reply still pending). Only in a scheduled run; asks nothing, in any mode. Choose the longest wait that makes sense, at least 15 minutes and at most 30 days, and say in note what to look at. Planning again replaces the check you planned before; at most 20 extra checks in a row, then tell the person. It changes nothing else about the schedule: do not create a new schedule for this, and pause or delete your own schedule when the job is done.",
+		args: `{ in_minutes: { type: "number", description: "Minutes from now, 15 to 43200; 0 when you give at." },` +
+			` at: { type: "string", description: "Or the exact time, ISO 8601 with its offset or Z, such as 2026-01-31T09:00:00+01:00; \"\" when you give in_minutes." },` +
+			` note: { type: "string", description: "What that run should look at (at most 1000 characters); \"\" for none." } }`,
 	},
 }
 
@@ -209,6 +216,12 @@ async function relay(def, input, context) {
   return { content: last.output || "" };
 }
 
+// The permission plugin knows these tools by their input schemas, kept in a set
+// that whichever of the two plugins loads first makes.
+const inputs = new Map(defs.map((def) => [def, { type: "object", properties: def.args, additionalProperties: true }]));
+const own = (globalThis[Symbol.for("galopin.tools")] ??= new Set());
+for (const input of inputs.values()) own.add(input);
+
 export default {
   id: "galopin-tools",
   async setup(ctx) {
@@ -218,7 +231,7 @@ export default {
           name: def.name,
           description: def.description,
           // unknown keys are passed through: galopin refuses them by name
-          input: { type: "object", properties: def.args, additionalProperties: true },
+          input: inputs.get(def),
           options: { codemode: false },
           execute: (input, context) => relay(def, input, context),
         });

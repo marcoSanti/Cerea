@@ -10,6 +10,15 @@
 	terminal.attach); credential/veto/acknowledgement gating (the caller,
 	CodeTerminals.svelte, only mounts this once all of that has cleared).
 -->
+<script lang="ts" module>
+	/** Which of the two addresses last opened a socket, kept for the page: a tab switch mounts anew. */
+	let pageOldAddress = false;
+
+	export function forgetTerminalAddress(): void {
+		pageOldAddress = false;
+	}
+</script>
+
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { flagCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
@@ -50,6 +59,13 @@
 		"connecting"
 	);
 	let failure = $state<string | null>(null);
+	/** Connections in a row that did not work: they space out the retries. */
+	let failedAttempts = $state(0);
+	const RETRY_FIRST_MS = 1000;
+	const RETRY_MAX_MS = 30_000;
+	/** A socket this old counts as working, even with nothing said on it. */
+	const SETTLED_MS = 5000;
+	const ATTEMPTS_BEFORE_NOTICE = 3;
 	/** True while the viewport sits above the live bottom of the scrollback:
 	 * drives the jump-to-bottom button (a phone has no scroll wheel or keys to
 	 * get back down with). */
@@ -70,6 +86,9 @@
 	let ws: WebSocket | null = null;
 	let destroyed = false;
 	let lastOffset = 0;
+	/** A socket that never worked sends the next to the other address: a reverse proxy may not
+	 * pass the new one. */
+	let oldAddress = pageOldAddress;
 	/** Bytes written to xterm since the last ack — flushed at 64 KiB, the
 	 * credit unit the machine's flow control expects (PROTOCOL.md §9.2). */
 	let unackedBytes = 0;
@@ -180,10 +199,21 @@
 		if (destroyed) return;
 		connectionState = "reconnecting";
 		if (reconnectTimer) return;
+		const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** failedAttempts);
+		failedAttempts += 1;
 		reconnectTimer = setTimeout(() => {
 			reconnectTimer = null;
 			void connect();
-		}, 1000);
+		}, delay);
+	}
+
+	/** The network or the user is back: a waiting reconnect starts now, and the delay over again. */
+	function retryNow(): void {
+		if (!reconnectTimer || document.visibilityState !== "visible") return;
+		clearTimeout(reconnectTimer);
+		reconnectTimer = null;
+		failedAttempts = 0;
+		void connect();
 	}
 
 	async function connect(): Promise<void> {
@@ -202,10 +232,19 @@
 			return;
 		}
 		if (destroyed) return;
-		const socket = new WebSocket(terminalSocketUrl(ticket, lastOffset || undefined));
+		const usedOld = oldAddress;
+		const socket = new WebSocket(terminalSocketUrl(ticket, lastOffset || undefined, usedOld));
+		let openedAt = 0;
+		let heard = false;
+		// The address works: keep it for the page, and start the waits over.
+		const settle = () => {
+			pageOldAddress = usedOld;
+			failedAttempts = 0;
+		};
 		socket.binaryType = "arraybuffer";
 		ws = socket;
 		socket.addEventListener("open", () => {
+			openedAt = Date.now();
 			connectionState = "open";
 		});
 		socket.addEventListener("close", (event) => {
@@ -218,12 +257,21 @@
 				flagCodeReauth();
 				return;
 			}
+			// A proxy can accept a socket it does not pass on, and drop it at once.
+			if (!heard) {
+				if (openedAt && Date.now() - openedAt >= SETTLED_MS) settle();
+				else oldAddress = !usedOld;
+			}
 			scheduleReconnect();
 		});
 		socket.addEventListener("error", () => {
 			/* the close handler that follows drives reconnection */
 		});
 		socket.addEventListener("message", (event) => {
+			if (!heard) {
+				heard = true;
+				settle();
+			}
 			if (typeof event.data === "string") {
 				handleControlMessage(event.data);
 				return;
@@ -1042,6 +1090,9 @@
 	});
 </script>
 
+<svelte:window ononline={retryNow} />
+<svelte:document onvisibilitychange={retryNow} />
+
 <div
 	bind:this={root}
 	class="relative flex h-full min-h-0 flex-col"
@@ -1053,7 +1104,9 @@
 			class="flex items-center gap-1.5 border-b border-warn/30 bg-warn-subtle px-3 py-1 text-xs text-warn"
 		>
 			<LucideRefreshCw class="size-3.5 animate-spin" />
-			{m["code.terminal.reconnecting"]()}
+			{connectionState === "reconnecting" && failedAttempts >= ATTEMPTS_BEFORE_NOTICE
+				? m["code.terminal.cannot_connect_retrying"]()
+				: m["code.terminal.reconnecting"]()}
 		</div>
 	{/if}
 	{#if failure}

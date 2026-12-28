@@ -54,6 +54,8 @@ const num = z.number();
 const bool = z.boolean();
 /** A result with no fields: the machine answers `{}`. */
 const empty = z.object({});
+/** `confirmed`: the engine said the session is deleted. An older galopin answers `{}` either way. */
+const deleteResult = z.object({ confirmed: bool.optional() });
 
 /** An op's two schemas: `req` for `args`, `res` for `result`. */
 type OpSchemas = { req: z.ZodType; res: z.ZodType };
@@ -113,7 +115,12 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		}),
 		res: empty,
 	},
-	"session.list": { req: z.object({ workspaceId: str.optional() }), res: sessionsResult },
+	"session.list": {
+		req: z.object({ workspaceId: str.optional() }),
+		// `complete: false`: a workspace's listing failed or was cut. `fromMemory`: the engine
+		// cannot list, so this is only what galopin has seen since it started.
+		res: sessionsResult.extend({ complete: bool.optional(), fromMemory: bool.optional() }),
+	},
 	"session.get": { req: sessionArgs, res: sessionResult },
 	"session.create": {
 		req: z.object({
@@ -134,15 +141,20 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		}),
 		res: empty,
 	},
-	"session.cancel": { req: sessionArgs, res: empty },
+	"session.cancel": {
+		// `background: true`: also end the ordinary background commands of the session and of
+		// everything below it.
+		req: sessionArgs.extend({ background: bool.optional() }),
+		res: empty,
+	},
 	"session.dequeue": { req: z.object({ sessionId: str, id: str }), res: empty },
 	"session.fork": {
 		req: z.object({ sessionId: str, messageId: str, title: str }),
 		res: sessionResult,
 	},
 	"session.rename": { req: z.object({ sessionId: str, title: str }), res: sessionResult },
-	"session.archive": { req: sessionArgs, res: empty },
-	"session.delete": { req: sessionArgs, res: empty },
+	"session.archive": { req: sessionArgs, res: deleteResult },
+	"session.delete": { req: sessionArgs, res: deleteResult },
 	"session.setMode": { req: z.object({ sessionId: str, modeId: str }), res: sessionResult },
 	"session.setModel": { req: z.object({ sessionId: str, modelId: str }), res: sessionResult },
 	"session.setPermissionMode": {
@@ -206,6 +218,10 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		res: z.object({ mime: str, data: str }),
 	},
 	"session.revert": { req: z.object({ sessionId: str, messageId: str }), res: empty },
+	"session.revertPreview": {
+		req: z.object({ sessionId: str, messageId: str }),
+		res: z.object({ files: z.array(str) }),
+	},
 	"session.unrevert": { req: sessionArgs, res: empty },
 	"session.setEffort": {
 		req: z.object({ sessionId: str, effort: str.nullable() }),

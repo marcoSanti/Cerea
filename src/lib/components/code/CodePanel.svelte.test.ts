@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { page as browserPage } from "vitest/browser";
-import superjson from "superjson";
+import { meAnswer } from "#lib/code/__tests__/me.ts";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import CodePanel from "./CodePanel.svelte";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
@@ -14,7 +14,7 @@ import {
 /**
  * While the sign-in is older than 7 days the panel shows ONE card and nothing
  * the machines said. The server is the gate (it answers 401 to everything but
- * `/status`); this is what the page does with that: it asks `/status` first,
+ * `/me`); this is what the page does with that: it asks `/me` first,
  * draws nothing from a machine while stale, and drops what it held the moment
  * any answer says so — or the freshUntil timer does, with no request.
  */
@@ -25,15 +25,15 @@ const calls = vi.hoisted(() => {
 		getAgent: vi.fn(),
 		status: {} as Record<string, unknown>,
 		statusCalls: 0,
-		/** The status body, serialized by the test (superjson lives there). */
+		/** The `/me` body, serialized by the test. */
 		statusText: () => "",
 	};
 	// Installed before any import runs: the composer's MCP stores fetch at
 	// module scope, and with the real `fetch` that reaches a SvelteKit server
-	// this project has none of. Everything but `/status` gets an empty answer.
+	// this project has none of. Everything but `/me` gets an empty answer.
 	const real = globalThis.fetch;
 	globalThis.fetch = (async (input: RequestInfo | URL) => {
-		if (String(input).includes("/api/v2/code/status")) {
+		if (String(input).includes("/api/v3/me")) {
 			state.statusCalls += 1;
 			return new Response(state.statusText(), { status: 200 });
 		}
@@ -56,7 +56,7 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 }));
 
 let statusBody: Record<string, unknown>;
-calls.statusText = () => superjson.stringify(statusBody);
+calls.statusText = () => JSON.stringify(meAnswer(statusBody));
 
 function mount(url = "/code") {
 	return renderWithApp(CodePanel, { enabled: true }, { page: { url } });
@@ -76,7 +76,9 @@ beforeEach(async () => {
 	});
 	calls.listPendingApprovals.mockResolvedValue({ permissions: [], questions: [] });
 	codeDeviceList.devices = [];
+	codeDeviceList.connectorsOnly = [];
 	codeDeviceList.loading = true;
+	codeDeviceList.fetchedAt = 0;
 	statusBody = {
 		enabled: true,
 		fresh: false,
@@ -91,7 +93,7 @@ afterEach(() => {
 });
 
 describe("CodePanel with a stale sign-in", () => {
-	it("shows the one card with the exact words and a Sign in link to the path /status named", async () => {
+	it("shows the one card with the exact words and a Sign in link to the path the check names", async () => {
 		const screen = await mount();
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();
 		await expect
@@ -114,7 +116,7 @@ describe("CodePanel with a stale sign-in", () => {
 		expect(document.body.textContent).not.toContain("Open Agents panel");
 	});
 
-	it("waits for /status instead of firing requests the server would refuse", async () => {
+	it("waits for /me instead of firing requests the server would refuse", async () => {
 		const screen = await mount();
 		void screen;
 		await vi.waitFor(() => expect(calls.statusCalls).toBeGreaterThanOrEqual(1));
@@ -176,14 +178,28 @@ describe("CodePanel with a fresh sign-in", () => {
 
 	it("draws the panel, and drops everything the moment any call says it went stale", async () => {
 		const screen = await mount();
-		await expect.element(screen.getByText("No session selected")).toBeVisible();
+		await expect
+			.element(screen.getByRole("heading", { level: 1, name: "Computers" }))
+			.toBeVisible();
 		expect(screen.getByTestId("code-reauth-card").elements()).toHaveLength(0);
 		expect(codeDeviceList.devices.length).toBeGreaterThan(0);
 
 		flagCodeReauth();
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();
 		expect(codeDeviceList.devices).toEqual([]);
-		expect(screen.getByText("No session selected").elements()).toHaveLength(0);
+		expect(screen.getByRole("heading", { level: 1, name: "Computers" }).elements()).toHaveLength(0);
+	});
+
+	it("lists computers used only for connectors when no computer runs agents", async () => {
+		calls.listDevices.mockResolvedValue({
+			devices: [],
+			connectorsOnly: [{ id: "c1", name: "Office desktop", status: "paired", online: true }],
+		});
+		const screen = await mount();
+		await expect.element(screen.getByTestId("computer-block")).toMatchTextContent("Office desktop");
+		await expect
+			.element(screen.getByRole("button", { name: "New session", exact: true }))
+			.toBeDisabled();
 	});
 
 	it("flips to the card when freshUntil passes, with no request needed", async () => {
@@ -192,7 +208,9 @@ describe("CodePanel with a fresh sign-in", () => {
 			freshUntil: new Date(Date.now() + 400).toISOString(),
 		};
 		const screen = await mount();
-		await expect.element(screen.getByText("No session selected")).toBeVisible();
+		await expect
+			.element(screen.getByRole("heading", { level: 1, name: "Computers" }))
+			.toBeVisible();
 		const before = calls.listDevices.mock.calls.length;
 		await expect.element(screen.getByTestId("code-reauth-card")).toBeVisible();
 		// Nothing was asked of the server to find out.

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import DocumentReaderSetting from "./DocumentReaderSetting.svelte";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
@@ -36,6 +37,7 @@ describe("DocumentReaderSetting", () => {
 		await expect.element(select).toHaveDisplayValue("markitdown");
 		await select.selectOptions("docling");
 		await expect.element(select).toHaveDisplayValue("docling");
+		await expect.poll(() => saveNote.visible).toBe(true);
 	});
 
 	it("puts the select back and says why when the save is refused", async () => {

@@ -102,8 +102,8 @@ describe("merges wait while the re-key runs", () => {
 		await mergeStrays([stray], targetId);
 		expect(await dbm.collections.users.findOne({ _id: strayId })).toBeNull();
 		expect(
-			((await dbm.collections.conversations.findOne({ _id: conv })) as { userId: ObjectId }).userId
-		).toEqual(targetId);
+			((await dbm.collections.conversations.findOne({ _id: conv })) as { userId: string }).userId
+		).toBe(`${GID}-target`);
 	});
 
 	it("is not paused when the re-key is not enabled", async () => {
@@ -150,8 +150,8 @@ describe("merges wait while the re-key runs", () => {
 		await settleGatewayFolds();
 		expect(await dbm.collections.users.findOne({ _id: strayId })).toBeNull();
 		expect(
-			((await dbm.collections.conversations.findOne({ _id: conv })) as { userId: ObjectId }).userId
-		).toEqual(targetId);
+			((await dbm.collections.conversations.findOne({ _id: conv })) as { userId: string }).userId
+		).toBe(`${GID}-target`);
 		expect(
 			(await dbm.collections.users.findOne({ _id: targetId }))?.lastMergeSyncAt?.toISOString()
 		).toBe("2026-01-01T00:00:00.000Z");

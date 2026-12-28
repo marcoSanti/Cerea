@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,7 +28,15 @@ const (
 	holdWindow = 10 * time.Second
 	// maxDeliveryTries before an undeliverable item is dropped.
 	maxDeliveryTries = 3
+	// A delivery that was not sent (backend.ErrNotSent) is tried again after
+	// refusedRetryFactor times retryBase, doubling up to refusedRetryMax times.
+	refusedRetryFactor = 30
+	refusedRetryMax    = 300
 )
+
+func refusedWait(base time.Duration, tried int) time.Duration {
+	return min(base*refusedRetryFactor<<min(tried, 8), base*refusedRetryMax)
+}
 
 // delegateRec is what galopin remembers about one delegate. The exported
 // fields persist.
@@ -41,23 +50,54 @@ type delegateRec struct {
 	// Group is the open committee this delegate answers to ("" for none): its
 	// report is gathered there instead of delivered alone.
 	Group string `json:"group,omitempty"`
+	// Asks: messages from sessions that did not spawn it, waiting for their
+	// answer (agenttools_answer.go).
+	Asks []*ask `json:"asks,omitempty"`
 
-	busy    bool // busy seen since Pending was set
-	stopped bool
-	errMsg  string
+	// What a record with asks has seen of its messages; lastMsg is the newest.
+	seen    map[string]*seenMsg
+	lastMsg string
+
+	busy     bool // busy seen since Pending was set
+	held     bool // its turn ended with work still going: not reported yet
+	recheck  int  // the newest scheduled re-check of a held one
+	armed    bool // that re-check is still waiting
+	turn     bool // a turn is running
+	running  int  // its own waited-for commands, as last announced
+	drained  bool // they ended since its current turn started (or after it)
+	deleting bool // a user's delete is running (holdReport)
+	stopped  bool
+	errMsg   string
 }
 
 type reportItem struct {
-	Kind     string `json:"kind"` // report, error, cancelled
+	Kind     string `json:"kind"` // report, answer, error, cancelled
 	Delegate string `json:"delegate"`
 	Title    string `json:"title"`
 	Text     string `json:"text"`
 	Tries    int    `json:"tries,omitempty"`
+	// Answer marks the answer, or its failure, to a session_send; Hop is that
+	// message's.
+	Answer bool `json:"answer,omitempty"`
+	Hop    int  `json:"hop,omitempty"`
 }
 
 type hold struct {
 	at      time.Time
 	sawBusy bool
+}
+
+// refusal is a spawner whose delivery is not being sent.
+type refusal struct {
+	why   string // as last logged
+	tried int    // timed retries so far
+	armed bool   // one is waiting
+}
+
+// flushLock is one spawner's delivery lock, dropped when no one holds or wants it.
+type flushLock struct {
+	sync.Mutex
+	users int
 }
 
 type reportState struct {
@@ -83,11 +123,21 @@ type reportState struct {
 	cancelling map[string][]cancelledTask
 	holds      map[string]*hold
 	retries    map[string]int
-	flushMu    sync.Mutex
+	// refused: spawners whose delivery was not sent.
+	refused map[string]*refusal
+	// stopped: when the person last stopped a session together with its
+	// background commands.
+	stopped map[string]time.Time
+	// flushing: one lock per spawner, so a slow delivery holds up no other's.
+	flushing map[string]*flushLock
+	// askRetries counts the later tries of recoverAsks; one may be waiting.
+	askRetries    int
+	askRetryArmed bool
 }
 
 func newReportState() *reportState {
 	return &reportState{Delegates: map[string]*delegateRec{}, Queue: map[string][]reportItem{}, holds: map[string]*hold{}, retries: map[string]int{},
+		refused: map[string]*refusal{}, stopped: map[string]time.Time{}, flushing: map[string]*flushLock{},
 		CancelNoted: map[string]string{}, Groups: map[string]*groupRec{}, RemoteKids: map[string][]remoteKid{}, Held: map[string][]string{}, cancelling: map[string][]cancelledTask{}}
 }
 
@@ -187,9 +237,84 @@ func (at *agentTools) markPending(child string) {
 func (at *agentTools) noteStopped(id string) {
 	rs := at.reports
 	rs.mu.Lock()
+	held := false
+	if rec := rs.Delegates[id]; rec != nil {
+		// No answer after a Stop: the engine drops what waits, and the turn's
+		// end is not a result. (Not when the Stop is part of a delete, which
+		// tells the senders.)
+		if !rec.deleting {
+			rec.Asks = nil
+		}
+		if rec.Pending {
+			rec.stopped, held = true, rec.held
+		}
+		rs.dropEmptyLocked(id, rec)
+		rs.saveLocked()
+	}
+	rs.mu.Unlock()
+	if held {
+		// no turn runs, so no idle will say it
+		at.async(func() { at.delegateIdle(id) })
+	}
+}
+
+// stopHoldsNotes is how long after a stop that ended background commands a
+// cancellation note waits for the person's next prompt instead of waking the
+// session.
+const stopHoldsNotes = 30 * time.Second
+
+func (at *agentTools) noteTreeStopped(ids []string) {
+	rs := at.reports
+	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	if rec := rs.Delegates[id]; rec != nil && rec.Pending {
-		rec.stopped = true
+	now := at.now()
+	for id, t := range rs.stopped {
+		if now.Sub(t) > stopHoldsNotes {
+			delete(rs.stopped, id)
+		}
+	}
+	for _, id := range ids {
+		rs.stopped[id] = now
+	}
+}
+
+func (at *agentTools) stoppedLately(id string) bool {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	t, ok := rs.stopped[id]
+	return ok && at.now().Sub(t) <= stopHoldsNotes
+}
+
+// reportRecheck is how long after its work ends a held delegate is given to
+// start the turn that carries the news, before it is reported as it stands.
+const reportRecheck = 5 * time.Second
+
+// recheckHeld arms that wait for every held delegate with nothing left going.
+// One already waiting is left alone, or a busy machine would postpone it for ever.
+func (at *agentTools) recheckHeld() {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	for id, rec := range rs.Delegates {
+		if !rec.held || rec.armed || at.mc.mat.Working(id) {
+			continue
+		}
+		rec.armed = true
+		rec.recheck++
+		n := rec.recheck
+		at.afterFunc(reportRecheck, func() {
+			rs.mu.Lock()
+			cur := rs.Delegates[id]
+			due := cur == rec && cur.recheck == n
+			if due {
+				cur.armed, due = false, cur.held
+			}
+			rs.mu.Unlock()
+			if due {
+				at.delegateIdle(id) // checks the turn and the work again
+			}
+		})
 	}
 }
 
@@ -204,10 +329,30 @@ func (at *agentTools) queuedFor(spawner string) int {
 func (at *agentTools) observe(env sessions.Envelope) {
 	switch env.Event.Kind {
 	case backend.EventStatus, backend.EventError:
-	case backend.EventMessage:
-		if m := env.Event.Message; m != nil && m.Role == "assistant" && m.Aborted {
-			at.noteAborted(env.SessionID, m.ID)
+	case backend.EventBackground:
+		at.noteRunning(env.SessionID, env.Event.Background.Running)
+		if env.Event.Background.Running == 0 {
+			at.recheckHeld()
 		}
+		return
+	case backend.EventMessage:
+		if m := env.Event.Message; m != nil {
+			if m.Role == "assistant" && m.Aborted {
+				at.noteAborted(env.SessionID, m.ID)
+			}
+			at.noteMessage(env.SessionID, m)
+		}
+		return
+	case backend.EventPart:
+		// parts are frequent: only a user's text and a reply's first one matter
+		if p := env.Event.Part; p != nil && p.Role == "assistant" {
+			at.noteReplyPart(env.SessionID, p.MessageID)
+		} else if p != nil && p.Role == "user" && p.Type == backend.PartText {
+			at.noteUserPart(env.SessionID, p)
+		}
+		return
+	case backend.EventQueue:
+		at.noteQueue(env.SessionID, env.Event.Queued)
 		return
 	default:
 		return
@@ -217,17 +362,59 @@ func (at *agentTools) observe(env sessions.Envelope) {
 	rs.mu.Lock()
 	rec := rs.Delegates[id]
 	isSpawner := len(rs.Queue[id]) > 0 || rs.holds[id] != nil
-	if rec != nil && rec.Pending {
+	if rec != nil && env.Event.Kind == backend.EventStatus {
+		switch env.Event.Status {
+		case backend.StatusBusy, backend.StatusRetry:
+			if !rec.turn {
+				// this turn carries the news of what ended before it, and no
+				// failure of an earlier one
+				rec.turn, rec.drained, rec.errMsg = true, false, ""
+			}
+			// a wait armed for an earlier turn's end is not this one's
+			rec.armed = false
+			rec.recheck++
+			rec.runTaken()
+		case backend.StatusIdle:
+			rec.turn = false
+		}
+	}
+	deliver, send := false, func() {}
+	if rec != nil && rec.tracked() {
 		switch env.Event.Kind {
 		case backend.EventStatus:
 			switch env.Event.Status {
 			case backend.StatusBusy, backend.StatusRetry:
-				rec.busy = true
+				if rec.Pending {
+					rec.busy = true
+				}
+				if rec.held {
+					// a new turn: an earlier one's failure is not its own
+					rec.held, rec.errMsg = false, ""
+				}
 			case backend.StatusIdle:
-				if rec.busy {
-					rs.mu.Unlock()
-					at.async(func() { at.delegateIdle(id) })
-					goto spawnerSide
+				// Asks first: the report below changes what says whether
+				// work goes on. A held record stays so on a repeated idle.
+				var answers []ask
+				goesOn := false
+				if len(rec.Asks) > 0 {
+					goesOn = rec.held || rec.drained || rec.running > 0 || at.mc.mat.Working(id)
+					answers = rec.endTurn(goesOn)
+				}
+				// A command that ended during the turn brings a turn of its
+				// own: hold for it (recheckHeld below), report if none comes.
+				// One still counted here ended after this idle was read.
+				if rec.held && !rec.stopped {
+					// a repeat: recheckHeld has this one
+				} else if rec.busy && !rec.stopped && (rec.drained || rec.running > 0) {
+					rec.held, rec.drained = true, false
+				} else if rec.busy {
+					deliver = true
+				}
+				if goesOn && rec.hasEnded() {
+					rec.held, rec.drained = true, false
+				}
+				if len(answers) > 0 {
+					send = at.answerLocked(id, rec, answers)
 				}
 			}
 		case backend.EventError:
@@ -238,10 +425,16 @@ func (at *agentTools) observe(env sessions.Envelope) {
 		}
 	}
 	rs.mu.Unlock()
+	send()
+	if deliver {
+		at.async(func() { at.delegateIdle(id) })
+	}
 
-spawnerSide:
 	if env.Event.Kind != backend.EventStatus {
 		return
+	}
+	if env.Event.Status == backend.StatusIdle {
+		at.recheckHeld() // it may have been the last work below a held one
 	}
 	rs.mu.Lock()
 	isSpawner = len(rs.Queue[id]) > 0 || rs.holds[id] != nil
@@ -254,44 +447,109 @@ spawnerSide:
 	}
 }
 
-// finalMessage is the last assistant message with text: its id and text.
-func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text string) {
+// noteRunning keeps a delegate's own count of waited-for commands.
+func (at *agentTools) noteRunning(id string, running int) {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rec := rs.Delegates[id]; rec != nil {
+		if running == 0 && rec.running > 0 {
+			rec.drained = true
+		}
+		rec.running = running
+	}
+}
+
+// entries is a session's transcript; nil when it cannot be read.
+func (at *agentTools) entries(ctx context.Context, id string) []backend.TranscriptEntry {
 	res, err := at.mc.mat.Sync(ctx, id, "", 0)
 	if err != nil || res.Snapshot == nil {
-		return "", ""
+		return nil
 	}
-	entries := res.Snapshot.Messages
+	out := make([]backend.TranscriptEntry, len(res.Snapshot.Messages))
+	for i, e := range res.Snapshot.Messages {
+		out[i] = backend.TranscriptEntry{Message: e.Message, Parts: e.Parts}
+	}
+	return out
+}
+
+// assistantText is what an assistant message says.
+func assistantText(e backend.TranscriptEntry) string {
+	if e.Message.Role != "assistant" {
+		return ""
+	}
+	var parts []string
+	for _, p := range e.Parts {
+		if p.Type == backend.PartText && !p.Synthetic && strings.TrimSpace(p.Text) != "" {
+			parts = append(parts, p.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// finalMessage is the last assistant message with text: its id and text.
+func (at *agentTools) finalMessage(ctx context.Context, id string) (msgID, text string) {
+	entries := at.entries(ctx, id)
 	for i := len(entries) - 1; i >= 0; i-- {
-		e := entries[i]
-		if e.Message.Role != "assistant" {
-			continue
-		}
-		var parts []string
-		for _, p := range e.Parts {
-			if p.Type == backend.PartText && !p.Synthetic && strings.TrimSpace(p.Text) != "" {
-				parts = append(parts, p.Text)
-			}
-		}
-		if len(parts) > 0 {
-			return e.Message.ID, strings.Join(parts, "\n")
+		if text := assistantText(entries[i]); text != "" {
+			return entries[i].Message.ID, text
 		}
 	}
 	return "", ""
 }
 
-// delegateIdle ends a reportable turn: a report, or an error notice.
+// delegateIdle ends what was waited for: the spawner's report (or error
+// notice), and the answers of the asks whose turn has ended.
 func (at *agentTools) delegateIdle(id string) {
 	rs := at.reports
 	rs.mu.Lock()
 	rec := rs.Delegates[id]
-	if rec == nil || !rec.Pending || !rec.busy {
+	if rec == nil || rec.deleting {
 		rs.mu.Unlock()
 		return
 	}
+	report := rec.Pending && rec.busy
+	if !report && !rec.hasEnded() {
+		rec.held = false
+		rs.mu.Unlock()
+		return
+	}
+	// A turn that has started meanwhile reports when it ends; so does the one
+	// opencode starts for the news of a command or subagent.
+	st, ok := at.mc.mat.Status(id)
+	busy := ok && (st == backend.StatusBusy || st == backend.StatusRetry)
+	working := at.mc.mat.Working(id)
+	if !report || !rec.stopped {
+		if busy {
+			rs.mu.Unlock()
+			return
+		}
+		if working {
+			rec.held = true
+			rs.mu.Unlock()
+			return
+		}
+	}
+	rec.held = false
 	stopped, errMsg, title, spawner := rec.stopped, rec.errMsg, rec.Title, rec.Spawner
-	rec.Pending, rec.busy, rec.stopped, rec.errMsg = false, false, false, ""
+	var asks []ask
+	if !busy && !working {
+		asks = rec.takeEnded()
+	}
+	if report {
+		rec.Pending, rec.busy, rec.stopped, rec.errMsg = false, false, false, ""
+	}
+	rs.dropEmptyLocked(id, rec)
 	rs.saveLocked()
 	rs.mu.Unlock()
+	if report {
+		at.report(id, title, spawner, errMsg, stopped)
+	}
+	at.answer(id, title, asks)
+}
+
+// report tells the spawner how its turn ended.
+func (at *agentTools) report(id, title, spawner, errMsg string, stopped bool) {
 	if stopped {
 		// A stop is no result, but a committee must not wait on it.
 		at.groupAbsorb(reportItem{Kind: "error", Delegate: id, Title: title,
@@ -309,13 +567,19 @@ func (at *agentTools) delegateIdle(id string) {
 	at.enqueue(spawner, item)
 }
 
-func (at *agentTools) reportItemFor(id, title, msgID, text string) reportItem {
+// cutReport is a session's final text as another one is given it.
+func cutReport(text string) string {
 	if strings.TrimSpace(text) == "" {
-		text = "(finished with no message)"
+		return "(finished with no message)"
 	}
 	if cut, was := truncateBytes(text, maxToolText); was {
-		text = cut + "\n[report cut at 8 KB; use session_read for the rest]"
+		return cut + "\n[report cut at 8 KB; use session_read for the rest]"
 	}
+	return text
+}
+
+func (at *agentTools) reportItemFor(id, title, msgID, text string) reportItem {
+	text = cutReport(text)
 	if msgID != "" {
 		rs := at.reports
 		rs.mu.Lock()
@@ -347,8 +611,23 @@ const reportPreface = "[Automatic message from galopin about a delegate session 
 // flush delivers a spawner's queue as one message once the spawner is idle.
 func (at *agentTools) flush(spawner string) {
 	rs := at.reports
-	rs.flushMu.Lock()
-	defer rs.flushMu.Unlock()
+	rs.mu.Lock()
+	one := rs.flushing[spawner]
+	if one == nil {
+		one = &flushLock{}
+		rs.flushing[spawner] = one
+	}
+	one.users++
+	rs.mu.Unlock()
+	one.Lock()
+	defer func() {
+		one.Unlock()
+		rs.mu.Lock()
+		defer rs.mu.Unlock()
+		if one.users--; one.users == 0 {
+			delete(rs.flushing, spawner)
+		}
+	}()
 	rs.mu.Lock()
 	items := append([]reportItem(nil), rs.Queue[spawner]...)
 	rs.mu.Unlock()
@@ -396,16 +675,37 @@ func (at *agentTools) flush(spawner string) {
 	}
 	last := items[len(items)-1]
 	body := strings.Join(texts, "\n\n---\n\n")
-	sender := &backend.MessageSender{SessionID: last.Delegate, Title: last.Title, Hop: 0}
+	// An answer counts as its message's hop, so a back-and-forth meets maxHop.
+	hop := 0
+	for _, it := range items {
+		hop = max(hop, it.Hop)
+	}
+	sender := &backend.MessageSender{SessionID: last.Delegate, Title: last.Title, Hop: hop}
 	preface := prefaceFor(items)
+	// Whether it can be sent is asked first, which may take a while: the mark
+	// below must not stand meanwhile, over a turn whose report is still due.
+	if sc, ok := at.mc.back.(backend.SendChecker); ok {
+		if err := sc.CheckSend(ctx, dir); errors.Is(err, backend.ErrNotSent) {
+			at.retryRefused(spawner, err)
+			return
+		}
+		if st, ok := at.mc.mat.Status(spawner); ok && st != backend.StatusIdle {
+			return
+		}
+	}
 	// A turn galopin starts by delivering to a session that is itself a
 	// delegate is part of its spawner's work (A→B→C: B's follow-up on C's
 	// report is what A is waiting for), so it is reported too. Set before the
 	// Prompt: the busy event can arrive before it returns.
 	wasPending := at.markDeliveryTurn(spawner)
 	if err := at.mc.back.Prompt(ctx, dir, spawner, backend.Prompt{Text: body, SentBy: sender, Preface: preface}); err != nil {
-		logf("reports: delivery to %s failed: %v", spawner, err)
 		at.unmarkDeliveryTurn(spawner, wasPending)
+		if errors.Is(err, backend.ErrNotSent) {
+			// not a try: it stays queued, for later and the next idle
+			at.retryRefused(spawner, err)
+			return
+		}
+		logf("reports: delivery to %s failed: %v", spawner, err)
 		rs.mu.Lock()
 		kept := rs.Queue[spawner][:0]
 		for _, it := range rs.Queue[spawner] {
@@ -430,6 +730,10 @@ func (at *agentTools) flush(spawner string) {
 	}
 	rs.holds[spawner] = &hold{at: at.now()}
 	delete(rs.retries, spawner)
+	if rs.refused[spawner] != nil {
+		delete(rs.refused, spawner)
+		logf("reports: delivery to %s sent after waiting", spawner)
+	}
 	rs.saveLocked()
 	rs.mu.Unlock()
 }
@@ -441,9 +745,11 @@ func (at *agentTools) dropSpawner(spawner, why string) {
 	defer rs.mu.Unlock()
 	n := len(rs.Queue[spawner])
 	delete(rs.Queue, spawner)
+	delete(rs.refused, spawner)
+	rs.dropAsksFromLocked(func(from string) bool { return from == spawner })
 	for id, rec := range rs.Delegates {
 		if rec.Spawner == spawner {
-			delete(rs.Delegates, id)
+			rs.spawnerGoneLocked(id, rec)
 		}
 	}
 	rs.saveLocked()
@@ -457,6 +763,7 @@ func (at *agentTools) recover(ctx context.Context) {
 	rs := at.reports
 	all, err := at.allSessions(ctx)
 	if err != nil {
+		at.retryAsks(ctx)
 		return
 	}
 	at.prune(all)
@@ -478,6 +785,14 @@ func (at *agentTools) recover(ctx context.Context) {
 	}
 	rs.mu.Unlock()
 	for _, c := range cands {
+		if at.mc.mat.Working(c.id) {
+			rs.mu.Lock()
+			if rec := rs.Delegates[c.id]; rec != nil {
+				rec.busy, rec.held = true, true
+			}
+			rs.mu.Unlock()
+			continue
+		}
 		msgID, text := at.finalMessage(ctx, c.id)
 		rs.mu.Lock()
 		rec := rs.Delegates[c.id]
@@ -491,8 +806,9 @@ func (at *agentTools) recover(ctx context.Context) {
 		}
 		at.enqueue(c.spawner, at.reportItemFor(c.id, c.title, msgID, text))
 	}
+	at.recoverAsks(ctx, status)
 	for _, sp := range spawners {
-		at.flush(sp)
+		at.async(func() { at.flush(sp) })
 	}
 }
 
@@ -500,6 +816,9 @@ func (at *agentTools) recover(ctx context.Context) {
 // are not installed. (run.go's forwardEvents calls it for every envelope.)
 func (mc *machine) observeEvent(env sessions.Envelope) {
 	mc.activity.touch() // an agent working is activity, whoever started it
+	if env.Event.Kind == backend.EventBackground {
+		mc.activity.keepAlive(mc.mat.AnyBackground)
+	}
 	mc.observeTurn(env.SessionID, env.Event)
 	if mc.agentTools != nil {
 		mc.agentTools.observe(env)
@@ -541,7 +860,7 @@ func (at *agentTools) prune(all []listed) {
 	rs := at.reports
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	changed := false
+	changed := rs.dropAsksFromLocked(func(from string) bool { return !live[from] })
 	for id := range rs.Delegates {
 		if !live[id] {
 			delete(rs.Delegates, id)
@@ -563,6 +882,7 @@ func (at *agentTools) prune(all []listed) {
 	for sp := range rs.Queue {
 		if !live[sp] {
 			delete(rs.Queue, sp)
+			delete(rs.refused, sp)
 			changed = true
 		}
 	}
@@ -592,6 +912,35 @@ func (at *agentTools) scheduleRetry(spawner string) {
 	rs.retries[spawner] = n + 1
 	rs.mu.Unlock()
 	time.AfterFunc(at.retryBase<<n, func() { at.flush(spawner) })
+}
+
+// retryRefused arms one later try of a delivery that was not sent, waiting
+// longer each time, and logs when the reason changes.
+func (at *agentTools) retryRefused(spawner string, why error) {
+	rs := at.reports
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	r := rs.refused[spawner]
+	if r == nil {
+		r = &refusal{}
+		rs.refused[spawner] = r
+	}
+	if r.why != why.Error() {
+		r.why = why.Error()
+		logf("reports: delivery to %s is waiting: %v", spawner, why)
+	}
+	if r.armed {
+		return
+	}
+	r.armed = true
+	wait := refusedWait(at.retryBase, r.tried)
+	r.tried++
+	time.AfterFunc(wait, func() {
+		rs.mu.Lock()
+		r.armed = false
+		rs.mu.Unlock()
+		at.flush(spawner)
+	})
 }
 
 // Cancelled background tasks (issue 23). Stopping a session makes opencode
@@ -655,7 +1004,7 @@ func (at *agentTools) flushCancelled(parent string) {
 		return
 	}
 	item := at.cancelledItem(parent, tasks)
-	if at.mc.mat.LastTurnAborted(parent) {
+	if at.mc.mat.LastTurnAborted(parent) || at.stoppedLately(parent) {
 		// The person pressed Stop: waking the agent again would defeat it.
 		// The note rides with the person's next prompt instead.
 		rs.mu.Lock()
@@ -719,21 +1068,32 @@ func (at *agentTools) cancelledItem(parent string, tasks []cancelledTask) report
 }
 
 // prefaceFor is the preface of a delivery: report-back's for delegate items,
-// the cancellation one for cancellation notes, both when mixed.
+// the answer one for answers to a session_send, the cancellation one for
+// cancellation notes; each that applies when mixed.
 func prefaceFor(items []reportItem) string {
-	var report, cancel bool
+	var report, answer, cancel bool
 	for _, it := range items {
-		if it.Kind == "cancelled" {
+		switch {
+		case it.Kind == "cancelled":
 			cancel = true
-		} else {
+		case it.Answer:
+			answer = true
+		default:
 			report = true
 		}
 	}
-	switch {
-	case cancel && report:
-		return reportPreface + "\n" + cancelPreface
-	case cancel:
-		return cancelPreface
+	var parts []string
+	if report {
+		parts = append(parts, reportPreface)
 	}
-	return reportPreface
+	if answer {
+		parts = append(parts, answerPreface)
+	}
+	if cancel {
+		parts = append(parts, cancelPreface)
+	}
+	if len(parts) == 0 {
+		return reportPreface
+	}
+	return strings.Join(parts, "\n")
 }

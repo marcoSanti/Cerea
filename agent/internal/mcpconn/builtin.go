@@ -26,8 +26,8 @@ type Builtin struct {
 	Signature func() string
 	// Serve runs one MCP session on in/out until it ends or ctx does.
 	Serve func(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error
-	// MaxMessage raises the message cap for results this connector sends (0:
-	// the link's MaxMessageBytes).
+	// MaxMessage raises the message cap for what this connector sends and is
+	// sent (0: the link's MaxMessageBytes).
 	MaxMessage int
 }
 

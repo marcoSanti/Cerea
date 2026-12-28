@@ -1,9 +1,10 @@
 import type { ObjectId } from "mongodb";
-import type { MessageFile } from "#lib/types/Message.ts";
+import type { AgentMessage } from "#lib/api/v3/agentTimeline.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
+import type { Message, MessageFile } from "#lib/types/Message.ts";
 import type { GalopinUpgradeCapability, UpgradeRun } from "#lib/galopinUpgrade.ts";
 import type { Backend, CredentialState, Machine, Policy } from "#lib/types/machineProtocol.ts";
 import {
-	MessageUpdateType,
 	type MessageBackgroundTaskUpdate,
 	type MessageElicitationRequestUpdate,
 	type MessageElicitationResolvedUpdate,
@@ -167,6 +168,14 @@ export interface AgentChildActivityUpdate {
 	childId: string;
 }
 
+/** The watched session's background command counts changed (both 0: none left). The transcript
+ * ignores it; the view updates what it says is running. */
+export interface AgentBackgroundWorkUpdate {
+	type: "backgroundWork";
+	running: number;
+	persistent: number;
+}
+
 /**
  * The bridge-internal end of a connection's history replay: everything
  * before it on that connection is the snapshot (`session.sync`) plus the
@@ -207,7 +216,34 @@ export interface AgentQueuedUpdate {
 	queued: Array<{ id: string; text: string; files?: number }>;
 }
 
+/**
+ * Made by the page from `/api/v3`'s messages (`code/agentTimeline.ts`), never sent over a wire:
+ * messages as they now are, to add or to put in the place of the ones with the same id.
+ */
+export interface AgentTranscriptUpdate {
+	type: "transcript";
+	messages: Array<{
+		message: Message;
+		/** The message it follows, when it is new; absent for the first. */
+		after?: string;
+		/** Of a user message: the id it was sent with. */
+		messageId?: string;
+	}>;
+	/** Approvals and questions asked or settled by this change. */
+	asks?: Array<MessageElicitationRequestUpdate | MessageElicitationResolvedUpdate>;
+	/** The turn's state was told: whatever waited for the first sign of it can stop. */
+	turn?: boolean;
+}
+
+/** A sentence to show while the stream cannot be had; none once it is back. */
+export interface AgentStreamNoticeUpdate {
+	type: "streamNotice";
+	message?: string;
+}
+
 export type AgentStreamUpdate =
+	| AgentTranscriptUpdate
+	| AgentStreamNoticeUpdate
 	| AgentUserMessageUpdate
 	| AgentResetUpdate
 	| AgentUsageUpdate
@@ -215,6 +251,7 @@ export type AgentStreamUpdate =
 	| AgentCompactionUpdate
 	| AgentMessageBoundaryUpdate
 	| AgentChildActivityUpdate
+	| AgentBackgroundWorkUpdate
 	| AgentHistoryDoneUpdate
 	| AgentHistoryMetaUpdate
 	| MessageStreamUpdate
@@ -226,35 +263,6 @@ export type AgentStreamUpdate =
 	| MessageElicitationRequestUpdate
 	| MessageElicitationResolvedUpdate
 	| MessageTurnStateUpdate;
-
-/**
- * Every frame `type` the bridge may emit. A Record over the union's own `type` keys, so a frame
- * type added to `AgentStreamUpdate` without being listed here fails the type check: the list is
- * the client's backstop and silently drops anything it lacks (the `queued` frame once was, so a
- * message sent mid-turn never showed as waiting).
- */
-const AGENT_STREAM_UPDATE_TYPE_SET: Record<AgentStreamUpdate["type"], true> = {
-	user: true,
-	reset: true,
-	usage: true,
-	queued: true,
-	compaction: true,
-	messageBoundary: true,
-	childActivity: true,
-	historyDone: true,
-	historyMeta: true,
-	[MessageUpdateType.Stream]: true,
-	[MessageUpdateType.Tool]: true,
-	[MessageUpdateType.BackgroundTask]: true,
-	[MessageUpdateType.Plan]: true,
-	[MessageUpdateType.Elicitation]: true,
-	[MessageUpdateType.TurnState]: true,
-};
-
-/** Frame `type` values the bridge may emit, for the client's backstop check. */
-export const AGENT_STREAM_UPDATE_TYPES: readonly string[] = Object.keys(
-	AGENT_STREAM_UPDATE_TYPE_SET
-);
 
 export type CodeTurnState = "idle" | "running" | "waiting-permission" | "done" | "error";
 
@@ -286,6 +294,14 @@ export interface CodeSubagent {
 
 export type CodeSubagentStatus = "running" | "completed" | "failed" | "canceled";
 
+/** What has been read of a sub-agent's transcript, kept between refreshes: older pages do not
+ * change. */
+export interface SubagentPages {
+	items?: AgentMessage[];
+	/** Set while there is more above `items`: the `before` for it. */
+	before?: string;
+}
+
 /**
  * What the transcript's subagent card renders from, at the Task tool call it
  * anchors. Built by the view (`AgentView`) when it merges the polled roster
@@ -305,7 +321,7 @@ export interface CodeSubagentAnchor {
 	 * fold. Null while `subagent` is — without an id there is nothing to
 	 * fetch, so the card offers no expansion yet.
 	 */
-	load: (() => Promise<AgentStreamUpdate[]>) | null;
+	load: ((held: SubagentPages) => Promise<AgentStreamUpdate[]>) | null;
 }
 
 /**
@@ -369,9 +385,9 @@ export interface CodeChanges {
  * A paired machine: somebody's own box, running `galopin`, dialled in
  * over the machine link (`reports/2026-09-24-thin-agent-protocol.md`).
  *
- * Nothing capability-bearing lives here — the row names a machine and records
- * what it last reported about itself; the only thing that can actually reach
- * it is a live socket in the in-process registry (`#lib/server/code/machines.ts`),
+ * Nothing here can reach a machine — the row names it and records what it last
+ * reported about itself (and keeps its sealed token, `signIn`, to end its
+ * sign-in on removal); the only thing that can actually reach it is a live socket in the in-process registry (`#lib/server/code/machines.ts`),
  * which a Mongo dump cannot hold. Revoking is real: the socket is closed
  * (4403) and a `machineId` marked `revoked` is refused at the next connect,
  * unlike the old daemon capability tuple this replaces.
@@ -390,7 +406,7 @@ export interface CodeDevice {
 	browserDefaultAt?: Date;
 	/** Agent-schedule creates in flight on this machine (`server/code/deviceScheduleSlots.ts`). */
 	scheduleClaims?: { count: number; movedAt: Date };
-	userId: ObjectId;
+	userId: OwnerKey;
 	/** Set on the machine of a cloud environment (ADR 0130): it was paired by Cerea itself, at enrolment. */
 	cloudEnvironmentId?: ObjectId;
 	/** The machine's own generated id (`X-Pystino-Machine-Id`); stable across
@@ -409,6 +425,8 @@ export interface CodeDevice {
 	/** galopin's own version (`hello.agent.version`): the Cerea release it was built from, or
 	 * "0.1.0" for a build from before that. Absent until the machine's next hello. */
 	agentVersion?: string;
+	/** `hello.agent.os`: the system it runs on. Absent until the machine's next hello. */
+	agentOs?: string;
 	/** `hello.agent.container`: galopin runs in a Docker/Podman container, upgraded by pulling the image. */
 	agentContainer?: boolean;
 	/** `hello.agent.upgrade`: whether this galopin can upgrade itself when Cerea asks; absent
@@ -432,9 +450,11 @@ export interface CodeDevice {
 	updatedAt: Date;
 	pairedAt?: Date;
 	/** How the row came to be paired. `hello`: a connectors machine paired itself at its first hello
-	 * and nobody looked at it, so its shared folders and browser start off in the chat. A row
+	 * and nobody looked at it, so its shared folders and browser start off in the chat. `extension`: a
+	 * browser connected with the Cerea extension, which starts on (one connected before this value
+	 * existed says `hello`). A row
 	 * without the field was paired by a human act before this existed and counts as human-paired. */
-	pairedVia?: "hello" | "app" | "approve" | "cloud";
+	pairedVia?: "hello" | "extension" | "app" | "approve" | "cloud";
 	/** The issuer this device last enrolled against (ADR 0093 §4.7, §12),
 	 * recorded on every successful machine auth. A device whose enrolledIssuer
 	 * no longer matches the configured issuer shows "re-enroll". */
@@ -459,6 +479,23 @@ export interface CodeDevice {
 	mcpServersAt?: Date;
 	/** "Never auto review requests" (ADR 0107): set by the owner, read by the review service. */
 	neverReview?: boolean;
+	/** The owner switched coding agents off for this computer (`code/agentUse.ts`): it stays paired
+	 * as connectors-only, whatever mode its hello says, until they switch them on again. */
+	agentsOffAt?: Date;
+	/** The last token this computer presented, sealed (`secretBox`), so removing it can end its
+	 * sign-in at the identity provider (`code/endSignIn.ts`). Server only: no view carries it.
+	 * `endBy` is set by the removal: the end is retried until then, not before `nextTry`, with
+	 * `tries` counting the unanswered requests. */
+	signIn?: {
+		sealed: string;
+		hint: "access_token" | "refresh_token";
+		at: Date;
+		endBy?: Date;
+		nextTry?: Date;
+		tries?: number;
+	};
+	/** On a removed computer: SHA-256 of the last tokens it presented, which are refused. */
+	refusedTokenHashes?: string[];
 }
 
 /** A working directory the daemon serves agents from. Lives on the daemon. */
@@ -478,6 +515,9 @@ export interface CodeDirectory {
 	path: string;
 	name: string;
 	isGitRepo: boolean;
+	/** A folder outside the computer's allowed ones that leads to one of them:
+	 * choosing it continues inside it. Absent from older galopin. */
+	leadsToRoot?: boolean;
 }
 
 /**
@@ -555,15 +595,18 @@ export interface CodeAgentSession {
 	/** A parent's subagents: direct children, those running, and descendants
 	 * waiting on a permission reply. Absent when it spawned none. */
 	childSummary?: { children: number; running: number; waiting: number };
+	/** Its own commands left running in the background: waited for, and left running on purpose.
+	 * Absent when there are none. */
+	background?: { running: number; persistent: number };
 	/** The session that created this one with `session_spawn`, when it did:
 	 * a top-level row that says where it came from, not a subagent. */
-	spawnedBy?: { sessionId: string; title: string };
+	spawnedBy?: { sessionId: string; title: string; computerId?: string };
 }
 
 /** One audited /code action (ADR 0090): who did what, where, never content. */
 export interface CodeAuditEntry {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	/** Absent on a row about the user and no computer (`coord.switch`). */
 	deviceId?: ObjectId;
 	/** e.g. "files.raw", "files.refused", "terminal.open", "terminal.attach",
@@ -576,6 +619,8 @@ export interface CodeAuditEntry {
 	terminalId?: string;
 	/** A permission action's session and the exception it touched (ids only). */
 	sessionId?: string;
+	/** The app sign-in that did it, for the actions that record one. */
+	appSignInId?: string;
 	approvalId?: string;
 	/** The blanket a `permission.mode` set: deny, ask or allow. */
 	mode?: string;
@@ -592,7 +637,8 @@ export interface CodeAuditEntry {
 	outcome?: string;
 	/** The schedule an agent's `schedule.*` call touched. */
 	scheduleId?: string;
-	/** The chat conversation that started or prompted a session (`agent.start`, `agent.send`; ADR 0106). */
+	/** The chat conversation a session was started, prompted or stopped from (`agent.start`,
+	 * `agent.send`, `agent.stop`, `agent.delete`; ADR 0106). */
 	conversationId?: string;
 	/** A relayed `coord.*` call's target (ADR 0121): ids only, never a name, text or title. */
 	targetDeviceId?: string;
@@ -601,6 +647,8 @@ export interface CodeAuditEntry {
 	/** The hop the call carried, and the id that joins the caller's, Cerea's and the target's lines. */
 	hop?: number;
 	relayId?: string;
+	/** Who answered a relayed call's approval (`coord.approval`): never the computer. */
+	approver?: "user" | "rule" | "reviewer";
 	ip?: string;
 	userAgent?: string;
 	at: Date;

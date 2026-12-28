@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"galopin/internal/policy"
 	"galopin/packaging"
 )
 
@@ -161,7 +162,7 @@ func TestLaunchPassesArgsEnvAndExitCode(t *testing.T) {
 	for _, want := range []string{
 		// default policy loads no project config (OPENCODE_DISABLE_PROJECT_CONFIG; 2.x has
 		// no --pure): the user's args reach opencode untouched
-		"ARGS:run --model x y -c",
+		"ARGS:run --standalone --model x y -c",
 		"ANTHROPIC_API_KEY=<unset>", "OPENAI_API_KEY=<unset>", "OPENROUTER_API_KEY=<unset>",
 		"OPENCODE_SERVER_PASSWORD=<unset>",
 		"OPENCODE_CONFIG=" + r.creds_.OpencodeConfig,
@@ -339,6 +340,55 @@ func TestLaunchBuildsTempConfigWhenEngineIsNotOpencode(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(recorded); string(after) != string(before) {
 		t.Errorf("enroll's opencode.json was modified")
+	}
+}
+
+// The temporary config follows the policy: opencode's own providers (and so its free
+// models) only where an opencode computer keeps them, never because Vibe's are kept; a
+// computer paired with free models allowed keeps them.
+func TestLaunchTempConfigProviders(t *testing.T) {
+	for _, c := range []struct {
+		name, engine string
+		own, free    bool
+		want         string // enabled_providers; "": the key is left out
+	}{
+		{name: "opencode, own providers", own: true},
+		{name: "vibe, own providers", engine: engineVibe, own: true, want: "pystino"},
+		{name: "vibe, gateway only", engine: engineVibe, want: "pystino"},
+		{name: "paired with free models", engine: engineVibe, free: true, want: "pystino,opencode"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newLaunchRig(t, 0, packaging.OpencodeVersion())
+			r.creds_.Engine, r.creds_.OpencodeConfig = c.engine, ""
+			if err := saveCredentials(r.creds, r.creds_); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(r.state, policyFileName)
+			pol, err := policy.Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pol.AllowEngineProviders, pol.AllowFreeModels = &c.own, c.free
+			if err := policy.Save(path, pol); err != nil {
+				t.Fatal(err)
+			}
+			if err := launchOpencode(context.Background(), r.opts()); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(r.record + ".cfg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cfg struct {
+				Enabled []string `json:"enabled_providers"`
+			}
+			if err := json.Unmarshal(raw, &cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(cfg.Enabled, ","); got != c.want {
+				t.Errorf("enabled_providers = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 

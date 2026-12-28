@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # release.sh X.Y.Z: publish a release whose release commit is already on main
-# (package.json at X.Y.Z, `kit/tools/pin --cerea X.Y.Z`, `scripts/release/galopin-last-changed.sh X.Y.Z`, a `## vX.Y.Z` entry in
+# (package.json at X.Y.Z, `kit/tools/pin --cerea X.Y.Z` (which also writes the extension's
+# manifest version), `scripts/release/galopin-last-changed.sh X.Y.Z`, a `## vX.Y.Z` entry in
 # kit/CHANGELOG.md). Every step is checked and the script stops at the first
 # failure; `stable` moves only after the fresh-kit test printed E2E_OK. See
 # AGENTS.md "Releasing".
 #
-# After the release, step 7 attaches the desktop preview builds (scripts/release/desktop-assets.sh);
-# its failure is a warning only.
+# After the release, step 6b attaches the public API's OpenAPI file (scripts/release/api-assets.sh)
+# and step 7 attaches the desktop preview builds (scripts/release/desktop-assets.sh); a failure of
+# either is a warning only.
 #
 # Step 5 also runs the upgrade check (scripts/release/upgrade-check.sh) from the oldest supported
 # version (kit/README.md "Upgrading") to the new tag; pass --skip-upgrade-check, or set
@@ -26,6 +28,8 @@ git fetch -q origin || stop "fetch"
 SHA=$(git rev-parse origin/main)
 [ "$(git show "$SHA:package.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')" = "$V" ] ||
 	stop "origin/main's package.json is not $V: push the release commit first"
+[ "$(git show "$SHA:extension/manifest.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')" = "$V" ] ||
+	stop "extension/manifest.json is not $V (kit/tools/pin --cerea $V writes it)"
 # No -q on purpose: grep -q exits at the first match while git show is still
 # writing the blob into the pipe, and under pipefail the writer's SIGPIPE
 # fails the pipeline even though the entry is there (it stopped a release
@@ -141,6 +145,12 @@ git show "$SHA:kit/CHANGELOG.md" | awk -v t="## $T " 'index($0,t)==1{f=1;next} /
 gh release create -R "$REPO" "$T" --title "$T" --notes-file "$notes" --verify-tag || stop "GitHub release"
 rm -f "$notes"
 echo "released $T"
+
+# 6b. The public API's OpenAPI file (ADR 0169). Already published, so a failure is a warning.
+if ! scripts/release/api-assets.sh "$T"; then
+	echo "!!!!!! WARNING: the OpenAPI file was NOT attached to $T."
+	echo "!!!!!! Fix the cause above, then run: scripts/release/api-assets.sh $T"
+fi
 
 # 7. The desktop app's preview builds. The release is already published, so a failure here is a
 # warning, never a failed release: rerun the script alone.

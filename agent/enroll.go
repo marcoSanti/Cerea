@@ -30,7 +30,7 @@ Usage:
                 [--device | --loopback] [--device-endpoint URL]
                 [--group NAME | --default-group] [--output PATH]
                 [--creds PATH] [--shim-port PORT] [--no-discover]
-                [--allow-opencode-provider] [--connectors-only]
+                [--allow-opencode-provider] [--no-vibe-search] [--connectors-only]
                 [--engine opencode|goose|vibe] [--group-choice-cmd ARG ...] [--yes]
 
   --engine     The coding engine this machine runs: opencode (default), goose
@@ -56,6 +56,7 @@ Usage:
   --gateway    Gateway origin or /v1 base, e.g. https://llm.example.org
                (a bare origin gets /v1 appended; read from the Cerea address when missing, else prompted).
   --cerea      Cerea origin 'run' dials by default, e.g. https://cerea.example.org
+               (a Cerea under /chat is found without typing /chat)
                (optional: 'run --cerea' overrides it; unset means 'run' has
                no default and --cerea becomes required on that command).
   --client-id  OAuth client id (default opencode-enrollment: the id baked
@@ -86,7 +87,10 @@ Usage:
                By default the written config names pystino in
                enabled_providers, so the gateway's models are the only
                ones opencode offers; this flag omits that allowlist for
-               operators who want the built-ins too.
+               operators who want the built-ins too. Their models, opencode's
+               own free models among them, are then listed and accepted
+               (default: only pystino/* models, so spend always lands in the
+               account this machine enrolled under).
                With --engine vibe it keeps Vibe's own built-in provider
                (Mistral, with its two default models) next to the gateway's.
                Sign in with Vibe itself ('vibe --setup'): galopin has no login
@@ -98,13 +102,17 @@ Usage:
                Vibe keeps a missing, rotated or signed-out key until then. A
                computer with no system keyring (some headless Linux) cannot
                use this.
-               Cerea lists those models only with --allow-free-models. Usage
+               Those models are listed and accepted with no other option. Usage
                is billed to your own Mistral account, not tracked by this
                deployment; personal use under Mistral's terms: do not share
                the account. Like opencode's, the flag is read on every enroll:
-               a re-enroll without it turns this off. Vibe's web_search
-               tool (which spends on Mistral) is off unless this and
-               --allow-free-models are both on.
+               a re-enroll without it turns this off. With it, Vibe's web
+               search is on for every model and spends on your Mistral account;
+               a search follows the "Fetch or search the web" rule (it asks,
+               or runs on Allow or Auto). --no-vibe-search turns it off.
+  --no-vibe-search  Do not let Vibe search the web with your Mistral account.
+               Matters only with --engine vibe and --allow-opencode-provider.
+               A re-enroll keeps it; --no-vibe-search=false lifts it.
    --allow-project-config  Load a repo's own opencode config (default: ignored).
                 By default opencode starts with OPENCODE_DISABLE_PROJECT_CONFIG=1:
                 a workspace's opencode.json, .opencode/ (plugins, tools,
@@ -128,7 +136,7 @@ Usage:
                 --allow-background-subagents restates the default.
   --allow-auto-accept  Does nothing, and is accepted for one more release so
                existing scripts keep working. Auto-accept is gone: a session
-               now has a Deny / Ask / Allow selector in the /code composer
+               now has a Plan / Ask / Allow selector in the /code composer
                (new sessions start on Ask), and this machine's ceiling —
                --permission-max — is what no session can go past.
   --permission-max KEY=ACTION  The ceiling: the most KEY (edit, bash, webfetch,
@@ -139,12 +147,12 @@ Usage:
                bash can read opencode's server password out of its own
                environment, a ceiling that lets bash run lets a hijacked
                session widen its own rules, which is why bash asks by default.
-               schedule caps the agent's schedule_create/_update/_delete
+               schedule caps the agent's schedule_create/_update/_delete/_again
                (ask: every change shows a card, even a run pausing itself;
                deny: no schedule tool works at all).
   --permission-rule KEY=ACTION  This machine's own rule for KEY (repeatable;
                default none). Applied as a session rule, so it beats the
-               opencode.json written here; a session's Deny / Ask / Allow
+               opencode.json written here; a session's Plan / Ask / Allow
                selector sits after it, and the ceiling still caps both.
   --safe-dir PATH  A directory outside the workspace whose contents never
                ask (repeatable; given, it REPLACES the default list: /tmp
@@ -159,10 +167,6 @@ Usage:
   --workspace-root PATH  Confine workspace.create to this path or below
                (repeatable; default unrestricted). Every occurrence is
                recorded; 'run' refuses a workspace outside all of them.
-  --allow-free-models  Let 'run' list and accept models from providers
-               other than the gateway's own (default: only pystino/*
-               models, so spend always lands in the account this machine
-               enrolled under).
   --no-files   Keep the /code explorer out of this machine's workspace files
                (default: read-only browsing, confined to each workspace, with
                secrets such as .env and private keys redacted).
@@ -192,7 +196,7 @@ Usage:
                 --allow-command-shell restates the default.
    --no-agent-tools  Install none of galopin's agent-coordination tools
                 (session_list/session_read/session_spawn/session_send, and
-                schedule_list/schedule_create/schedule_update/schedule_delete, and
+                schedule_list/schedule_create/schedule_update/schedule_delete/schedule_again, and
                 show_user) into opencode, and
                 leave OPENCODE_CONFIG_DIR alone (default: installed; a read needs
                 a person's approval each time unless a rule for session_read says
@@ -219,6 +223,9 @@ no longer billable. A new machine id is minted, so Cerea shows the machine as
 a new device (a coding-agent machine waits for your Confirm in the chat; a
 connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
 re-enroll: run 'galopin models refresh'.
+
+On a Mac where the Cerea app is paired and galopin's own folder is not, enroll
+without --creds adds coding agents to the app's entry for this Mac.
 `
 
 // defaultShimPort is the loopback port serve listens on. Unprivileged and
@@ -271,10 +278,10 @@ type enrollOptions struct {
 	allowFileWrite         bool
 	noFileWrite            bool
 	workspaceRoots         []string
-	allowFreeModels        bool
 	allowTerminal          bool
 	allowCommandShell      bool
 	noAgentTools           bool
+	noVibeSearch           bool
 	allowProjectConfig     bool
 	allowBackground        bool
 	noTerminal             bool
@@ -284,6 +291,11 @@ type enrollOptions struct {
 	allowRemoteUpgrade     bool
 	maxTerminals           int
 	yes                    bool
+	// appPairing: creds is the Cerea Mac app's pairing, chosen because no
+	// --creds was given (app_pairing.go).
+	appPairing bool
+	// appMachineID is that pairing's machine id when enroll began.
+	appMachineID string
 	// set holds the flag names given on the command line. When non-nil the
 	// policy is the existing one (base) with only those options changed
 	// (re-enrolling keeps every setting you did not pass); nil (a test calling
@@ -344,7 +356,8 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.Var(stringListFlag{&opts.safeDirs}, "safe-dir", "")
 	fs.BoolVar(&opts.noSafeDirs, "no-safe-dirs", false, "")
 	fs.Var(stringListFlag{&opts.workspaceRoots}, "workspace-root", "")
-	fs.BoolVar(&opts.allowFreeModels, "allow-free-models", false, "")
+	// Retired: still parsed so that an old pasted command enrolls, and ignored.
+	fs.Bool("allow-free-models", false, "")
 	fs.BoolVar(&opts.noFiles, "no-files", false, "")
 	fs.Var(stringListFlag{&opts.fileDeny}, "file-deny", "")
 	fs.BoolVar(&opts.noDefaultFileDeny, "no-default-file-deny", false, "")
@@ -361,6 +374,7 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.BoolVar(&opts.noRemoteUpgrade, "no-remote-upgrade", false, "")
 	fs.BoolVar(&opts.allowRemoteUpgrade, "allow-remote-upgrade", true, "")
 	fs.BoolVar(&opts.noAgentTools, "no-agent-tools", false, "")
+	fs.BoolVar(&opts.noVibeSearch, "no-vibe-search", false, "")
 	fs.BoolVar(&opts.allowProjectConfig, "allow-project-config", false, "")
 	fs.BoolVar(&opts.allowBackground, "allow-background-subagents", true, "")
 	fs.IntVar(&opts.maxTerminals, "max-terminals", policy.DefaultMaxTerminals, "")
@@ -408,6 +422,10 @@ func runEnroll(args []string) error {
 		set["cerea"] = true
 	}
 	opts.set = set
+	// Here and not in enrollPolicy, which runs twice.
+	if set["allow-free-models"] {
+		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing"+keepOwnProvidersHint(opts.engine))
+	}
 	// A bad permission flag fails now, not after the person has signed in.
 	if _, err := enrollPolicy(&opts); err != nil {
 		return err
@@ -418,17 +436,44 @@ func runEnroll(args []string) error {
 			return err
 		}
 		opts.creds = path
+		if !opts.connectorsOnly {
+			app, err := appPairingForEnroll(path, opts.cerea)
+			if err != nil {
+				return err
+			}
+			if app != "" {
+				opts.creds = app
+				fmt.Fprintf(os.Stderr, "Adding coding agents to the Cerea app's entry for this Mac, so the Mac stays one entry. (For a separate entry, pass --creds %q.)\n", path)
+			}
+		}
+	}
+	if path, ok := appPairingPath(opts.creds); ok && !opts.connectorsOnly && !(set["creds"] && appRunsThisEnroll()) {
+		opts.creds, opts.appPairing = path, true
+		app, err := checkAppPairing(opts.creds, opts.issuer)
+		if err != nil {
+			return err
+		}
+		if opts.cerea != "" && !sameCereaOrigin(opts.cerea, app.CereaOrigin) {
+			return fmt.Errorf("the Cerea app's pairing is for %s, not %s", app.CereaOrigin, opts.cerea)
+		}
+		// The address the app connects to, path included.
+		opts.cerea = app.CereaOrigin
+	}
+	if set["group"] && set["default-group"] {
+		return fmt.Errorf("--group and --default-group conflict: pin one group, or follow your Pystino default")
 	}
 	// Pairing again under a running agent would swap its credential out from
 	// under it (and leave two galopins refreshing different tokens).
 	unlockInstance, err := lockInstanceFor(opts.creds, "enroll", 0)
 	if err != nil {
-		return fmt.Errorf("%w -- enroll replaces its credential, so stop the agent first, then enroll again", err)
+		if !opts.appPairing {
+			return fmt.Errorf("%w -- enroll replaces its credential, so stop the agent first, then enroll again", err)
+		}
+		if unlockInstance, err = stopAppGalopin(opts.creds, err, opts.yes); err != nil {
+			return err
+		}
 	}
 	defer unlockInstance()
-	if set["group"] && set["default-group"] {
-		return fmt.Errorf("--group and --default-group conflict: pin one group, or follow your Pystino default")
-	}
 	if applyRecordedDefaults(&opts, set) {
 		fmt.Fprintf(os.Stderr, "note: re-enrolling: using the settings recorded in %s where you gave no flag.\n", opts.creds)
 	}
@@ -481,28 +526,47 @@ func fillFromCerea(client *http.Client, opts *enrollOptions, set map[string]bool
 	needFlow := !set["device"] && !set["loopback"] && !opts.device && !opts.loopback
 	needIssuer := opts.issuer == ""
 	needGateway := !opts.connectorsOnly && opts.gateway == ""
-	if opts.cerea == "" || !(needIssuer || needGateway || needClient || needFlow) {
+	if opts.cerea == "" {
 		return nil
 	}
 	base, err := url.Parse(strings.TrimSuffix(opts.cerea, "/"))
+	// An address typed without a path is checked even when nothing else is missing: it is recorded,
+	// and 'run' dials it.
+	noPath := err == nil && base.Path == ""
+	missing := needIssuer || needGateway || needClient || needFlow
+	if !missing && !(noPath && set["cerea"]) {
+		return nil
+	}
 	if err != nil || base.Host == "" || !secureURL(base) {
 		fmt.Fprintf(os.Stderr, "note: not asking %s for its sign-in settings (it needs an https address); you will be asked for what is missing.\n", opts.cerea)
 		return nil
 	}
 	c := *client
 	c.CheckRedirect = sameOriginRedirects(base)
-	resp, err := c.Get(base.String() + "/galopin/enroll.json")
+	facts, found, err := askCereaFacts(&c, base)
+	if noPath && (found == nil || facts.Issuer == "") {
+		// The person may have left out the path Cerea lives under: /chat, as the deploy kit has it.
+		chat := *base
+		chat.Path = "/chat"
+		if f, at, chatErr := askCereaFacts(&c, &chat); chatErr == nil && at != nil && f.Issuer != "" {
+			facts, found, err = f, at, nil
+		}
+	}
+	if !missing && (err != nil || found == nil || facts.Issuer == "") {
+		fmt.Fprintf(os.Stderr, "note: no Cerea answered at %s or %s/chat; keeping the address as typed.\n", base, base)
+		return nil
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "note: could not ask %s for its sign-in settings (%v); you will be asked for what is missing.\n", base, err)
 		return nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if found == nil {
 		return nil
 	}
-	var facts cereaEnrollFacts
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&facts); err != nil {
-		return nil
+	if noPath && facts.Issuer != "" && found.Path != "" {
+		base = found
+		opts.cerea = base.String()
+		fmt.Fprintf(os.Stderr, "Cerea answers at %s: using that address.\n", opts.cerea)
 	}
 	issuer, gateway, clientID := "", "", ""
 	if needIssuer && facts.Issuer != "" {
@@ -574,6 +638,28 @@ func fillFromCerea(client *http.Client, opts *enrollOptions, set map[string]bool
 		opts.loopback = true
 	}
 	return nil
+}
+
+// askCereaFacts reads the enroll.json of the Cerea at base, and says at which address it answered:
+// base, or where a redirect on the same site led. That address is nil when no Cerea answered.
+func askCereaFacts(c *http.Client, base *url.URL) (facts cereaEnrollFacts, at *url.URL, err error) {
+	const page = "/galopin/enroll.json"
+	resp, err := c.Get(base.String() + page)
+	if err != nil {
+		return facts, nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return facts, nil, nil
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&facts) != nil {
+		return cereaEnrollFacts{}, nil, nil
+	}
+	found := *base
+	if path, ok := strings.CutSuffix(resp.Request.URL.Path, page); ok {
+		found.Path = path
+	}
+	return facts, &found, nil
 }
 
 // secureURL is an https URL, or an http one on a loopback address (a development stack).
@@ -768,9 +854,28 @@ func enroll(ctx context.Context, opts *enrollOptions) error {
 	if useDevice {
 		fmt.Fprintln(os.Stderr, deviceFlowAnnouncement(doc))
 	}
+	account := ""
+	if opts.appPairing {
+		next := &credentials{Issuer: issuer, CereaOrigin: strings.TrimSuffix(opts.cerea, "/")}
+		if opts.appMachineID, err = appMachineID(opts.creds, next); err != nil {
+			return err
+		}
+		account, err = appAccount(ctx, opts.creds, doc)
+		if errors.Is(err, errAppSignInEnded) {
+			return fmt.Errorf("%w: renew it with 'galopin auth login --creds %q', then enroll again", err, opts.creds)
+		}
+		if err != nil {
+			return err
+		}
+	}
 	tokens, err := signIn(ctx, doc, opts.clientID, useDevice, defaultDeviceHooks())
 	if err != nil {
 		return err
+	}
+	if opts.appPairing {
+		if err := checkSameAccount(ctx, doc, account, tokens); err != nil {
+			return err
+		}
 	}
 
 	return finishEnroll(ctx, opts, issuer, gateway, doc, tokens)
@@ -832,7 +937,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 
-	if err := confirmOverwrite(opts.output, opts.creds, opts.yes); err != nil {
+	replaced := opts.creds
+	if opts.appPairing {
+		replaced = "" // adding to it is what enroll said it does
+	}
+	if err := confirmOverwrite(opts.output, replaced, opts.yes); err != nil {
 		return err
 	}
 
@@ -880,15 +989,22 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if err != nil {
 		return err
 	}
-	// Only a Vibe machine records the choice (opencode keeps it in its opencode.json, and
-	// the other engines have no built-in providers to keep).
-	if !vibe {
-		pol.AllowEngineProviders = false
+	// goose has no built-in providers to keep.
+	if goose {
+		pol.AllowEngineProviders = nil
 	}
 	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
 	// the machine id (see keepsMachineID).
 	keepID := !connectors && opts.cloud == nil && keepsMachineID(opts.creds, creds)
-	if err := saveCredentials(opts.creds, creds); err != nil {
+	if opts.appPairing {
+		// The app reads the credentials to know that this Mac runs coding agents, so
+		// they are written last (below): a failure before that leaves its pairing as it was.
+		if id, err := appMachineID(opts.creds, creds); err != nil {
+			return err
+		} else if id != opts.appMachineID {
+			return errors.New("this Mac was connected again in the Cerea app meanwhile, so nothing was changed: enroll again")
+		}
+	} else if err := saveCredentials(opts.creds, creds); err != nil {
 		return err
 	}
 	if connectors {
@@ -899,11 +1015,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			return err
 		}
 	} else if vibe {
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.AllowEngineProviders, pol.AllowFreeModels); err != nil {
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
 			return err
 		}
 	} else {
-		ocConfig := buildOpencodeConfig(shimAddr, shimSecret, models, opts.allowOpencodeProviders, opts.allowFreeModels)
+		ocConfig := buildOpencodeConfig(shimAddr, shimSecret, models, opts.allowOpencodeProviders, false)
 		ocConfig.Permission = staticPermission()
 		if err := writeOpencodeConfig(opts.output, ocConfig); err != nil {
 			return err
@@ -913,8 +1029,18 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if pol.Terminal == policy.TerminalAllowed {
 		fmt.Fprintln(os.Stderr, "warning: terminals are on: the /code panel can open a remote shell here, outside every permission rule (--no-terminal turns them off).")
 	}
-	if err := policy.Save(policyPathFor(opts.creds), pol); err != nil {
+	savePolicy := policy.Save
+	if opts.appPairing {
+		// The app may bring a newer galopin than this one.
+		savePolicy = policy.SaveKeepingUnknown
+	}
+	if err := savePolicy(policyPathFor(opts.creds), pol); err != nil {
 		return err
+	}
+	if opts.appPairing {
+		if err := saveCredentials(opts.creds, creds); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, fileWritePolicySummary(pol))
@@ -928,17 +1054,20 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if opts.base != nil {
 		fmt.Fprintln(os.Stderr, "note: re-enrolled: the settings already on this machine were kept except the options you passed ('galopin reset' returns the policy to the defaults).")
 	}
+	if opts.base != nil && opts.base.OutsideModelsAllowed() && !pol.OutsideModelsAllowed() {
+		fmt.Fprintln(os.Stderr, "note: models outside the gateway were allowed on this machine and no longer are"+keepOwnProvidersHint(opts.engine))
+	}
 	// opencode loads the user's own global config into every session, so a
 	// model pinned there outside Pystino would bypass this gateway (or break
 	// background results once the provider is unreachable). Warn now, while
 	// the files can still be fixed; run reports them again at every start.
 	if !goose && !vibe {
-		for _, p := range scanModelPins(opts.allowFreeModels) {
+		for _, p := range scanModelPins(pol) {
 			fmt.Fprintf(os.Stderr, "warning: %s\n", p.Warning())
 		}
 	}
 	if opts.allowAutoAccept {
-		fmt.Fprintln(os.Stderr, "warning: --allow-auto-accept does nothing any more: auto-accept was replaced by the Deny / Ask / Allow selector in the /code composer. Nothing was written for it; drop the flag.")
+		fmt.Fprintln(os.Stderr, "warning: --allow-auto-accept does nothing any more: auto-accept was replaced by the Plan / Ask / Allow selector in the /code composer. Nothing was written for it; drop the flag.")
 	}
 	// Enrolling is a new identity for Cerea too: a fresh machine id means the
 	// machine appears as a new pending device to confirm, and a machine revoked
@@ -956,7 +1085,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			fmt.Fprintf(os.Stderr, "warning: the default workspace was not created (%v): add one in the panel\n", err)
 		}
 	} else if keepID {
-		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents, and asks you to confirm it under Agents.")
+		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents, and asks you to confirm it under Computers.")
 	} else if _, err := rotateMachineID(filepath.Dir(opts.creds)); err != nil {
 		return fmt.Errorf("minting a new machine id: %w", err)
 	}
@@ -968,16 +1097,27 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	} else if vibe {
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
 		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
-		if pol.AllowEngineProviders {
-			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's (Cerea shows them only with --allow-free-models). Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+		if pol.OwnProviders() {
+			search := "Vibe's web search is on. A search follows the \"Fetch or search the web\" rule: it asks, or runs on Allow or Auto (--no-vibe-search turns it off)."
+			if pol.NoVibeSearch {
+				search = "Vibe's web search is off (--no-vibe-search)."
+			}
+			fmt.Fprintln(os.Stderr, search)
+			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's. Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)
-		fmt.Fprintf(os.Stderr, "'galopin run' finds the opencode config through the credentials, from any directory.\n")
+		if !opts.appPairing {
+			fmt.Fprintf(os.Stderr, "'galopin run' finds the opencode config through the credentials, from any directory.\n")
+		}
 	}
 	fmt.Fprintf(os.Stderr, "%s\n", billingStartupLine(creds))
-	fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
-	fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")
+	if opts.appPairing {
+		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start or Try Again there if this Mac stays offline), then confirm this computer in Cerea under Computers, or turn its coding agents on there if you had turned them off.\n")
+	} else {
+		fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
+		fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")
+	}
 	fmt.Fprintf(os.Stderr, "usage is billed to the billing group above; see it in the console.\n")
 	return nil
 }
@@ -1295,7 +1435,7 @@ func relayedCoordinationPolicySummary(pol policy.Policy) string {
 	if !pol.RelayedCoordinationAllowed() {
 		return "Relayed coordination: OFF — this machine refuses every request from the owner's other computers to list, read, message or start sessions here."
 	}
-	return "Relayed coordination: ON — the owner's other computers can list this machine's sessions, and read, message or start one here through Cerea, each time after the owner approved it there. A message arrives marked as a peer's, and a session started this way begins on Ask."
+	return "Relayed coordination: ON — the owner's other computers can list this machine's sessions, and read, message or start one here through Cerea, after the owner approved it there or the permissions they set allowed it. A message arrives marked as a peer's, and a session started this way begins on Ask."
 }
 
 // projectConfigPolicySummary says, in plain words, what a workspace's own
@@ -1335,6 +1475,18 @@ func remoteUpgradePolicySummary(pol policy.Policy) string {
 		return "Remote upgrade: OFF — Cerea's Upgrade button is not offered for this computer; upgrade it with the install command's --upgrade."
 	}
 	return "Remote upgrade: ON — the owner can upgrade galopin from Cerea's Upgrade button (only where it runs as its systemd user unit)."
+}
+
+// keepOwnProvidersHint ends a note with the option that keeps the engine's own
+// models, for the engines that have some.
+func keepOwnProvidersHint(engine string) string {
+	switch engine {
+	case engineGoose:
+		return "."
+	case engineVibe:
+		return "; --allow-opencode-provider keeps Vibe's own providers."
+	}
+	return "; --allow-opencode-provider keeps opencode's own models, its free ones included."
 }
 
 // freshEnrollPolicy is what a machine with no policy gets from `enroll` with
@@ -1394,12 +1546,15 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	if given("workspace-root") && (opts.set == nil || len(opts.workspaceRoots) > 0) {
 		pol.WorkspaceRoots = opts.workspaceRoots
 	}
-	if given("allow-free-models") && (opts.set == nil || opts.allowFreeModels) {
-		pol.AllowFreeModels = opts.allowFreeModels
-	}
+	// The option is gone. A computer paired with it keeps it until it is enrolled again.
+	pol.AllowFreeModels = false
 	// Rebuilt from the flag on every enroll, exactly as opencode rebuilds its opencode.json
 	// (enabled_providers) from it: a re-enroll without --allow-opencode-provider turns it off.
-	pol.AllowEngineProviders = opts.allowOpencodeProviders
+	kept := opts.allowOpencodeProviders
+	pol.AllowEngineProviders = &kept
+	if given("no-vibe-search") {
+		pol.NoVibeSearch = opts.noVibeSearch
+	}
 	if given("no-files") && opts.noFiles {
 		pol.Files = policy.FilesOff
 	}

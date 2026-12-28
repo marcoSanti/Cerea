@@ -10,6 +10,7 @@
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";
+import { ownProjectChats } from "#lib/server/conversationProject.ts";
 import { collections } from "#lib/server/database.ts";
 import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
 
@@ -19,8 +20,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	const access = await projectAccess(params.id as string, locals.user._id, principals);
 	if (!access) error(404, "No such project.");
 
-	// Archived chats are in no project; the filter keeps one moved in by hand out of sight too.
-	const own = { projectId: access.project._id, userId: locals.user._id, archivedAt: null };
+	const own = ownProjectChats(access.project._id, locals.user);
 	const [conversations, totalCount] = await Promise.all([
 		collections.conversations
 			.find(own)

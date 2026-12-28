@@ -1,4 +1,7 @@
+import type { MessageFile } from "./Message";
 import type { ObjectId } from "mongodb";
+
+import type { OwnerKey } from "./OwnerKey.ts";
 
 /**
  * The file registry and the transfer tickets (ADR 0152, step 1).
@@ -23,7 +26,7 @@ export function scopeKey(scope: FileScope): string {
  */
 export interface FileScopeUsage {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	scopeKey: string;
 	copies: number;
@@ -38,7 +41,7 @@ export interface FileScopeUsage {
  */
 export interface AgentScopeMissing {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	scopeKey: string;
 	/** When the machine's `session.list` was first found not to hold the session; the row is deleted when it is listed again. */
@@ -116,7 +119,7 @@ export type FileProvenance =
 export interface RegisteredFile {
 	_id: ObjectId;
 	/** The owner. Blobs are never shared between owners. */
-	userId: ObjectId;
+	userId: OwnerKey;
 	scope: FileScope;
 	scopeKey: string;
 	/** The file's path inside its scope (workspace-relative for an agent session), "/"-separated. */
@@ -141,7 +144,7 @@ export interface TransferTicket {
 	_id: ObjectId;
 	/** sha256 of the secret, hex. The secret is never stored and never logged. */
 	tokenHash: string;
-	userId: ObjectId;
+	userId: OwnerKey;
 	direction: TransferDirection;
 	/** The machine the ticket was minted for, when one is involved. */
 	deviceId?: string;
@@ -166,6 +169,53 @@ export interface TransferTicket {
 		claimedSha256?: string;
 		/** Set at completion: what Cerea computed over the bytes it stored. */
 		sha256?: string;
+		/** Why the bytes were refused, so that every finalizer answers the same. */
+		failure?: "digest" | "size";
+	};
+	/** Set on a user's own upload (`uploads/userUploads.ts`): no ticket secret was given out. */
+	userUpload?: UserUpload;
+}
+
+export interface UserUpload {
+	name: string;
+	/** What the client said the file is; `mime` is what its bytes are. */
+	declaredType: string;
+	/** `Upload-Metadata` as sent, which tus gives back. */
+	metadata: string;
+	/** The app sign-in that made it: the upload ends with it. */
+	appSignInId?: string;
+	/** A waiting message holds it (ADR 0172): it does not expire or make room meanwhile. */
+	keptFor?: string;
+	/** Uploads of one message, as the web names them. */
+	batch?: string;
+	/** When it, or one of its batch, was made or last took bytes. */
+	activeAt?: Date;
+	/**
+	 * `code_output`: a file a code run made, of any type, taken only by a code run. `recording`:
+	 * audio or video to transcribe, which no message takes. Absent: for a message.
+	 */
+	purpose?: "code_output" | "recording" | "knowledge";
+	/** Set once the finished bytes passed the checks. */
+	mime?: string;
+	/** The request checking the finished bytes, so that only one does. */
+	checkingAt?: Date;
+	checkingBy?: string;
+	error?: { code: "unsupported_file_type" | "file_too_large" | "internal"; detail: string };
+	/** The one message the upload went to. `file` is set once it has become that message's file. */
+	claim?: {
+		/** The chat message's id; for a coding-agent session, its own id and the message's. */
+		messageId: string;
+		/** The conversation; for a coding-agent session, the computer. */
+		conversationId: ObjectId;
+		/** The call turning it into the file. */
+		token: string;
+		/** The calls that use the claim. It is given up when the last of them gives it back. */
+		holders: string[];
+		/** Last sign of life. Unconfirmed, the claim lapses two minutes after it. */
+		at: Date;
+		file?: MessageFile;
+		/** Set once the message is stored: the upload is used for good. */
+		sentAt?: Date;
 	};
 }
 
@@ -173,7 +223,7 @@ export interface TransferTicket {
 export interface TransferChunk {
 	_id: ObjectId;
 	uploadId: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	/** Offset of the first byte in the upload. */
 	start: number;
 	data: import("mongodb").Binary;

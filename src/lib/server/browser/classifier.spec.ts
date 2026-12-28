@@ -13,6 +13,7 @@ import {
 	siteOf,
 	type ActionClass,
 	type CommitReason,
+	isCounterPair,
 } from "./classifier";
 
 const el = (over: Partial<SnapshotElement> & { ref?: string }): SnapshotElement => ({
@@ -739,23 +740,19 @@ const rows: Row[] = [
 	// M5: the name of every target, whatever its role; wider verbs
 	...[
 		"Save",
-		"Apply",
-		"Accept all",
 		"Approve",
-		"Share",
-		"Reply",
 		"Upload",
 		"Cancel subscription",
+		"Cancel my account",
+		"Cancel booking",
+		"Cancella",
 		"Unsubscribe",
 		"Deactivate account",
 		"Salva",
-		"Applica",
-		"Accetta",
 		"Approva",
-		"Condividi",
-		"Rispondi",
 		"Carica",
-		"Annulla",
+		"Annulla l'abbonamento",
+		"Annullare prenotazione",
 		"Disiscriviti",
 		"Disattiva",
 	].map((name): Row => ({
@@ -1153,14 +1150,15 @@ describe("H1: key normalisation", () => {
 });
 
 describe("M7: strings from the page in a sentence", () => {
-	it("quotes a name with JSON.stringify and cannot break out of the quotes", () => {
-		expect(quoted('He said "hi"', 80)).toBe('"He said \\"hi\\""');
+	it("quotes a name in one pair of quotes and cannot break out of the quotes", () => {
+		expect(quoted('He said "hi"', 80)).toBe("\"He said 'hi'\"");
+		expect(quoted("a\u202eb\u0007 \u201cc\u201d", 80)).toBe("\"ab 'c'\"");
 		expect(
 			describeAction(
 				{ type: "click", ref: "e1" },
 				{ element: el({ name: 'Pay" on evil.test; Click "x' }), currentUrl: SHOP }
 			)
-		).toBe('Click "Pay\\" on evil.test; Click \\"x" on shop.example.com');
+		).toBe(`Click "Pay' on evil.test; Click 'x" on shop.example.com`);
 	});
 	it("removes fence tags in every spelling, and newlines", () => {
 		const sentence = describeAction(
@@ -1478,5 +1476,152 @@ describe("upload (a file leaving the conversation for a website)", () => {
 				attach: { name: "a", size: 1, sha256: "nothex" },
 			}).success
 		).toBe(false);
+	});
+});
+
+describe("fewer cards: Cancel and Apply (ADR 0131, amended)", () => {
+	const at = "https://example.com/page";
+	const quiet = [
+		"Cancel",
+		"Apply",
+		"Apply filters",
+		"Cancel all",
+		"Annulla",
+		"Annullare",
+		"Applica",
+		"Applicare",
+	];
+
+	it.each(quiet)("a plain button named %s does not ask", (name) => {
+		const element = el({ name });
+		expect(classifyAction({ type: "click", ref: "e1" }, { element, currentUrl: at })).toEqual({
+			class: "read",
+		});
+	});
+
+	it.each(quiet)("a POST form submit named %s still asks, as a submit", (name) => {
+		const element = el({ name, submits: true, form: "f1", formMethod: "post" });
+		expect(classifyAction({ type: "click", ref: "e1" }, { element, currentUrl: at })).toEqual({
+			class: "commit",
+			reason: "submit",
+		});
+	});
+
+	it.each(quiet)("a GET form submit named %s asks: a GET form can act too", (name) => {
+		const element = el({
+			name,
+			submits: true,
+			form: "f1",
+			formMethod: "get",
+			formExplicitGet: true,
+		});
+		expect(classifyAction({ type: "click", ref: "e1" }, { element, currentUrl: at })).toEqual({
+			class: "commit",
+			reason: "submit",
+		});
+	});
+
+	it.each([
+		"Cancel subscription",
+		"Cancel membership",
+		"Cancel your plan",
+		"Cancel reservation",
+		"Cancel appointment",
+		"Annulla ordine",
+		"Annulla l'iscrizione",
+		"Annulla appuntamento",
+		"Delete",
+		"Send",
+		"Publish",
+	])("%s still asks", (name) => {
+		expect(nameMeansCommit(name)).toBe(true);
+	});
+});
+
+describe("Post, Share, Reply and Accept ask by name", () => {
+	const at = "https://example.com/page";
+	const named = [
+		"Post",
+		"Share",
+		"Reply",
+		"Accept",
+		"Accept all",
+		"Accetta",
+		"Accettare",
+		"Condividi",
+		"Condividere",
+		"Rispondi",
+		"Rispondere",
+	];
+	const click = (element: SnapshotElement) =>
+		classifyAction({ type: "click", ref: "e1" }, { element, currentUrl: at });
+	const asks = { class: "commit", reason: "verb" };
+
+	it.each(named)("a plain button named %s outside any form asks", (name) => {
+		expect(click(el({ name }))).toEqual(asks);
+	});
+
+	it.each(named)("a type=button named %s inside a form asks", (name) => {
+		expect(click(el({ name, form: "f1", formMethod: "post", submits: false }))).toEqual(asks);
+	});
+
+	it.each(named)("a form submit named %s asks as a submit, POST or GET", (name) => {
+		for (const formMethod of ["post", "get"] as const) {
+			const element = el({ name, submits: true, form: "f1", formMethod });
+			expect(click(element)).toEqual({ class: "commit", reason: "submit" });
+		}
+	});
+});
+
+describe("phrases that only look like a commit", () => {
+	it.each([
+		"Carica altri risultati",
+		"Carica di più",
+		"Attiva/disattiva la sottosezione Storia",
+		"Ordina per prezzo",
+		"Ordina per: Consigliati",
+		"Ordina per prezzo crescente / Ordina per prezzo",
+	])("%s is not one", (name) => expect(nameMeansCommit(name)).toBe(false));
+	it.each([
+		"Carica",
+		"Carica file",
+		"Disattiva account",
+		"Ordina",
+		"Ordina per domani",
+		"Ordina per 2 persone",
+		"Carica altri e invia",
+		"Carica altri 50 €",
+		"Carica ancora 20 euro",
+		"Carica altri file",
+		"Ordina per: 2 persone, 40 €",
+		"Ordina per: ritiro in negozio",
+		"Ordina per data e ora scelte",
+		"Attiva/disattiva abbonamento",
+		"Attiva/disattiva carta",
+		"Carica altro credito",
+		"Carica altri PDF",
+		"Ordina per data, 2 persone, 40 €",
+	])("%s still is", (name) => expect(nameMeansCommit(name)).toBe(true));
+	it("pairs the two halves of a counter, and nothing else", () => {
+		expect(isCounterPair("Remove adult", "Add adult")).toBe(true);
+		expect(
+			isCounterPair("Rimuovi bambino dai 2 agli 11 anni", "Aggiungi bambino dai 2 agli 11 anni")
+		).toBe(true);
+		expect(isCounterPair("Remove adult", "Add child")).toBe(false);
+		expect(isCounterPair("Delete adult", "Add adult")).toBe(false);
+		expect(isCounterPair("Remove", "Add")).toBe(false);
+		for (const thing of [
+			"member",
+			"utente",
+			"admin",
+			"item",
+			"payment method",
+			"student account",
+			"guest access",
+		]) {
+			expect(isCounterPair(`Remove ${thing}`, `Add ${thing}`)).toBe(false);
+		}
+		expect(isCounterPair("Remove payment", "Add payment and pay")).toBe(false);
+		expect(isCounterPair("Remove and confirm", "Add and confirm")).toBe(false);
 	});
 });

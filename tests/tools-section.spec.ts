@@ -1,8 +1,8 @@
 /**
- * Tools, through the real app against the mock gateway: one sidebar entry, three sections (Schedules,
- * Document extraction, Transcription), each its own address; on a phone the sections are one switcher.
+ * Tools, through the real app against the mock gateway: one sidebar entry, four sections (Schedules,
+ * Document extraction, Transcription, Speech), each its own address; walked through as Resources is: a list on a phone, a menu on the left on a wide screen.
  * A recording and a document go through the standalone tools to the mock's `/v1/audio/transcriptions`
- * and `/v1/ocr` as the signed-in user, and the old `/schedules` addresses redirect with their query.
+ * and `/v1/ocr` as the signed-in user, text goes to `/v1/audio/speech` and back as audio, and the old `/schedules` addresses redirect with their query.
  *
  * Signed in with a seeded session that carries a gateway token, as `composer-audio.spec` does: a
  * session-only visitor has no credential to call the gateway with.
@@ -56,8 +56,10 @@ function wav(): Buffer {
 	return Buffer.concat([header, data]);
 }
 
-/** Tools has no composer to type into (what `waitForHydration` does), so wait for the page to settle. */
-const hydrated = (page: Page) => page.waitForLoadState("networkidle");
+/** Tools has no composer to type into (what `waitForHydration` does). Not "networkidle": the
+ * event stream stays open. */
+const hydrated = (page: Page) =>
+	page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
 
 async function horizontalOverflow(page: Page): Promise<string[]> {
 	return page.evaluate(() =>
@@ -71,7 +73,7 @@ async function horizontalOverflow(page: Page): Promise<string[]> {
 	);
 }
 
-test("@smoke Tools on a phone: switch between Schedules, Transcription and Document extraction", async ({
+test("@smoke Tools on a phone: the list, Schedules, Transcription and Document extraction", async ({
 	page,
 	db,
 	session,
@@ -82,15 +84,43 @@ test("@smoke Tools on a phone: switch between Schedules, Transcription and Docum
 	await page.goto(`${E2E_APP_BASE}/tools`);
 	await hydrated(page);
 
-	// A bare /tools opens Schedules, the first section.
-	await expect(page).toHaveURL(/\/tools\/schedules$/);
-	await expect(page.getByRole("heading", { name: "Tools", level: 1 })).toBeVisible();
-	const switcher = page.getByRole("button", { name: /Tools sections: Schedules/ });
-	await expect(switcher).toBeVisible();
+	// A bare /tools is the list, with the way back to the chat.
+	const list = page.getByRole("heading", { name: "Tools", level: 1 });
+	const up = page.getByTestId("settings-up");
+	await expect(list).toBeVisible();
+	await expect(page.getByRole("link", { name: "Back to chat" })).toBeVisible();
 	expect(await horizontalOverflow(page)).toEqual([]);
 
-	// The switcher lists the three sections; pick Transcription.
-	await switcher.click();
+	// An item of Schedules is one level more: the arrow and Back go up one at a time.
+	await page.getByRole("link", { name: "Schedules" }).click();
+	await expect(page).toHaveURL(/\/tools\/schedules$/);
+	const schedules = page.getByRole("heading", { name: "Schedules", level: 1 });
+	const editor = page.getByRole("heading", { name: "New schedule", level: 1 });
+	await expect(schedules).toBeVisible();
+	await page.getByTestId("new-schedule").click();
+	await expect(editor).toBeVisible();
+	expect(await horizontalOverflow(page)).toEqual([]);
+	await up.click();
+	await expect(schedules).toBeVisible();
+	await page.goForward();
+	await expect(editor).toBeVisible();
+	await page.goBack();
+	await expect(schedules).toBeVisible();
+	// Typed text is not dropped without asking.
+	await page.getByTestId("new-schedule").click();
+	await page.getByLabel("Name", { exact: true }).fill("Morning news");
+	await up.click();
+	await expect(page.getByRole("heading", { name: "Leave without saving?" })).toBeVisible();
+	await page.getByRole("button", { name: "Discard" }).click();
+	await expect(schedules).toBeVisible();
+	await up.click();
+	await expect(list).toBeVisible();
+	// Going up went back, it did not add to the history: Schedules is still the next entry.
+	await page.goForward();
+	await expect(schedules).toBeVisible();
+	await up.click();
+	await expect(list).toBeVisible();
+
 	await page.getByRole("link", { name: "Transcription" }).click();
 	await expect(page).toHaveURL(/\/tools\/transcription$/);
 	await expect(page.getByText(/Up to 25 MB per file/)).toBeVisible();
@@ -141,8 +171,8 @@ test("@smoke Tools on a phone: switch between Schedules, Transcription and Docum
 	await expect(page.getByTestId("transcription-recent-empty")).toBeVisible();
 	await expect(page.getByTestId("transcription-result")).toHaveCount(0);
 
-	// Document extraction: the same switcher, a PDF through the mock reader.
-	await page.getByRole("button", { name: /Tools sections: Transcription/ }).click();
+	// Document extraction: up to the list, then a PDF through the mock reader.
+	await up.click();
 	await page.getByRole("link", { name: "Document extraction" }).click();
 	await expect(page).toHaveURL(/\/tools\/extraction$/);
 	await expect(page.getByText(/Up to 30 MB per file/)).toBeVisible();
@@ -193,20 +223,60 @@ test("the sidebar has one Tools row and the old /schedules addresses redirect wi
 	expect(res.headers()["location"]).toMatch(/\/tools\/schedules\?new=1$/);
 });
 
-test("desktop: the sections are a tab row, each its own address", async ({ page, db, session }) => {
+test("desktop: /tools opens the first section beside the menu, each section its own address", async ({
+	page,
+	db,
+	session,
+}) => {
 	await signIn(db, session.sessionId);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto(`${E2E_APP_BASE}/tools/transcription`);
+	await page.goto(`${E2E_APP_BASE}/tools`);
 	await hydrated(page);
-	const tabs = page.getByTestId("tools-tabs");
-	await expect(tabs.getByRole("link", { name: "Transcription" })).toHaveAttribute(
-		"aria-current",
-		"page"
-	);
-	await tabs.getByRole("link", { name: "Schedules" }).click();
 	await expect(page).toHaveURL(/\/tools\/schedules$/);
-	await expect(tabs.getByRole("link", { name: "Schedules" })).toHaveAttribute(
+	const menu = page.getByTestId("settings-menu");
+	await menu.getByRole("link", { name: "Transcription" }).click();
+	await expect(page).toHaveURL(/\/tools\/transcription$/);
+	await expect(menu.getByRole("link", { name: "Transcription" })).toHaveAttribute(
 		"aria-current",
 		"page"
 	);
+	await menu.getByRole("link", { name: "Schedules" }).click();
+	await expect(page).toHaveURL(/\/tools\/schedules$/);
+	await expect(menu.getByRole("link", { name: "Schedules" })).toHaveAttribute(
+		"aria-current",
+		"page"
+	);
+});
+
+test("Speech: a voice from the model's list, then play and download the audio", async ({
+	page,
+	db,
+	session,
+	mockOpenAI,
+}) => {
+	await signIn(db, session.sessionId);
+	await page.goto(`${E2E_APP_BASE}/tools/speech`);
+	await hydrated(page);
+
+	// The model's own default is preselected.
+	await expect(page.getByLabel("Voice", { exact: true })).toHaveValue("bass");
+	await page.getByLabel("Text to speak").fill("Good morning.");
+	await page.getByTestId("speech-submit").click();
+
+	const player = page.getByLabel("Audio of your text");
+	await expect(player).toBeVisible();
+	// The player really decodes it: half a second of audio.
+	await expect.poll(() => player.evaluate((el: HTMLAudioElement) => el.duration)).toBeCloseTo(0.5);
+	const download = page.waitForEvent("download");
+	await page.getByTestId("speech-download").click();
+	expect((await download).suggestedFilename()).toBe("speech.wav");
+
+	const calls = (await mockOpenAI.requests()).filter((r) => r.path === "/v1/audio/speech");
+	expect(calls).toHaveLength(1);
+	expect(calls[0].body).toMatchObject({
+		model: "mock-speech",
+		voice: "bass",
+		input: "Good morning.",
+		authorization: "Bearer e2e-tooler-token",
+	});
 });

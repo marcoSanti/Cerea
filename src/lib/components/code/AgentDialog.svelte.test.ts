@@ -105,6 +105,16 @@ describe("AgentDialog new session", () => {
 		expect(api.setPermissionMode).toHaveBeenCalledWith("d1", "a1", "ask", { auto: true });
 	});
 
+	it("sets Plan as the session's step, not only its agent", async () => {
+		const onCreated = vi.fn();
+		const screen = await mount(onCreated);
+		await screen.getByRole("button", { name: "Plan", exact: true }).click();
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
+		expect(api.createAgent.mock.calls[0][1]).toMatchObject({ posture: "plan" });
+		expect(api.setPermissionMode).toHaveBeenCalledWith("d1", "a1", "deny", { auto: false });
+	});
+
 	it("preselects Begin in and Model from the user's defaults, and they can still be changed", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
@@ -143,6 +153,23 @@ describe("AgentDialog new session", () => {
 		expect(api.setAgentModel).not.toHaveBeenCalled();
 	});
 
+	it("preselects the computer's id for a default saved as the gateway's bare id", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: false,
+			perClass: {},
+			sessionStart: { step: "ask", modelId: "beta" },
+		});
+		api.listProviderModels.mockResolvedValue({
+			models: [
+				{ id: "pystino/alpha", label: "Alpha", isDefault: true },
+				{ id: "pystino/beta", label: "Beta" },
+			],
+		});
+		const screen = await mount();
+		await expect.element(screen.getByTestId("agent-model")).toHaveValue("pystino/beta");
+		expect(screen.getByTestId("agent-model-note").elements()).toHaveLength(0);
+	});
+
 	it("says so when the default model is not on this computer, and uses its own", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
@@ -158,5 +185,23 @@ describe("AgentDialog new session", () => {
 		await expect
 			.element(screen.getByRole("button", { name: "Plan", exact: true }))
 			.toHaveAttribute("aria-pressed", "true");
+	});
+});
+
+describe("AgentDialog refused create", () => {
+	it("keeps the reason on screen until the user tries again", async () => {
+		api.listProviders.mockResolvedValue({ providers: [{ id: "opencode", available: true }] });
+		api.createAgent.mockReset();
+		api.createAgent.mockRejectedValueOnce(new Error("The computer refused it."));
+		api.createAgent.mockReturnValue(new Promise(() => {}));
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await expect.element(screen.getByText("The computer refused it.")).toBeVisible();
+		await screen.getByRole("button", { name: "Ask", exact: true }).click();
+		await expect.element(screen.getByText("The computer refused it.")).toBeVisible();
+		await screen.getByRole("button", { name: "Start session" }).click();
+		await vi.waitFor(() =>
+			expect(screen.getByText("The computer refused it.").elements()).toHaveLength(0)
+		);
 	});
 });

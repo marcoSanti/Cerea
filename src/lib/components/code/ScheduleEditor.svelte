@@ -14,6 +14,7 @@
 	schedule then fails to save so a retry does not make a second one.
 -->
 <script lang="ts">
+	import { findOfferedModel } from "#lib/utils/activeModel.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
@@ -21,6 +22,7 @@
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { getScheduleGrant, type ScheduleGrantStatus } from "#lib/scheduleGrantApi.ts";
 	import ScheduleCreatedBy from "./ScheduleCreatedBy.svelte";
+	import FolderPathInput from "./FolderPathInput.svelte";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideClock from "~icons/lucide/clock";
 	import {
@@ -32,16 +34,15 @@
 		listWorkspaceAgents,
 		listWorkspaces,
 		previewRecurrence,
-		suggestWorkspaceDirectories,
 		updateSchedule,
 		type Recurrence,
 		type ScheduleView,
 		getAutoApproval,
 	} from "#lib/codeApi.ts";
+	import { hasCustomAgents, inUnusualMode, usualMode } from "#lib/utils/engineModes.ts";
 	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 	import type {
 		CodeAgentSession,
-		CodeDirectory,
 		CodeProviderMode,
 		CodeProviderModel,
 		CodeWorkspace,
@@ -65,9 +66,18 @@
 		kind?: "agent" | "chat";
 		onsaved: (schedule: ScheduleView) => void;
 		oncancel: () => void;
+		/** Something was typed or chosen and is not saved. */
+		dirty?: boolean;
 	}
 
-	let { editing, prefill, kind: fixedKind, onsaved, oncancel }: Props = $props();
+	let {
+		editing,
+		prefill,
+		kind: fixedKind,
+		onsaved,
+		oncancel,
+		dirty = $bindable(false),
+	}: Props = $props();
 
 	const NEW = "__new__";
 	type Target = {
@@ -147,7 +157,8 @@
 	let sessionDefaults = $state<{ step: string; modelId: string | null } | null>(null);
 	function applyModelDefault() {
 		const wanted = sessionDefaults?.modelId;
-		if (!editing && !modelId && wanted && models.some((x) => x.id === wanted)) modelId = wanted;
+		if (editing || modelId || !wanted) return;
+		modelId = findOfferedModel(models, wanted)?.id ?? "";
 	}
 	let enabled = $state(untrack(() => editing?.enabled) ?? true);
 	let stopAfter = $state(
@@ -177,8 +188,6 @@
 	// A workspace to create on save.
 	let newPath = $state("");
 	let newTitle = $state("");
-	let suggestions = $state<CodeDirectory[]>([]);
-	let suggestTimer: ReturnType<typeof setTimeout> | undefined;
 
 	let preview = $state<{ ok: true; next: Date[] } | { ok: false; error: string } | null>(null);
 	let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -191,6 +200,16 @@
 	const makingWorkspace = $derived(workspaceChoice === NEW);
 	const knownWorkspace = $derived(workspaces.find((w) => w.id === workspaceChoice));
 	const timezones = allTimezones();
+	/** The mode choice is for opencode's agents. Elsewhere it shows only for a stored mode that is
+	 * not the usual one, or a Plan mode the chosen step does not say. */
+	const engine = $derived(
+		device?.backends?.find((b) => b.id === provider)?.id ?? device?.backends?.[0]?.id
+	);
+	const showMode = $derived(
+		!engine ||
+			hasCustomAgents(engine) ||
+			(modeId === "plan" ? permissionMode !== "deny" : inUnusualMode(engine, modeId, modes))
+	);
 	const recurrence = $derived<Recurrence>(
 		preset === "hours"
 			? { type: "hours", every: Math.trunc(Number(hoursEvery)) }
@@ -229,7 +248,13 @@
 			modes = modeList.modes;
 			models = modelList.models;
 			applyModelDefault();
-			if (!modeId) modeId = modes.find((x) => x.id === "plan")?.id ?? modes[0]?.id ?? "";
+			if (!modeId) {
+				// Another engine's modes are its permission settings: its usual one, so the step below
+				// decides what a run may do ("build" is the word for a list without it).
+				const wanted = hasCustomAgents(provider) ? "plan" : usualMode(provider);
+				const fallback = hasCustomAgents(provider) ? (modes[0]?.id ?? "") : "build";
+				modeId = modes.find((x) => x.id === wanted)?.id ?? fallback;
+			}
 		} catch (err) {
 			machineNote = err instanceof Error ? err.message : m["code.schedule_editor.could_not_read"]();
 		} finally {
@@ -324,22 +349,6 @@
 		sessionChoice = NEW;
 	}
 
-	function scheduleSuggest(prefix: string) {
-		clearTimeout(suggestTimer);
-		if (!prefix.trim() || !online) {
-			suggestions = [];
-			return;
-		}
-		suggestTimer = setTimeout(async () => {
-			try {
-				const { directories } = await suggestWorkspaceDirectories(deviceId, prefix);
-				suggestions = newPath === prefix ? directories : suggestions;
-			} catch {
-				suggestions = [];
-			}
-		}, 250);
-	}
-
 	const sessionTitle = (id: string) => sessions.find((x) => x.id === id)?.title;
 
 	async function save() {
@@ -394,7 +403,7 @@
 					target,
 				};
 				const saved = editing
-					? await updateSchedule(editing.id, input)
+					? await updateSchedule(editing.id, { ...input, kind: "chat" })
 					: await createSchedule({ ...input, kind: "chat" });
 				onsaved(saved.schedule);
 				return;
@@ -413,12 +422,16 @@
 				workspaceChoice = workspace.id;
 			}
 			const existing = sessionChoice !== NEW && !makingWorkspace;
+			// Picked while the computer could not be asked: no mode would mean Plan, which on an
+			// engine without custom agents would overrule the step chosen here.
+			const moved = !editing || deviceId !== stored.deviceId;
+			const mode = modeId || (moved && engine && !hasCustomAgents(engine) ? "build" : "");
 			const target = {
 				deviceId,
 				workspaceId,
 				sessionMode: existing ? "existing" : "new",
 				...(existing ? { sessionId: sessionChoice } : {}),
-				...(modeId ? { modeId } : {}),
+				...(mode ? { modeId: mode } : {}),
 				...(modelId ? { modelId } : {}),
 				permissionMode,
 				labels: {
@@ -435,7 +448,9 @@
 				maxOccurrences: capRaw === "" ? null : Number(capRaw),
 				target,
 			};
-			const saved = editing ? await updateSchedule(editing.id, input) : await createSchedule(input);
+			const saved = editing
+				? await updateSchedule(editing.id, { ...input, kind: "agent" })
+				: await createSchedule(input);
 			onsaved(saved.schedule);
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["code.schedule_editor.could_not_save"]();
@@ -445,340 +460,308 @@
 	}
 </script>
 
-<div class="pointer-events-auto scrollbar-custom min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-	<div class={s.EMBEDDED} data-testid="schedule-editor">
-		<form
-			class="p-4 sm:p-6"
-			onsubmit={(e) => {
-				e.preventDefault();
-				void save();
-			}}
-		>
-			<div class={s.HEADER}>
-				<h2 class={s.TITLE}>
-					{editing ? m["code.schedule_editor.title_edit"]() : m["code.schedule_editor.title_new"]()}
-				</h2>
-				<p class={s.SUBTITLE} data-testid="schedule-subtitle">
-					{kind === "chat"
-						? m["code.schedule_editor.subtitle_chat"]()
-						: m["code.schedule_editor.subtitle"]()}
+<div class={s.EMBEDDED} data-testid="schedule-editor">
+	<form
+		class={s.PANEL}
+		oninput={() => (dirty = true)}
+		onsubmit={(e) => {
+			e.preventDefault();
+			void save();
+		}}
+	>
+		<div class={s.HEADER}>
+			<p class={s.SUBTITLE} data-testid="schedule-subtitle">
+				{kind === "chat"
+					? m["code.schedule_editor.subtitle_chat"]()
+					: m["code.schedule_editor.subtitle"]()}
+			</p>
+			<ScheduleCreatedBy createdBy={editing?.createdBy} class="mt-2" />
+		</div>
+
+		{#if failure}
+			<div class="{s.ERROR} mb-4" role="alert">
+				<p class="flex items-center gap-1.5 font-medium">
+					<LucideTriangleAlert class="size-4 shrink-0" />
+					{m["code.schedule_editor.save_failed"]()}
 				</p>
-				<ScheduleCreatedBy createdBy={editing?.createdBy} class="mt-2" />
+				<p class="mt-1 break-words">{failure}</p>
 			</div>
+		{/if}
 
-			{#if failure}
-				<div class="{s.ERROR} mb-4" role="alert">
-					<p class="flex items-center gap-1.5 font-medium">
-						<LucideTriangleAlert class="size-4 shrink-0" />
-						{m["code.schedule_editor.save_failed"]()}
-					</p>
-					<p class="mt-1 break-words">{failure}</p>
-				</div>
-			{/if}
+		<label class={s.LABEL} for="sched-name">{m["code.schedule_editor.name"]()}</label>
+		<input
+			id="sched-name"
+			class={s.INPUT}
+			style="font-size: 16px;"
+			maxlength={80}
+			placeholder={m["code.schedule_editor.name_placeholder"]()}
+			bind:value={name}
+			disabled={busy}
+		/>
 
-			<label class={s.LABEL} for="sched-name">{m["code.schedule_editor.name"]()}</label>
-			<input
-				id="sched-name"
-				class={s.INPUT}
-				style="font-size: 16px;"
-				maxlength={80}
-				placeholder={m["code.schedule_editor.name_placeholder"]()}
-				bind:value={name}
-				disabled={busy}
-			/>
-
-			{#if !editing && !fixedKind && agentsAllowed}
-				<div class="mt-6" role="radiogroup" aria-label={m["code.schedule_editor.kind"]()}>
-					<span class={s.LABEL}>{m["code.schedule_editor.kind"]()}</span>
-					<div class="mt-1 flex flex-wrap gap-4 text-sm text-ink">
-						<label class="flex items-center gap-2">
-							<input
-								type="radio"
-								name="sched-kind"
-								value="chat"
-								bind:group={kind}
-								disabled={busy}
-								data-testid="kind-chat"
-							/>
-							{m["code.schedule_editor.kind_chat"]()}
-						</label>
-						<label class="flex items-center gap-2">
-							<input
-								type="radio"
-								name="sched-kind"
-								value="agent"
-								bind:group={kind}
-								disabled={busy}
-								data-testid="kind-agent"
-							/>
-							{m["code.schedule_editor.kind_agent"]()}
-						</label>
-					</div>
-				</div>
-			{/if}
-
-			{#if kind === "chat"}
-				<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.where"]()}</h3>
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-					<div class="min-w-0">
-						<label class={s.LABEL} for="sched-chat">{m["code.schedule_editor.chat"]()}</label>
-						<select
-							id="sched-chat"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							value={chatMode === "new"
-								? NEW_CHAT
-								: chatMode === "dedicated"
-									? DEDICATED_CHAT
-									: chatConversationId}
-							onchange={(e) => {
-								const value = e.currentTarget.value;
-								chatMode =
-									value === NEW_CHAT ? "new" : value === DEDICATED_CHAT ? "dedicated" : "continue";
-								if (value !== NEW_CHAT && value !== DEDICATED_CHAT) chatConversationId = value;
-							}}
+		{#if !editing && !fixedKind && agentsAllowed}
+			<div class="mt-6" role="radiogroup" aria-label={m["code.schedule_editor.kind"]()}>
+				<span class={s.LABEL}>{m["code.schedule_editor.kind"]()}</span>
+				<div class="mt-1 flex flex-wrap gap-4 text-sm text-ink">
+					<label class="flex items-center gap-2">
+						<input
+							type="radio"
+							name="sched-kind"
+							value="chat"
+							bind:group={kind}
 							disabled={busy}
-						>
-							<option value="" disabled>{m["code.schedule_editor.choose_chat"]()}</option>
-							<option value={NEW_CHAT}>{m["code.schedule_editor.mode_new"]()}</option>
-							<option value={DEDICATED_CHAT}>{m["code.schedule_editor.mode_dedicated"]()}</option>
-							{#each chatConversations as c (String(c.id))}
-								<option value={String(c.id)}>{c.title}</option>
-							{/each}
-							{#if chatMode === "continue" && chatConversationId && !chatConversations.some((c) => String(c.id) === chatConversationId)}
-								<option value={chatConversationId}>
-									{editing?.targetLabel.replace(/^[^›]*›\s*/, "") ?? chatConversationId}
-								</option>
-							{/if}
-						</select>
-					</div>
-					{#if chatMode !== "continue"}
-						<div class="min-w-0">
-							{#if templateChat}
-								<span class={s.LABEL}>{m["code.schedule_editor.model"]()}</span>
-								<p class="py-2 text-sm text-ink-muted">
-									{m["code.schedule_editor.same_as_chat"]({ title: templateChat.title })}
-								</p>
-							{:else}
-								<label class={s.LABEL} for="sched-model">{m["code.schedule_editor.model"]()}</label>
-								<select
-									id="sched-model"
-									class={s.INPUT}
-									style="font-size: 16px;"
-									bind:value={chatModel}
-									disabled={busy}
-								>
-									<option value="" disabled>{m["code.schedule_editor.choose_model"]()}</option>
-									{#each chatModels.filter((x) => !x.unlisted) as model (model.id)}
-										<option value={model.id}>{model.displayName ?? model.name ?? model.id}</option>
-									{/each}
-								</select>
-							{/if}
-						</div>
-					{/if}
-				</div>
-				<p class={s.HINT}>
-					{chatMode === "new"
-						? m["code.schedule_editor.mode_new_hint"]()
-						: chatMode === "dedicated"
-							? m["code.schedule_editor.mode_dedicated_hint"]()
-							: m["code.schedule_editor.mode_continue_hint"]()}
-				</p>
-
-				<div class="mt-4">
-					<span class={s.LABEL} id="sched-perm-label">{m["code.schedule_editor.permission"]()}</span
-					>
-					<div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="sched-perm-label">
-						{#each [["ask", m["code.permission_mode.ask"]()], ["allow", m["code.permission_mode.allow"]()]] as const as [value, label] (value)}
-							<button
-								type="button"
-								role="radio"
-								aria-checked={chatPermission === value}
-								class={chatPermission === value ? s.PRIMARY : s.SECONDARY}
-								onclick={() => (chatPermission = value)}
-								disabled={busy || (value === "allow" && approvalPolicy !== "always-allow")}
-								data-testid={`perm-${value}`}
-							>
-								{label}
-							</button>
-						{/each}
-					</div>
-					{#if chatPermission === "allow"}
-						<p class={s.HINT}>{m["code.schedule_editor.permission_allow_hint"]()}</p>
-					{:else}
-						<p class={s.HINT}>{m["code.schedule_editor.permission_ask_hint"]()}</p>
-					{/if}
-					{#if approvalPolicy !== "always-allow"}
-						<p class={s.HINT}>{m["code.schedule_editor.permission_allow_blocked"]()}</p>
-					{/if}
-				</div>
-				<p class={s.HINT} data-testid="chat-unattended-hint">
-					{m["code.schedule_editor.chat_unattended"]()}
-				</p>
-
-				{#if grant?.required && !grant.granted}
-					<div class="{s.NOTICE} mt-4" data-testid="grant-card">
-						<p class="font-medium">{m["code.schedule_editor.grant_title"]()}</p>
-						<p class="mt-1 text-xs">{m["code.schedule_editor.grant_text"]()}</p>
-						<a
-							href="{base}/login?next={encodeURIComponent(
-								`${page.url.pathname}${page.url.search}`
-							)}"
-							class="{s.PRIMARY} mt-3 inline-flex"
-							data-testid="grant-sign-in"
-						>
-							{m["code.schedule_editor.grant_sign_in"]()}
-						</a>
-					</div>
-				{/if}
-			{:else}
-				<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.where"]()}</h3>
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-					<div class="min-w-0">
-						<label class={s.LABEL} for="sched-device">{m["code.schedule_editor.machine"]()}</label>
-						<select
-							id="sched-device"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							bind:value={deviceId}
-							onchange={onDeviceChange}
+							data-testid="kind-chat"
+						/>
+						{m["code.schedule_editor.kind_chat"]()}
+					</label>
+					<label class="flex items-center gap-2">
+						<input
+							type="radio"
+							name="sched-kind"
+							value="agent"
+							bind:group={kind}
 							disabled={busy}
-						>
-							<option value="" disabled>{m["code.schedule_editor.choose_machine"]()}</option>
-							{#each pairedDevices as d (d.id)}
-								<option value={d.id}
-									>{m["code.schedule_editor.machine_option"]({
-										name: d.name,
-										state: d.online
-											? m["code.schedule_editor.online"]()
-											: m["code.schedule_editor.offline_state"](),
-									})}</option
-								>
-							{/each}
-						</select>
-					</div>
-					<div class="min-w-0">
-						<label class={s.LABEL} for="sched-workspace"
-							>{m["code.schedule_editor.workspace"]()}</label
-						>
-						<select
-							id="sched-workspace"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							bind:value={workspaceChoice}
-							onchange={onWorkspaceChange}
-							disabled={busy || !deviceId}
-						>
-							<option value="" disabled>
-								{loadingMachine
-									? m["code.schedule_editor.loading"]()
-									: m["code.schedule_editor.choose_workspace"]()}
-							</option>
-							{#each workspaces as w (w.id)}
-								<option value={w.id}>{w.name}</option>
-							{/each}
-							{#if workspaceChoice && workspaceChoice !== NEW && !knownWorkspace}
-								<option value={workspaceChoice}
-									>{stored.labels?.workspace ?? workspaceChoice}</option
-								>
-							{/if}
-							{#if online}
-								<option value={NEW}>{m["code.schedule_editor.new_workspace"]()}</option>
-							{/if}
-						</select>
-					</div>
+							data-testid="kind-agent"
+						/>
+						{m["code.schedule_editor.kind_agent"]()}
+					</label>
 				</div>
-				{#if machineNote}
-					<p class="{s.NOTICE} mt-3" data-testid="machine-offline-note">{machineNote}</p>
-				{/if}
+			</div>
+		{/if}
 
-				{#if makingWorkspace}
-					<div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="new-workspace">
-						<div class="relative min-w-0">
-							<label class={s.LABEL} for="sched-newpath"
-								>{m["code.schedule_editor.new_dir"]()}</label
-							>
-							<input
-								id="sched-newpath"
-								class={s.INPUT}
-								style="font-size: 16px;"
-								placeholder={m["code.schedule_editor.new_dir_placeholder"]()}
-								maxlength={1024}
-								autocomplete="off"
-								bind:value={newPath}
-								oninput={() => scheduleSuggest(newPath)}
-								disabled={busy}
-							/>
-							{#if suggestions.length > 0}
-								<div
-									role="listbox"
-									aria-label={m["code.schedule_editor.matching_dirs"]()}
-									class="absolute z-20 mt-1 scrollbar-custom max-h-48 w-full overflow-y-auto rounded-lg border border-line bg-surface py-1 text-sm shadow-lg"
-								>
-									{#each suggestions as dir (dir.path)}
-										<button
-											type="button"
-											role="option"
-											aria-selected="false"
-											class="block w-full truncate px-3 py-1.5 text-left text-ink hover:bg-sunken"
-											onpointerdown={(e) => {
-												e.preventDefault();
-												newPath = dir.path;
-												suggestions = [];
-											}}
-										>
-											{dir.path}
-										</button>
-									{/each}
-								</div>
-							{/if}
-						</div>
-						<div class="min-w-0">
-							<label class={s.LABEL} for="sched-newtitle"
-								>{m["code.schedule_editor.new_title"]()}</label
-							>
-							<input
-								id="sched-newtitle"
-								class={s.INPUT}
-								style="font-size: 16px;"
-								maxlength={120}
-								bind:value={newTitle}
-								disabled={busy}
-							/>
-						</div>
-						<p class="{s.HINT} sm:col-span-2">
-							{m["code.schedule_editor.new_hint"]()}
-						</p>
-					</div>
-				{/if}
-
-				<div class="mt-4 min-w-0">
-					<label class={s.LABEL} for="sched-session">{m["code.schedule_editor.session"]()}</label>
+		{#if kind === "chat"}
+			<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.where"]()}</h3>
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				<div class="min-w-0">
+					<label class={s.LABEL} for="sched-chat">{m["code.schedule_editor.chat"]()}</label>
 					<select
-						id="sched-session"
+						id="sched-chat"
 						class={s.INPUT}
 						style="font-size: 16px;"
-						bind:value={sessionChoice}
-						disabled={busy || makingWorkspace || !workspaceChoice}
+						value={chatMode === "new"
+							? NEW_CHAT
+							: chatMode === "dedicated"
+								? DEDICATED_CHAT
+								: chatConversationId}
+						onchange={(e) => {
+							const value = e.currentTarget.value;
+							chatMode =
+								value === NEW_CHAT ? "new" : value === DEDICATED_CHAT ? "dedicated" : "continue";
+							if (value !== NEW_CHAT && value !== DEDICATED_CHAT) chatConversationId = value;
+						}}
+						disabled={busy}
 					>
-						<option value={NEW}>{m["code.schedule_editor.session_new"]()}</option>
-						{#each sessions as session (session.id)}
-							<option value={session.id}>{session.title}</option>
+						<option value="" disabled>{m["code.schedule_editor.choose_chat"]()}</option>
+						<option value={NEW_CHAT}>{m["code.schedule_editor.mode_new"]()}</option>
+						<option value={DEDICATED_CHAT}>{m["code.schedule_editor.mode_dedicated"]()}</option>
+						{#each chatConversations as c (String(c.id))}
+							<option value={String(c.id)}>{c.title}</option>
 						{/each}
-						{#if sessionChoice !== NEW && !sessions.some((x) => x.id === sessionChoice)}
-							<option value={sessionChoice}>{stored.labels?.session ?? sessionChoice}</option>
+						{#if chatMode === "continue" && chatConversationId && !chatConversations.some((c) => String(c.id) === chatConversationId)}
+							<option value={chatConversationId}>
+								{editing?.targetLabel.replace(/^[^›]*›\s*/, "") ?? chatConversationId}
+							</option>
 						{/if}
 					</select>
-					<p class={s.HINT}>
-						{sessionChoice === NEW
-							? m["code.schedule_editor.session_new_hint"]()
-							: m["code.schedule_editor.session_existing_hint"]()}
+				</div>
+				{#if chatMode !== "continue"}
+					<div class="min-w-0">
+						{#if templateChat}
+							<span class={s.LABEL}>{m["code.schedule_editor.model"]()}</span>
+							<p class="py-2 text-sm text-ink-muted">
+								{m["code.schedule_editor.same_as_chat"]({ title: templateChat.title })}
+							</p>
+						{:else}
+							<label class={s.LABEL} for="sched-model">{m["code.schedule_editor.model"]()}</label>
+							<select
+								id="sched-model"
+								class={s.INPUT}
+								style="font-size: 16px;"
+								bind:value={chatModel}
+								disabled={busy}
+							>
+								<option value="" disabled>{m["code.schedule_editor.choose_model"]()}</option>
+								{#each chatModels.filter((x) => !x.unlisted) as model (model.id)}
+									<option value={model.id}>{model.displayName ?? model.name ?? model.id}</option>
+								{/each}
+							</select>
+						{/if}
+					</div>
+				{/if}
+			</div>
+			<p class={s.HINT}>
+				{chatMode === "new"
+					? m["code.schedule_editor.mode_new_hint"]()
+					: chatMode === "dedicated"
+						? m["code.schedule_editor.mode_dedicated_hint"]()
+						: m["code.schedule_editor.mode_continue_hint"]()}
+			</p>
+
+			<div class="mt-4">
+				<span class={s.LABEL} id="sched-perm-label">{m["code.schedule_editor.permission"]()}</span>
+				<div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="sched-perm-label">
+					{#each [["ask", m["code.permission_mode.ask"]()], ["allow", m["code.permission_mode.allow"]()]] as const as [value, label] (value)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={chatPermission === value}
+							class={chatPermission === value ? s.PRIMARY : s.SECONDARY}
+							onclick={() => (chatPermission = value)}
+							disabled={busy || (value === "allow" && approvalPolicy !== "always-allow")}
+							data-testid={`perm-${value}`}
+						>
+							{label}
+						</button>
+					{/each}
+				</div>
+				{#if chatPermission === "allow"}
+					<p class={s.HINT}>{m["code.schedule_editor.permission_allow_hint"]()}</p>
+				{:else}
+					<p class={s.HINT}>{m["code.schedule_editor.permission_ask_hint"]()}</p>
+				{/if}
+				{#if approvalPolicy !== "always-allow"}
+					<p class={s.HINT}>{m["code.schedule_editor.permission_allow_blocked"]()}</p>
+				{/if}
+			</div>
+			<p class={s.HINT} data-testid="chat-unattended-hint">
+				{m["code.schedule_editor.chat_unattended"]()}
+			</p>
+
+			{#if grant?.required && !grant.granted}
+				<div class="{s.NOTICE} mt-4" data-testid="grant-card">
+					<p class="font-medium">{m["code.schedule_editor.grant_title"]()}</p>
+					<p class="mt-1 text-xs">{m["code.schedule_editor.grant_text"]()}</p>
+					<a
+						href="{base}/login?next={encodeURIComponent(`${page.url.pathname}${page.url.search}`)}"
+						class="{s.PRIMARY} mt-3 inline-flex"
+						data-testid="grant-sign-in"
+					>
+						{m["code.schedule_editor.grant_sign_in"]()}
+					</a>
+				</div>
+			{/if}
+		{:else}
+			<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.where"]()}</h3>
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				<div class="min-w-0">
+					<label class={s.LABEL} for="sched-device">{m["code.schedule_editor.machine"]()}</label>
+					<select
+						id="sched-device"
+						class={s.INPUT}
+						style="font-size: 16px;"
+						bind:value={deviceId}
+						onchange={onDeviceChange}
+						disabled={busy}
+					>
+						<option value="" disabled>{m["code.schedule_editor.choose_machine"]()}</option>
+						{#each pairedDevices as d (d.id)}
+							<option value={d.id}
+								>{m["code.schedule_editor.machine_option"]({
+									name: d.name,
+									state: d.online
+										? m["code.schedule_editor.online"]()
+										: m["code.schedule_editor.offline_state"](),
+								})}</option
+							>
+						{/each}
+					</select>
+				</div>
+				<div class="min-w-0">
+					<label class={s.LABEL} for="sched-workspace"
+						>{m["code.schedule_editor.workspace"]()}</label
+					>
+					<select
+						id="sched-workspace"
+						class={s.INPUT}
+						style="font-size: 16px;"
+						bind:value={workspaceChoice}
+						onchange={onWorkspaceChange}
+						disabled={busy || !deviceId}
+					>
+						<option value="" disabled>
+							{loadingMachine
+								? m["code.schedule_editor.loading"]()
+								: m["code.schedule_editor.choose_workspace"]()}
+						</option>
+						{#each workspaces as w (w.id)}
+							<option value={w.id}>{w.name}</option>
+						{/each}
+						{#if workspaceChoice && workspaceChoice !== NEW && !knownWorkspace}
+							<option value={workspaceChoice}>{stored.labels?.workspace ?? workspaceChoice}</option>
+						{/if}
+						{#if online}
+							<option value={NEW}>{m["code.schedule_editor.new_workspace"]()}</option>
+						{/if}
+					</select>
+				</div>
+			</div>
+			{#if machineNote}
+				<p class="{s.NOTICE} mt-3" data-testid="machine-offline-note">{machineNote}</p>
+			{/if}
+
+			{#if makingWorkspace}
+				<div
+					class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end"
+					data-testid="new-workspace"
+				>
+					<div class="min-w-0">
+						<label class={s.LABEL} for="sched-newpath">{m["code.schedule_editor.new_dir"]()}</label>
+						<FolderPathInput
+							id="sched-newpath"
+							{deviceId}
+							available={online}
+							bind:value={newPath}
+							style="font-size: 16px;"
+							placeholder={m["code.schedule_editor.new_dir_placeholder"]()}
+							disabled={busy}
+						/>
+					</div>
+					<div class="min-w-0">
+						<label class={s.LABEL} for="sched-newtitle"
+							>{m["code.schedule_editor.new_title"]()}</label
+						>
+						<input
+							id="sched-newtitle"
+							class={s.INPUT}
+							style="font-size: 16px;"
+							maxlength={120}
+							bind:value={newTitle}
+							disabled={busy}
+						/>
+					</div>
+					<p class="{s.HINT} sm:col-span-2">
+						{m["code.schedule_editor.new_hint"]()}
 					</p>
 				</div>
+			{/if}
 
-				<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.how"]()}</h3>
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-					<div class="min-w-0">
+			<div class="mt-4 min-w-0">
+				<label class={s.LABEL} for="sched-session">{m["code.schedule_editor.session"]()}</label>
+				<select
+					id="sched-session"
+					class={s.INPUT}
+					style="font-size: 16px;"
+					bind:value={sessionChoice}
+					disabled={busy || makingWorkspace || !workspaceChoice}
+				>
+					<option value={NEW}>{m["code.schedule_editor.session_new"]()}</option>
+					{#each sessions as session (session.id)}
+						<option value={session.id}>{session.title}</option>
+					{/each}
+					{#if sessionChoice !== NEW && !sessions.some((x) => x.id === sessionChoice)}
+						<option value={sessionChoice}>{stored.labels?.session ?? sessionChoice}</option>
+					{/if}
+				</select>
+				<p class={s.HINT}>
+					{sessionChoice === NEW
+						? m["code.schedule_editor.session_new_hint"]()
+						: m["code.schedule_editor.session_existing_hint"]()}
+				</p>
+			</div>
+
+			<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.how"]()}</h3>
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				{#if showMode}<div class="min-w-0">
 						<label class={s.LABEL} for="sched-mode">{m["code.schedule_editor.mode"]()}</label>
 						<select
 							id="sched-mode"
@@ -795,222 +778,217 @@
 								<option value={modeId}>{modeId}</option>
 							{/if}
 						</select>
-					</div>
-					<div class="min-w-0">
-						<label class={s.LABEL} for="sched-model">{m["code.schedule_editor.model"]()}</label>
-						<select
-							id="sched-model"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							bind:value={modelId}
-							disabled={busy || !deviceId}
-						>
-							<option value="">{m["code.schedule_editor.model_default"]()}</option>
-							{#each models as model (model.id)}
-								<option value={model.id}>{model.label}</option>
-							{/each}
-							{#if modelId && !models.some((x) => x.id === modelId)}
-								<option value={modelId}>{modelId}</option>
-							{/if}
-						</select>
-					</div>
-				</div>
-
-				<div class="mt-4">
-					<span class={s.LABEL} id="sched-perm-label">{m["code.schedule_editor.permission"]()}</span
-					>
-					<div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="sched-perm-label">
-						{#each [["deny", m["code.permission_mode.plan"]()], ["ask", m["code.permission_mode.ask"]()], ["allow", thirdLabel]] as const as [value, label] (value)}
-							<button
-								type="button"
-								role="radio"
-								aria-checked={permissionMode === value}
-								class={permissionMode === value ? s.PRIMARY : s.SECONDARY}
-								onclick={() => (permissionMode = value)}
-								disabled={busy}
-							>
-								{label}
-							</button>
-						{/each}
-					</div>
-					{#if permissionMode === "ask"}
-						<p class="{s.NOTICE} mt-2" data-testid="ask-warning">
-							{m["code.schedule_editor.ask_warning"]()}
-						</p>
-					{:else if permissionMode === "allow"}
-						<p class={s.HINT}>{m["code.schedule_editor.allow_hint"]()}</p>
-					{:else}
-						<p class={s.HINT}>{m["code.schedule_editor.plan_hint"]()}</p>
-					{/if}
-				</div>
-			{/if}
-
-			<label class="{s.LABEL} mt-6" for="sched-prompt">{m["code.schedule_editor.prompt"]()}</label>
-			<textarea
-				id="sched-prompt"
-				class="{s.INPUT} min-h-28"
-				style="font-size: 16px;"
-				maxlength={8000}
-				placeholder={m["code.schedule_editor.prompt_placeholder"]()}
-				bind:value={prompt}
-				disabled={busy}
-			></textarea>
-
-			<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.when"]()}</h3>
-			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+					</div>{/if}
 				<div class="min-w-0">
-					<label class={s.LABEL} for="sched-preset">{m["code.schedule_editor.repeats"]()}</label>
+					<label class={s.LABEL} for="sched-model">{m["code.schedule_editor.model"]()}</label>
 					<select
-						id="sched-preset"
+						id="sched-model"
 						class={s.INPUT}
 						style="font-size: 16px;"
-						bind:value={preset}
-						disabled={busy}
+						bind:value={modelId}
+						disabled={busy || !deviceId}
 					>
-						<option value="hours">{m["code.schedule_editor.preset_hours"]()}</option>
-						<option value="daily">{m["code.schedule_editor.preset_daily"]()}</option>
-						<option value="weekdays">{m["code.schedule_editor.preset_weekdays"]()}</option>
-						<option value="weekly">{m["code.schedule_editor.preset_weekly"]()}</option>
-						<option value="cron">{m["code.schedule_editor.preset_cron"]()}</option>
+						<option value="">{m["code.schedule_editor.model_default"]()}</option>
+						{#each models as model (model.id)}
+							<option value={model.id}>{model.label}</option>
+						{/each}
+						{#if modelId && !models.some((x) => x.id === modelId)}
+							<option value={modelId}>{modelId}</option>
+						{/if}
 					</select>
 				</div>
-				<div class="min-w-0">
-					{#if preset === "hours"}
-						<label class={s.LABEL} for="sched-hours"
-							>{m["code.schedule_editor.every_hours"]()}</label
+			</div>
+
+			<div class="mt-4">
+				<span class={s.LABEL} id="sched-perm-label">{m["code.schedule_editor.permission"]()}</span>
+				<div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="sched-perm-label">
+					{#each [["deny", m["code.permission_mode.plan"]()], ["ask", m["code.permission_mode.ask"]()], ["allow", thirdLabel]] as const as [value, label] (value)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={permissionMode === value}
+							class={permissionMode === value ? s.PRIMARY : s.SECONDARY}
+							onclick={() => (permissionMode = value)}
+							disabled={busy}
 						>
-						<input
-							id="sched-hours"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							type="number"
-							min="1"
-							max="720"
-							step="1"
-							bind:value={hoursEvery}
-							disabled={busy}
-						/>
-					{:else if preset === "cron"}
-						<label class={s.LABEL} for="sched-cron">{m["code.schedule_editor.cron"]()}</label>
-						<input
-							id="sched-cron"
-							class="{s.INPUT} font-mono"
-							style="font-size: 16px;"
-							placeholder="0 9 * * 1-5"
-							spellcheck="false"
-							autocomplete="off"
-							bind:value={cronExpr}
-							disabled={busy}
-						/>
-					{:else}
-						<label class={s.LABEL} for="sched-at">{m["code.schedule_editor.at"]()}</label>
-						<input
-							id="sched-at"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							type="time"
-							bind:value={at}
-							disabled={busy}
-						/>
-					{/if}
+							{label}
+						</button>
+					{/each}
 				</div>
-				{#if preset === "weekly"}
-					<div class="min-w-0">
-						<label class={s.LABEL} for="sched-day">{m["code.schedule_editor.on"]()}</label>
-						<select
-							id="sched-day"
-							class={s.INPUT}
-							style="font-size: 16px;"
-							bind:value={weekday}
-							disabled={busy}
-						>
-							{#each weekdayNames() as day, index (day)}
-								<option value={index}>{day}</option>
-							{/each}
-						</select>
-					</div>
+				{#if permissionMode === "ask"}
+					<p class="{s.NOTICE} mt-2" data-testid="ask-warning">
+						{m["code.schedule_editor.ask_warning"]()}
+					</p>
+				{:else if permissionMode === "allow"}
+					<p class={s.HINT}>{m["code.schedule_editor.allow_hint"]()}</p>
+				{:else}
+					<p class={s.HINT}>{m["code.schedule_editor.plan_hint"]()}</p>
 				{/if}
-				<div class="min-w-0">
-					<label class={s.LABEL} for="sched-tz">{m["code.schedule_editor.timezone"]()}</label>
+			</div>
+		{/if}
+
+		<label class="{s.LABEL} mt-6" for="sched-prompt">{m["code.schedule_editor.prompt"]()}</label>
+		<textarea
+			id="sched-prompt"
+			class="{s.INPUT} min-h-28"
+			style="font-size: 16px;"
+			maxlength={8000}
+			placeholder={m["code.schedule_editor.prompt_placeholder"]()}
+			bind:value={prompt}
+			disabled={busy}
+		></textarea>
+
+		<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.when"]()}</h3>
+		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+			<div class="min-w-0">
+				<label class={s.LABEL} for="sched-preset">{m["code.schedule_editor.repeats"]()}</label>
+				<select
+					id="sched-preset"
+					class={s.INPUT}
+					style="font-size: 16px;"
+					bind:value={preset}
+					disabled={busy}
+				>
+					<option value="hours">{m["code.schedule_editor.preset_hours"]()}</option>
+					<option value="daily">{m["code.schedule_editor.preset_daily"]()}</option>
+					<option value="weekdays">{m["code.schedule_editor.preset_weekdays"]()}</option>
+					<option value="weekly">{m["code.schedule_editor.preset_weekly"]()}</option>
+					<option value="cron">{m["code.schedule_editor.preset_cron"]()}</option>
+				</select>
+			</div>
+			<div class="min-w-0">
+				{#if preset === "hours"}
+					<label class={s.LABEL} for="sched-hours">{m["code.schedule_editor.every_hours"]()}</label>
 					<input
-						id="sched-tz"
-						class={s.INPUT}
-						style="font-size: 16px;"
-						list="sched-tz-list"
-						autocomplete="off"
-						bind:value={timezone}
-						disabled={busy}
-					/>
-					<datalist id="sched-tz-list">
-						{#each timezones as zone (zone)}
-							<option value={zone}></option>
-						{/each}
-					</datalist>
-				</div>
-				<div class="min-w-0">
-					<label class={s.LABEL} for="sched-stopafter"
-						>{m["code.schedule_editor.stop_after"]()}</label
-					>
-					<input
-						id="sched-stopafter"
+						id="sched-hours"
 						class={s.INPUT}
 						style="font-size: 16px;"
 						type="number"
 						min="1"
-						max="100000"
+						max="720"
 						step="1"
-						placeholder={m["code.schedule_editor.for_ever"]()}
-						autocomplete="off"
-						bind:value={stopAfter}
+						bind:value={hoursEvery}
 						disabled={busy}
 					/>
-				</div>
-			</div>
-			{#if preset === "cron"}
-				<p class={s.HINT}>{m["code.schedule_editor.cron_hint"]()}</p>
-			{/if}
-			<p class={s.HINT} data-testid="stopafter-hint">
-				{m["code.schedule_editor.stop_after_hint"]()}
-			</p>
-
-			<div class="mt-3 rounded-lg bg-sunken p-3" data-testid="schedule-preview" aria-live="polite">
-				{#if preview?.ok}
-					<p class="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink">
-						<LucideClock class="size-3.5" />
-						{m["code.schedule_editor.next_runs"]({ timezone })}
-					</p>
-					<ul class="space-y-0.5 text-xs text-ink-muted">
-						{#each preview.next as when (when.getTime())}
-							<li>{formatWhen(when, timezone)}</li>
-						{/each}
-					</ul>
-				{:else if preview}
-					<p class="flex items-start gap-1.5 text-xs text-danger" data-testid="preview-error">
-						<LucideTriangleAlert class="mt-px size-3.5 shrink-0" />
-						<span class="min-w-0 break-words">{preview.error}</span>
-					</p>
+				{:else if preset === "cron"}
+					<label class={s.LABEL} for="sched-cron">{m["code.schedule_editor.cron"]()}</label>
+					<input
+						id="sched-cron"
+						class="{s.INPUT} font-mono"
+						style="font-size: 16px;"
+						placeholder="0 9 * * 1-5"
+						spellcheck="false"
+						autocomplete="off"
+						bind:value={cronExpr}
+						disabled={busy}
+					/>
 				{:else}
-					<p class="text-xs text-ink-faint">{m["code.schedule_editor.working_out"]()}</p>
+					<label class={s.LABEL} for="sched-at">{m["code.schedule_editor.at"]()}</label>
+					<input
+						id="sched-at"
+						class={s.INPUT}
+						style="font-size: 16px;"
+						type="time"
+						bind:value={at}
+						disabled={busy}
+					/>
 				{/if}
 			</div>
-
-			<label class="mt-4 flex items-center gap-2 text-sm text-ink">
-				<input type="checkbox" bind:checked={enabled} disabled={busy} />
-				{m["code.schedule_editor.enabled"]()}
-			</label>
-
-			<div class="mt-6 flex flex-wrap justify-end gap-2">
-				<button type="button" class={s.SECONDARY} onclick={oncancel} disabled={busy}>
-					{m["code.common.cancel"]()}
-				</button>
-				<button type="submit" class={s.PRIMARY} disabled={busy}>
-					{busy
-						? m["code.schedule_editor.saving"]()
-						: editing
-							? m["code.schedule_editor.save_changes"]()
-							: m["code.schedule_editor.create"]()}
-				</button>
+			{#if preset === "weekly"}
+				<div class="min-w-0">
+					<label class={s.LABEL} for="sched-day">{m["code.schedule_editor.on"]()}</label>
+					<select
+						id="sched-day"
+						class={s.INPUT}
+						style="font-size: 16px;"
+						bind:value={weekday}
+						disabled={busy}
+					>
+						{#each weekdayNames() as day, index (day)}
+							<option value={index}>{day}</option>
+						{/each}
+					</select>
+				</div>
+			{/if}
+			<div class="min-w-0">
+				<label class={s.LABEL} for="sched-tz">{m["code.schedule_editor.timezone"]()}</label>
+				<input
+					id="sched-tz"
+					class={s.INPUT}
+					style="font-size: 16px;"
+					list="sched-tz-list"
+					autocomplete="off"
+					bind:value={timezone}
+					disabled={busy}
+				/>
+				<datalist id="sched-tz-list">
+					{#each timezones as zone (zone)}
+						<option value={zone}></option>
+					{/each}
+				</datalist>
 			</div>
-		</form>
-	</div>
+			<div class="min-w-0">
+				<label class={s.LABEL} for="sched-stopafter">{m["code.schedule_editor.stop_after"]()}</label
+				>
+				<input
+					id="sched-stopafter"
+					class={s.INPUT}
+					style="font-size: 16px;"
+					type="number"
+					min="1"
+					max="100000"
+					step="1"
+					placeholder={m["code.schedule_editor.for_ever"]()}
+					autocomplete="off"
+					bind:value={stopAfter}
+					disabled={busy}
+				/>
+			</div>
+		</div>
+		{#if preset === "cron"}
+			<p class={s.HINT}>{m["code.schedule_editor.cron_hint"]()}</p>
+		{/if}
+		<p class={s.HINT} data-testid="stopafter-hint">
+			{m["code.schedule_editor.stop_after_hint"]()}
+		</p>
+
+		<div class="mt-3 rounded-lg bg-sunken p-3" data-testid="schedule-preview" aria-live="polite">
+			{#if preview?.ok}
+				<p class="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink">
+					<LucideClock class="size-3.5" />
+					{m["code.schedule_editor.next_runs"]({ timezone })}
+				</p>
+				<ul class="space-y-0.5 text-xs text-ink-muted">
+					{#each preview.next as when (when.getTime())}
+						<li>{formatWhen(when, timezone)}</li>
+					{/each}
+				</ul>
+			{:else if preview}
+				<p class="flex items-start gap-1.5 text-xs text-danger" data-testid="preview-error">
+					<LucideTriangleAlert class="mt-px size-3.5 shrink-0" />
+					<span class="min-w-0 break-words">{preview.error}</span>
+				</p>
+			{:else}
+				<p class="text-xs text-ink-faint">{m["code.schedule_editor.working_out"]()}</p>
+			{/if}
+		</div>
+
+		<label class="mt-4 flex items-center gap-2 text-sm text-ink">
+			<input type="checkbox" bind:checked={enabled} disabled={busy} />
+			{m["code.schedule_editor.enabled"]()}
+		</label>
+
+		<div class="mt-6 flex flex-wrap justify-end gap-2">
+			<button type="button" class={s.SECONDARY} onclick={oncancel} disabled={busy}>
+				{m["code.common.cancel"]()}
+			</button>
+			<button type="submit" class={s.PRIMARY} disabled={busy}>
+				{busy
+					? m["code.schedule_editor.saving"]()
+					: editing
+						? m["code.schedule_editor.save_changes"]()
+						: m["code.schedule_editor.create"]()}
+			</button>
+		</div>
+	</form>
 </div>

@@ -3,18 +3,35 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import Modal from "#lib/components/Modal.svelte";
 	import Rich from "#lib/i18n/Rich.svelte";
-	import { onMount } from "svelte";
+	import { onDestroy, untrack } from "svelte";
+	import { page } from "$app/state";
+	import StartedSessionsChoice from "#lib/components/StartedSessionsChoice.svelte";
+	import { StartedSessions, type SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 
 	interface Props {
 		open?: boolean;
 		title?: string;
+		/** The chat asked about. */
+		conversationId: string;
 		onclose?: () => void;
-		ondelete?: () => void;
+		/** Gets what to do with the chat's agent sessions; calls `deleted` once it is gone. */
+		ondelete?: (sessions: SessionsDecision) => void;
 	}
 
-	let { open = false, title = "", onclose, ondelete }: Props = $props();
+	let { open = false, title = "", conversationId, onclose, ondelete }: Props = $props();
 
 	let deleteButtonEl: HTMLButtonElement | undefined = $state();
+
+	// Asked once, about the chat the dialog was opened on.
+	const sessions = untrack(
+		() =>
+			new StartedSessions(
+				{ conversationIds: [conversationId] },
+				page.data.codeAgentsEnabled === true
+			)
+	);
+	let checking = $state(sessions.loading);
+	onDestroy(() => sessions.destroy());
 
 	function close() {
 		open = false;
@@ -22,14 +39,18 @@
 	}
 
 	function confirmDelete() {
-		ondelete?.();
+		if (checking) return;
+		ondelete?.(sessions.decision());
 		close();
 	}
 
-	onMount(() => {
-		setTimeout(() => {
+	// Delete takes the focus once it can be pressed.
+	$effect(() => {
+		if (checking) return;
+		const timer = setTimeout(() => {
 			deleteButtonEl?.focus();
 		}, 100);
+		return () => clearTimeout(timer);
 	});
 </script>
 
@@ -64,6 +85,8 @@
 				<Rich parts={m["app.delete_chat.body"].parts({ title })} tags={{ name }} />
 			</p>
 
+			<StartedSessionsChoice {sessions} kind="chat" bind:pending={checking} />
+
 			<div class="flex items-center justify-end gap-2">
 				<button type="button" class={SECONDARY} onclick={close}>
 					{m["app.cancel"]()}
@@ -72,6 +95,7 @@
 					bind:this={deleteButtonEl}
 					type="button"
 					class={DANGER_SOLID}
+					disabled={checking}
 					onclick={confirmDelete}
 				>
 					{m["app.delete"]()}

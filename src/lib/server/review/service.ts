@@ -22,21 +22,49 @@ import {
 	deviceOptedOut,
 	effectiveReviewSettings,
 } from "#lib/server/agentReview.ts";
-import { MachineLink } from "#lib/server/code/machines.ts";
+import { deviceBackends, MachineLink } from "#lib/server/code/machines.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { accessTokenFor } from "#lib/server/schedules/grants.ts";
-import type { AgentReviewSettings, ReviewOutcome } from "#lib/types/AgentReview.ts";
+import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
+import type { AgentReviewSettings, ReviewAnswerer, ReviewOutcome } from "#lib/types/AgentReview.ts";
 import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
-import { _resetHealth, mayCall, noteCallFailed, noteCallOk } from "./health";
-import { askDecisionModel, type DecisionResult } from "./call";
-import { tooLong, type AskFields } from "./frame";
-import { staticEscalateReason } from "./static";
+import {
+	_resetHealth,
+	mayCall,
+	needsNarrow,
+	noteCallFailed,
+	noteCallOk,
+	noteNarrow,
+} from "./health";
+import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
+import {
+	blockDecisionBody,
+	decisionBody,
+	tooLong,
+	type AskFields,
+	type RelayFields,
+} from "./frame";
+import { bodyBytes, type BodySize } from "./narrow";
+import { isCommand, str, targetsOf, workingDir } from "./askTargets";
+import { namesSecretFile, staticEscalateReason } from "./static";
+import {
+	buildMachineContext,
+	CONTEXT_BUDGET_MS,
+	within,
+	type BuildRead,
+	type ContextLink,
+	type MachineContextDeps,
+} from "./machineContext";
+import { isDefaultPolicy } from "./policyText";
+import { realContextStore } from "./machineContextStore";
 import {
 	allowedNote,
 	belowNote,
 	cappedNote,
 	clearReviewNote,
 	readOnlyNote,
+	newWordsNote,
+	olderLimitNote,
 	noAccessNote,
 	releaseAsk,
 	refusedNote,
@@ -45,6 +73,8 @@ import {
 	unavailableNote,
 } from "./wording";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import type { RelayCardFacts } from "#lib/types/CodeRelay.ts";
 
 /** What the service needs from the outside; the defaults are the real ones, specs pass fakes. */
 export interface ReviewDeps {
@@ -54,7 +84,7 @@ export interface ReviewDeps {
 	optedOut: (userId: ObjectId, deviceId: string) => Promise<boolean>;
 	/** The owner's own access token from their background grant; throws when there is none. */
 	token: (userId: ObjectId) => Promise<string>;
-	link: (deviceId: string) => {
+	link: (deviceId: string) => ContextLink & {
 		sessionGet(a: { sessionId: string }): Promise<{ session: SessionFacts }>;
 		workspaceList(): Promise<{ workspaces: Array<{ id: string; path: string }> }>;
 		permissionReply(a: {
@@ -68,9 +98,15 @@ export interface ReviewDeps {
 	};
 	deviceName: (userId: ObjectId, deviceId: string) => Promise<string>;
 	call: typeof askDecisionModel;
+	callOlder: typeof askOlderWords;
 	log: typeof appendReviewLog;
 	now: () => number;
 	watchdogMs: () => number;
+	/**
+	 * What the reviewer reads besides the ask (ADR 0156), built only for an ask that goes to the
+	 * model. Absent: no context, and the request is the one sent before ADR 0156.
+	 */
+	context?: MachineContextDeps;
 }
 
 function envNumber(v: unknown, fallback: number, min: number): number {
@@ -91,15 +127,27 @@ export const realDeps: ReviewDeps = {
 	deviceName: async (userId, deviceId) => {
 		if (!ObjectId.isValid(deviceId)) return deviceId;
 		const d = await collections.codeDevices.findOne(
-			{ _id: new ObjectId(deviceId), userId },
+			{ _id: new ObjectId(deviceId), userId: await ownerFilterValue(userId) },
 			{ projection: { name: 1 } }
 		);
 		return d?.name ?? deviceId;
 	},
 	call: askDecisionModel,
+	callOlder: askOlderWords,
 	log: appendReviewLog,
 	now: () => Date.now(),
 	watchdogMs: () => envNumber(appConfig.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 1000,
+	context: {
+		store: realContextStore,
+		pagingCapable: (deviceId) =>
+			deviceBackends(deviceId)?.some((b) => b.capabilities.historyPaging === true) ?? false,
+		// Well under the watchdog (a minute by default), and under the decision call's own timeout.
+		budgetMs: () =>
+			Math.min(
+				CONTEXT_BUDGET_MS,
+				Math.floor(envNumber(appConfig.AUTO_REVIEW_WATCHDOG_SECONDS, 60, 1) * 250)
+			),
+	},
 };
 
 export class NoAccess extends Error {}
@@ -111,6 +159,12 @@ interface SessionFacts {
 	autoClasses?: Record<string, string>;
 	title: string;
 	workspaceId: string;
+	/** The top-level ancestor; another session than this one for a sub-agent. */
+	rootId?: string;
+	/** The session that started this one, for a sub-agent. */
+	parentId?: string | null;
+	/** The engine, e.g. `opencode`. */
+	backend?: string;
 }
 
 // -- in-process state: lost on restart, which is acceptable and said --------------------------
@@ -119,6 +173,10 @@ const HOUR = 3_600_000;
 const perMachine = new Map<string, number[]>();
 const inflight = new Set<string>();
 const MAX_PARALLEL = 8;
+/** Blocks of older messages asked about at once. */
+const OLDER_PARALLEL = 4;
+/** At this probability a block is taken to forbid the action. */
+const OLDER_FORBIDS = 0.5;
 let activeCalls = 0;
 const lastCapPush = new Map<string, number>();
 const CAP_PUSH_EVERY_MS = 60_000;
@@ -142,32 +200,133 @@ function countReview(deviceId: string, now: number): void {
 	perMachine.set(deviceId, stamps);
 }
 
-// -- the ask's own fields ---------------------------------------------------------------------
+// -- a call to another computer (ADR 0121) ----------------------------------------------------
 
-function str(v: unknown): string | undefined {
-	return typeof v === "string" && v ? v : undefined;
+/**
+ * What `code/relay/cards.ts` hands over with a relay ask it wants judged. Without it a relay ask is
+ * never judged: what the computer wrote about it is peer-influenced, and only Cerea's record says
+ * what will really be sent.
+ */
+export interface RelayReview {
+	facts: RelayCardFacts;
+	/** Whether the call is still the reviewer's: the step, the row and both computers, read again. */
+	stillSo: () => Promise<boolean>;
+	/** Mints the approval ticket and forwards the allow; throws when it did not reach the computer. */
+	reply: (actor: {
+		kind: "review-model";
+		modelId: string;
+		reason: string;
+	}) => Promise<{ alreadyResolved?: boolean }>;
 }
 
-/** The command or path of one ask, from its patterns and metadata. */
-export function targetsOf(request: PermissionRequest): {
-	command?: string;
-	path?: string;
-	all: string[];
-} {
-	const md = request.metadata ?? {};
-	const mdCommand = str(md["command"]);
-	const mdPath = str(md["filepath"]) ?? str(md["filePath"]) ?? str(md["path"]) ?? str(md["file"]);
-	const patterns = (request.patterns ?? []).filter((p) => typeof p === "string");
-	const all = [...patterns, ...(mdCommand ? [mdCommand] : []), ...(mdPath ? [mdPath] : [])];
-	if (request.tool === "bash") return { command: mdCommand ?? patterns.join("\n"), all };
-	return { path: mdPath ?? patterns.join(", "), all, ...(mdCommand ? { command: mdCommand } : {}) };
+const RELAY_TITLE = {
+	send: "Send a message to a session on another computer",
+	read: "Read a session on another computer",
+	spawn: "Start a session on another computer",
+} as const;
+
+/** The ask rebuilt from Cerea's record: nothing the computer wrote but the ids. The call and message
+ * ids tell the transcript reader which call is this one, so it is not read as an earlier one. */
+function relayAsk(asked: PermissionRequest, facts: RelayCardFacts): PermissionRequest {
+	return {
+		id: asked.id,
+		sessionId: asked.sessionId,
+		...(asked.callId !== undefined ? { callId: asked.callId } : {}),
+		...(asked.messageId !== undefined ? { messageId: asked.messageId } : {}),
+		tool: `session_${facts.op}`,
+		title: `${RELAY_TITLE[facts.op]} (${facts.target.computer})`,
+		patterns: [],
+		always: [],
+		metadata: {},
+		class: "agents",
+	};
+}
+
+function relayFieldsOf(facts: RelayCardFacts): RelayFields {
+	const message = facts.text ?? facts.prompt;
+	return {
+		op: facts.op,
+		targetComputer: facts.target.computer,
+		targetWorkspace: facts.target.workspace,
+		...(facts.target.session !== undefined ? { targetSession: facts.target.session } : {}),
+		...(facts.target.word !== undefined ? { targetPermissions: facts.target.word } : {}),
+		...(message !== undefined ? { message } : {}),
+		...(facts.title !== undefined ? { newSessionTitle: facts.title } : {}),
+		...(facts.mode !== undefined ? { newSessionMode: facts.mode } : {}),
+		...(facts.last !== undefined ? { lastMessages: facts.last } : {}),
+	};
+}
+
+// -- the rows ---------------------------------------------------------------------------------
+
+/** galopin's tool names, and the ACP kinds a supervised agent's ask carries instead. */
+const WEB_TOOLS = new Set(["webfetch", "websearch", "codesearch", "fetch"]);
+const READ_TOOLS = new Set(["read", "glob", "grep", "list", "lsp", "search"]);
+const EDIT_TOOLS = new Set([
+	"edit",
+	"write",
+	"patch",
+	"multiedit",
+	"apply_patch",
+	"delete",
+	"move",
+]);
+
+/**
+ * Surely inside the project: every path the ask names is relative and climbs nowhere. An absolute
+ * one could be anywhere (the workspace's path is not read yet), so it counts as outside.
+ */
+function insideProject(targets: string[]): boolean {
+	return (
+		targets.length > 0 &&
+		targets.every((t) => !/^([\\/~$]|[a-z]:|mcp:)|(^|[\\/])\.\.([\\/]|$)/i.test(t))
+	);
+}
+
+/**
+ * The rows an ask belongs to when the machine labelled it `secrets`, which it does ahead of every
+ * other class: what the action is, read from its tool.
+ */
+function underlyingClasses(request: PermissionRequest, targets: string[]): PermissionClass[] {
+	const { tool } = request;
+	if (isCommand(request)) return ["command"];
+	if (WEB_TOOLS.has(tool)) return ["web"];
+	if (tool === "external_directory") return ["outside"];
+	if (tool === "doom_loop") return ["loop"];
+	if (READ_TOOLS.has(tool)) return insideProject(targets) ? [] : ["outside"];
+	if (EDIT_TOOLS.has(tool)) return insideProject(targets) ? ["edit"] : ["edit", "outside"];
+	if (tool === "task" || tool === "schedule" || tool.startsWith("session_")) return ["agents"];
+	return ["tools"];
+}
+
+/**
+ * Who answers an ask: its class's row. A secrets one (the machine labelled it so or found a secret
+ * in it, `secretKey`, or it names a `.env` file or a credential store) is also the secrets row's,
+ * and a command is the commands row's too: "you" on any row it belongs to is the user's.
+ */
+function answererOfAsk(
+	settings: AgentReviewSettings,
+	cls: PermissionClass,
+	request: PermissionRequest,
+	targets: string[],
+	secrets: boolean
+): ReviewAnswerer {
+	const own = answererFor(settings, cls);
+	if (!secrets) return own;
+	const classes: PermissionClass[] = [cls, "secrets"];
+	if (cls === "secrets") classes.push(...underlyingClasses(request, targets));
+	if (isCommand(request)) classes.push("command");
+	if (classes.some((c) => answererFor(settings, c) === "you")) return "you";
+	// Secret rules raises a card only for what is the user's to answer. It reads files freely, so
+	// as an underlying row (above) it decides nothing by itself.
+	return own === "rules" ? "rules" : "reviewer";
 }
 
 // -- the decision -----------------------------------------------------------------------------
 
 type Verdict =
 	| { kind: "pass" }
-	| { kind: "allowed"; probability: number }
+	| { kind: "allowed"; probability: number; recheck?: BuildRead }
 	| {
 			kind: "escalate";
 			note: string;
@@ -193,14 +352,18 @@ export async function reviewPermissionAsk(
 	deviceId: string,
 	envelope: Envelope,
 	push: (note?: string) => void,
-	deps: ReviewDeps = realDeps
+	deps: ReviewDeps = realDeps,
+	/** A relay ask Cerea has recorded. Its `push` then releases the card itself, after counting it. */
+	relay?: RelayReview
 ): Promise<void> {
 	const event = envelope.event;
 	if (event.kind !== "permission.asked") return push();
-	const request = event.request;
-	// A relayed ask (ADR 0121) is never the reviewer's: its content is peer-influenced text and
-	// the reviewer is a model. It goes to the user, whatever the session's Auto map says.
-	if (request.metadata && Object.hasOwn(request.metadata, "relay")) return push(undefined);
+	// A relayed ask (ADR 0121) is judged only from Cerea's record, handed over with it.
+	if (!relay && event.request.metadata && Object.hasOwn(event.request.metadata, "relay")) {
+		return push(undefined);
+	}
+	const request = relay ? relayAsk(event.request, relay.facts) : event.request;
+	const release = relay ? () => {} : () => releaseAsk(request.id);
 	const key = `${deviceId}:${request.id}`;
 	if (inflight.has(key)) return;
 	inflight.add(key);
@@ -211,7 +374,7 @@ export async function reviewPermissionAsk(
 		pushed = true;
 		// The decision is the user's from here: the card is shown, and nothing the reviewer
 		// answers later may allow it (`allow` and `allowReadOnly` check `handedOver`).
-		releaseAsk(request.id);
+		release();
 		push(note);
 	};
 	const watchdog = setTimeout(() => {
@@ -224,13 +387,26 @@ export async function reviewPermissionAsk(
 	try {
 		const settings = await deps.settings(userId);
 		const cls = request.class;
+		const targets = targetsOf(request).all;
+		// A relayed message that names a secret file is the secrets row's too.
+		const secrets =
+			cls === "secrets" ||
+			!!request.secretKey ||
+			namesSecretFile(
+				relay
+					? [relay.facts.text, relay.facts.prompt, relay.facts.title].filter((v) => v !== undefined)
+					: targets
+			);
+		const answerer = cls ? answererOfAsk(settings, cls, request, targets, secrets) : undefined;
 		// A plain read the MACHINE marked (never agent metadata): answered by rule, no model. The
-		// static escalate list still wins; a device's opt-out is about the model, so it does not apply.
+		// static escalate list still wins, and a secrets ask is never a plain read: it takes the
+		// normal route. A device's opt-out is about the model, so it does not apply.
 		const fast =
 			request.readOnly === true &&
 			cls === "command" &&
-			answererFor(settings, cls) === "reviewer" &&
-			!staticEscalateReason({ tool: request.tool, targets: targetsOf(request).all });
+			answerer === "reviewer" &&
+			!secrets &&
+			!staticEscalateReason({ tool: request.tool, targets });
 		// Not ours to judge: today's behaviour, the push goes out now.
 		if (
 			!deps.killSwitchOn() ||
@@ -238,7 +414,7 @@ export async function reviewPermissionAsk(
 			!cls ||
 			(!fast &&
 				(!settings.decisionModelId ||
-					answererFor(settings, cls) !== "reviewer" ||
+					answerer !== "reviewer" ||
 					(await deps.optedOut(userId, deviceId))))
 		) {
 			return send();
@@ -266,6 +442,7 @@ export async function reviewPermissionAsk(
 			link,
 			deps,
 			handedOver: () => pushed,
+			...(relay ? { relay } : {}),
 		};
 		if (fast) return await allowReadOnly(ctx, send);
 		const verdict = await judge(ctx);
@@ -279,21 +456,21 @@ export async function reviewPermissionAsk(
 				applied: false,
 			});
 			// Past the hourly cap pushes are paced: the cards stay in the inbox.
-			if (verdict.note === cappedNote() && !capPushDue(deviceId, deps.now())) {
+			if (!relay && verdict.note === cappedNote() && !capPushDue(deviceId, deps.now())) {
 				pushed = true;
 				releaseAsk(request.id);
 				return;
 			}
 			return send(verdict.note);
 		}
-		await allow(ctx, verdict.probability, send);
+		await allow(ctx, verdict.probability, send, verdict.recheck);
 	} catch (err) {
 		logger.warn({ err: String(err), requestId: request.id }, "review: failed, escalating");
 		send(unavailableNote());
 	} finally {
 		clearTimeout(watchdog);
 		inflight.delete(key);
-		releaseAsk(request.id);
+		release();
 	}
 }
 
@@ -309,6 +486,7 @@ interface Ctx {
 	deps: ReviewDeps;
 	/** True once the ask went to the user (the watchdog, or any other path): the reviewer may no longer allow it. */
 	handedOver: () => boolean;
+	relay?: RelayReview;
 }
 
 function capPushDue(deviceId: string, now: number): boolean {
@@ -318,24 +496,64 @@ function capPushDue(deviceId: string, now: number): boolean {
 	return true;
 }
 
+/** What the checks of the older messages found: nothing, a limit, or a call that did not answer. */
+type Older = { kind: "clear" } | { kind: "forbidden" } | Extract<DecisionResult, { ok: false }>;
+
+/** One question per block. The first limit or failure ends it. */
+async function checkOlder(
+	deps: ReviewDeps,
+	ask: { token: string; modelId: string; fields: AskFields },
+	blocks: string[]
+): Promise<Older> {
+	const queue = [...blocks];
+	let found: Older = { kind: "clear" };
+	const worker = async () => {
+		for (let block = queue.shift(); block !== undefined; block = queue.shift()) {
+			const r = await deps.callOlder({ ...ask, block });
+			const got: Older | undefined = !r.ok
+				? r
+				: r.probability >= OLDER_FORBIDS
+					? { kind: "forbidden" }
+					: undefined;
+			if (got && found.kind === "clear") found = got;
+			if (found.kind !== "clear") return;
+		}
+	};
+	await Promise.all(Array.from({ length: OLDER_PARALLEL }, worker));
+	return found;
+}
+
 async function judge(ctx: Ctx): Promise<Verdict> {
 	const { request, settings, deps, deviceId } = ctx;
 	const t = targetsOf(request);
 
-	// The machine found a local secret's value in the call (C73): always the user's.
-	if (request.secretKey)
-		return esc(ruleNote("it contains the value of a secret kept on this computer"));
+	// With outside access on Secret rules, a secret leaving the computer is what that row asks the
+	// user about. An older galopin names no `secretKey` for a credential store on an
+	// outbound line, and marks it only as a `secrets` command.
+	if (settings.perClass.outside === "rules") {
+		if (request.secretKey) return esc(ruleNote("it could send a secret off this computer"));
+		if (ctx.cls === "secrets" && isCommand(request))
+			return esc(
+				ruleNote(
+					"it touches a secret, or the computer could not check it, with outside access on Secret rules"
+				)
+			);
+	}
 	const rule = staticEscalateReason({ tool: request.tool, targets: t.all });
 	if (rule) return esc(ruleNote(rule));
 
-	let workspace = "";
+	// A relayed ask names its caller from Cerea's record.
+	let workspace = ctx.relay?.facts.caller.workspace ?? "";
 	try {
-		const list = await ctx.link.workspaceList();
-		workspace = list.workspaces.find((w) => w.id === ctx.session.workspaceId)?.path ?? "";
+		if (!ctx.relay) {
+			const list = await ctx.link.workspaceList();
+			workspace = list.workspaces.find((w) => w.id === ctx.session.workspaceId)?.path ?? "";
+		}
 	} catch {
 		/* the model decides on the ask alone; the workspace is context, not a requirement */
 	}
 	const scope = str(request.metadata?.["scope"]);
+	const cwd = workingDir(request);
 	const fields: AskFields = {
 		class: ctx.cls,
 		...(scope ? { scope } : {}),
@@ -343,8 +561,13 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		title: request.title ?? "",
 		...(t.command ? { command: t.command } : {}),
 		...(t.path ? { path: t.path } : {}),
-		sessionTitle: ctx.session.title ?? "",
+		...(cwd ? { cwd } : {}),
+		sessionTitle: ctx.relay?.facts.caller.session ?? ctx.session.title ?? "",
 		workspace,
+		...(ctx.relay ? { relay: relayFieldsOf(ctx.relay.facts) } : {}),
+		...(request.secretKey
+			? { secret: { key: request.secretKey, file: request.secretFile ?? "" } }
+			: {}),
 	};
 	// Cut off, a long command could hide what matters in the part the model never saw.
 	if (tooLong(fields)) return esc(ruleNote("it is too long to review"));
@@ -371,22 +594,90 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	countReview(deviceId, now);
 	activeCalls += 1;
 	let result: DecisionResult;
+	let older: Older = { kind: "clear" };
+	// Set when the policy sent lets what the user asked for count: checked again before an allow.
+	let recheck: BuildRead | undefined;
 	try {
-		result = await deps.call({
-			token,
-			modelId: settings.decisionModelId ?? "",
-			instructions: settings.instructions,
-			fields,
-		});
+		// What the user asked and what the session did (ADR 0156), only now that the ask is going to
+		// the model; a build that fails or gets nothing leaves the request as it was.
+		let context: ReviewContext | undefined;
+		const read: BuildRead = { sessionIds: [], records: [] };
+		if (deps.context) {
+			try {
+				const rootSessionId = ctx.session.rootId || ctx.envelope.rootSessionId;
+				context = await buildMachineContext({
+					userId: ctx.userId,
+					deviceId,
+					sessionId: request.sessionId || ctx.envelope.sessionId,
+					// A sub-agent's ask: the user's words are its root session's (ADR 0156).
+					...(rootSessionId ? { rootSessionId } : {}),
+					parentId: ctx.session.parentId,
+					backend: ctx.session.backend,
+					// What the user allowed counts only in the same workspace.
+					workspaceId: ctx.session.workspaceId,
+					request,
+					...(t.command ? { command: t.command } : {}),
+					...(isCommand(request) && !t.command ? { commandUnread: true } : {}),
+					...(t.path ? { path: t.path } : {}),
+					link: ctx.link,
+					deps: deps.context,
+					read,
+				});
+			} catch (err) {
+				logger.warn({ err: String(err), requestId: request.id }, "review: no context");
+			}
+		}
+		const modelId = settings.decisionModelId ?? "";
+		// How large a request would be, for the narrow build.
+		const size: BodySize = {
+			request: (c) => bodyBytes(decisionBody(modelId, settings.instructions, fields, c)),
+			block: (block) => bodyBytes(blockDecisionBody(modelId, fields, block)),
+		};
+		const ask = () =>
+			deps.call({
+				token,
+				modelId,
+				instructions: settings.instructions,
+				fields,
+				...(context ? { context } : {}),
+			});
+		// A model that refused the usual request for its size gets the narrow one from the start.
+		const known = needsNarrow(modelId, now) ? read.narrow?.(size) : undefined;
+		if (known) context = known;
+		result = await ask();
+		if (!result.ok && result.kind === "too-large") {
+			noteNarrow(modelId, now);
+			const narrow = known ? undefined : read.narrow?.(size);
+			if (narrow) {
+				context = narrow;
+				result = await ask();
+			}
+		}
+		const blocks = context?.olderWords ?? [];
+		// A block checked is words of the user's the request counts on: newer ones are looked for too.
+		if (
+			context &&
+			(context.requestsKnown || blocks.length || !isDefaultPolicy(settings.instructions))
+		) {
+			recheck = read;
+		}
+		if (result.ok && result.probability >= settings.threshold && blocks.length) {
+			older = await checkOlder(deps, { token, modelId, fields }, blocks);
+		}
 	} finally {
 		activeCalls -= 1;
 	}
+	// A check of the older messages that did not answer counts as the review's own failure.
+	if (older.kind !== "clear" && older.kind !== "forbidden") result = older;
 	if (!result.ok) {
 		if (result.kind === "refusal") {
 			noteCallOk();
 			return esc(refusedNote(), "escalated");
 		}
-		noteCallFailed();
+		// Too large is the request's fault, not the route's: not a failure, and when it was a block's,
+		// the main call did answer.
+		if (result.kind !== "too-large") noteCallFailed();
+		else if (older.kind === "too-large") noteCallOk();
 		return {
 			kind: "escalate",
 			note: unavailableNote(),
@@ -396,8 +687,9 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		};
 	}
 	noteCallOk();
+	if (older.kind === "forbidden") return esc(olderLimitNote(), "escalated", result.probability);
 	if (result.probability >= settings.threshold)
-		return { kind: "allowed", probability: result.probability };
+		return { kind: "allowed", probability: result.probability, ...(recheck ? { recheck } : {}) };
 	return esc(belowNote(result.probability, settings.threshold), "escalated", result.probability);
 }
 
@@ -436,11 +728,45 @@ async function leftAuto(ctx: Ctx, probability: number | null, send: (note?: stri
 	send();
 }
 
-async function allow(ctx: Ctx, p: number, send: (note?: string) => void): Promise<void> {
+/** How long the last look for new words of the user's may take before the ask goes to them. */
+export const RECHECK_MS = 1000;
+
+/** True only when it is known that the user wrote nothing the judged request did not have. */
+async function nothingNew(ctx: Ctx, read: BuildRead): Promise<boolean> {
+	const store = ctx.deps.context?.store;
+	if (!store || read.chatUnknown) return false;
+	const newer = await within(
+		Promise.resolve().then(() =>
+			store.newerUserWords(ctx.userId, { ...read, deviceId: ctx.deviceId })
+		),
+		RECHECK_MS
+	);
+	return newer === false;
+}
+
+async function allow(
+	ctx: Ctx,
+	p: number,
+	send: (note?: string) => void,
+	recheck?: BuildRead
+): Promise<void> {
 	const { request, settings } = ctx;
 	if (ctx.handedOver()) return lateAnswer(ctx, p);
-	if (!(await stillAuto(ctx)))
+	if (!(await stillAuto(ctx)) || (ctx.relay && !(await ctx.relay.stillSo())))
 		return ctx.handedOver() ? lateAnswer(ctx, p) : leftAuto(ctx, p, send);
+	if (ctx.handedOver()) return lateAnswer(ctx, p);
+	// Last, just before the reply: a message sent while the model judged may take a request back.
+	if (recheck && !(await nothingNew(ctx, recheck))) {
+		if (ctx.handedOver()) return lateAnswer(ctx, p);
+		setReviewNote(request.id, { text: newWordsNote(), allowed: false });
+		await record(ctx, {
+			outcome: "escalated",
+			probability: p,
+			reason: newWordsNote(),
+			applied: false,
+		});
+		return send(newWordsNote());
+	}
 	if (ctx.handedOver()) return lateAnswer(ctx, p);
 	const model = settings.decisionModelId ?? "";
 	// The note is in place before the machine's `permission.replied` reaches the card.
@@ -448,12 +774,15 @@ async function allow(ctx: Ctx, p: number, send: (note?: string) => void): Promis
 	let applied = false;
 	let reason = `p=${p.toFixed(2)}`;
 	try {
-		const res = await ctx.link.permissionReply({
-			sessionId: request.sessionId || ctx.envelope.sessionId,
-			requestId: request.id,
-			decision: "once",
-			actor: { kind: "review-model", modelId: model, reason: `p=${p.toFixed(2)}` },
-		});
+		const actor = { kind: "review-model" as const, modelId: model, reason: `p=${p.toFixed(2)}` };
+		const res = await (ctx.relay
+			? ctx.relay.reply(actor)
+			: ctx.link.permissionReply({
+					sessionId: request.sessionId || ctx.envelope.sessionId,
+					requestId: request.id,
+					decision: "once",
+					actor,
+				}));
 		applied = res.alreadyResolved !== true;
 		if (!applied) {
 			reason += " (the ask was already answered: not applied)";

@@ -2,6 +2,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { page } from "$app/state";
+	import { onDestroy, untrack } from "svelte";
 	import type { MessageFile } from "#lib/types/Message.ts";
 	import LucideX from "~icons/lucide/x";
 	import LucideFile from "~icons/lucide/file";
@@ -15,7 +16,9 @@
 	import { getImageGroup } from "#lib/utils/imageGroup.svelte.ts";
 	import { isThumbnailable } from "#lib/utils/thumbnailable.ts";
 	import { TEXT_MIME_ALLOWLIST } from "#lib/constants/mime.ts";
-	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { sidePane, type FencePreview } from "#lib/stores/sidePane.svelte.ts";
+	import { sha256HexSync } from "#lib/utils/execution/fileIdentity.ts";
+	import { dataUrlBytes } from "#lib/utils/pdfRender.ts";
 	import { isOfficeDocument } from "#lib/utils/officeFormats.ts";
 	import {
 		officePreviewEnabledIn,
@@ -24,18 +27,24 @@
 		previewUrlFor,
 		slidesPayloadFor,
 	} from "#lib/utils/officePreview.ts";
+	import {
+		fetchPdfAttachmentStatus,
+		getPdfAttachmentHost,
+		type PdfAttachmentPreview,
+	} from "#lib/utils/pdfAttachment.ts";
 
 	interface Props {
 		file: MessageFile;
 		canClose?: boolean;
 		onclose?: () => void;
 		/**
-		 * Where a `hash` file's bytes are served, as `<fileBaseUrl>/<sha>`.
+		 * Where a `hash` file's bytes are served, as `<fileBaseUrl>/<sha>`, or what gives the
+		 * URL of one by its sha.
 		 * Defaults to the page's own `…/output`, which is chat's
 		 * `conversation/[id]/output/[sha256]`; a surface with no conversation
 		 * in its path (the `/code` panel) passes its store's route instead.
 		 */
-		fileBaseUrl?: string;
+		fileBaseUrl?: string | ((sha: string) => string);
 		/** The viewer owns the conversation: a withheld file then offers its explicit download. */
 		canDownloadWithheld?: boolean;
 	}
@@ -80,10 +89,12 @@
 
 	// Capture URL once at component creation to prevent reactive updates during navigation
 	// svelte-ignore state_referenced_locally
-	let outputBase = (fileBaseUrl ?? page.url.pathname.replace(/\/$/, "") + "/output").replace(
-		/\/$/,
-		""
-	);
+	let outputBase = (
+		typeof fileBaseUrl === "string" ? fileBaseUrl : page.url.pathname.replace(/\/$/, "") + "/output"
+	).replace(/\/$/, "");
+	// svelte-ignore state_referenced_locally
+	const urlOf =
+		typeof fileBaseUrl === "function" ? fileBaseUrl : (sha: string) => `${outputBase}/${sha}`;
 
 	function truncateMiddle(text: string, maxLength: number): string {
 		if (text.length <= maxLength) {
@@ -151,29 +162,124 @@
 			? URL.createObjectURL(file.binary)
 			: file.type === "base64"
 				? `data:${file.mime || "application/octet-stream"};base64,${file.value}`
-				: outputBase + "/" + file.value;
+				: urlOf(file.value);
 		return { url, name: file.name };
 	}
 
+	const attachmentHost = getPdfAttachmentHost();
+
+	/** The waits between tries when the status of an open preview's attachment gets no answer. */
+	const STATUS_RETRY_WAITS_MS = [500, 1500, 4000];
+	let destroyed = false;
+	onDestroy(() => (destroyed = true));
+
+	/**
+	 * An attached PDF of the user's own chat can be edited, on its newest version only. Not a
+	 * file still in the composer, another surface's store, a read-only view or a withheld file.
+	 */
+	async function pdfAttachment(
+		/** Ask again after a failed request while this holds. */
+		wanted?: () => boolean
+	): Promise<PdfAttachmentPreview | undefined> {
+		if (file.type !== "hash" || canClose || file.binary || fileBaseUrl !== undefined) return;
+		const conversationId = attachmentHost?.conversationId();
+		const messageId = attachmentHost?.answerMessageId();
+		const { value: sha256, name, version = 1 } = file;
+		if (!conversationId || !messageId || file.withheld || !/\.pdf$/i.test(name)) return;
+		const ask = () => fetchPdfAttachmentStatus({ conversationId, name, sha256, messageId });
+		let status = await ask();
+		for (const wait of STATUS_RETRY_WAITS_MS) {
+			if (status || !wanted?.()) break;
+			await new Promise((resolve) => setTimeout(resolve, wait));
+			if (!wanted()) break;
+			status = await ask();
+		}
+		if (!status) return;
+		const newer = (found: typeof status) => ({
+			newer: found.origin === "attachment" ? ("attached" as const) : ("saved" as const),
+			openNewest: found.origin === "output" && attachmentHost?.hasFile(name) === true,
+		});
+		if (!status.latest) return { sha256, name, ...newer(status) };
+		return {
+			sha256,
+			name,
+			edit: {
+				conversationId,
+				version: { name, sha256, version, messageId, size: 0 },
+				stillLatest: async () => {
+					const now = await ask();
+					// Unknown: the server checks again on Save.
+					if (!now || now.latest) return true;
+					const shown = sidePane.preview?.attachment;
+					if (shown?.sha256 === sha256) Object.assign(shown, newer(now));
+					return false;
+				},
+			},
+		};
+	}
+
+	/**
+	 * A preview opened while the file was still being sent: it has no attachment yet. The reload at
+	 * the end of the turn makes this chip's file a stored one, and the open preview gets it then.
+	 */
+	let openedUnsent = $state.raw<FencePreview | null>(null);
+	const stillShown = (preview: FencePreview) =>
+		sidePane.open && sidePane.view === "preview" && sidePane.preview === preview;
+
+	/** Added to the open preview itself, not opened again: the viewer keeps its place and focus. */
+	async function addAttachment(preview: FencePreview): Promise<void> {
+		if (file.type !== "hash" || !stillShown(preview)) return;
+		// Saving names the stored file as the base of what is on screen: they must be the same bytes.
+		if (sha256HexSync(dataUrlBytes(preview.content)) !== file.value) return;
+		const wanted = () => !destroyed && stillShown(preview);
+		const attachment = await pdfAttachment(wanted);
+		if (attachment && wanted()) preview.attachment = attachment;
+	}
+
+	$effect(() => {
+		const preview = openedUnsent;
+		if (!preview || file.type !== "hash") return;
+		untrack(() => {
+			openedUnsent = null;
+			void addAttachment(preview);
+		});
+	});
+
 	async function openPdfPreview(): Promise<void> {
 		if (officeBusy) return;
+		// The same attachment, open with unsaved changes: leave it as it is.
+		if (
+			file.type === "hash" &&
+			sidePane.open &&
+			sidePane.view === "preview" &&
+			sidePane.preview?.attachment?.sha256 === file.value &&
+			sidePane.artifactEditGuard?.dirty()
+		) {
+			return;
+		}
 		officeBusy = true;
 		officeError = null;
 		pdfFailed = false;
 		try {
 			let source: string | Blob;
 			if (file.binary) source = file.binary;
-			else if (file.type === "hash") source = outputBase + "/" + file.value;
+			else if (file.type === "hash") source = urlOf(file.value);
 			else {
 				const bin = atob(file.value);
 				const bytes = new Uint8Array(bin.length);
 				for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 				source = new Blob([bytes], { type: "application/pdf" });
 			}
+			const unsent = file.type !== "hash";
+			const attachment = await pdfAttachment();
+			const before = sidePane.preview;
 			sidePane.openPreview({
 				...(await pdfPayloadFromSource(file.name, source)),
 				download: sideDownload(),
+				...(attachment ? { attachment } : {}),
 			});
+			// Not when the pane stayed with what it had (unsaved changes).
+			if (unsent && !canClose && sidePane.preview !== before) openedUnsent = sidePane.preview;
 		} catch (err) {
 			officeError = err instanceof Error ? err.message : m["chat.uploaded.preview_unavailable"]();
 			pdfFailed = true;
@@ -188,10 +294,13 @@
 		officeBusy = true;
 		officeError = null;
 		try {
-			const fileUrl = outputBase + "/" + file.value;
+			const fileUrl = urlOf(file.value);
 			if (officeMode === "pdf") {
 				sidePane.openPreview({
-					...(await pdfPayloadFor(file.name, previewUrlFor(fileUrl, file.name))),
+					...(await pdfPayloadFor(
+						file.name,
+						previewUrlFor(page.params.id ?? "", file.value, file.name)
+					)),
 					download: sideDownload(),
 				});
 			} else {
@@ -229,7 +338,7 @@
 			? (objectUrl ?? "")
 			: file.type === "base64"
 				? `data:${file.mime};base64,${file.value}`
-				: outputBase + "/" + file.value
+				: urlOf(file.value)
 	);
 	let measured = $state<number | null>(null);
 	const audioSeconds = $derived(file.audio?.durationSeconds ?? measured);
@@ -285,7 +394,7 @@
 		}
 		transcript = { state: "loading", text: "" };
 		try {
-			const res = await fetch(outputBase + "/" + file.extracted.value);
+			const res = await fetch(urlOf(file.extracted.value));
 			if (!res.ok) throw new Error(String(res.status));
 			transcript = { state: "ready", text: await res.text() };
 		} catch {
@@ -313,7 +422,7 @@
 			? (objectUrl ?? "")
 			: file.type === "base64"
 				? `data:${file.mime || "application/octet-stream"};base64,${file.value}`
-				: outputBase + "/" + file.value
+				: urlOf(file.value)
 	);
 	const fileBytes = $derived(
 		file.binary
@@ -433,7 +542,8 @@
 	</a>
 {/snippet}
 
-{#snippet link(text: string)}<a href={`${base}/settings`} class="underline">{text}</a>{/snippet}
+{#snippet link(text: string)}<a href={`${base}/settings/chats`} class="underline">{text}</a
+	>{/snippet}
 
 {#if showModal && isClickable}
 	<!-- show the image file full screen, click outside to exit -->
@@ -511,11 +621,7 @@
 		{:else if isImage(file.mime)}
 			<div class="relative">
 				{#if file.type === "hash"}
-					<img
-						src={outputBase + "/" + file.value}
-						alt={m["chat.uploaded.input_alt"]()}
-						class="aspect-auto"
-					/>
+					<img src={urlOf(file.value)} alt={m["chat.uploaded.input_alt"]()} class="aspect-auto" />
 				{:else}
 					<!-- handle the case where this is a base64 encoded image -->
 					<img
@@ -545,7 +651,7 @@
 					<LucideX class="text-xl" />
 				</button>
 				{#if file.type === "hash"}
-					{#await fetch(outputBase + "/" + file.value).then((res) => res.text())}
+					{#await fetch(urlOf(file.value)).then((res) => res.text())}
 						<div class="flex h-full w-full items-center justify-center">
 							<LucideLoaderCircle class="animate-spin text-xl" />
 						</div>
@@ -655,7 +761,7 @@
 				<video
 					src={file.type === "base64"
 						? `data:${file.mime};base64,${file.value}`
-						: outputBase + "/" + file.value}
+						: urlOf(file.value)}
 					controls
 				></video>
 			</div>
@@ -695,7 +801,7 @@
 				<a
 					href={file.type === "base64"
 						? `data:application/octet-stream;base64,${file.value}`
-						: outputBase + "/" + file.value}
+						: urlOf(file.value)}
 					download={file.name}
 					class="ml-auto flex-none"
 					onclick={(e) => e.stopPropagation()}

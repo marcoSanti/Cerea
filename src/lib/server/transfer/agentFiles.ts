@@ -22,7 +22,9 @@ import type {
 import { mintDownloadTicket, mintUploadTicket, TICKET_MAX_BYTES } from "./tickets";
 import { getFile, registerVersion } from "./fileRegistry";
 import { deriveMime, MIME_SNIFF_BYTES } from "./mime";
-import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET } from "#lib/server/blobs/contentAddressed.ts";
+import { findOwnedBlob } from "./blobRefs";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /** What the copies ask of the world; replaced in specs. */
 export interface TransferGate {
@@ -31,14 +33,16 @@ export interface TransferGate {
 	capabilities(deviceId: string): Record<string, boolean> | null;
 }
 
-const realGate: TransferGate = {
+export const realGate: TransferGate = {
 	fileWriteEnabled: codeFileWriteEnabled,
 	capabilities: deviceMachineCapabilities,
 };
 
 function requireTransfer(gate: TransferGate, deviceId: string): void {
 	const caps = gate.capabilities(deviceId);
-	if (!caps) throw new OpError("unavailable", "This machine is not connected.");
+	if (!caps) {
+		throw new OpError("unavailable", "This machine is not connected.", { notConnected: true });
+	}
 	if (!caps.fileTransfer)
 		throw new OpError("unsupported", "This machine cannot copy files yet; update galopin.");
 }
@@ -62,7 +66,7 @@ export interface TransferLink {
 }
 
 export interface CopyFromMachineInput {
-	userId: ObjectId;
+	userId: OwnerKey;
 	deviceId: string;
 	sessionId: string;
 	workspaceId: string;
@@ -129,7 +133,7 @@ export async function pushFromMachine(
 		throw new OpError("backend", "The copy does not match the file the machine read.");
 	}
 	// What the file is comes from its path and its bytes, never from the machine or the upload.
-	const blob = await findContentBlob(collections.blobStore, input.userId, up.sha256);
+	const blob = (await findOwnedBlob(input.userId, up.sha256))?.blob;
 	let head = Buffer.alloc(0);
 	if (blob && blob.length > 0) {
 		const chunks: Buffer[] = [];
@@ -185,10 +189,17 @@ export async function copyFromMachine(
 }
 
 export interface CopyToMachineInput {
-	userId: ObjectId;
-	fileId: ObjectId;
+	userId: OwnerKey;
+	/** The registered file whose version is written. Not needed with `blob`. */
+	fileId?: ObjectId;
 	/** Which version; the latest when omitted. */
 	sha256?: string;
+	/**
+	 * Bytes the owner's blob store already holds that no version names yet (a user's edit, written
+	 * to the machine before it is registered: a write that conflicts leaves no version behind).
+	 * Instead of `fileId`; the caller registers the version after the write.
+	 */
+	blob?: { sha256: string; size: number; mime: string };
 	deviceId: string;
 	sessionId?: string;
 	workspaceId: string;
@@ -208,11 +219,14 @@ export async function copyToMachine(
 	if (!gate.fileWriteEnabled())
 		throw new OpError("forbidden", "Writing files to a machine is switched off.");
 	requireTransfer(gate, input.deviceId);
-	const file = await getFile(input.userId, input.fileId);
-	const version = input.sha256
-		? file?.versions.find((v) => v.sha256 === input.sha256)
-		: file?.versions.at(-1);
-	if (!file || !version) throw new OpError("not_found", "No such file version.");
+	let version: { sha256: string; size: number; mime: string } | undefined = input.blob;
+	if (!version) {
+		const file = input.fileId ? await getFile(input.userId, input.fileId) : null;
+		version = input.sha256
+			? file?.versions.find((v) => v.sha256 === input.sha256)
+			: file?.versions.at(-1);
+		if (!file || !version) throw new OpError("not_found", "No such file version.");
+	}
 	const ticket = await mintDownloadTicket({
 		userId: input.userId,
 		deviceId: input.deviceId,

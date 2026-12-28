@@ -6,7 +6,7 @@ durable record. Files:
 
 - `src/lib/types/BackgroundTask.ts`: the record. One row in `backgroundTasks`
   per task: conversation, `originMessageId` (the branch the result goes to),
-  title, brief, model, tool allowlist, per-run budgets, state, result, `thread`
+  title, brief, model, tool allowlist, state, result, `thread`
   (the sub-agent's messages without its system message), `runs`, and the live
   run's `runId` and heartbeat. Owner-keyed (`identity/userKeyedCollections.ts`),
   deleted with the conversation (`conversationStorage.ts`), in the data export.
@@ -19,9 +19,12 @@ durable record. Files:
   from the turn, saves the thread after each round (`onThread`), beats a
   heartbeat, takes messages queued for it (`pullMessages`), and on its end writes
   the outcome and calls `onBackgroundTaskEnded`. A run asks the background grant
-  for a fresh token first (the turn's may expire). `BackgroundTaskRunner` (in
+  for a fresh token first (the turn's may expire), and during the run its requests, tools and
+  reviewer ask for a current one from the same grant ([plan-and-subagents.md](plan-and-subagents.md)). `BackgroundTaskRunner` (in
   `hooks/init.ts`) marks every running task interrupted at start-up and sweeps
   those whose heartbeat stopped (another instance died).
+  Every run, a resumed one included, has the sub-agent's current limits
+  ([plan-and-subagents.md](plan-and-subagents.md)); tasks stored with older `budgets` ignore them.
 - `builtinTools/backgroundTaskTools.ts`: `task_start`, `task_read`, `tasks`,
   `task_send`, `task_cancel`. They are bound to the turn's request plumbing like `delegate`
   (`NestedAgentBuiltinTool`): the run keeps using that turn's model client and tool
@@ -33,7 +36,22 @@ durable record. Files:
   current context. The turn continues the branch holding the task's origin
   (`wakeParent`). Same cap (20 per chat per hour) and same background-grant check.
 
-**Approvals.** (Auto, ADR 0147: the turn's `toolApproval.reviewer` also stands in front of a task's writing call, in `runNestedAgent`; a call it allows runs, one it sends on is refused as below.) A background task has no turn to park (a turn's sub-agent does:
+**Side view.** `GET .../tasks/:taskId` turns the stored raw thread into transcript entries on
+read (`view.ts`, the builder described in
+[plan-and-subagents.md](plan-and-subagents.md#transcripts)), so it shows each call's
+arguments and result, redacted. A call moved to the background leaves its own transcript row
+behind with status `background`; the task's thread is what carries on.
+
+**Archive and delete.** `PATCH /api/v3/conversations/:id/tasks/:taskId { archived }` sets `archivedAt` (the panel lists it
+under Archived; `claimResume` clears it) and `DELETE` removes the row. Both refuse a running task with 409. A task moved from a sub-agent's call names it in `movedFrom`, and deleting the task deletes the
+transcript that call left and marks its card (`deletedSubAgents`); older tasks match it by message and title. A queued wake for a deleted
+task is dropped (`stillEndedTasks`). A result the chat already read with `task_read` is part of the
+message and stays.
+The chat does the same on the user's request with the `helpers` tool
+([plan-and-subagents.md](plan-and-subagents.md#the-helpers-tool)); `tasks` lists tasks only, and says so
+when there is none. The panel reads its tasks again when a turn starts or ends.
+
+**Approvals.** (Auto, ADR 0147: the turn's `toolApproval.reviewer` also stands in front of a task's writing call, in `runNestedAgent`; a call it allows runs, one it sends on is refused as below. Its context (ADR 0156) is built the same way as a sub-agent's: the user's words are `deps.reviewUserMessages` of the turn whose deps started or resumed the run, the task's brief is labelled as written by a model.) A background task has no turn to park (a turn's sub-agent does:
 [plan-and-subagents.md](plan-and-subagents.md#approvals), ADR 0147), so its
 `NestedAgentSpec` carries no `relay`. A tool that needs the user's approval is
 refused inside the run
@@ -53,20 +71,38 @@ large thread is compacted first (`compact.ts`: older tool results cut short,
 then the oldest rounds replaced by one note, never splitting a call from its
 result).
 
-**Continue in background.** `delegate` and `research` take a `background` argument (offered
+**Moving to the background.** `delegate` and `research` take a `background` argument (offered
 where tasks are): it starts a task at once (`handoff.ts`, `startBackgroundTask`). A call that is
-already working registers in `liveSubAgents.ts` under its card id; the card's button
-(`POST /api/v2/conversations/:id/subagents/:uuid/background`) asks it to move: the loop is
-stopped (it runs on its own abort signal, which a Stop of the turn also ends, so a task never
-inherits a turn's stop), its thread so far plus a note that it was moved becomes the task's thread,
-the call returns a note to the model, and the card reads "Continues in background". Only a
-round that finished is kept: the call in flight when the user clicks is redone by the task. The
-registry is per process: a click that reaches another instance finds nothing and says it has
-already finished.
+already working, also one that carries on after an approval, moves in two ways:
+
+- **A message of the user** (`moveForMessage.ts`). The helpers of one reply watch for a waiting
+  message ([public-api-send.md](public-api-send.md#messages-sent-while-a-reply-runs)) that names
+  their reply. They look when they start or end, at each ring of the owner's `live` doorbell and every 10 seconds. They stay when
+  the message could not be sent now (`wouldMakeWay`). All
+  move or none: one left behind would hold the reply anyway. None moves when they do not all fit under
+  the per-user cap (they look again when a task ends), or when there is no background access for
+  their later run; each card's `activity` then says why the message waits. Once moved, the round
+  ends and the reply makes way for the message. A message taken back afterwards changes nothing.
+- **An app's request**, `POST /api/v3/conversations/:id/subagents/:uuid/background`, found by card
+  id in `liveSubAgents.ts`. The web had a button for it until 0.102.0. Both registries are per process.
+
+`NestedAgentSpec.move` stops the loop: a model request, or a round of Cerea's own reads, is cut off and
+made again by the task. A round with a connector's call finishes first and is kept, as the call may
+have acted; a call in it that would still need an approval is answered "not run" instead of asked
+about. A Stop of the turn wins over a move, and does not reach the task afterwards. The thread so far
+plus a note that it was moved becomes the task's, the call returns a note to the model (`movedText`:
+answer the message, or say that the work carries on), and the card reads "Continues in
+background". Room under the cap is reserved before the loop is stopped (`reserveTaskRoom`, per process): other
+starts and resumes count it as taken, and the move is not refused, so no helper loses its work to the cap.
+
+A helper that is paused for an approval is not working: the reply waits for the answer, and the message
+with it. Its working siblings move all the same, so that nothing but the answer is left to wait for; the
+answered helper then moves too.
 
 **Routing eval.** `scripts/routing-eval.ts` has nine cases for the choice between a background task and
 the turn (`routingEval/cases.ts`, `withTasks`): three long requests that should start a task, three
 quick ones that should stay in the turn (`none`: no task call), two follow-ups that should resume the
-earlier task with `task_send`, and one unrelated question after a task started. The model is shown the
+earlier task with `task_send`, and one unrelated question after a task started. The five cases about
+tidying helpers and deleting coding sessions are `withTasks` too. The model is shown the
 real tool wording and preprompts (`builtinTools/backgroundTaskPrompt.ts`). Run it locally and on demand,
 like the rest of the eval; it is never in CI.

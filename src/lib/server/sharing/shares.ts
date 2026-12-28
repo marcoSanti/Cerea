@@ -1,8 +1,12 @@
+import { newestArtifacts, pathTo } from "#lib/server/artifactEdits/branch.ts";
 import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { ObjectId } from "mongodb";
+import { ownerFilterValue, userIdOfOwner, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { collectArtifacts } from "#lib/utils/artifacts.ts";
+import { findFileVersion } from "#lib/server/files/conversationFiles.ts";
+import { agentVersionId } from "#lib/server/transfer/agentVersionId.ts";
 import type { Message } from "#lib/types/Message.ts";
 import type { User } from "#lib/types/User.ts";
 import {
@@ -15,6 +19,7 @@ import {
 import {
 	agentLabel,
 	agentSnapshotOf,
+	defaultShareType,
 	MAX_SHARED_TEXT_BYTES,
 	materializeAgentShare,
 	ownedAgentVersion,
@@ -33,16 +38,23 @@ export const MAX_ACTIVE_SHARES_PER_USER = 200;
 export class ShareError extends Error {
 	constructor(
 		readonly status: 400 | 403 | 404 | 409 | 413,
-		message: string
+		message: string,
+		/** Which of the two 409s, for a caller that tells them apart. */
+		readonly reason?: "limit"
 	) {
 		super(message);
 	}
 }
 
-/** What the caller names to share: a text artifact by identifier, or a stored file by hash. */
+/**
+ * What the caller names to share: a text artifact by identifier, or a stored file by its name and
+ * hash, or by the ids the chat's files are listed with.
+ */
 export type ShareTarget =
-	| { kind: "text"; identifier: string; version?: number }
-	| { kind: "file"; name: string; sha256: string };
+	/** `messageId`: the message that made the version, which says which branch counts it. */
+	| { kind: "text"; identifier: string; version?: number; messageId?: string }
+	| { kind: "file"; name: string; sha256: string }
+	| { kind: "version"; fileId: string; versionId: string };
 
 export type ShareStatus = "active" | "expired" | "revoked";
 
@@ -136,29 +148,43 @@ async function snapshotOf(
 	target: ShareTarget
 ): Promise<{ snapshot: SharedSnapshot; artifactId: string; conversationTitle: string }> {
 	const conversation = await collections.conversations.findOne(
-		{ _id: conversationId, userId: ownerId },
+		{ _id: conversationId, userId: await ownerFilterValue(ownerId) },
 		{
 			projection: {
 				title: 1,
-				messages: { id: 1, from: 1, content: 1, oneVersionPerTurn: 1 },
+				messages: { id: 1, from: 1, content: 1, oneVersionPerTurn: 1, ancestors: 1 },
+				prunedArtifactVersions: 1,
 			},
 		}
 	);
 	if (!conversation) throw new ShareError(404, "No such artifact.");
 
 	if (target.kind === "text") {
-		const artifact = collectArtifacts(
-			await withArtifactEdits(
-				conversationId,
-				conversation.messages as Array<
-					Pick<Message, "id" | "from" | "content" | "oneVersionPerTurn">
-				>
-			)
-		).artifacts.get(target.identifier);
+		const messages = await withArtifactEdits(
+			conversationId,
+			conversation.messages as Array<
+				Pick<Message, "id" | "from" | "content" | "oneVersionPerTurn" | "ancestors">
+			>
+		);
+		const pruned = new Set(conversation.prunedArtifactVersions ?? []);
+		const artifact = target.messageId
+			? collectArtifacts(pathTo(messages, target.messageId) ?? [], undefined, pruned).artifacts.get(
+					target.identifier
+				)
+			: newestArtifacts(messages, pruned).get(target.identifier);
 		const version =
-			(target.version ? artifact?.versions[target.version - 1] : undefined) ??
-			artifact?.versions.at(-1);
-		if (!artifact || !version) throw new ShareError(404, "No such artifact.");
+			target.version === undefined
+				? artifact?.versions.at(-1)
+				: artifact?.versions[target.version - 1];
+		// A number counted on one branch must name a version that message made.
+		const elsewhere =
+			target.version !== undefined &&
+			target.messageId !== undefined &&
+			version?.messageId !== target.messageId &&
+			version?.branchId !== target.messageId;
+		if (!artifact || !version || elsewhere || version.deleted) {
+			throw new ShareError(404, "No such artifact.");
+		}
 		if (Buffer.byteLength(version.content) > MAX_SHARED_TEXT_BYTES) {
 			throw new ShareError(413, "This artifact is too large to share.");
 		}
@@ -176,10 +202,21 @@ async function snapshotOf(
 		};
 	}
 
+	let named: { _id: ObjectId } | { sha256: string; name: string };
+	if (target.kind === "version") {
+		const found = await findFileVersion({ _id: conversationId }, target.versionId);
+		// Only a version a run or a tool made has a row: an attached one is the user's own file.
+		const rowId = /^fver_([0-9a-f]{24})$/.exec(target.versionId)?.[1];
+		if (!found || found.file.id !== target.fileId || !rowId) {
+			throw new ShareError(404, "No such artifact.");
+		}
+		named = { _id: new ObjectId(rowId) };
+	} else {
+		named = { sha256: target.sha256, name: target.name };
+	}
 	const row = await collections.codeExecutionOutputs.findOne({
 		conversationId,
-		sha256: target.sha256,
-		name: target.name,
+		...named,
 		// An MCP App's stored page is the card's, never something to share.
 		tool: { $ne: "mcp_app" },
 	});
@@ -200,10 +237,11 @@ async function snapshotOf(
 
 /** The newest version of the same artifact: a text artifact's last, a file name's current row. */
 async function latestTarget(
-	row: SharedArtifact & { conversationId: ObjectId }
+	row: SharedArtifact & { conversationId: ObjectId },
+	messageId?: string
 ): Promise<ShareTarget> {
 	if (row.snapshot.kind === "text") {
-		return { kind: "text", identifier: row.artifactId };
+		return { kind: "text", identifier: row.artifactId, messageId };
 	}
 	if (row.snapshot.kind !== "file") throw new ShareError(404, "No such artifact.");
 	const [latest] = await collections.codeExecutionOutputs
@@ -241,7 +279,7 @@ async function insertShare(
 	const expiresAt = expiryFromDays(input.expiryDays, now);
 
 	const active = await collections.sharedArtifacts
-		.find({ ownerId: user._id, revokedAt: null })
+		.find({ ownerId: await ownerFilterValue(user._id), revokedAt: null })
 		.project<Pick<SharedArtifact, "conversationId" | "artifactId" | "expiresAt">>({
 			conversationId: 1,
 			artifactId: 1,
@@ -259,14 +297,18 @@ async function insertShare(
 		throw new ShareError(409, "This artifact already has a link.");
 	}
 	if (live.length >= MAX_ACTIVE_SHARES_PER_USER) {
-		throw new ShareError(409, "You have reached the limit of shared links. Revoke some first.");
+		throw new ShareError(
+			409,
+			"You have reached the limit of shared links. Revoke some first.",
+			"limit"
+		);
 	}
 
 	const token = newShareToken();
 	const row: SharedArtifact = {
 		_id: new ObjectId(),
 		tokenHash: hashShareToken(token),
-		ownerId: user._id,
+		ownerId: await writeOwnerKey(user._id),
 		ownerName: ownerDisplayName(user),
 		...(input.conversationId ? { conversationId: input.conversationId } : {}),
 		conversationTitle: input.conversationTitle,
@@ -326,26 +368,30 @@ export async function createAgentShare(
 	user: Pick<User, "_id" | "name" | "username">,
 	input: {
 		fileId: ObjectId;
-		sha256: string;
-		type: string;
+		/** One of the two names the version. */
+		sha256?: string;
+		versionId?: string;
+		/** Absent: what the path opens as. */
+		type?: string;
 		audience?: ShareAudience;
 		expiryDays?: number | null;
 	}
 ): Promise<{ id: string; token: string; listing: ShareListing }> {
 	if (!(await sharingEnabled())) throw new ShareError(403, "Sharing is turned off.");
-	const found = await ownedAgentVersion(user._id, input.fileId, input.sha256);
+	const { versionId } = input;
+	const found = await ownedAgentVersion(user._id, input.fileId, input);
 	if (!found) throw new ShareError(404, "No such artifact.");
 	const { file, version } = found;
-	const type = shareableType(file.path, input.type);
+	const type = shareableType(file.path, input.type ?? defaultShareType(file.path));
 	if (!type) throw new ShareError(404, "No such artifact.");
 	if (type !== "file" && version.size > MAX_SHARED_TEXT_BYTES) {
 		throw new ShareError(413, "This artifact is too large to share.");
 	}
-	const number = file.versions.findIndex((v) => v.sha256 === version.sha256) + 1;
+	const number = file.versions.indexOf(version) + 1;
 	const made = await insertShare(user, {
 		conversationTitle: await agentLabel(user._id, file),
 		artifactId: file._id.toHexString(),
-		agent: { fileId: file._id },
+		agent: { fileId: file._id, ...(versionId ? { versionId } : {}) },
 		snapshot: agentSnapshotOf(file, version, type, number),
 		audience: input.audience,
 		expiryDays: input.expiryDays,
@@ -362,8 +408,13 @@ export async function createAgentShare(
 	}
 	// The version may have been deleted while the link was being made (the delete paths delete the
 	// links they can see, and this one may not have been there yet): a link needs its version.
-	if (!(await ownedAgentVersion(user._id, file._id, version.sha256))) {
-		await deleteAgentShares(user._id, [file._id], [version.sha256]);
+	if (!(await ownedAgentVersion(user._id, file._id, { sha256: version.sha256, versionId }))) {
+		await deleteAgentShares(
+			user._id,
+			[file._id],
+			versionId ? undefined : [version.sha256],
+			versionId ? [versionId] : undefined
+		);
 		throw new ShareError(404, "No such artifact.");
 	}
 	return made;
@@ -375,6 +426,8 @@ export interface ShareChanges {
 	expiryDays?: number | null;
 	/** Point the link at the artifact's latest version. */
 	toLatest?: boolean;
+	/** With `toLatest`, a text artifact's: the message that made the latest version of its branch. */
+	messageId?: string;
 	/** Mint a new token and retire the old one (the only way to see a link again). */
 	rotate?: boolean;
 }
@@ -385,7 +438,10 @@ export async function updateShare(
 	changes: ShareChanges
 ): Promise<{ listing: ShareListing; token?: string }> {
 	if (!(await sharingEnabled())) throw new ShareError(403, "Sharing is turned off.");
-	const row = await collections.sharedArtifacts.findOne({ _id: id, ownerId: user._id });
+	const row = await collections.sharedArtifacts.findOne({
+		_id: id,
+		ownerId: await ownerFilterValue(user._id),
+	});
 	if (!row || row.revokedAt) throw new ShareError(404, "No such link.");
 
 	const now = new Date();
@@ -408,7 +464,7 @@ export async function updateShare(
 			// The file's newest copy: gone (a deleted file) is a 404, as a chat file with no row is.
 			const file = await collections.fileRegistry.findOne({
 				_id: row.agent.fileId,
-				userId: row.ownerId,
+				userId: await ownerFilterValue(row.ownerId),
 			});
 			const latest = file?.versions.at(-1);
 			if (!file || file.scope.kind !== "agentSession" || !latest || row.snapshot.kind !== "agent")
@@ -418,13 +474,20 @@ export async function updateShare(
 			set.snapshot = agentSnapshotOf(file, latest, row.snapshot.type, file.versions.length);
 			// The new version's page, bundled now; the old bundle is released after the move.
 			const bundle = await storeAgentBundle(row.ownerId, file, latest, row.snapshot.type);
-			set.agent = { fileId: row.agent.fileId, ...(bundle ? { bundleSha256: bundle } : {}) };
+			set.agent = {
+				fileId: row.agent.fileId,
+				versionId: agentVersionId(latest),
+				...(bundle ? { bundleSha256: bundle } : {}),
+			};
 			staleBundle = row.agent.bundleSha256 !== bundle ? row.agent.bundleSha256 : undefined;
 		} else if (row.conversationId) {
+			// Conversations are still keyed by Cerea user id (ADR 0161 step 1, not done for them yet).
+			const ownerUserId = await userIdOfOwner(row.ownerId);
+			if (!ownerUserId) throw new ShareError(404, "No such artifact.");
 			const { snapshot, artifactId } = await snapshotOf(
-				row.ownerId,
+				ownerUserId,
 				row.conversationId,
-				await latestTarget({ ...row, conversationId: row.conversationId })
+				await latestTarget({ ...row, conversationId: row.conversationId }, changes.messageId)
 			);
 			if (artifactId !== row.artifactId) throw new ShareError(404, "No such artifact.");
 			set.snapshot = snapshot;
@@ -453,7 +516,7 @@ export async function revokeShare(
 	actor: { id: ObjectId; admin?: boolean },
 	id: ObjectId
 ): Promise<boolean> {
-	const filter = actor.admin ? { _id: id } : { _id: id, ownerId: actor.id };
+	const filter = actor.admin ? { _id: id } : { _id: id, ownerId: await ownerFilterValue(actor.id) };
 	const now = new Date();
 	const res = await collections.sharedArtifacts.updateOne(
 		{ ...filter, revokedAt: null },
@@ -477,7 +540,7 @@ export async function revokeShare(
 
 export async function listOwnShares(ownerId: ObjectId): Promise<ShareListing[]> {
 	const rows = await collections.sharedArtifacts
-		.find({ ownerId })
+		.find({ ownerId: await ownerFilterValue(ownerId) })
 		.sort({ createdAt: -1 })
 		.limit(500)
 		.toArray();

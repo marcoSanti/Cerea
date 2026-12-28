@@ -43,6 +43,41 @@ var fxRetiredOps = map[string]bool{"session.setAutoAccept": true, "session.setRu
 // materializer consumes resync itself.
 var eventKindsOffTheWire = map[string]bool{"resync": true}
 
+// extensionOnlyFixtures are the frames of the Cerea browser extension's endpoint (PROTOCOL.md
+// §10.9, ADR 0149): galopin never sends or reads them, so they are not held against its code.
+var extensionOnlyFixtures = map[string]bool{
+	"frames/connect.browser.json":            true,
+	"frames/connected.browser.json":          true,
+	"frames/hello.browser.json":              true,
+	"frames/welcome.browser.json":            true,
+	"frames/browser.open.json":               true,
+	"frames/browser.ready.json":              true,
+	"frames/browser.message.c2m.json":        true,
+	"frames/browser.message.m2c.json":        true,
+	"frames/browser.closed.idle.json":        true,
+	"frames/browser.closed.unsupported.json": true,
+	"frames/ping.browser.json":               true,
+	"frames/pong.browser.json":               true,
+}
+
+// galopinFixtures is every fixture but the extension's; a listed file that is gone fails.
+func galopinFixtures(t *testing.T) []protofix.Fixture {
+	t.Helper()
+	var out []protofix.Fixture
+	seen := 0
+	for _, f := range protofix.Load(t) {
+		if extensionOnlyFixtures[f.File] {
+			seen++
+			continue
+		}
+		out = append(out, f)
+	}
+	if seen != len(extensionOnlyFixtures) {
+		t.Fatalf("extensionOnlyFixtures lists %d files, %d exist", len(extensionOnlyFixtures), seen)
+	}
+	return out
+}
+
 func fxParseGo(t *testing.T, path string) *ast.File {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -208,6 +243,7 @@ func callOps(t *testing.T) map[string]bool {
 		"agenttools_schedule.go":   {"cereaCall", "schedule."},
 		"agenttools_connectors.go": {"connectorCerea", "connector."},
 		"agenttools_relay.go":      {"coordCall", "coord."},
+		"agenttools_runtools.go":   {"toolsCall", "tools."},
 	} {
 		ast.Inspect(fxParseGo(t, file), func(n ast.Node) bool {
 			c, ok := n.(*ast.CallExpr)
@@ -315,7 +351,7 @@ func fxDiffSets(want, got map[string]bool) (missing, extra []string) {
 }
 
 func TestProtocolFixturesAreComplete(t *testing.T) {
-	fixtures := protofix.Load(t)
+	fixtures := galopinFixtures(t)
 
 	t.Run("every dispatched op has a req and a res fixture", func(t *testing.T) {
 		code := dispatchedOps(t)
@@ -454,6 +490,9 @@ type fxWireEvent struct {
 	Answers   [][]string             `json:"answers"`
 	Rejected  bool                   `json:"rejected"`
 	Queued    []backend.QueuedPrompt `json:"queued"`
+	// background
+	Running    int `json:"running"`
+	Persistent int `json:"persistent"`
 }
 
 // eventFromWire is eventToWire's inverse, strict: the fixture names only
@@ -506,6 +545,8 @@ func eventFromWire(raw []byte) (backend.Event, error) {
 		ev.QuestionRequestID, ev.Questions, ev.QuestionCallID = r.ID, r.Questions, r.CallID
 	case backend.EventQueue:
 		ev.Queued = w.Queued
+	case backend.EventBackground:
+		ev.Background = backend.BackgroundWork{Running: w.Running, Persistent: w.Persistent}
 	case backend.EventQuestionResolved:
 		ev.QuestionRequestID = w.RequestID
 		if w.Rejected {
@@ -562,6 +603,7 @@ type (
 			RootID       string                  `json:"rootId,omitempty"`
 			Request      backend.QuestionRequest `json:"request"`
 		} `json:"questions"`
+		Complete *bool `json:"complete,omitempty"`
 	}
 	fxRulesResult struct {
 		Agent          string                  `json:"agent"`
@@ -606,8 +648,18 @@ func resultTarget(op string) any {
 		}{}
 	case "workspace.create", "workspace.rename":
 		return &fxWorkspaceResult{}
-	case "session.list", "session.children":
+	case "session.list":
+		return &struct {
+			fxSessionsResult
+			Complete   *bool `json:"complete,omitempty"`
+			FromMemory bool  `json:"fromMemory,omitempty"`
+		}{}
+	case "session.children":
 		return &fxSessionsResult{}
+	case "session.delete", "session.archive":
+		return &struct {
+			Confirmed bool `json:"confirmed,omitempty"`
+		}{}
 	case "session.get", "session.create", "session.fork", "session.rename", "session.setMode", "session.setModel", "session.setEffort":
 		return &fxSessionResult{}
 	case "session.grantCoordination":
@@ -624,6 +676,10 @@ func resultTarget(op string) any {
 		return &fxPendingResult{}
 	case "session.history":
 		return &fxHistoryResult{}
+	case "session.revertPreview":
+		return &struct {
+			Files []string `json:"files"`
+		}{}
 	case "session.diff":
 		return &struct {
 			Files []backend.FileDiff `json:"files"`
@@ -752,8 +808,8 @@ func resultTarget(op string) any {
 		return &coordReadResult{}
 	case "coord.spawn":
 		return &coordSpawnResult{}
-	case "workspace.archive", "session.prompt", "session.command", "session.cancel", "session.archive",
-		"session.delete", "session.setPermissionMode", "permission.saved.remove", "question.reply",
+	case "workspace.archive", "session.prompt", "session.command", "session.cancel",
+		"session.setPermissionMode", "permission.saved.remove", "question.reply",
 		"session.compact", "session.dequeue", "session.revert", "session.unrevert", "terminal.detach", "terminal.close":
 		return &fxEmptyResult{}
 	}
@@ -761,7 +817,7 @@ func resultTarget(op string) any {
 }
 
 func TestProtocolFixturesDecodeIntoGoStructs(t *testing.T) {
-	for _, f := range protofix.Load(t) {
+	for _, f := range galopinFixtures(t) {
 		f := f
 		h := f.Head(t)
 		t.Run(f.File, func(t *testing.T) {
@@ -1015,7 +1071,7 @@ type fxStubBackend struct{ session backend.Session }
 func (b *fxStubBackend) ID() string      { return "stub" }
 func (b *fxStubBackend) Version() string { return "0.0.0" }
 func (b *fxStubBackend) Capabilities() backend.Capabilities {
-	return backend.Capabilities{Diff: true, Children: true, Usage: true, Compact: true, Images: true, Files: true, Questions: true, Revert: true, RevertFiles: true, Efforts: true, Commands: true, ToolImages: true, AgentTools: true, Steer: true, Permissions: true, CoordinationGrant: true, HistoryPaging: true}
+	return backend.Capabilities{Diff: true, Children: true, Usage: true, Compact: true, Images: true, Files: true, Questions: true, Revert: true, RevertFiles: true, RevertPreview: true, Efforts: true, Commands: true, ToolImages: true, AgentTools: true, Steer: true, Permissions: true, CoordinationGrant: true, HistoryPaging: true}
 }
 func (b *fxStubBackend) ListSessions(context.Context, string) ([]backend.Session, error) {
 	return []backend.Session{b.session}, nil
@@ -1206,7 +1262,7 @@ func TestConnectorsHelloMatchesItsFixture(t *testing.T) {
 	want, got := map[string]bool{}, map[string]bool{}
 	for k, v := range built.Machine.Capabilities {
 		want[k] = true
-		if v != (k == "mcp" || k == "browserStage") {
+		if v != (k == "mcp" || k == "browserStage" || k == "sharedFileSave") {
 			t.Errorf("capability %s = %v", k, v)
 		}
 	}

@@ -12,10 +12,13 @@ import {
 	E2E_APP_URL,
 	MOCK_OIDC_ISSUER,
 	type TestSession,
+	openComputers,
 } from "../../tests/fixtures.ts";
 import { seedUser } from "../../tests/machineHarness.ts";
+import { ownerKeys } from "../../src/lib/server/identity/ownerKeys.ts";
 import { FakeMachine, emptyModel, type FakeMcpOptions } from "../../tests/fake-machine.ts";
 import type {
+	Backend,
 	PendingPermission,
 	Part,
 	Session,
@@ -101,8 +104,19 @@ export async function seedChats(db: Db, userId: ObjectId, titles: string[]) {
 	}
 }
 
+/** A seeded user's rows may be keyed by their account id or their person key (ADR 0161). */
+async function ownedBy(db: Db, userId: ObjectId) {
+	const user = await db.collection("users").findOne({ _id: userId });
+	const keys = user
+		? ownerKeys(user as unknown as Parameters<typeof ownerKeys>[0], true)
+		: [userId];
+	return { userId: { $in: keys } };
+}
+
 export async function useModel(db: Db, userId: ObjectId, model: string) {
-	await db.collection("settings").updateOne({ userId }, { $set: { activeModel: model } });
+	await db
+		.collection("settings")
+		.updateOne(await ownedBy(db, userId), { $set: { activeModel: model } });
 }
 
 export async function send(page: Page, text: string) {
@@ -161,7 +175,7 @@ export async function docChat(
 			},
 		],
 		content: [
-			"One sentence: I've created a markdown document titled **Quota policy recommendation** with the requested headings and bullet points.",
+			"I've created a markdown document titled **Quota policy recommendation** with the requested headings and bullet points.",
 		],
 		chunkDelayMs: 5,
 	});
@@ -176,7 +190,7 @@ export async function docChat(
 			.getByLabel("File panel", { exact: true })
 			.getByRole("heading", { name: "Recommendation", exact: true })
 	).toBeVisible({ timeout: 30_000 });
-	await expect(page.getByText("One sentence: I've created")).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText("I've created")).toBeVisible({ timeout: 30_000 });
 	await retitle(db, page, "Quota policy recommendation");
 	await page.goto(`${page.url().split("?")[0]}?artifact=quota-policy`);
 	await expect(
@@ -198,7 +212,8 @@ export async function connectFake(
 	sub: string,
 	model = emptyModel(),
 	mcp?: FakeMcpOptions,
-	agentVersion = APP_VERSION
+	agentVersion = APP_VERSION,
+	backends?: Backend[]
 ): Promise<FakeMachine> {
 	const res = await fetch(`${MOCK_OIDC_ISSUER}/__control/mint`, {
 		method: "POST",
@@ -218,6 +233,7 @@ export async function connectFake(
 			policy: { workspaceRoots: [], allowFreeModels: false, terminal: "allowed" },
 			hostname: name,
 			agentVersion,
+			...(backends ? { backends } : {}),
 		},
 		model
 	);
@@ -227,10 +243,25 @@ export async function connectFake(
 
 export async function confirmPairing(page: Page, name: string) {
 	await page.goto(`${E2E_APP_BASE}/code`);
-	await page.getByRole("button", { name: "Agents", exact: true }).click();
-	await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+	await openComputers(page);
+	// In the tree: the start page names a waiting computer too.
+	await expect(
+		page.getByTestId("device-row").getByText(name).filter({ visible: true })
+	).toBeVisible({
+		timeout: 15_000,
+	});
 	await page.getByRole("button", { name: "Confirm this computer" }).click();
 	await expect(page.getByRole("button", { name: "Confirm this computer" })).toHaveCount(0);
+}
+
+/**
+ * A time zone in which it is afternoon now. The sidebar groups chats by calendar day, so a run just
+ * after midnight would put a chat of an hour ago under "This week".
+ */
+export function afternoonZone(): string {
+	const ahead = Math.min(15 - new Date().getUTCHours(), 14);
+	// The sign of these names is the other way round: Etc/GMT-2 is two hours ahead of UTC.
+	return ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 }
 
 export const MIN = 60_000;
@@ -240,7 +271,7 @@ export function sessionRow(
 	title: string,
 	minutesAgo: number,
 	pending: number,
-	mode: "ask" | "allow" | "auto" = "ask"
+	mode: "ask" | "allow" = "ask"
 ): Session {
 	const at = new Date(Date.now() - minutesAgo * MIN).toISOString();
 	return {
@@ -397,7 +428,7 @@ export async function openShop(page: Page, db: Db, session: TestSession) {
 	const fake = await connectFake("ada-workstation", "ada-sub", scenario.model);
 	fake.onOp("permissions.pending", () => ({ permissions: scenario.pending, questions: [] }));
 	await confirmPairing(page, "ada-workstation");
-	const device = await db.collection("codeDevices").findOne({ userId });
+	const device = await db.collection("codeDevices").findOne(await ownedBy(db, userId));
 	return { fake, deviceId: String(device?._id), ...scenario };
 }
 
@@ -405,14 +436,19 @@ export async function openShop(page: Page, db: Db, session: TestSession) {
 export async function openWaiting(page: Page, url: string) {
 	// The model list is the one call that sometimes finds the fake machine gone while the rest of
 	// the page loads (the shared box's network flaps), so its answer is fixed here.
-	await page.route("**/api/v2/code/v1/providers/*/models*", (route) =>
+	await page.route("**/api/v3/agents/engines/models?*", (route) =>
 		route.fulfill({
 			contentType: "application/json",
 			body: JSON.stringify({
-				json: {
-					models: [{ id: "pystino/qwen3-30b", label: "Qwen3 30B Instruct", isDefault: true }],
-					hidden: 0,
-				},
+				items: [
+					{
+						id: "pystino/qwen3-30b",
+						label: "Qwen3 30B Instruct",
+						isDefault: true,
+						efforts: [],
+					},
+				],
+				hidden: 0,
 			}),
 		})
 	);

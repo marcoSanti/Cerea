@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -177,11 +178,32 @@ func runLaunch(args []string) error {
 	if os.Getenv(launchDepthEnv) != "" {
 		return fmt.Errorf("launch %s: already inside a 'galopin launch' (a 'galopin setup %s --default' shim found again from inside the tool?): refusing to start galopin within galopin", tool, tool)
 	}
+	addToolDirsToPath()
 	_ = os.Setenv(launchDepthEnv, "1")
 	defer os.Unsetenv(launchDepthEnv)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	return run(ctx, opts)
+}
+
+// addToolDirsToPath appends the usual places tools are installed in to PATH: the
+// desktop app starts 'launch' with the short PATH an app gets from the Dock, and
+// what it lists as installed (desktop/src/main/galopinInfo.ts, the same
+// directories) must be found, as must the node a script tool starts with.
+// Appended, so the user's own PATH still decides.
+func addToolDirsToPath() {
+	dirs := []string{"/opt/homebrew/bin", "/usr/local/bin"}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append([]string{filepath.Join(home, ".opencode", "bin"), filepath.Join(home, ".local", "bin")}, dirs...)
+		dirs = append(dirs, filepath.Join(home, ".claude", "local"))
+	}
+	have := filepath.SplitList(os.Getenv("PATH"))
+	for _, d := range dirs {
+		if !slices.Contains(have, d) {
+			have = append(have, d)
+		}
+	}
+	_ = os.Setenv("PATH", strings.Join(have, string(os.PathListSeparator)))
 }
 
 // parseLaunchArgs reads galopin's own options of 'launch TOOL'; everything after
@@ -251,7 +273,7 @@ func startLaunch(opts launchOptions) (*launchSession, error) {
 		if err := migrateLegacyState(); err != nil {
 			return nil, err
 		}
-		p, err := defaultCredsPath()
+		p, err := pickCredsPath(opts.stateDir)
 		if err != nil {
 			return nil, err
 		}
@@ -362,18 +384,21 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 
 	// A private TMPDIR, never the supervised one: galopin run empties that on
 	// every start, which would pull opencode's libraries from under us.
-	tmp := filepath.Join(filepath.Dir(opencodeTmpDir(stateDir)), fmt.Sprintf("opencode-launch-%d", os.Getpid()))
-	launchDir := tmp
+	// This launch's own directory, removed with it: TMPDIR is a subdirectory
+	// (opencode's start empties it), and galopin's permission plugin sits beside
+	// it, so a launch never rewrites the supervised one's.
+	launchDir, err := launchTempDir(stateDir, "opencode")
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(launchDir, "tmp")
 	if tempConfig {
 		// Never ~/.config/opencode and never the machine's state: a private
-		// file in this launch's own directory, removed with it (TMPDIR is a
-		// subdirectory: opencode's start empties it). It holds this launch's
-		// proxy secret, not the long-lived one.
-		if launchDir, err = launchTempDir(stateDir, "opencode"); err != nil {
-			return err
-		}
-		tmp = filepath.Join(launchDir, "tmp")
-		configPath, err = writeLaunchOpencodeConfig(launchDir, ls.shimAddr(), ls.toolSecret, models, pol.AllowFreeModels)
+		// file in this launch's own directory. It holds this launch's proxy
+		// secret, not the long-lived one.
+		configPath, err = writeLaunchOpencodeConfig(launchDir, ls.shimAddr(), ls.toolSecret, models,
+			// Own providers kept on a Vibe or goose machine is about that engine, not opencode.
+			pol.OwnProviders() && creds.Engine == "", pol.AllowFreeModels)
 		if err != nil {
 			removeAllWritable(launchDir)
 			return err
@@ -386,6 +411,7 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 		ConfigPath:          configPath,
 		Env:                 opts.env,
 		TmpDir:              tmp,
+		StateDir:            launchDir,
 		ProjectConfig:       pol.ProjectConfigAllowed(),
 		BackgroundSubagents: pol.BackgroundSubagentsAllowed(),
 		// Non-nil so the "everything asks" permission floor is part of the
@@ -418,17 +444,18 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 }
 
 // writeLaunchOpencodeConfig writes the opencode.json a launch uses when the
-// machine recorded none (its engine is not opencode): the same content enroll
-// would write (buildOpencodeConfig: the pystino provider and the discovered
-// chat models, gateway-only providers unless the machine allows free models),
-// pointed at this launch's proxy. It lives under dir/config and goes away with
+// machine recorded none (its engine is not opencode, or it was enrolled before
+// enroll recorded it): the same content enroll would write (buildOpencodeConfig:
+// the pystino provider and the discovered chat models, gateway-only providers
+// unless an opencode machine keeps opencode's own, or was paired with free
+// models allowed), pointed at this launch's proxy. It lives under dir/config and goes away with
 // dir.
-func writeLaunchOpencodeConfig(dir, shimAddr, secret string, models []gatewayModel, allowFreeModels bool) (string, error) {
+func writeLaunchOpencodeConfig(dir, shimAddr, secret string, models []gatewayModel, ownProviders, allowFreeModels bool) (string, error) {
 	cfgDir := filepath.Join(dir, "config")
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		return "", err
 	}
-	cfg := buildOpencodeConfig(shimAddr, secret, models, false, allowFreeModels)
+	cfg := buildOpencodeConfig(shimAddr, secret, models, ownProviders, allowFreeModels)
 	cfg.Permission = staticPermission()
 	path := filepath.Join(cfgDir, opencodeConfigFileName)
 	if err := writeOpencodeConfig(path, cfg); err != nil {

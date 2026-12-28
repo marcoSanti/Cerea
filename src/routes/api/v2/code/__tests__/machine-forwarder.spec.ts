@@ -30,6 +30,10 @@ import { registerVersion } from "#lib/server/transfer/fileRegistry.ts";
 import { DELETE as forwarderDELETE, GET as forwarderGET, POST as forwarderPOST } from "./forwarder";
 import { PATCH as devicesPATCH } from "../devices/+server";
 import { GET as streamGET } from "../agents/[id]/stream/+server";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { codeAttachmentKey } from "#lib/server/codeAttachments.ts";
+import { findAttachments, storeAttachment } from "#lib/server/files/attachmentStore.ts";
+import { unseenFiles } from "#lib/server/code/promptAttachments.ts";
 
 let httpServer: Server;
 let wss: WebSocketServer;
@@ -135,6 +139,15 @@ async function connectAndPair(options: FakeMachineOptions = {}): Promise<FakeMac
 }
 
 describe("the forwarder over a live machine link", () => {
+	it("marks a list galopin holds only in memory as not whole", async () => {
+		const machine = await connectAndPair();
+		machine.onOp("session.list", () => ({ sessions: [], fromMemory: true }));
+		const res = await forwarder(forwarderGET, `/api/v2/code/v1/agents?device=${machine.deviceId}`, {
+			locals: user.locals,
+		});
+		expect(await parse<{ complete?: boolean }>(res)).toMatchObject({ complete: false });
+	});
+
 	it("creates a workspace and a session, and lists them back", async () => {
 		const machine = await connectAndPair();
 		const deviceId = machine.deviceId as string;
@@ -336,7 +349,11 @@ describe("the forwarder over a live machine link", () => {
 			const { agent } = await createSession(machine, deviceId, workspace.id);
 			const keepFor = async (sessionId: string) => {
 				const bytes = Buffer.from(`from ${sessionId}`);
-				const put = await putContentBlob(collections.blobStore, user.user._id, bytes);
+				const put = await putContentBlob(
+					collections.blobStore,
+					await writeOwnerKey(user.user._id),
+					bytes
+				);
 				await registerVersion({
 					userId: user.user._id,
 					scope: { kind: "agentSession", deviceId, sessionId },
@@ -374,7 +391,11 @@ describe("the forwarder over a live machine link", () => {
 			const { workspace } = await createWorkspace(machine, deviceId);
 			const { agent } = await createSession(machine, deviceId, workspace.id);
 			const bytes = Buffer.from("shown");
-			const put = await putContentBlob(collections.blobStore, user.user._id, bytes);
+			const put = await putContentBlob(
+				collections.blobStore,
+				await writeOwnerKey(user.user._id),
+				bytes
+			);
 			for (const sessionId of [agent.id, "another-session"])
 				await registerVersion({
 					userId: user.user._id,
@@ -398,6 +419,60 @@ describe("the forwarder over a live machine link", () => {
 			expect(res.status).toBe(200);
 			const left = await collections.fileRegistry.find({ userId: user.user._id }).toArray();
 			expect(left.map((f) => f.scope.sessionId)).toEqual(["another-session"]);
+			machine.close();
+		});
+
+		it("archiving removes the session's attachments and review marks, as Delete does", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			await collections.codeReviewMarks.insertOne({
+				_id: new ObjectId(),
+				userId: await writeOwnerKey(user.user._id),
+				deviceId,
+				sessionId: agent.id,
+			} as never);
+			const key = codeAttachmentKey(deviceId, agent.id);
+			await storeAttachment(new File(["x"], "a.txt", { type: "text/plain" }), key, "msg_1");
+			expect(await findAttachments(key, "msg_1")).toHaveLength(1);
+			const res = await forwarder(
+				forwarderPOST,
+				`/api/v2/code/v1/agents/${agent.id}/archive?device=${deviceId}`,
+				{ method: "POST", locals: user.locals }
+			);
+			expect(res.status).toBe(200);
+			expect(await parse(res)).toEqual({ ok: true });
+			expect(await collections.codeReviewMarks.countDocuments({ sessionId: agent.id })).toBe(0);
+			expect(await findAttachments(key, "msg_1")).toHaveLength(0);
+			machine.close();
+		});
+
+		it("deleting does not take not_found for gone when the sessions cannot be listed", async () => {
+			const machine = await connectAndPair();
+			const deviceId = machine.deviceId as string;
+			const { workspace } = await createWorkspace(machine, deviceId);
+			const { agent } = await createSession(machine, deviceId, workspace.id);
+			await collections.codeReviewMarks.insertOne({
+				_id: new ObjectId(),
+				userId: await writeOwnerKey(user.user._id),
+				deviceId,
+				sessionId: agent.id,
+			} as never);
+			for (const op of ["session.get", "session.delete"])
+				machine.onOp(op, () => {
+					throw new OpError("not_found", "session not found");
+				});
+			machine.onOp("session.list", () => {
+				throw new OpError("backend", "not answering");
+			});
+			const res = await forwarder(
+				forwarderDELETE,
+				`/api/v2/code/v1/agents/${agent.id}?device=${deviceId}`,
+				{ method: "DELETE", locals: user.locals }
+			);
+			expect(res.status).toBe(502);
+			expect(await collections.codeReviewMarks.countDocuments({ sessionId: agent.id })).toBe(1);
 			machine.close();
 		});
 
@@ -1488,6 +1563,247 @@ describe("the forwarder over a live machine link", () => {
 	});
 });
 
+/** The origin records of this test's user (ADR 0156). */
+/** The prompts' records: the rows that say Cerea created a session are asked for on their own. */
+const originRows = () =>
+	collections.codeMessageOrigins
+		.find({ userId: user.user._id, origin: { $ne: "created" } })
+		.toArray();
+const createdRows = async () =>
+	(
+		await collections.codeMessageOrigins
+			.find({ userId: user.user._id, origin: "created" })
+			.toArray()
+	).map((r) => r.sessionId);
+
+describe("who wrote the prompt (ADR 0156)", () => {
+	it("the composer's message is recorded as typed, under the id the machine got, never its text", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		const sent: Array<{ clientMessageId?: string }> = [];
+		machine.onOp("session.prompt", (args: { clientMessageId?: string }) => {
+			sent.push(args);
+			return {};
+		});
+		const post = (body: Record<string, unknown>) =>
+			forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agent.id}/messages?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify(body),
+				locals: user.locals,
+			});
+		await post({ text: "my private words", messageId: "browser-mid-7" });
+		await post({ text: "no id from the browser" });
+		const rows = await originRows();
+		expect(rows.map((r) => [r.sessionId, r.clientMessageId, r.origin, r.deviceId]).sort()).toEqual(
+			[
+				[agent.id, "browser-mid-7", "typed", deviceId],
+				[agent.id, sent[1].clientMessageId, "typed", deviceId],
+			].sort()
+		);
+		expect(JSON.stringify(rows)).not.toContain("my private words");
+		machine.close();
+	});
+
+	it("a typed message and a slash command record the files that are not pictures", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		machine.model.commands = [{ name: "deploy", source: "command", origin: "project" } as never];
+		machine.onOp("session.prompt", () => ({}));
+		machine.onOp("session.command", () => ({}));
+		const key = codeAttachmentKey(deviceId, agent.id);
+		for (const id of ["m-files", "c-files"]) {
+			await storeAttachment(new File(["x"], "a.txt", { type: "text/plain" }), key, id);
+			await storeAttachment(new File(["y"], "p.png", { type: "image/png" }), key, id);
+		}
+		const post = (path: string, body: Record<string, unknown>) =>
+			forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agent.id}/${path}?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify(body),
+				locals: user.locals,
+			});
+		await post("messages", { text: "read it", messageId: "m-files" });
+		await post("command", { name: "deploy", arguments: "", messageId: "c-files" });
+		expect((await originRows()).map((r) => [r.clientMessageId, r.files]).sort()).toEqual([
+			["c-files", 1],
+			["m-files", 1],
+		]);
+		machine.close();
+	});
+
+	it("a handoff's prompt (no native fork) gets a minted id and is recorded as typed on the new session", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent: source } = await createSession(machine, deviceId, workspace.id);
+		const prompts: Array<{ sessionId: string; clientMessageId?: string }> = [];
+		machine.onOp("session.prompt", (args: (typeof prompts)[number]) => {
+			prompts.push(args);
+			return {};
+		});
+		const res = await forwarder(
+			forwarderPOST,
+			`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
+			{
+				method: "POST",
+				body: JSON.stringify({ prompt: "keep going", carry: false }),
+				locals: user.locals,
+			}
+		);
+		const { agent } = await parse<{ agent: { id: string } }>(res);
+		expect(prompts[0].clientMessageId).toEqual(expect.any(String));
+		expect(await originRows()).toMatchObject([
+			{ sessionId: agent.id, clientMessageId: prompts[0].clientMessageId, origin: "typed" },
+		]);
+		expect((await originRows())[0]).not.toHaveProperty("files");
+		expect(await createdRows()).toHaveLength(2);
+		machine.close();
+	});
+
+	it("a handoff that carries the chat history records the file the reviewer cannot read", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent: source } = await createSession(machine, deviceId, workspace.id);
+		machine.model.transcripts.set(source.id, {
+			messages: [
+				{
+					message: { id: "m1", role: "user", createdAt: new Date().toISOString() },
+					parts: [{ id: "p1", messageId: "m1", role: "user", type: "text", text: "hello" }],
+				},
+			],
+			permissions: [],
+			status: "idle",
+			usage: null,
+			todos: [],
+		});
+		machine.onOp("session.prompt", () => ({}));
+		await forwarder(
+			forwarderPOST,
+			`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
+			{
+				method: "POST",
+				body: JSON.stringify({ prompt: "keep going", carry: true }),
+				locals: user.locals,
+			}
+		);
+		expect(await originRows()).toMatchObject([{ origin: "typed", files: 1 }]);
+		machine.close();
+	});
+
+	it.each([
+		["a new session", false],
+		["a native fork", true],
+	])("records what the composer saw of a handoff's prompt on %s", async (_name, native) => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent: source } = await createSession(machine, deviceId, workspace.id);
+		let forks = 0;
+		machine.onOp("session.fork", () => ({
+			session: {
+				id: `forked-${++forks}`,
+				workspaceId: workspace.id,
+				backend: "opencode",
+				title: "Fork",
+				status: "idle",
+				modeId: null,
+				modelId: null,
+				createdAt: new Date().toISOString(),
+				updatedAt: new Date().toISOString(),
+			},
+		}));
+		machine.onOp("session.prompt", () => ({}));
+		for (const pasted of [true, false]) {
+			const res = await forwarder(
+				forwarderPOST,
+				`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
+				{
+					method: "POST",
+					body: JSON.stringify({ prompt: "keep going", carry: false, native, pasted }),
+					locals: user.locals,
+				}
+			);
+			expect(res.status).toBe(200);
+			const { agent } = await parse<{ agent: { id: string } }>(res);
+			expect((await originRows()).filter((r) => r.sessionId === agent.id)).toMatchObject([
+				{ origin: "typed", pasted },
+			]);
+		}
+		expect(forks).toBe(native ? 2 : 0);
+		machine.close();
+	});
+
+	it("records a session the panel creates, and one a handoff creates, but no native fork", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		expect(await createdRows()).toEqual([agent.id]);
+		machine.close();
+	});
+
+	it("marks a prompt it withdrew from the queue, and none when the machine did not answer so", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		machine.onOp("session.prompt", () => ({}));
+		let fail = false;
+		machine.onOp("session.dequeue", () => {
+			if (fail) throw new OpError("not_found", "already sent");
+			return {};
+		});
+		const post = (path: string, body: Record<string, unknown>) =>
+			forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agent.id}/${path}?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify(body),
+				locals: user.locals,
+			});
+		await post("messages", { text: "a", messageId: "q1" });
+		await post("messages", { text: "b", messageId: "q2" });
+		expect((await post("dequeue", { id: "q1" })).status).toBe(200);
+		fail = true;
+		expect((await post("dequeue", { id: "q2" })).status).toBe(404);
+		// Never a row of its own for an id that was not recorded.
+		fail = false;
+		await post("dequeue", { id: "nobody" });
+		const rows = await originRows();
+		expect(Object.fromEntries(rows.map((r) => [r.clientMessageId, r.withdrawn]))).toEqual({
+			q1: true,
+			q2: undefined,
+		});
+		machine.close();
+	});
+
+	it("the records go with the session", async () => {
+		const machine = await connectAndPair();
+		const deviceId = machine.deviceId as string;
+		const { workspace } = await createWorkspace(machine, deviceId);
+		const { agent } = await createSession(machine, deviceId, workspace.id);
+		const other = await createSession(machine, deviceId, workspace.id);
+		machine.onOp("session.prompt", () => ({}));
+		for (const id of [agent.id, other.agent.id]) {
+			await forwarder(forwarderPOST, `/api/v2/code/v1/agents/${id}/messages?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify({ text: "hello" }),
+				locals: user.locals,
+			});
+		}
+		expect(await originRows()).toHaveLength(2);
+		machine.onOp("session.delete", () => ({}));
+		await forwarder(forwarderDELETE, `/api/v2/code/v1/agents/${agent.id}?device=${deviceId}`, {
+			method: "DELETE",
+			locals: user.locals,
+		});
+		expect(await originRows()).toMatchObject([{ sessionId: other.agent.id }]);
+		machine.close();
+	});
+});
+
 describe("the handoff route (parity plan §4.2(a))", () => {
 	it("hands off to a new session on the same device, carrying the chat history as an attachment", async () => {
 		const machine = await connectAndPair();
@@ -1563,7 +1879,12 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 		const { agent: source } = await createSession(machine, deviceId, workspace.id);
 
 		const forks: Array<{ sessionId: string; messageId?: string; title?: string }> = [];
-		const prompts: Array<{ sessionId: string; text: string; attachments?: unknown[] }> = [];
+		const prompts: Array<{
+			sessionId: string;
+			text: string;
+			clientMessageId?: string;
+			attachments?: unknown[];
+		}> = [];
 		machine.onOp("session.fork", (args: (typeof forks)[number]) => {
 			forks.push(args);
 			return {
@@ -1585,6 +1906,18 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 			return {};
 		});
 
+		// What the user typed in the source session before the fork.
+		await collections.codeMessageOrigins.insertMany([
+			{
+				_id: new ObjectId(),
+				userId: user.user._id,
+				deviceId,
+				sessionId: source.id,
+				clientMessageId: "inherited-1",
+				origin: "typed",
+				at: new Date(),
+			},
+		]);
 		const res = await forwarder(
 			forwarderPOST,
 			`/api/v2/code/v1/agents/${source.id}/handoff?device=${deviceId}`,
@@ -1602,10 +1935,32 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 		expect(res.status).toBe(200);
 		const { agent } = await parse<{ agent: { id: string } }>(res);
 		expect(agent.id).toBe("forked-1");
+		// The fork is not one Cerea created from nothing.
+		expect(await createdRows()).not.toContain("forked-1");
 		expect(forks).toEqual([
 			{ sessionId: source.id, messageId: "msg_9", title: "Fork: New session" },
 		]);
-		expect(prompts).toEqual([{ sessionId: "forked-1", text: "carry on" }]);
+		expect(prompts).toEqual([
+			{ sessionId: "forked-1", text: "carry on", clientMessageId: expect.any(String) },
+		]);
+		// The fork's prompt is typed by the user and recorded under the id the machine got (ADR 0156).
+		const rows = await originRows();
+		expect(rows).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					sessionId: "forked-1",
+					clientMessageId: prompts[0].clientMessageId,
+					origin: "typed",
+				}),
+				// The fork's inherited typed message keeps its provenance under the fork's id.
+				expect.objectContaining({
+					sessionId: "forked-1",
+					clientMessageId: "inherited-1",
+					origin: "typed",
+				}),
+				expect.objectContaining({ sessionId: source.id, clientMessageId: "inherited-1" }),
+			])
+		);
 
 		machine.close();
 	});
@@ -1741,7 +2096,7 @@ describe("the SSE bridge over a live machine link", () => {
 		// follow-up list that replaces whatever a client showed, then the empty snapshot's
 		// turn state ("idle" status -> done).
 		const queuedFrame = await readOneFrame(reader);
-		expect(JSON.parse(queuedFrame.data)).toEqual({ type: "queued", queued: [] });
+		expect(JSON.parse(queuedFrame.data)).toMatchObject({ type: "queued", queued: [] });
 		const first = await readOneFrame(reader);
 		expect(first.event).toBe("update");
 
@@ -2168,6 +2523,78 @@ describe("the slash commands' forwarder rows", () => {
 		// confirmation sheet's accept): the machine answers conflict on a
 		// hash it disagrees with, and this run confirmed nothing.
 		expect(commandArgs[0].templateHash).toBeUndefined();
+		machine.close();
+	});
+
+	it("records what the composer saw of pasted text, and its pictures, with a message and a command", async () => {
+		const { machine, deviceId, agentId } = await machineWithCommands();
+		machine.onOp("session.prompt", () => ({}));
+		machine.onOp("session.command", () => ({}));
+		const post = (path: string, body: Record<string, unknown>) =>
+			forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agentId}/${path}?device=${deviceId}`, {
+				method: "POST",
+				body: JSON.stringify(body),
+				locals: user.locals,
+			});
+		await post("messages", { text: "a", messageId: "p1", pasted: true });
+		await post("messages", { text: "b", messageId: "p2", pasted: false });
+		await post("messages", { text: "c", messageId: "p3" });
+		await post("command", { name: "deploy", arguments: "", messageId: "p4", pasted: true });
+		const rows = await originRows();
+		expect(Object.fromEntries(rows.map((r) => [r.clientMessageId, r.pasted]))).toEqual({
+			p1: true,
+			p2: false,
+			p3: undefined,
+			p4: true,
+		});
+		const bad = await post("messages", { text: "d", pasted: "yes" });
+		expect(bad.status).toBe(400);
+		machine.close();
+	});
+
+	it("marks a slash command the machine refused, not one that may have gone through", async () => {
+		const { machine, deviceId, agentId } = await machineWithCommands();
+		let code: "conflict" | "forbidden" | "not_found" | "backend" = "conflict";
+		machine.onOp("session.command", () => {
+			throw new OpError(code, "no");
+		});
+		for (code of ["conflict", "forbidden", "not_found", "backend"] as const) {
+			await forwarder(
+				forwarderPOST,
+				`/api/v2/code/v1/agents/${agentId}/command?device=${deviceId}`,
+				{
+					method: "POST",
+					body: JSON.stringify({ name: "deploy", arguments: "", messageId: `r-${code}` }),
+					locals: user.locals,
+				}
+			);
+		}
+		const rows = await originRows();
+		expect(Object.fromEntries(rows.map((r) => [r.clientMessageId, r.withdrawn]))).toEqual({
+			"r-conflict": true,
+			"r-forbidden": true,
+			"r-not_found": true,
+			"r-backend": undefined,
+		});
+		machine.close();
+	});
+
+	it("records a slash command as its own origin, `command`, not `typed` (ADR 0156)", async () => {
+		const { machine, deviceId, agentId } = await machineWithCommands();
+		const sent: Array<{ clientMessageId?: string }> = [];
+		machine.onOp("session.command", (args: { clientMessageId?: string }) => {
+			sent.push(args);
+			return {};
+		});
+		await forwarder(forwarderPOST, `/api/v2/code/v1/agents/${agentId}/command?device=${deviceId}`, {
+			method: "POST",
+			body: JSON.stringify({ name: "deploy", arguments: "--env prod", messageId: "cmd-1" }),
+			locals: user.locals,
+		});
+		expect(sent[0].clientMessageId).toBe("cmd-1");
+		expect(await originRows()).toMatchObject([
+			{ sessionId: agentId, clientMessageId: "cmd-1", origin: "command" },
+		]);
 		machine.close();
 	});
 
@@ -2745,5 +3172,16 @@ describe("downloading a file (files.download)", () => {
 		expect((await download(deviceId, workspace.id, "a.bin", other.locals)).status).toBe(404);
 		expect(forwarded).toBe(false);
 		machine.close();
+	});
+});
+
+describe("how many files the reviewer cannot read went with a prompt (ADR 0156)", () => {
+	it("counts what is not a picture", () => {
+		const of = (mime: string) => ({ type: "file" as const, mime, filename: "f", url: "data:," });
+		expect(unseenFiles([])).toBe(0);
+		expect(unseenFiles([of("image/png"), of("image/jpeg")])).toBe(0);
+		expect(
+			unseenFiles([of("text/plain"), of("image/png"), of("image/svg+xml"), of("application/pdf")])
+		).toBe(3);
 	});
 });

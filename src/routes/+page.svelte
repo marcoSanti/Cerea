@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { ApiV3Error } from "#lib/utils/apiV3.ts";
+	import { createChat, deleteChat, pageDataOf } from "#lib/utils/chatApi.ts";
+	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { goto } from "$app/navigation";
 	import { takeAbandonedFirstChat } from "#lib/stores/abandonedChat.ts";
@@ -11,11 +14,7 @@
 	import ChatWindow from "#lib/components/chat/ChatWindow.svelte";
 	import { ERROR_MESSAGES, error } from "#lib/stores/errors.ts";
 	import { storePendingFiles } from "#lib/utils/pendingFiles.ts";
-	import superjson from "superjson";
-	import {
-		seedPendingConversation,
-		type ConversationData,
-	} from "#lib/utils/pendingConversation.ts";
+	import { seedPendingConversation } from "#lib/utils/pendingConversation.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { findCurrentModel } from "#lib/utils/models.ts";
@@ -24,26 +23,12 @@
 	import { loading } from "#lib/stores/loading.ts";
 	import { loadAttachmentsFromUrls } from "#lib/utils/loadAttachmentsFromUrls.ts";
 	import { requireAuthUser } from "#lib/utils/auth.ts";
-	import AgentsFirstRun from "#lib/components/code/AgentsFirstRun.svelte";
-	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
-	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
-	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 	let { data } = $props();
 
 	const convsStore = useConversationsStore();
 
 	let hasModels = $derived(Boolean(data.models?.length));
-	// The sidebar is on Agents but no computer is paired: say what an agent is
-	// instead of showing the ordinary chat first screen.
-	let agentsFirstRun = $derived(
-		data.codeAgentsEnabled === true &&
-			codeNav.view === "agents" &&
-			codeReauth.checked &&
-			!codeReauth.required &&
-			!codeDeviceList.loading &&
-			codeDeviceList.devices.length === 0
-	);
 	let files: File[] = $state([]);
 	let draft = $state("");
 	// Bases picked from the composer's knowledge submenu while no conversation
@@ -71,7 +56,10 @@
 			const leftover = takeAbandonedFirstChat();
 			if (leftover) {
 				try {
-					await fetch(`${base}/conversation/${leftover}`, { method: "DELETE" });
+					// An answer of any kind means there is nothing left to show.
+					await deleteChat(leftover).catch((err) => {
+						if (!(err instanceof ApiV3Error)) throw err;
+					});
 					convsStore.remove(leftover);
 				} catch {
 					// Best effort: a stray empty chat is only clutter.
@@ -90,37 +78,24 @@
 			} else {
 				model = data.models[0].id;
 			}
-			const createBody = JSON.stringify({
-				model,
-				knowledgeBaseIds: knowledgeBases.map((base) => base.id),
-				// An explicit up-front choice becomes the new chat's override;
-				// untouched, the field stays absent and the chat inherits.
-				...(toolApprovalTouched
-					? {
-							toolApprovalOverride: autoApproveTools ? "always-allow" : "manual",
-						}
-					: {}),
-			});
-
-			let res = await fetch(`${base}/conversation`, {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: createBody,
-			});
-
-			if (!res.ok) {
-				let errorMessage = ERROR_MESSAGES.default;
-				try {
-					const json = await res.json();
-					errorMessage = json.message || errorMessage;
-				} catch {
-					// Response wasn't JSON (e.g., HTML error page)
-					if (res.status === 401) {
-						errorMessage = ERROR_MESSAGES.authOnly;
-					}
-				}
+			let chat;
+			try {
+				chat = await createChat({
+					model,
+					knowledgeBaseIds: knowledgeBases.map((base) => base.id),
+					// An explicit up-front choice becomes the new chat's override;
+					// untouched, the field stays absent and the chat inherits.
+					...(toolApprovalTouched
+						? { toolApproval: autoApproveTools ? "always-allow" : "manual" }
+						: {}),
+				});
+			} catch (err) {
+				if (!(err instanceof ApiV3Error)) throw err;
+				// This page had its own sentence for a lost sign-in already.
+				const errorMessage =
+					err.status === 401
+						? ERROR_MESSAGES.authOnly
+						: errorSentence(err, ERROR_MESSAGES.default, () => ERROR_MESSAGES.default);
 				error.set(errorMessage);
 				console.error("Error while creating conversation: ", errorMessage);
 				// A failed send keeps its draft: the composer already cleared,
@@ -129,20 +104,15 @@
 				return;
 			}
 
-			const { conversationId, conversation, replaced } = await res.json();
+			const conversationId = chat.id;
 			// Failed first chats the server replaced with this one.
-			if (Array.isArray(replaced)) for (const id of replaced) convsStore.remove(id);
+			for (const id of chat.replaced ?? []) convsStore.remove(id);
 
-			// The create response embeds the conversation payload; hand it to the
-			// conversation page as a one-shot seed so its load skips the GET and
-			// the first generation request starts one round-trip sooner.
-			if (typeof conversation === "string") {
-				try {
-					seedPendingConversation(conversationId, superjson.parse<ConversationData>(conversation));
-				} catch {
-					// Malformed seed: the page load falls back to a normal fetch.
-				}
-			}
+			// The create response embeds the first messages; hand the page a
+			// one-shot seed so its load skips the GET and the first generation
+			// request starts one round-trip sooner.
+			const seed = pageDataOf(chat);
+			if (seed) seedPendingConversation(conversationId, seed);
 
 			// Pass the first message text via SvelteKit history state (JSON-serializable).
 			// File objects are not serializable, so they are stored in a client-side Map
@@ -253,9 +223,7 @@
 	<title>{publicConfig.PUBLIC_APP_NAME}</title>
 </svelte:head>
 
-{#if agentsFirstRun}
-	<div class="flex h-full min-h-0 flex-1"><AgentsFirstRun /></div>
-{:else if hasModels}
+{#if hasModels}
 	<ChatWindow
 		onmessage={(message, opts) => createConversation(message, opts)}
 		loading={$loading}

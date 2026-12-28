@@ -21,6 +21,7 @@
 				"modelId": "pystino/claude-sonnet",
 				"completedAt": "2026-10-22T09:05:00Z",
 				"error": "boom",
+				"errorVerbatim": true,
 				"aborted": true,
 				"clientMessageId": "cm_02",
 				"command": {

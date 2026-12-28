@@ -1,13 +1,41 @@
+import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
+import { Readable } from "node:stream";
 import yazl from "yazl";
+import type { ObjectId } from "mongodb";
 import { downloadFile } from "#lib/server/files/downloadFile.ts";
 import mimeTypes from "mime-types";
 import { logger } from "#lib/server/logger.ts";
 import { stripRedactionValues } from "#lib/server/turnStats.ts";
 import { listOwnShares } from "#lib/server/sharing/shares.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+
+/** `sub-agents.json`, piece by piece. A failure is said in the file, which stays valid JSON. */
+async function* subAgentTranscripts(locals: App.Locals): AsyncGenerator<Buffer> {
+	yield Buffer.from("[");
+	let separator = "\n";
+	try {
+		const chats = await collections.conversations
+			.find(ownerCondition(locals))
+			.project<{ _id: ObjectId }>({ _id: 1 })
+			.toArray();
+		const cursor = collections.subAgentTranscripts
+			.find({ conversationId: { $in: chats.map((chat) => chat._id) } })
+			.project({ _id: 0 })
+			.batchSize(10);
+		for await (const transcript of cursor) {
+			yield Buffer.from(`${separator}${JSON.stringify(transcript, null, 2)}`);
+			separator = ",\n";
+		}
+	} catch (err) {
+		logger.warn({ err }, "export_sub_agents_failed");
+		const note = "This list is incomplete: the sub-agent transcripts could not all be read.";
+		yield Buffer.from(`${separator}${JSON.stringify({ note })}`);
+	}
+	yield Buffer.from("\n]\n");
+}
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user) {
@@ -23,7 +51,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	}
 
 	const nExports = await collections.messageEvents.countDocuments({
-		userId: locals.user._id,
+		userId: await ownerFilterValue(locals.user._id),
 		type: "export",
 		expiresAt: { $gt: new Date() },
 	});
@@ -47,9 +75,19 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 	const zipfile = new yazl.ZipFile();
 
+	// What each sub-agent of the user's chats did: its transcript. Streamed from a cursor as the
+	// zip reaches it, since each one can hold a megabyte.
+	const transcripts = Readable.from(subAgentTranscripts(locals), { objectMode: false });
+	zipfile.addReadStream(transcripts, "sub-agents.json");
+	// A cancelled download closes the zip's output but leaves its sources paused: destroying this
+	// one ends the generator, and with it the cursor.
+	zipfile.outputStream.once("close", () => {
+		if (!transcripts.readableEnded) transcripts.destroy();
+	});
+
 	const promises = [
 		collections.conversations
-			.find({ ...authCondition(locals) })
+			.find({ ...ownerCondition(locals) })
 			.toArray()
 			.then(async (conversations) => {
 				const formattedConversations = await Promise.all(
@@ -92,6 +130,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 						return {
 							...conversation,
+							// Bookkeeping about the files of the user's computers, not part of the chat.
+							folderFiles: undefined,
 							// The hidden values the gateway reported stay out of the file.
 							messages: stripRedactionValues(conversation.messages).map((message) => {
 								return {
@@ -112,6 +152,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 											}
 										: {}),
 									updates: undefined,
+									timezone: undefined,
 								};
 							}),
 						};
@@ -125,7 +166,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 			}),
 		// The chat's background tasks (ADR 0143), each with its thread.
 		collections.backgroundTasks
-			.find({ userId: locals.user._id })
+			.find({ userId: await ownerFilterValue(locals.user._id) })
 			.toArray()
 			.then((tasks) => {
 				zipfile.addBuffer(
@@ -163,7 +204,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		zipfile.end();
 		if (locals.user?._id) {
 			await collections.messageEvents.insertOne({
-				userId: locals.user?._id,
+				userId: await writeOwnerKey(locals.user._id),
 				type: "export",
 				createdAt: new Date(),
 				expiresAt: new Date(Date.now() + 1000 * 60 * 60), // 1 hour

@@ -15,11 +15,11 @@
  */
 
 import { z } from "zod";
+import { PLAYWRIGHT_BROWSER_SERVER } from "#lib/types/LocalConnectors.ts";
 
 /**
- * The well-known name the RETIRED runtime goes by in a machine's `mcp.json` (ADR 0144). An older
- * galopin may still have it; it is never mixed into the user's own connector list
- * (`isBrowserRuntimeServer`) and the chat cannot use it.
+ * The entry of a runtime retired by ADR 0144. A computer with an old galopin may still list it: it is
+ * never mixed into the user's own connector list (`isBrowserRuntimeServer`) and the chat cannot use it.
  */
 export const BROWSER_RUNTIME_SERVER = "cerea-browser";
 
@@ -46,14 +46,14 @@ export type RuntimeToolName = (typeof RUNTIME_TOOLS)[number];
  * The browser's well-known name (ADR 0144): Playwright MCP, managed by `galopin browser enable`. The
  * chat model drives it directly through its tools, behind Cerea's gate (`playwrightGate.ts`).
  */
-export const PLAYWRIGHT_BROWSER_SERVER = "cerea-playwright";
+export { PLAYWRIGHT_BROWSER_SERVER };
 
-/** The retired runtime's entry: kept out of every connector list; never the Playwright browser. */
+/** The retired runtime's entry: kept out of every connector list. */
 export function isBrowserRuntimeServer(name: string): boolean {
 	return name === BROWSER_RUNTIME_SERVER;
 }
 
-/** Either managed browser entry (Playwright, or the retired one): for listing a computer's browser. */
+/** Either managed browser entry (Playwright, or the retired one): neither is listed as a connector. */
 export function isBrowserServer(name: string): boolean {
 	return name === BROWSER_RUNTIME_SERVER || name === PLAYWRIGHT_BROWSER_SERVER;
 }
@@ -84,6 +84,29 @@ export const snapshotElementSchema = z.object({
 	 * search box), so submitting it reads; `post` or absent (unknown) commits.
 	 */
 	formMethod: z.enum(["get", "post"]).optional(),
+	/**
+	 * The method is `get` because the page says so (the form's `method`, or the submit control's
+	 * `formmethod`). Absent: a form with no method, which a script may well post itself. Only
+	 * decides whether Enter in a field is also judged by the form's default button.
+	 */
+	formExplicitGet: z.literal(true).optional(),
+	/**
+	 * The element belongs to a form (as a control, inside a control, as a label of one, from a
+	 * shadow root inside it) and is not a native control that never submits: a click on it may
+	 * submit whatever the DOM says it is.
+	 */
+	mayFormSubmit: z.literal(true).optional(),
+	/** The name of the form's default button, which Enter in one of its fields presses. */
+	formDefaultName: z.string().max(500).optional(),
+	/** The names and types (never values) of the form's fields, in order. */
+	formFields: z.string().max(1000).optional(),
+	/**
+	 * Which action the form carries: the button's own name and value, and the values of the
+	 * selects, checked radios and hidden fields named like an action (`action`, `op`, `_method`).
+	 */
+	formChoices: z.string().max(1100).optional(),
+	/** The form (or its submit control) states where it goes: `formActionUrl` is not just the page's address. */
+	formActionStated: z.literal(true).optional(),
 	/** True for a control that submits its form (`type=submit`, or a form's default button). */
 	submits: z.boolean().optional(),
 	/**
@@ -95,21 +118,40 @@ export const snapshotElementSchema = z.object({
 	/** A rich-text editor (contenteditable, or a textbox that is not an input or textarea): many send on Enter. */
 	editable: z.literal(true).optional(),
 	/**
-	 * A search box, or its button: `role=search`, `type=search`, or a GET form with a single text
+	 * A search box, or its button: a real one (`searchBox`), or a GET form with a single text
 	 * field, not a form that posts.
 	 */
 	search: z.literal(true).optional(),
+	/** A real search box: `role=search` or `type=search`. */
+	searchBox: z.literal(true).optional(),
+	/**
+	 * A click on it, by itself, only places the cursor (`field`), opens a list of choices (`list`),
+	 * turns to a tab (`tab`) or counts one down (`counter`), whatever its name says.
+	 */
+	clickOnly: z.enum(["field", "list", "tab", "counter"]).optional(),
+	/** The suggestion the page says is highlighted in the field's open list: Enter takes it. */
+	picksOption: z.string().max(500).optional(),
 	/** For a control with no accessible name: its title, aria-description, icon text or symbol. Only ever shown in a sentence. */
 	hint: z.string().max(120).optional(),
 	/** The name of the form the element is in (its label, name or legend). Only ever shown in a sentence. */
 	formLabel: z.string().max(120).optional(),
 	/** A link's target, as written in the page. */
 	href: z.string().max(2048).optional(),
+	/** `href` as the page itself resolves it (its `<base>` and frame included). */
+	hrefUrl: z.string().max(4096).optional(),
+	/** The address of the document the element is in (a frame has its own). */
+	documentUrl: z.string().max(4096).optional(),
+	/** Whether that document is the tab's top one. */
+	topFrame: z.boolean().optional(),
+	/** The resolved `action` of the form the element is in (or of its submit control). */
+	formActionUrl: z.string().max(4096).optional(),
 	/**
 	 * The host a form submits to (its resolved `action`), for a control that submits a form. A
 	 * submit whose action host is on another site is a commit that leaves the site.
 	 */
 	formActionHost: z.string().max(255).optional(),
+	/** Where the link opens: its `target`, else the document's `<base target>`. */
+	linkTarget: z.string().max(100).optional(),
 	/** The link's target domain, when it leaves the current one. */
 	linkDomain: z.string().max(255).optional(),
 	/** The element downloads a file (a `download` attribute, or a file-type target). */

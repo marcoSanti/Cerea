@@ -14,7 +14,9 @@
  *  - at most `MAX_ACTIVE_AGENT_SCHEDULES` running agent-created schedules per
  *    machine, and `MAX_CALLS_PER_HOUR` changes per machine per hour (a pause
  *    or a delete is counted but never refused: stopping must always work);
- *  - update and delete reach only this machine's schedules.
+ *  - update and delete reach only this machine's schedules;
+ *  - `schedule.again` acts only on the schedule the calling session is the latest run of. It is not
+ *    counted in, or refused by, the hourly limit: the limit on extra checks in a row bounds it.
  * Each change is written to the /code audit trail with the calling session.
  * Whether a change needs the person's approval is galopin's decision (the
  * `schedule` permission key), made before the call is sent.
@@ -29,6 +31,7 @@ import { codeSchedulesEnabled } from "#lib/server/codeEnabled.ts";
 import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
 import { CONNECTOR_CALL_OPS, handleConnectorCall } from "#lib/server/code/machineConnectors.ts";
+import { handleToolsToken } from "#lib/server/code/agentRunTools.ts";
 import { COORD_CALL_OPS, handleCoordCall } from "#lib/server/code/machineCoord.ts";
 import "#lib/server/code/scheduleAgentExecutor.ts";
 import { parseTarget, type AgentTarget } from "#lib/server/code/scheduleAgentExecutor.ts";
@@ -36,6 +39,7 @@ import {
 	claimDeviceScheduleSlot,
 	releaseDeviceScheduleClaim,
 } from "#lib/server/code/deviceScheduleSlots.ts";
+import { MAX_NOTE_LENGTH, planAgain, resolveAgainAt } from "#lib/server/schedules/again.ts";
 import { recurrenceSchema } from "#lib/server/schedules/recurrence.ts";
 import {
 	createSchedule,
@@ -44,6 +48,7 @@ import {
 	updateSchedule,
 } from "#lib/server/schedules/store.ts";
 import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
+import { hasCustomAgents } from "#lib/utils/engineModes.ts";
 import {
 	COORDINATION_KEYS,
 	type CallErrorCode,
@@ -56,6 +61,8 @@ import type { Schedule } from "#lib/types/Schedule.ts";
 
 /** The op families `welcome.features.machineCalls` advertises. */
 export const MACHINE_CALL_FEATURES = ["schedule", "connector", "coord"];
+/** The family offered besides, to a machine whose hello says `runTools` (ADR 0166 step 4). */
+export const RUN_TOOLS_CALL_FEATURE = "tools";
 
 export const MAX_ACTIVE_AGENT_SCHEDULES = 5;
 export const MAX_CALLS_PER_HOUR = 10;
@@ -64,6 +71,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const MUTATING_ACTIONS = ["schedule.create", "schedule.update", "schedule.delete"];
 
 import { CallError } from "#lib/server/code/machineCallError.ts";
+import { userIdOfOwner, ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 /** The opencode agent mode a run starts in: the executor's `modeId`. Not
  * bounded by the caller — the permission word bounds what a run may do. */
@@ -106,6 +115,16 @@ export const updateArgs = z.object({
 });
 
 const deleteArgs = z.object({ id: z.string().min(1).max(64) });
+
+export const againArgs = z
+	.object({
+		inMinutes: z.number().int().optional(),
+		at: z.iso.datetime({ offset: true }).optional(),
+		note: z.string().max(MAX_NOTE_LENGTH).optional(),
+	})
+	.refine((a) => (a.inMinutes === undefined) !== (a.at === undefined), {
+		message: "Give either inMinutes or at.",
+	});
 
 function parseArgs<T>(schema: z.ZodType<T>, args: unknown): T {
 	const parsed = schema.safeParse(args);
@@ -153,7 +172,7 @@ async function deviceSchedule(ctx: CallContext, id: string): Promise<Schedule> {
 	}
 	const schedule = await collections.schedules.findOne({
 		_id,
-		userId: ctx.userId,
+		userId: await ownerFilterValue(ctx.userId),
 		kind: "agent",
 		"target.deviceId": ctx.deviceId,
 	});
@@ -168,10 +187,12 @@ async function schedulesRunIn(ctx: CallContext): Promise<ObjectId[]> {
 	const sessions = [...new Set([ctx.frame.sessionId, ctx.frame.rootSessionId])];
 	const runs = await collections.scheduleRuns
 		.find({
-			userId: ctx.userId,
+			userId: await ownerFilterValue(ctx.userId),
 			kind: "agent",
 			"result.ids.deviceId": ctx.deviceId,
 			"result.ids.sessionId": { $in: sessions },
+			// A skipped run names the session that was busy with something else: it never ran there.
+			status: { $in: ["sent", "failed"] },
 		})
 		.sort({ firedAt: -1, _id: -1 })
 		.project<{ scheduleId: ObjectId }>({ scheduleId: 1 })
@@ -180,7 +201,13 @@ async function schedulesRunIn(ctx: CallContext): Promise<ObjectId[]> {
 	return runs.map((r) => r.scheduleId);
 }
 
-function listItem(schedule: Schedule, self: boolean) {
+/** Only opencode has a plan agent for a schedule with no stored mode to start on. */
+async function startsOnPlan(ctx: CallContext): Promise<boolean> {
+	const device = await collections.codeDevices.findOne({ _id: new ObjectId(ctx.deviceId) });
+	return hasCustomAgents(device?.backends?.[0]?.id);
+}
+
+function listItem(schedule: Schedule, self: boolean, planDefault: boolean) {
 	const target = parseTargetOf(schedule);
 	const by = schedule.createdBy;
 	return {
@@ -201,11 +228,19 @@ function listItem(schedule: Schedule, self: boolean) {
 		workspace: { id: target.workspaceId, name: target.labels?.workspace ?? "" },
 		session: target.sessionMode === "existing" ? (target.sessionId ?? "new") : "new",
 		permissionMode: target.permissionMode,
-		// No stored mode: the executor's own default for a new session.
-		agentMode: target.modeId ?? "plan",
+		// No stored mode: the executor starts opencode on Plan; elsewhere it runs on its step.
+		...(target.modeId || planDefault ? { agentMode: target.modeId ?? "plan" } : {}),
 		// Absent = repeats for ever; firedCount is what the limit counts.
 		...(schedule.maxOccurrences !== undefined
 			? { maxOccurrences: schedule.maxOccurrences, firedCount: schedule.firedCount ?? 0 }
+			: {}),
+		...(schedule.enabled && schedule.again
+			? {
+					again: {
+						at: schedule.again.at.toISOString(),
+						...(schedule.again.note ? { note: schedule.again.note } : {}),
+					},
+				}
 			: {}),
 		createdBy:
 			by?.kind === "agent"
@@ -219,7 +254,8 @@ async function itemFor(ctx: CallContext, schedule: Schedule) {
 	const own = await schedulesRunIn(ctx);
 	return listItem(
 		schedule,
-		own.some((id) => id.equals(schedule._id))
+		own.some((id) => id.equals(schedule._id)),
+		await startsOnPlan(ctx)
 	);
 }
 
@@ -232,7 +268,7 @@ function fromScheduleError(err: ScheduleError): CallError {
 
 async function activeAgentSchedules(ctx: CallContext, except?: ObjectId): Promise<number> {
 	return collections.schedules.countDocuments({
-		userId: ctx.userId,
+		userId: await ownerFilterValue(ctx.userId),
 		enabled: true,
 		"createdBy.kind": "agent",
 		"createdBy.deviceId": ctx.deviceId,
@@ -268,7 +304,10 @@ async function checkRate(ctx: CallContext): Promise<void> {
  * person's own most recent schedule (picked from their browser), else UTC. */
 async function ownerTimezone(userId: ObjectId): Promise<string> {
 	const latest = await collections.schedules.findOne(
-		{ userId, $or: [{ createdBy: { $exists: false } }, { "createdBy.kind": "person" }] },
+		{
+			userId: await ownerFilterValue(userId),
+			$or: [{ createdBy: { $exists: false } }, { "createdBy.kind": "person" }],
+		},
 		{ sort: { createdAt: -1 }, projection: { timezone: 1 } }
 	);
 	return latest?.timezone ?? "UTC";
@@ -279,7 +318,7 @@ async function sessionTitle(ctx: CallContext): Promise<string> {
 		const { session } = await new MachineLink(ctx.deviceId).sessionGet({
 			sessionId: ctx.frame.sessionId,
 		});
-		return session.title.slice(0, 160);
+		return safeSlice(session.title, 0, 160);
 	} catch {
 		return "";
 	}
@@ -299,23 +338,75 @@ async function audit(
 		outcome,
 		...(schedule?.workspaceId ? { workspaceId: schedule.workspaceId } : {}),
 		...(schedule?.id ? { scheduleId: schedule.id } : {}),
-		...(schedule?.name ? { name: schedule.name.slice(0, 80) } : {}),
+		...(schedule?.name ? { name: safeSlice(schedule.name, 0, 80) } : {}),
 	});
 }
 
-async function opContext(ctx: CallContext) {
+/** The schedule the calling session is the latest run of, or null. */
+async function latestRunOf(ctx: CallContext): Promise<ObjectId | null> {
 	const [latest] = await schedulesRunIn(ctx);
-	return { scheduledRunOf: latest ? latest.toString() : null, enabled: codeSchedulesEnabled() };
+	return latest ?? null;
+}
+
+async function opContext(ctx: CallContext) {
+	const latest = await latestRunOf(ctx);
+	const own = latest
+		? await collections.schedules.findOne(
+				{ _id: latest, userId: await ownerFilterValue(ctx.userId) },
+				{ projection: { createdBy: 1 } }
+			)
+		: null;
+	return {
+		scheduledRunOf: latest ? latest.toString() : null,
+		enabled: codeSchedulesEnabled(),
+		byRun: Boolean(own?.createdBy && own.createdBy.kind !== "person" && own.createdBy.byRunOf),
+	};
+}
+
+async function opAgain(ctx: CallContext) {
+	const args = parseArgs(againArgs, ctx.frame.args);
+	const latest = await latestRunOf(ctx);
+	if (!latest) {
+		throw new CallError(
+			"invalid",
+			"This session is not a scheduled run, so it has no schedule to check again."
+		);
+	}
+	const own = await deviceSchedule(ctx, latest.toString());
+	// The note becomes part of the next run's prompt, so it may not go to a run with looser
+	// permissions than the session that wrote it. The check alone is only the schedule once more.
+	const { permissionMode } = parseTargetOf(own);
+	const mine = ctx.frame.caller.permissionMode;
+	if (args.note?.trim() && RANK[permissionMode] > RANK[mine]) {
+		throw new CallError(
+			"forbidden",
+			`The next run is on ${WORD[permissionMode]} and you are on ${WORD[mine]}, so you cannot leave ` +
+				"it a note. Plan the check without one."
+		);
+	}
+	const at = resolveAgainAt({ inMinutes: args.inMinutes, at: args.at }, own.timezone);
+	const updated = await planAgain(ctx.userId, own._id.toString(), { at, note: args.note });
+	await audit(ctx, "schedule.again", "ok", {
+		id: own._id.toString(),
+		name: updated.name,
+		workspaceId: parseTargetOf(updated).workspaceId,
+	});
+	return { schedule: await itemFor(ctx, updated) };
 }
 
 async function opList(ctx: CallContext) {
 	const [rows, own] = await Promise.all([
 		collections.schedules
-			.find({ userId: ctx.userId, kind: "agent", "target.deviceId": ctx.deviceId })
+			.find({
+				userId: await ownerFilterValue(ctx.userId),
+				kind: "agent",
+				"target.deviceId": ctx.deviceId,
+			})
 			.sort({ createdAt: 1 })
 			.toArray(),
 		schedulesRunIn(ctx),
 	]);
+	const planDefault = await startsOnPlan(ctx);
 	return {
 		// A row whose target no longer parses is left out, not allowed to fail the list.
 		schedules: rows
@@ -323,7 +414,8 @@ async function opList(ctx: CallContext) {
 			.map((row) =>
 				listItem(
 					row,
-					own.some((id) => id.equals(row._id))
+					own.some((id) => id.equals(row._id)),
+					planDefault
 				)
 			),
 	};
@@ -343,6 +435,8 @@ async function opCreate(ctx: CallContext) {
 	};
 	if (!target.workspaceId) throw new CallError("invalid", "Say which workspace (workspaceId).");
 	checkWithinCaller(ctx.frame, target);
+	// Made by a scheduled run: its own runs may then make no more without the user's say.
+	const byRunOf = await latestRunOf(ctx);
 	// Claim the slot before the row exists, so two creates racing for the last one cannot both pass.
 	const deviceObjectId = new ObjectId(ctx.deviceId);
 	if (
@@ -361,6 +455,7 @@ async function opCreate(ctx: CallContext) {
 			workspaceId: ctx.frame.caller.workspaceId || target.workspaceId,
 			sessionId: ctx.frame.sessionId,
 			title: await sessionTitle(ctx),
+			...(byRunOf ? { byRunOf: byRunOf.toString() } : {}),
 		};
 		schedule = await createSchedule(
 			ctx.userId,
@@ -373,7 +468,7 @@ async function opCreate(ctx: CallContext) {
 				...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
 				target,
 			},
-			{ createdBy }
+			{ createdBy, promptWrittenBy: "agent" }
 		);
 	} finally {
 		await releaseDeviceScheduleClaim(deviceObjectId);
@@ -427,15 +522,20 @@ async function opUpdate(ctx: CallContext) {
 		}
 	}
 
-	const updated = await updateSchedule(ctx.userId, id, {
-		...(args.name !== undefined ? { name: args.name } : {}),
-		...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
-		...(args.recurrence !== undefined ? { recurrence: args.recurrence } : {}),
-		...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
-		...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
-		...(target ? { target } : {}),
-		...(paused !== undefined ? { enabled: !paused } : {}),
-	});
+	const updated = await updateSchedule(
+		ctx.userId,
+		id,
+		{
+			...(args.name !== undefined ? { name: args.name } : {}),
+			...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+			...(args.recurrence !== undefined ? { recurrence: args.recurrence } : {}),
+			...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
+			...(args.maxOccurrences !== undefined ? { maxOccurrences: args.maxOccurrences } : {}),
+			...(target ? { target } : {}),
+			...(paused !== undefined ? { enabled: !paused } : {}),
+		},
+		{ promptWrittenBy: "agent", keepExtraRuns: true }
+	);
 	await audit(ctx, "schedule.update", "ok", {
 		id,
 		name: updated.name,
@@ -461,6 +561,7 @@ const OPS: Record<
 		MachineCallOp,
 		| "connector.list"
 		| "connector.call"
+		| "tools.token"
 		| "coord.list"
 		| "coord.resolve"
 		| "coord.read"
@@ -474,6 +575,7 @@ const OPS: Record<
 	"schedule.create": { mutating: true, run: opCreate },
 	"schedule.update": { mutating: true, run: opUpdate },
 	"schedule.delete": { mutating: true, run: opDelete },
+	"schedule.again": { mutating: true, run: opAgain },
 };
 
 /** One machine's changes run one at a time, so its cap and rate checks see
@@ -502,6 +604,7 @@ export async function handleMachineCall(deviceId: string, frame: CallFrame): Pro
 	// The connector family (ADR 0108, item 3) is its own handler: it has no schedules kill switch
 	// and no serialising queue, and its rules are the connector resolver's.
 	if (CONNECTOR_CALL_OPS.includes(frame.op)) return handleConnectorCall(deviceId, frame);
+	if (frame.op === "tools.token") return handleToolsToken(deviceId, frame);
 	// Relayed coordination (ADR 0121): its own handler, its own switches and limits.
 	if (COORD_CALL_OPS.includes(frame.op)) return handleCoordCall(deviceId, frame);
 	const op = Object.hasOwn(OPS, frame.op) ? OPS[frame.op as keyof typeof OPS] : undefined;
@@ -517,7 +620,9 @@ export async function handleMachineCall(deviceId: string, frame: CallFrame): Pro
 		if (isConnectorsDevice(device)) {
 			return fail("forbidden", "A connectors-only machine cannot make this call.");
 		}
-		ctx = { frame, deviceId, userId: device.userId };
+		const userId = await userIdOfOwner(device.userId);
+		if (!userId) return fail("forbidden", "This machine is not known to Cerea.");
+		ctx = { frame, deviceId, userId };
 	} catch (err) {
 		logger.warn({ err: String(err), deviceId }, "machine call: device lookup failed");
 		return fail("unavailable", "Cerea could not look this machine up; try again.");

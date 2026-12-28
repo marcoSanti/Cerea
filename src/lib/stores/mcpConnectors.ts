@@ -1,3 +1,4 @@
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 /**
  * Which connectors this person has, and which are on (ADR 0064, ADR 0104).
@@ -11,8 +12,10 @@ import { m } from "#lib/paraglide/messages.js";
  */
 
 import { writable, derived, get } from "svelte/store";
-import { base } from "#lib/utils/base.ts";
+import { apiV3, ApiV3Error } from "#lib/utils/apiV3.ts";
+import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 import { browser } from "$app/env";
+import { createConnector, listConnectors, type NewConnector } from "#lib/utils/connectorsApi.ts";
 import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 
@@ -33,16 +36,17 @@ let refreshGeneration = 0;
 export async function refreshConnectors(): Promise<void> {
 	const generation = ++refreshGeneration;
 	try {
-		const response = await fetch(`${base}/api/v2/mcp/connectors`);
-		if (!response.ok) throw new Error(`status ${response.status}`);
-		const { data } = (await response.json()) as { data: McpConnectorView[] };
+		const data = await listConnectors();
 		if (generation !== refreshGeneration) return;
 		connectors.set(data);
 		connectorsFailed.set(false);
 	} catch (error) {
 		if (generation !== refreshGeneration) return;
 		console.error("Failed to load MCP connectors:", error);
-		connectors.set([]);
+		// Keep what is there, as `refreshMcpServers` does: this is polled, and one failed refresh
+		// must not empty the list, or close the connector somebody is editing. Signed out, there
+		// is nothing of theirs to show.
+		if (error instanceof ApiV3Error && error.status === 401) connectors.set([]);
 		connectorsFailed.set(true);
 	} finally {
 		if (generation === refreshGeneration) connectorsLoaded.set(true);
@@ -60,31 +64,40 @@ export const enabledConnectorsCount = derived([allMcpServers, connectors], ([$se
 	);
 });
 
+/** Switches being saved: what the server has for each, and how many saves are on their way. */
+const switching = new Map<string, { kept: boolean; count: number }>();
+
 /**
  * Switch one connector on or off for this person. Shown at once and put back if the server
  * refuses (a connector the deployment keeps on cannot be switched off). `key` is the
  * connector's `key`: `base:<name>`, `connector:<id>` or a machine's `local:` id.
  */
 export async function setConnectorEnabled(key: string, enabled: boolean): Promise<void> {
-	const before = { servers: get(allMcpServers), connectors: get(connectors) };
-	allMcpServers.update(($s) => $s.map((s) => (s.key === key ? { ...s, enabled } : s)));
-	connectors.update(($c) => $c.map((c) => (c.key === key ? { ...c, enabled } : c)));
+	const show = (on: boolean) => {
+		allMcpServers.update(($s) => $s.map((s) => (s.key === key ? { ...s, enabled: on } : s)));
+		connectors.update(($c) => $c.map((c) => (c.key === key ? { ...c, enabled: on } : c)));
+	};
+	// Only this switch is put back, and to what the server has: others may have been kept
+	// meanwhile, and a second quick tap starts from a state that is not saved yet.
+	const saving = switching.get(key) ?? { kept: !enabled, count: 0 };
+	saving.count++;
+	switching.set(key, saving);
+	show(enabled);
+	saveNote.clear();
 	try {
-		const response = await fetch(`${base}/api/v2/mcp/switches`, {
-			method: "PUT",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ key, enabled }),
-		});
-		if (!response.ok) {
-			const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(
-				parsed?.message ?? m["chat.errors.request_failed"]({ status: response.status })
-			);
-		}
+		await apiV3("/connectors", { method: "PATCH", body: { id: key, enabled } });
+		saving.kept = enabled;
+		saveNote.show();
 	} catch (error) {
-		allMcpServers.set(before.servers);
-		connectors.set(before.connectors);
-		throw error;
+		show(saving.kept);
+		throw new Error(
+			errorSentence(error, m["mcp.connectors.switch_failed"](), (status) =>
+				m["chat.errors.request_failed"]({ status })
+			),
+			{ cause: error }
+		);
+	} finally {
+		if (--saving.count === 0) switching.delete(key);
 	}
 }
 
@@ -198,28 +211,8 @@ function markMigrated() {
 	}
 }
 
-export interface NewConnector {
-	name: string;
-	url: string;
-	authMode?: "auto" | "none" | "token" | "oauth" | "oauth_static";
-	token?: string;
-	tokenHeader?: string;
-	tokenPrefix?: string;
-}
-
-export async function addConnector(input: NewConnector): Promise<McpConnectorView> {
-	const response = await fetch(`${base}/api/v2/mcp/connectors`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(input),
-	});
-	if (!response.ok) {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		throw new Error(
-			parsed?.message ?? m["chat.errors.request_failed"]({ status: response.status })
-		);
-	}
-	const created = (await response.json()) as McpConnectorView;
+export async function addConnector(input: NewConnector): Promise<{ name: string }> {
+	const created = await createConnector(input);
 	await refreshConnectors();
 	return created;
 }

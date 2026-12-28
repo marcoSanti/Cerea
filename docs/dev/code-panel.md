@@ -2,12 +2,12 @@
 
 ## The chat drives agent sessions (ADR 0106)
 
-The chat can start, prompt and read coding sessions on the user's own machines; the decision record
+The chat can start, prompt, read and stop coding sessions on the user's own machines; the decision record
 is `docs/adr/0106-chat-drives-agent-sessions.md` in the ai-stack repository, the operator view is
-"Driving agents from the chat" in `docs/code-panel.md`. Where it lives:
+"Starting agents from the chat" in `docs/agent-delegation.md`. Where it lives:
 
-- `src/lib/server/textGeneration/builtinTools/agentSessionTools.ts`: the four builtins
-  (`agent_sessions`, `agent_start`, `agent_send`, `agent_read`) and `runAgentSessionTool`, the one body
+- `src/lib/server/textGeneration/builtinTools/agentSessionTools.ts`: the six builtins
+  (`agent_sessions`, `agent_start`, `agent_send`, `agent_read`, `agent_stop`, `agent_delete`) and `runAgentSessionTool`, the one body
   behind both the tool's `execute` and the approval click (`mcp/resumeElicitation.ts`, which re-runs
   an approved `agent_start`/`agent_send` as the person). Enablement is `agentSessionsFor`, resolved in
   `runMcpFlow`. Approval gating of the two acting tools is in `toolInvocation.ts`; `agent_read` is in
@@ -17,11 +17,90 @@ is `docs/adr/0106-chat-drives-agent-sessions.md` in the ai-stack repository, the
   Change it there so the two cannot drift.
 - The user's defaults for new sessions (`sessionStartStep`, `sessionStartModel`, ADR 0106 amendment
   2026-12-14): `agentReview.ts` (`sessionStartDefaultsFor`) and `startSession` in `agentSessionTools.ts`
-  (`sessionModel` falls back to the computer's default with a note). There is no per-project target.
+  (`sessionModel` starts nothing when the computer does not offer the default, and lists what it does offer).
+  There is no per-project target.
 - The shapes both sides share: `src/lib/types/AgentSession.ts` and `MessageAgentSessionUpdate`.
+- `agent_stop` reaches only sessions the conversation started or prompted (its stored cards or audit rows,
+  including a start that failed after creating the session and a prompt that got no answer), so it is not
+  approval gated. It has the shape of `stopAgentWork` for one session and its subagents: cancel (subagents
+  deepest first, the session last), then refuse only the asks still listed, and report stopped only after two
+  quiet looks `stopPassTiming.waitMs` apart. What it cannot read, or more than 30 subagents, is unknown, never
+  quiet. The whole call has one deadline. `chatWake.ts` forgets the session for this conversation only
+  (`forgetSession`), and nothing when nothing was running. It has no archive: galopin's `session.archive`
+  is its delete.
+- `agent_delete` (owner decision: no approval) reaches only sessions the conversation **started** (a `started`
+  card or an `agent.start` row), and refuses one another conversation prompted (`agent.send` rows and `prompted`
+  cards), checked again as the last thing before the delete, right after a last look that the session is
+  still idle. In a turn the user did not send (a scheduled run, a woken chat, and the resume of either after
+  an approval card) it refuses after the access and sign-in checks, before it looks up the session, stops
+  anything or writes an audit row. Not covered: once the user answers, on the web page, a question that a connector or
+  the assistant (`ask_user_question`) asks in such a turn, it counts as the user's. One deadline covers the reads, the stop and the delete. Work running is stopped by `agent_stop`'s own `stopWork`; anything short
+  of stopped deletes nothing. The delete itself is `code/deleteSession.ts`, shared with the panel's delete and
+  archive routes (run tokens, attachments, review marks, origins, file copies). It emits a `deleted` `agentSession` update, which
+  the chat's earlier cards read and the side pane's lists drop, and writes an `agent.delete` row. What the
+  deleted session had started stays the chat's: each gets a row of its own (`adoptStartedSessions`).
+  A deleted chat's sessions are removed by `code/sessionRemovals.ts` ([public-api.md](public-api.md)).
+  The panel's and `/api/v3`'s delete of a session a chat owns keeps what it started the chat's too, best
+  effort (`deleteCodeSessionForPanel`). They write no audit row.
+- Whether a session is there is asked with `lookUpSession` (`code/sessionRemoval.ts`): galopin goes on
+  tracking a deleted session, so "gone" arrives as the engine's own refusal; `not_found` means only
+  that galopin does not track the id, so the sessions are listed again before it counts as gone. A listing
+  that is not whole (`complete: false`, `fromMemory: true` for an engine that cannot list, or `unavailable` with `reason: listing_incomplete`) makes it unknown.
+- "Deleted" is said only when the engine confirmed it: `session.delete` answers `{confirmed: true}`
+  (PROTOCOL.md §6). An older galopin answers `{}`, which counts on opencode only; elsewhere the delete is
+  reported as unconfirmed and the delete itself removes nothing Cerea holds (the sweep
+  of file copies, `agentSessionSweep.ts`, can still remove them after 7 days if the machine no longer
+  lists the session and `session.get` answers `not_found`). galopin deletes on ACP engines with
+  `session/delete`, on Vibe with its `_session/delete` extension, and otherwise answers `unsupported`.
+- A saved default model is matched to a computer's list with `findOfferedModel` (`utils/activeModel.ts`).
+- The model may name a computer by its name or its id (`namedDevice`). A name that several computers
+  share is refused with their ids, and an unknown one with the user's own computers; an id is never
+  corrected. The approval gate settles the computer before it asks (`BuiltinTool.pinTarget`), so a
+  rename between the card and the click does not move the call, and a wrong one opens no card.
 - Rules to keep: only the caller's own devices (any other id reads as not existing); the 7-day
-  sign-in refusal; `agent_send` never changes a session's permission word; every start and send
-  writes an audit row with the conversation id.
+  sign-in refusal; `agent_send` never changes a session's permission word; every start, send, stop
+  and delete writes an audit row with the conversation id.
+
+## A chat's sessions: one place to answer, and the side panel
+
+- `src/lib/stores/codeAsks.svelte.ts` is the only reader of waiting approvals and questions and holds both
+  answer paths. Every surface subscribes with `useCodeAsks()`: one poller per page, and at most one tail
+  stream per waiting session while the event stream is not healthy. Each computer is read on its own, with a
+  40 s limit, and its answer shown as it arrives. Do not poll `listPendingApprovals` from a component.
+- `CodeAskCard.svelte` draws one ask, for the inbox and for `AgentSessionCard`. Only the newest card of a
+  session in the owning chat has buttons (`utils/agentSessionChat.ts`, set by `ChatWindow` alone), and none
+  while the side panel shows that session.
+- The side panel is `AgentView` with `embedded`, under the sidePane view `agentSession`. Embedded, it must not
+  read or change the page address, open panes, set the phone header, claim the chat's artifacts context or
+  share the chat's draft and quotes. Keep that in mind when adding to `AgentView`.
+
+## Background commands count as work
+
+An opencode shell command can outlive its turn. galopin reports a session's own commands as
+`Session.background {running, persistent}` and as the `background` event (snapshots do not carry
+it); `childSummary.running` includes subagents whose commands still run. `utils/sessionWork.ts` is
+the one rule: `childSummary.running > 0 || background.running > 0`; `persistent` never counts, and
+galopin moves a command older than 6 hours there, so Cerea keeps no clock. Where it applies:
+`sessionState` and `busyReason` (the scheduler waits; `agent_send` leaves commands out),
+`push/watch.ts` (the held end), `code/agentFeed.ts` (the root reads `running`), and the sidebar and
+card states. The open session's own state, composer and Stop stay the turn's. `agent_stop` and
+`stopAgentWork` cancel with `background: true`.
+
+The result comes back as a synthetic `<background-result kind="shell" id state command>` part.
+Nothing in it is escaped, and a command that exits non-zero is still `completed`, with a last line
+`Exit code: N`: `parseShellResult` (`code/machineTimeline.ts`) reads both.
+
+## Plan, modes and failed turns
+
+- `plan` and `build` are opencode's agents. A newer galopin turns `plan` into the permission step
+  `deny` on an engine without one; an older one ignores the word. So every path that starts or reuses a
+  session and then applies a step uses `planHeld` / `holdPlan` (`code/agentSessions.ts`): Plan asked
+  for and another `modeId` came back means `deny`, before any prompt, or the call fails. A step the user
+  picks later on an existing session is not held.
+- Which engine a mode control is for: `utils/engineModes.ts`, from `agent.provider` or the device's
+  backends.
+- A turn's `error` event keeps its reason through the `idle` that ends the turn, until the next
+  `busy` (`code/machineTimeline.ts`). An assistant message carrying `error` shows it once.
 
 ## The /code Agents panel
 
@@ -29,14 +108,13 @@ is `docs/adr/0106-chat-drives-agent-sessions.md` in the ai-stack repository, the
 agent, `galopin`, which lives in this repository as `agent/`. Coding agents run on
 **the person's own machine**, supervised by one binary that dials **out** to
 this deployment over WSS with its own OIDC credential — no relay in between,
-nothing capability-bearing at rest in Cerea. `docs/code-panel.md`
-is the operator guide and `docs/agent-machines.md` the user's getting-started page and
-`docs/agent-machines-reference.md` the user's reference (it also
-covers building, installing and running `galopin` itself); what matters when
-changing the code:
+nothing at rest in Cerea can reach the machine. `docs/code-panel.md`
+is the operator guide, `docs/agent-machines.md` the user's getting-started page, `docs/agents-panel.md`,
+`docs/agent-permissions.md` and `docs/agent-delegation.md` the user's pages, `docs/galopin.md` installing and
+running `galopin`, and `docs/agent-engines.md` the engines; what matters when changing the code:
 
-- **`CODE_AGENTS_ENABLED` must be exactly `"true"`.** Off hides the
-  Chats/Agents switch, 404s `/code` in `+page.server.ts`, and refuses the
+- **`CODE_AGENTS_ENABLED` must be exactly `"true"`.** Off hides
+  **Computers** and **New session**, 404s `/code` in `+page.server.ts`, and refuses the
   pairing endpoints as a backstop.
 - **The machine link is a raw WebSocket upgrade, not a SvelteKit route.**
   `server.js` (production) and `vite.config.ts`'s dev plugin both forward
@@ -62,7 +140,7 @@ changing the code:
   resource under `routes/api/v2/code/v1/` (ADR 0165), each mapping one
   permitted browser path to exactly one typed op (spec §6); the paths, query,
   bodies and answers of all of them are the contract in `src/lib/codeContract.ts`,
-  which `codeApi.ts` calls through `call(entry, input)`. `routes/api/v2/code/[...path]`
+  which the client modules under `src/lib/code/` call through `call(entry, input)`. `routes/api/v2/code/[...path]`
   only refuses what no route serves.
   Every route file exports only `codeRoute(...)` handlers and `fallback = codeFallback`
   (`__tests__/route-wrapping.spec.ts` checks it), so no handler skips `requireCodeAgents`.
@@ -78,7 +156,8 @@ changing the code:
   anything beyond one backend's sessions are deliberately absent; read the
   header of `src/lib/server/code/panel/route.ts` before adding anything.
 - **The SSE bridge is cursored on the machine's own `epoch`/`seq`**
-  (`agents/[id]/stream/+server.ts`), not an invented replay counter — an
+  (`server/code/timelineBridge.ts`, which `agents/[id]/stream` and `/api/v3/agents/events` both
+  use: [public-api-agent-timeline.md](public-api-agent-timeline.md)), not an invented replay counter — an
   epoch change (the machine's process restarted) sends a `reset` frame down
   the _same_ update channel `consumeAgentUpdates.ts` already parses, and the
   connection's listeners migrate across a machine reconnect
@@ -97,7 +176,7 @@ changing the code:
 - **A long session arrives as its newest page, and older pages load on
   scroll.** When the machine advertises `historyPaging`, the bridge asks
   `session.sync` for only the newest 40 messages (`SNAPSHOT_PAGE_LIMIT` in
-  `agents/[id]/stream/+server.ts`) and sends `{type:"historyMeta", hasMore,
+  `server/code/timelineBridge.ts`) and sends `{type:"historyMeta", hasMore,
 before?}` ahead of `historyDone`; without the capability (an older galopin,
   or an ACP backend) the snapshot is whole and no frame is sent, so nothing
   pages. `AgentView.svelte` keeps `historyHasMore`/`historyBefore` from it and,
@@ -106,7 +185,12 @@ before?}` ahead of `historyDone`; without the capability (an older galopin,
   route, pages of 40, converted by the same per-message code as the snapshot)
   and prepends the page through the column's anchored prepend, so the visible
   message does not move. One fetch at a time; one started before a rebuild
-  (rollback, new epoch) is discarded. The head of the list says "Loading
+  (rollback, new epoch) is discarded. When a `reset` or a fresh replay brings
+  a newest page again, the older messages on screen stay if it joins them
+  (`utils/keepOlderMessages.ts`: same ids in the same order, the join at the
+  page's start, or at its first prompt when the screen already has all of the
+  turn above it); otherwise, and when in doubt, they are dropped and page in
+  again, as when one running turn fills the whole new page. The head of the list says "Loading
   earlier messages…", "Couldn't load earlier messages. Retry" or "Start of the
   session".
 - **Recent sessions reopen from an in-memory cache, then refresh.**
@@ -144,19 +228,43 @@ before?}` ahead of `historyDone`; without the capability (an older galopin,
   The device list (`codeDeviceList`) and each device's workspaces and sessions
   (`stores/codeTreeCache.svelte.ts`) are module state, so returning to `/code`
   draws the last list in the first frame, with no loading state. Entering the
-  panel re-reads only what is older than the 8 s poll interval
-  (`CODE_LIST_STALE_MS` / `CODE_CACHE_STALE_MS`); focus and app-resume re-read at once; the 8 s poll
-  runs while the panel is open. Every read folds in place
+  panel re-reads only what is older than 8 s
+  (`CODE_LIST_STALE_MS` / `CODE_CACHE_STALE_MS`); focus and app-resume re-read at once; the lists
+  follow the event stream while the panel is open (below). Every read folds in place
   (`utils/reconcileById.ts`: unchanged rows keep their objects, so keyed rows
   do not re-render). A failed tree read keeps the rows and flags the device
   "Offline." above them. The cache is per person: `NavFooter`'s sign-out calls
   `clearCodePanelCache()` beside the drafts, `bindCodeCacheOwner(user.id)`
   empties it on an account switch, and a stale sign-in drops it.
+- **Lists follow the event stream.** `stores/eventFeed.svelte.ts` holds at most one
+  `GET /api/v3/events` per tab, open only while a store subscribes and the tab is shown. The
+  stream keeps no history, so every snapshot (first, reconnect, after 20 s of silence) makes
+  each store read everything. Otherwise an event re-reads only what it names: the computer list
+  (`computer`), one computer's sessions (`agent`, `computer`), one computer's asks
+  (`agent_approval`), the browsing approvals (`approval`), and the schedules badge
+  (`schedule_run`, only if something else has the stream open). Reads are one at a time per
+  computer or list, with one more if something came meanwhile.
+- **The polls stay behind it.** Every 8 s without a healthy stream (not connected, refused,
+  an older server, an old sign-in), about once a minute with it. Only a read that succeeded in full
+  counts towards the minute: after one that failed, was cut off or was thrown away, the next tick
+  reads again. Two things keep 8 s with a healthy stream: a computer with a session running or
+  waiting (its asks, since a computer whose event buffer fills drops events and the server only
+  asks it again every 3 minutes; its tree, since the stream says nothing of sub-agents, titles'
+  age or modes), and a computer whose tree is offline or not whole. News of a computer that
+  nothing on screen wants is not read; its tree is read at the next tick once something does. Events ask for a computer's
+  tree at most every 2.5 s; asks are never held back. A network change (`online`) opens the stream
+  anew, at most once per 3 s and without resetting the wait after failures.
+- **Connections.** Without HTTP/2 a browser allows six per host, over all windows, and two
+  windows that follow a reply would already leave none for a save. So the stream opens only when
+  the page came over HTTP/2 or later (`nextHopProtocol`); otherwise the polls keep their 8 s. A
+  proxy that speaks HTTP/1.1 to browsers, or a plain `http://` address, means no stream. A healthy
+  stream replaces the two background tails of waiting sessions (`codeAsks`), so a tab holds no
+  more long-lived connections than before when something waits, and hidden tabs drop it.
 - **The sidebar's Projects tree outlives the branch (stale-while-revalidate).**
-  `ProjectsBranch` unmounts whenever the Agents view is shown, so its projects,
+  `ProjectsBranch` is remounted with the sidebar, so its projects,
   per-folder chats and open/closed state live in
-  `stores/projectsTreeCache.svelte.ts`, not in component state. Returning to
-  Chats draws them in the first frame with no loading row; a read runs only
+  `stores/projectsTreeCache.svelte.ts`, not in component state. A remount
+  draws them in the first frame with no loading row; a read runs only
   when older than 8 s (`PROJECTS_CACHE_STALE_MS`) and folds in place
   (`utils/reconcileById.ts`). A failed read keeps the rows. Only the caller's
   own chats are in it (the endpoints list nothing else). `NavFooter`'s sign-out
@@ -212,12 +320,17 @@ through Cerea. The wire contract is `agent/PROTOCOL.md` section 11; this is the 
   `decide.CoordinationFor(..., relayed)`. Cerea: `src/lib/server/code/machineCoord.ts` (the call handler, the
   order of checks is the ADR's section 3), `code/relay/` (`tickets.ts`, `limits.ts`, `facts.ts`, `cards.ts`,
   `views.ts`, `hash.ts`, `switch.ts`, `boot.ts`), the reply route, `ToolApprovalCard.svelte`.
-- **The ticket is the enforcement.** Cerea, not the asking galopin, proves the owner approved: the ticket is
-  written when the relay `permission.asked` arrives (`push/watch.ts` holds the ask, `relay/cards.ts` records
-  it), minted **only** in the HTTP `permission.reply` route (`approveTicket`, before forwarding; revoked when
-  forwarding fails) and consumed once by the call (`consumeTicket`, an atomic delete). Never mint in
-  `MachineLink.permissionReply`: the reviewer's and the rules' replies use it. A test that fails without each
-  guard is in `machineCoord.spec.ts` and `relayTickets.spec.ts`.
+- **The ticket is the enforcement.** Cerea, not the asking galopin, decides that a call may happen: the ticket
+  is written when the relay `permission.asked` arrives (`push/watch.ts` holds the ask, `relay/cards.ts` records
+  it) and consumed once by the call (`consumeTicket`, an atomic delete). It is minted by the HTTP
+  `permission.reply` route (`approveTicket`) or, with no card, by `settleTicket` for a rule or the reviewer;
+  either way before forwarding, and revoked or returned when forwarding fails. Never mint in
+  `MachineLink.permissionReply`: every reply goes through it. A test that fails without each guard is in
+  `machineCoord.spec.ts`, `relayTickets.spec.ts` and `relayRules.spec.ts`.
+- **Who answers** is `relay/policy.ts`, from Cerea's own `codeAudit` rows and the user's `perClass.agents`
+  row, never the computer's report: a step with no record that the user chose it is a card. A scheduled run
+  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The reviewer is shown the call
+  from the ticket's record (`review/frame.ts`, `RelayFields`), and both computers need `relayedByRule`.
 - **The card is Cerea's record.** `withReviewNote` (the one place every card, inbox row and re-sent ask passes
   through) replaces a relay ask's title and metadata with `relayRequest`'s; a relay ask with no record draws as
   "cannot be approved from here". Do not render a relay ask from request metadata anywhere new.
@@ -258,8 +371,8 @@ Owner decision (galopin's trust model): "Allow is allow, full stop". `decide.Dec
 that is not Auto; every lift to a card after that point (credential stores, a secret leaving the machine, git
 internals and CI configuration, loop alerts, the secrets class) now applies only to Ask and Auto, and Plan refuses as
 before. In `permissions.go` `decideAsk` answers galopin's own `gp_` asks `once` on Allow too, except a relayed call to
-another computer (`metadata.relay`): Cerea mints the ticket that proves a person approved it only from the reply to its
-card (ADR 0121), so an automatic answer would only make the call fail. The question tool (`OwnAskUser`) is untouched. A
+another computer (`metadata.relay`): Cerea holds the ticket such a call needs (ADR 0121) and answers it from the
+user's settings, so a local automatic answer would only make the call fail. The question tool (`OwnAskUser`) is untouched. A
 schedule's Allow runs as Auto (Cerea maps it), so unattended runs keep their cards. The text below describes what Ask
 and Auto still do.
 
@@ -288,7 +401,10 @@ On Ask and Auto, reading a `.env` is not the problem, secrets going out are.
   down, placeholders skipped; `dirLeakKey`); git is deliberately not a dir tool. The outbound list (`outboundRe`) covers
   every `gh`/`glab` command and the mail, sync and deploy tools; `python -c`/`node -e` text is not scanned (a documented limit). `Decide` makes any leak
   a `secret-value` card in every mode but Plan/deny/floor (which refuse first). The card's wording is the existing
-  "contains the value of {key} from {file}"; no UI change. A credential store in an outbound line is already a card
+  "contains the value of {key} from {file}"; no UI change. Who answers that card on Auto
+  is Cerea's choice, not galopin's: the user's rows, and always the user with the outside row on Secret rules
+  (`docs/dev/reviewer-context.md`). On a root on Secret rules the card is stamped with the class and leak `Decide`
+  found (`cardFinding`, `permissions.go`); otherwise with `ClassOf` and the value guard. A credential store in an outbound line is already a card
   through `SecretHit`. Known gap, stated in the user docs: a program that reads the file and sends it itself.
 - **Secret rules (C175, ADR 0107 amendment).** The outside-access row of the Auto map has a fourth word, `rules`
   (`decide.AutoRules`; `sanitizeAutoClasses` keeps it for the `outside` class only, any other word or class is `ask`;
@@ -315,15 +431,15 @@ host:`). A `.env` or credential file sent by name, a folder holding a non-placeh
   `agent/env_allow_test.go` and `TestSelectorAllowNeverAsksAndAskReadsTheShellWorkdir` (real opencode), `internal/decide/allow_test.go`.
 
 For the user-facing wording of the three layers (galopin's word, the outgoing checks, the gateway's redaction and what it
-does not cover) see `docs/agent-machines-reference.md`, "A `.env` file is not a credential store".
+does not cover) see `docs/agent-permissions.md`, "Secrets and `.env` files".
 
 ## Search and live refresh in the Files pane (ADR 0135)
 
 `files.find` / `files.grep` (quick open and search in files) and `files.watch` /
 `files.unwatch` (+ `files.changed` notices) are machine ops like the rest of
 `files.*` (`agent/internal/files/search.go`, `watch.go`; PROTOCOL §9.3, §9.5).
-Cerea's side: `files/find` and `files/grep` on the forwarder, and one SSE route,
-`routes/api/v2/code/workspaces/[id]/files-events`, which holds the lease and
+Cerea's side: `GET /api/v3/workspaces/files/search` (`in=names` or `contents`), and one SSE route,
+`routes/api/v3/workspaces/files/events`, which holds the lease and
 relays `files.changed` (`subscribeWorkspaceNotices` in `machines.ts`). The
 notices are lossy and unsequenced (§9.5), so this stream has no epoch/seq cursor,
 unlike the agent stream: a reconnect re-lists. In the UI, `CodeFileSearch.svelte`
@@ -380,3 +496,97 @@ shallow-routing entries (`page.state.paneStep`, same URL); it pushes as the pane
 and, when the guard refuses, pushes the entry again. A reload leaves its last entry behind; `settleStalePaneEntries` (root
 layout) goes back over it. Navigating away with the pane open leaves the entries (the URL changed; going back would leave the new
 page). A view that draws its own header on wide screens passes `mobileTitle` and hides its title and Close below `md`.
+
+## galopin sign-in and opencode wiring
+
+- **Scopes.** `enroll` asks for `openid profile email groups offline_access`, narrowed to the issuer's
+  `scopes_supported` (`openid` always stays; some providers answer `invalid_scope` otherwise). An issuer
+  that does not list `offline_access` but lists the `refresh_token` grant is asked without it; a token
+  response with no refresh token fails the enrollment.
+- **The shim.** Engines hold a static key, so `serve`/`run` keep the refresh credential and proxy
+  `http://127.0.0.1:41871/v1` (port bumped while occupied, then recorded), adding the bearer and
+  `x-bill-to`. It refreshes at start and every 15 minutes. `invalid_grant` answers 401
+  `enrollment_expired` (opencode does not retry a 401); transient refusals answer 502. State
+  (`ok`/`expired`/`unreachable`) is in `status.json` and at `/galopin/health`. `auth login` rewrites
+  the credential under the shim's lock and the shim adopts it.
+- **Device flow.** `verification_uri_complete` is printed when the IdP gives it, with the bare code too.
+- **`opencode.json`.** No `apiKey` of the gateway's; `enabled_providers: ["pystino"]` (omitted by
+  `--allow-opencode-provider`) so ambient provider keys cannot bypass billing; every model needs
+  `limit.context` and `limit.output` or opencode rejects the file (defaults 131072 and 16384). Only
+  chat models are listed.
+- **`opencode-tmp/`** is opencode's `TMPDIR` under galopin, emptied at each start: opencode extracts
+  native libraries there and never removes them.
+- **GitLab** tokens are opaque: the chat and the gateway check them at `/oauth/token/info`, which must
+  name the computer application.
+
+## Vibe's ACP surface (pinned 3.2.9)
+
+Checked against the source and a live `vibe-acp`; re-check on a bump.
+
+- Config options: `mode`, `model`, `thinking` (off to max), `max_turns`, `max_tokens`; a set is
+  the session's only (3.1.3 saved it for the model), and galopin sets the effort again on a new or
+  reopened session. The chosen level is kept in `galopin-session-efforts.json` in Vibe's home. Vibe
+  keeps each session's model itself.
+- `session/load` and `session/resume` of a session the process already holds ignore `mcpServers`. So
+  when galopin drops a replayed transcript (`trimReplays`), its reload offers the same MCP endpoint;
+  only a restart of Vibe gets a new one.
+- Vibe's home is galopin's, so `config.toml` names the user's skill folders in `skill_paths`:
+  `~/.agents/skills` (first, so it wins a duplicate name), `~/.claude/skills`, and `skills` in the
+  user's own `VIBE_HOME` (else `~/.vibe`). A repository's skill folders are not loaded. `galopin
+launch` does not write it.
+- One process serves many sessions, so there is no per-session key; the session id arrives as
+  `x-affinity` on each model call, which attributes cost.
+- Subagents are a tool call of kind `think` with `_meta.effect_kind: "subagent"`; a child session
+  cannot be loaded.
+- Vibe's `ask_user_question` needs `elicitation.form`; galopin offers its own `ask_user` over MCP
+  (shared with goose), which waits 270 s, under Vibe's 300 s tool timeout.
+- `rewind` and `rewind/preview` extension methods exist; `session/fork` takes a `messageId`. The ids
+  are Vibe's own. It no longer echoes a prompt with its id (only to its VS Code extension), so when a
+  rollback or fork needs one, galopin sends `session/load` for the open session, which replays the
+  history with the ids, and pairs the messages by order and text (`learnEntryIDs`). A message it
+  cannot pair for certain is refused. `session.revertPreview` answers the `rewind/preview` paths after
+  the same checks as a rollback. A second preview, or a rollback, waits for a running preview.
+- Background commands (`tools.process.start`) ask like any command, but nothing over ACP says that one
+  is running or has ended: the session shows finished when its turn ends.
+- `web_fetch` (since 3.2.3) asks for each site and reads from the computer (`source = "local"`).
+- Approvals: `default_approval_policy` in `config.toml` (its own default accepts edits, so galopin
+  sets `ask`).
+- Advertised since 3.2: HTTP MCP servers, `sessionCapabilities.resume` and `delete`. Not advertised:
+  `session/set_model`. `session/delete` closes a live session itself, so galopin sends no
+  `session/close` first (the extension method `_session/delete` is the fallback); an id it does not have is
+  answered -32603 with `data.details` "Session not found: <id>". Per-session instructions have no field: galopin writes a workspace's
+  `AGENTS.md`/`CLAUDE.md` into Vibe's home just before a session opens, then removes it.
+
+## Agent message attachments
+
+`POST /api/v2/code/attachments/<urlencoded key>` (multipart `messageId`, `files`; at most 10 per upload,
+30 MB each, `AGENT_ATTACHMENT_MIME_ALLOWLIST`) answers superjson `{files: MessageFile[]}`. The key's device must be
+the caller's paired device (404 for another's, 409 while pending, 400 for a bad key). Documents are extracted once at
+upload, billed to the caller. `GET` on the same path with `?messageId=` lists them, and `GET .../<key>/<sha256>`
+serves bytes as an attachment with a sandbox CSP (the views pass it as `fileBaseUrl`). The server side reads them back
+with `findAttachments` / `readAttachment`, and `promptAttachments` sends them inline to the machine (documents as
+markdown, a withheld file as a notice). Revoking or removing a device deletes everything under `code:<deviceId>:`
+(`deleteCodeDeviceAttachments`); deletion matches `metadata.conversation`, and a prefix must end at `:`.
+
+## Files an agent shows (ADR 0150)
+
+The tool and the `presented` field of its tool part are in `agent/PROTOCOL.md` ("Presented files"). The copy is
+`server/transfer/agentArtifacts.ts` over `copyFromMachine` (routes under `/api/v2/code/artifacts`; see
+[File storage](file-storage.md)). The card is `AgentPresentedCard` over the chat's `ArtifactCard` /
+`FileArtifactCard`; the panel is the chat's `ArtifactPanel` fed by `presentedArtifacts.ts`; `presentedFile.ts` derives
+the kind from the extension and `pageBundle.ts` inlines a page's files. A record without `view` or with an older
+`kind` still opens by extension.
+
+## Cloud environments API
+
+Every call is keyed by the signed-in user; another user's environment id is a 404.
+
+| Call                                            | Does                                                           |
+| ----------------------------------------------- | -------------------------------------------------------------- |
+| `GET /api/v2/code/cloud/availability`           | enabled or why not, manager and `runsc` health, limit and used |
+| `GET`, `POST /api/v2/code/cloud`                | list; create (409 `limit`)                                     |
+| `GET`, `PATCH`, `DELETE /api/v2/code/cloud/:id` | status; rename; delete with its volume and pairing             |
+| `POST /api/v2/code/cloud/:id/stop`, `.../start` | stop (volume kept), start                                      |
+| `PUT /api/v2/admin/cloud-environments`          | the administrator's off switch                                 |
+
+Stop and delete answer 409 `environment_busy` while the environment is being created.

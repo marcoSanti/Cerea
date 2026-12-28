@@ -12,16 +12,18 @@
 	import Switch from "#lib/components/Switch.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import type { PillTone } from "#lib/components/overlay/styles.ts";
-	import ServerCardFrame from "./ServerCardFrame.svelte";
-	import { getMcpServerFaviconUrl } from "#lib/utils/favicon.ts";
+	import ConnectorItem from "./ConnectorItem.svelte";
+	import { getMcpServerFaviconUrl, hostOf } from "#lib/utils/favicon.ts";
 
 	interface Props {
 		server: MCPServer;
 		/** Marks a server the deployment's `.env` defines (shown to administrators). */
 		fromEnv?: boolean;
+		/** Draw its own screen instead of its row. */
+		screen?: boolean;
 	}
 
-	let { server, fromEnv = false }: Props = $props();
+	let { server, fromEnv = false, screen = false }: Props = $props();
 
 	const locked = $derived(server.mode === "locked");
 	const isOn = $derived(server.enabled !== false);
@@ -117,24 +119,24 @@
 
 {#snippet enableSwitch()}
 	<!-- Enable Switch (function binding per Svelte 5 docs) -->
-	<Switch name={`enable-${server.id}`} bind:checked={() => isOn, setEnabled} />
+	<Switch name={`enable-${server.id}`} label={server.name} bind:checked={() => isOn, setEnabled} />
 {/snippet}
 
-<ServerCardFrame
+<ConnectorItem
+	id={server.id}
+	{screen}
 	pills={server.status || fromEnv ? statusPills : undefined}
 	name={server.name}
 	iconSrc={getMcpServerFaviconUrl(server.url)}
-	description={server.url}
+	description={screen ? server.url : hostOf(server.url)}
+	problem={server.status === "error" ? { label: statusInfo.label, tone: "bad" } : null}
+	facts={[!!server.tools?.length && m["mcp.card.tools_count"]({ count: server.tools.length })]}
+	error={switchError}
 	toggleLabel={m["mcp.card.toggle_label"]()}
-	toggleLabelShort={m["mcp.card.toggle_label_short"]()}
 	toggle={locked ? undefined : enableSwitch}
 	fixedLabel={locked ? m["mcp.card.locked"]() : undefined}
 	toggleTitle={locked ? m["mcp.card.locked_title"]() : undefined}
 >
-	{#if switchError}
-		<p class="mb-2 text-xs text-danger">{switchError}</p>
-	{/if}
-
 	<!-- Error Message -->
 	{#if server.errorMessage}
 		<div class="mb-2 flex items-center gap-2">
@@ -189,4 +191,4 @@
 			</ul>
 		</details>
 	{/if}
-</ServerCardFrame>
+</ConnectorItem>

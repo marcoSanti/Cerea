@@ -61,7 +61,7 @@ func runModels(args []string) error {
 	}
 	path := *credsPath
 	if path == "" {
-		p, err := resolveDefaultCredsPath()
+		p, err := resolveCredsPath()
 		if err != nil {
 			return err
 		}

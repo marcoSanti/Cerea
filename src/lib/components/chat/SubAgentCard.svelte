@@ -13,11 +13,16 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import type { MessageSubAgentUpdate, MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
+	import { getContext } from "svelte";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import {
-		isMessageToolErrorUpdate,
-		isMessageToolResultUpdate,
-	} from "#lib/utils/messageUpdates.ts";
-	import { ToolResultStatus } from "#lib/types/Tool.ts";
+		SUBAGENT_TRANSCRIPTS,
+		subAgentAnswer,
+		subAgentFailure,
+		subAgentPhase,
+	} from "#lib/utils/subAgents.ts";
+	import { subAgentMarks } from "#lib/stores/subAgentMarks.svelte.ts";
+	import LucideScrollText from "~icons/lucide/scroll-text";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideX from "~icons/lucide/x";
@@ -25,8 +30,6 @@
 	import LucideBot from "~icons/lucide/bot";
 	import LucideSearch from "~icons/lucide/search";
 	import MarkdownRenderer from "./MarkdownRenderer.svelte";
-	import { page } from "$app/state";
-	import { moveSubAgentToBackground } from "#lib/backgroundTasksApi.ts";
 	import LucideListChecks from "~icons/lucide/list-checks";
 
 	interface Props {
@@ -42,50 +45,17 @@
 	let isOpen = $state(false);
 	let stepsOpen = $state(false);
 
-	// "Continue in background" (ADR 0143): only while the call works in a chat that exists.
-	let moving = $state(false);
-	let moveError = $state<string | null>(null);
-	const conversationId = $derived(page.params?.id);
-	async function moveToBackground() {
-		if (!conversationId || moving) return;
-		moving = true;
-		moveError = null;
-		const result = await moveSubAgentToBackground(conversationId, update.uuid);
-		if (result === "gone") moveError = m["chat.subagent.to_background_gone"]();
-		else if (result === "limit") moveError = m["chat.subagent.to_background_limit"]();
-		else if (result === "failed") moveError = m["chat.subagent.to_background_failed"]();
-		moving = false;
+	const failure = $derived(subAgentFailure(tool));
+	const answer = $derived(subAgentAnswer(update.status, tool));
+	const phase = $derived(subAgentPhase(update.status, answer, failure, loading));
+
+	// Only the chat's owner's own surface offers the transcript (`SUBAGENT_TRANSCRIPTS`).
+	const canOpenTranscript = getContext<boolean | undefined>(SUBAGENT_TRANSCRIPTS) === true;
+	// A sub-agent moved to the background is a row of Background work, not a transcript of its own.
+	function openTranscript() {
+		if (phase === "background") sidePane.openLibrary();
+		else sidePane.openSubAgent(update.uuid);
 	}
-
-	const failure = $derived(tool.find(isMessageToolErrorUpdate)?.message);
-	const answer = $derived.by(() => {
-		// A call moved to the background returns a note for the assistant, not an answer.
-		if (update.status === "background") return undefined;
-		for (const entry of tool) {
-			if (isMessageToolResultUpdate(entry) && entry.result.status === ToolResultStatus.Success) {
-				return entry.result.outputs
-					.map((out) => (typeof out["text"] === "string" ? (out["text"] as string) : ""))
-					.join("");
-			}
-		}
-		return undefined;
-	});
-
-	// A card still "running" in a message nobody is streaming (the turn was cut
-	// off, or this is a reload of one) is not working: it reads as stopped.
-	const phase = $derived.by(
-		(): "working" | "waiting" | "done" | "failed" | "stopped" | "background" => {
-			if (update.status === "background") return "background";
-			if (answer !== undefined || update.status === "done") return "done";
-			if (failure !== undefined && update.status !== "stopped") return "failed";
-			if (update.status === "failed") return "failed";
-			if (update.status === "stopped") return "stopped";
-			// Paused on an approval: the turn is parked on the card, so nothing is streaming, and it is
-			// waiting rather than cut off (ADR 0147).
-			if (update.status === "waiting") return "waiting";
-			return loading ? "working" : "stopped";
-		}
-	);
 
 	const label = $derived(
 		{
@@ -99,8 +69,12 @@
 	);
 	// The closed card's one-line taste of the answer: markdown marks off, so it
 	// reads as prose. The open card renders the real thing.
+	// A table has no one-line form, so it is left out: a header row, its `---|---` row, its rows.
+	const TABLE =
+		/^.*\|.*\n(?=.*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*(?:\n|$)(?:.*\|.*(?:\n|$))*/gm;
 	const plain = (text: string): string =>
 		text
+			.replace(TABLE, "")
 			.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 			.replace(/^\s*(?:[-+*]|\d+\.)\s+/gm, "")
 			.replace(/^\s*#{1,6}\s+/gm, "")
@@ -109,6 +83,8 @@
 			.trim();
 	const preview = $derived(plain(answer ?? failure ?? ""));
 	const stepCount = $derived(update.steps.length);
+	const live = $derived(phase === "working" || phase === "waiting");
+	const showActivity = $derived(live && Boolean(update.activity));
 </script>
 
 <div
@@ -116,86 +92,59 @@
 	data-testid="subagent-card"
 	data-status={phase}
 >
-	<button
-		type="button"
-		class="group/header flex w-full min-w-0 cursor-pointer items-center gap-2 px-2.5 py-2 text-left select-none focus:outline-hidden"
-		onclick={() => (isOpen = !isOpen)}
-		aria-expanded={isOpen}
-		aria-label={isOpen
-			? m["chat.subagent.collapse"]({ title: update.title })
-			: m["chat.subagent.expand"]({ title: update.title })}
-	>
-		{#if update.preset === "research"}
-			<LucideSearch class="size-3.5 shrink-0 text-ink-faint" />
-		{:else}
-			<LucideBot class="size-3.5 shrink-0 text-ink-faint" />
-		{/if}
-		<span class="min-w-0 truncate text-sm font-medium text-ink-muted" data-testid="subagent-title"
-			>{update.title}</span
+	<div class="flex min-w-0 items-center">
+		<button
+			type="button"
+			class="group/header flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-2 text-left select-none focus:outline-hidden"
+			onclick={() => (isOpen = !isOpen)}
+			aria-expanded={isOpen}
+			aria-label={isOpen
+				? m["chat.subagent.collapse"]({ title: update.title })
+				: m["chat.subagent.expand"]({ title: update.title })}
 		>
-		<span
-			class="hidden shrink-0 rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-faint sm:inline"
-			data-testid="subagent-model">{update.model}</span
-		>
-		<span class="ml-auto flex shrink-0 items-center gap-1 text-xs" data-testid="subagent-status">
-			{#if phase === "working"}
-				<span class="router-shimmer text-ink-faint">{label}</span>
-			{:else if phase === "waiting"}
-				<span class="text-ink-faint" data-testid="subagent-waiting">{label}</span>
-			{:else if phase === "done"}
-				<LucideCheck class="size-3.5 text-ok" />
-				<span class="text-ink-faint">{label}</span>
-			{:else if phase === "background"}
-				<LucideListChecks class="size-3.5 text-ink-faint" />
-				<span class="text-ink-faint">{label}</span>
-			{:else if phase === "failed"}
-				<LucideTriangleAlert class="size-3.5 text-warn" />
-				<span class="text-ink-faint">{label}</span>
+			{#if update.preset === "research"}
+				<LucideSearch class="size-3.5 shrink-0 text-ink-faint" />
 			{:else}
-				<LucideX class="size-3.5 text-ink-faint" />
-				<span class="text-ink-faint">{label}</span>
+				<LucideBot class="size-3.5 shrink-0 text-ink-faint" />
 			{/if}
-		</span>
-		<LucideChevronRight
-			class="size-3.5 shrink-0 transition-all duration-200 group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
-				? 'rotate-90 text-ink-muted'
-				: 'text-ink-faint'}"
-		/>
-	</button>
-
-	{#if (phase === "working" || phase === "waiting") && (update.activity || (loading && conversationId))}
-		<div class="flex items-center gap-2 px-2.5 pb-2">
-			<p class="min-w-0 flex-1 truncate text-xs text-ink-faint" data-testid="subagent-activity">
-				{update.activity ?? ""}
-			</p>
-			{#if phase === "working" && loading && conversationId}
-				<button
-					type="button"
-					class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-accent hover:bg-accent-subtle disabled:opacity-50"
-					data-testid="subagent-to-background"
-					aria-label={m["chat.subagent.to_background_label"]({ title: update.title })}
-					title={m["chat.subagent.to_background_label"]({ title: update.title })}
-					disabled={moving}
-					onclick={moveToBackground}
-				>
-					<LucideListChecks class="size-3.5" />
-					{m["chat.subagent.to_background"]()}
-				</button>
-			{/if}
-		</div>
-		{#if moveError}
-			<p
-				class="px-2.5 pb-2 text-xs text-warn"
-				role="alert"
-				data-testid="subagent-to-background-error"
+			<span class="min-w-0 truncate text-sm font-medium text-ink-muted" data-testid="subagent-title"
+				>{update.title}</span
 			>
-				{moveError}
-			</p>
-		{/if}
-	{:else if !isOpen && preview}
+			<span
+				class="hidden min-w-0 shrink-[4] truncate rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-faint sm:inline"
+				data-testid="subagent-model">{update.model}</span
+			>
+			<span class="ml-auto flex shrink-0 items-center gap-1 text-xs" data-testid="subagent-status">
+				{#if phase === "working"}
+					<span class="router-shimmer text-ink-faint">{label}</span>
+				{:else if phase === "waiting"}
+					<span class="text-ink-faint" data-testid="subagent-waiting">{label}</span>
+				{:else if phase === "done"}
+					<LucideCheck class="size-3.5 text-ok" />
+					<span class="text-ink-faint">{label}</span>
+				{:else if phase === "background"}
+					<LucideListChecks class="size-3.5 text-ink-faint" />
+					<span class="text-ink-faint">{label}</span>
+				{:else if phase === "failed"}
+					<LucideTriangleAlert class="size-3.5 text-warn" />
+					<span class="text-ink-faint">{label}</span>
+				{:else}
+					<LucideX class="size-3.5 text-ink-faint" />
+					<span class="text-ink-faint">{label}</span>
+				{/if}
+			</span>
+			<LucideChevronRight
+				class="size-3.5 shrink-0 transition-all duration-200 group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
+					? 'rotate-90 text-ink-muted'
+					: 'text-ink-faint'}"
+			/>
+		</button>
+	</div>
+
+	{#if !live && !isOpen && preview}
 		<!-- The padding sits on the wrapper: on the clamped line itself it would
 		     show the start of a third line under the clamp. -->
-		<div class="px-2.5 pb-2">
+		<div class="px-2.5 pb-1.5">
 			<p
 				class="line-clamp-2 text-xs break-words {failure !== undefined && answer === undefined
 					? 'text-warn'
@@ -204,6 +153,42 @@
 			>
 				{preview}
 			</p>
+		</div>
+	{/if}
+
+	<!-- What can be done with the call sits on a line of its own, so the title keeps the room
+	     in the header. It wraps rather than squeeze the activity on a narrow card. -->
+	{#if canOpenTranscript || showActivity}
+		<div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2.5 pb-2">
+			{#if showActivity}
+				<!-- Two lines: it may say why the user's message waits. -->
+				<p
+					class="line-clamp-2 min-w-32 flex-1 text-xs break-words text-ink-faint"
+					data-testid="subagent-activity"
+				>
+					{update.activity}
+				</p>
+			{/if}
+			{#if canOpenTranscript && subAgentMarks.isDeleted(update.uuid)}
+				<span
+					class="px-1.5 py-0.5 text-xs text-ink-faint"
+					data-testid="subagent-transcript-deleted"
+				>
+					{m["chat.transcript.deleted_label"]()}
+				</span>
+			{:else if canOpenTranscript}
+				<button
+					type="button"
+					class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-accent hover:bg-accent-subtle"
+					data-testid="subagent-open-transcript"
+					aria-label={m["chat.transcript.open_label"]({ title: update.title })}
+					title={m["chat.transcript.open_label"]({ title: update.title })}
+					onclick={openTranscript}
+				>
+					<LucideScrollText class="size-3.5" />
+					{m["chat.transcript.open"]()}
+				</button>
+			{/if}
 		</div>
 	{/if}
 

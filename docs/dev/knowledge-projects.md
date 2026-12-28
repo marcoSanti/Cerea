@@ -5,10 +5,11 @@ vectors, sharing and reindexing live in this application — Mongo for the
 things a person names, and a chat-owned Postgres (`CHAT_PG_URL`, pgvector) for
 the passages and vectors. The gateway kept only the two inference services the
 pipeline consumes: `POST /v1/embeddings` (catalogue-managed, metered to the
-acting user's token) and `POST /v1/ocr` for reading documents. The browser's
-paths did not move — `/api/v2/gateway/vector_stores/…` and `/files` are
-served in-process by `src/lib/server/knowledge/`, behind the same forwarder
-and its allowlist; only the handling is local now. Projects are **ours**
+acting user's token) and `POST /v1/ocr` for reading documents. The web
+interface calls `/api/v3/knowledge-bases` (`public-api-knowledge.md`); the older
+`/api/v2/gateway/vector_stores/…` and `/files` paths are still served
+in-process by `src/lib/server/knowledge/`, behind the forwarder and its
+allowlist. Projects are **ours**
 because a project groups _conversations_, and those live in Mongo.
 
 Document reader choice (C97): the admin sets only the default
@@ -42,8 +43,13 @@ bite:
 - **A shared project shares instructions, notes and files, not chats.**
   The conversations list returns only the caller's own, plus `othersCount`
   (never other members' titles or ids); conversations open for their author
-  only. With past-chat indexing on, the assistant can recall chats from all
-  members. The project page says so.
+  only. With past-chat indexing on, every member's chats are in the project's
+  space, but a transcript is read only by the user whose chat it is
+  (`knowledge/transcripts.ts`): `searchPastChats` names the reader's own chats
+  (`onlySourceRefs`), and search, the document list and the document text leave
+  out the rest, for the space's owner too. The author comes from the
+  conversation at each read, so transcripts indexed earlier follow the rule.
+  Anything new that returns a base's documents must go through it.
 - **Sharing a project shares its files, and no linked base.** Retrieval from a
   linked base runs with the reader's own identity, so they see passages only
   from bases they could already read; the project's own space is read as its
@@ -120,8 +126,8 @@ fresh one replaces it. Its name and description are rewritten the first time
 files. It is searched whenever it holds a file (`projectContext`), and the
 per-turn search always leaves the transcripts out (`search`'s
 `excludeSourceRefPrefix`; never from a request body). Past chats are a tool,
-`search_past_chats` (ADR 0139): `searchPastChats` keeps only the transcripts
-(`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefs`), read as the
+`search_past_chats` (ADR 0139): `searchPastChats` searches only the transcripts of
+the reader's own chats minus the current one (`onlySourceRefs`), read as the
 owner like the rest of the space, and offered when the switch is on. Linked bases never include it
 (`withoutMemoryBases`).
 
@@ -241,8 +247,8 @@ one only once the new one is in, carries a member's pin over when it fits, and l
 one cannot be read or, being unsearchable, would take the place of a searchable one. It touches only an
 assistant-written file the person may remove. No approval card, as for notes: the write is a transcript card
 (`MemoryCard`, the `file_added` / `file_replaced` actions of the memory update, with `scope: "knowledge_base"`,
-`knowledgeBaseId`/`knowledgeBaseName` and `source`) with Remove (`DELETE /documents/<id>` for a project,
-`DELETE /api/v2/gateway/vector_stores/<id>/files/<doc>` for a base). Iterative search over the space (grep, outline,
+`knowledgeBaseId`/`knowledgeBaseName` and `source`) with Remove (`DELETE /api/v3/projects/<id>/files/<doc>` for a project,
+`DELETE /api/v3/knowledge-bases/<id>/documents/<doc>` for a base). Iterative search over the space (grep, outline,
 read a whole file) is deferred by the ADR's amendment and not built here.
 
 **Migration** (`projectFilesMigration.ts`, the `projectFilesIntoSpace` routine at

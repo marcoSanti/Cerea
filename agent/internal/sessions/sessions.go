@@ -5,11 +5,14 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +28,10 @@ const ringCapacity = 2000
 // ErrUnknownSession is returned by any method keyed on a sessionID the
 // materializer has never Tracked or created.
 var ErrUnknownSession = errors.New("sessions: unknown session")
+
+// ErrDeletedSession is an ErrUnknownSession for a session that was here and
+// has been deleted.
+var ErrDeletedSession = fmt.Errorf("%w: deleted", ErrUnknownSession)
 
 // Envelope is one pushed event, addressed by (epoch, seq) per session
 // (PROTOCOL.md §5 "event" frame, §7). RootSessionID names the top-level
@@ -116,9 +123,15 @@ type sessionState struct {
 	queued []backend.QueuedPrompt
 
 	status backend.SessionStatus
-	retry  *backend.RetryInfo
-	usage  *backend.Usage
-	todos  []backend.Todo
+	// turnFailed: the running turn has already reported an error.
+	turnFailed bool
+	retry      *backend.RetryInfo
+	usage      *backend.Usage
+	todos      []backend.Todo
+	// background is the backend's last counts of the session's commands.
+	background backend.BackgroundWork
+	// deleted: the session is gone for good, so no ask of it is taken any more
+	deleted bool
 }
 
 func newSessionState(workspaceDir, sessionID string) *sessionState {
@@ -301,11 +314,15 @@ func (m *Materializer) Events() <-chan Envelope { return m.outCh }
 // discovered via the backend's own listing (e.g. at startup, or a subagent
 // spawned as a "subtask" part) — so later event application and Sync know
 // its workspace directory. A session already tracked is left alone: this
-// must never clobber state built from live events.
+// must never clobber state built from live events. A deleted one stays
+// deleted: a listing read before the delete must not bring it back.
 func (m *Materializer) Track(workspaceDir string, sess backend.Session) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if st, exists := m.sessions[sess.ID]; exists {
+		if st.deleted {
+			return
+		}
 		// A startup listing naming an old child's parent is not news: the
 		// OnChild hook is for children a live event reveals.
 		seen := len(m.newChildren)
@@ -314,7 +331,12 @@ func (m *Materializer) Track(workspaceDir string, sess backend.Session) {
 		st.recordSeen = true
 		return
 	}
+	m.addLocked(workspaceDir, sess, 0)
+}
+
+func (m *Materializer) addLocked(workspaceDir string, sess backend.Session, seq int64) {
 	st := newSessionState(workspaceDir, sess.ID)
+	st.seq = seq
 	st.recordSeen = true
 	st.status = sess.Status
 	st.parentID = sess.ParentID
@@ -322,6 +344,26 @@ func (m *Materializer) Track(workspaceDir string, sess backend.Session) {
 		st.parentSince = time.Now()
 	}
 	m.sessions[sess.ID] = st
+}
+
+// TrackNew is Track for a session the engine has just created. Its id may have
+// been another's (goose gives a deleted one out again), so a deleted state, or
+// one holding a transcript, is dropped, whether or not a delete was confirmed.
+func (m *Materializer) TrackNew(workspaceDir string, sess backend.Session) {
+	m.mu.Lock()
+	old, exists := m.sessions[sess.ID]
+	if !exists || !(old.deleted || old.seeded || len(old.messages) > 0) {
+		m.mu.Unlock()
+		m.Track(workspaceDir, sess)
+		return
+	}
+	envs := m.withdrawLocked(old)
+	// Ahead of every cursor handed out, so that a viewer gets a snapshot.
+	m.addLocked(workspaceDir, sess, old.seq+1)
+	m.mu.Unlock()
+	for _, env := range envs {
+		m.publish(env)
+	}
 }
 
 // setParentLocked records that childID was spawned from parentID. Empty
@@ -776,6 +818,10 @@ func (m *Materializer) applyBackendEvent(ctx context.Context, be backend.Backend
 			return
 		}
 	}
+	if st.deleted {
+		m.mu.Unlock()
+		return
+	}
 	events := m.translateLocked(st, be.Event)
 	envs := make([]Envelope, 0, len(events))
 	for _, ev := range events {
@@ -840,13 +886,19 @@ func (m *Materializer) resync(ctx context.Context, workspaceDir, sessionID strin
 		return
 	}
 	m.mu.Lock()
-	if fetchedAt < st.lastResyncAt || generation != st.generation {
+	if m.sessions[sessionID] != st || fetchedAt < st.lastResyncAt || generation != st.generation {
 		// a resync whose fetch began later has already applied a newer copy
 		m.mu.Unlock()
 		return
 	}
 	st.lastResyncAt = fetchedAt
+	before := st.snapshot().Messages
 	reseedKeepingLiveLocked(st, tr, fetchedAt)
+	if changedSilently(before, st.snapshot().Messages) {
+		// a number no event carries, ahead of the tool parts announced below:
+		// an older cursor gets a snapshot
+		st.seq++
+	}
 	var envs []Envelope
 	for _, entry := range tr.Messages {
 		for _, p := range entry.Parts {
@@ -867,6 +919,36 @@ func (m *Materializer) resync(ctx context.Context, workspaceDir, sessionID strin
 	for _, env := range envs {
 		m.publish(env)
 	}
+}
+
+// changedSilently reports whether a resync changed something its events will
+// not say: a message's info, any part that is not a tool call, or a tool call
+// that is gone. Tool calls that are there are all announced again (see resync).
+func changedSilently(before, after []backend.TranscriptEntry) bool {
+	silent := func(entries []backend.TranscriptEntry) ([]backend.TranscriptEntry, map[string]bool) {
+		out := make([]backend.TranscriptEntry, 0, len(entries))
+		tools := map[string]bool{}
+		for _, e := range entries {
+			kept := backend.TranscriptEntry{Message: e.Message}
+			for _, p := range e.Parts {
+				if p.Type == backend.PartTool {
+					tools[partKey(p.MessageID, p.ID)] = true
+				} else {
+					kept.Parts = append(kept.Parts, p)
+				}
+			}
+			out = append(out, kept)
+		}
+		return out, tools
+	}
+	was, wasTools := silent(before)
+	is, isTools := silent(after)
+	for key := range wasTools {
+		if !isTools[key] {
+			return true
+		}
+	}
+	return !reflect.DeepEqual(was, is)
 }
 
 // publish is best-effort (see Events's doc): a full channel drops the live
@@ -925,6 +1007,9 @@ func (m *Materializer) translateLocked(st *sessionState, ev backend.Event) []bac
 
 	case backend.EventStatus:
 		st.status = ev.Status
+		if ev.Status == backend.StatusBusy || ev.Status == backend.StatusIdle {
+			st.turnFailed = false
+		}
 		st.retry = nil
 		if ev.Status == backend.StatusRetry {
 			st.retry = ev.Retry
@@ -955,6 +1040,7 @@ func (m *Materializer) translateLocked(st *sessionState, ev backend.Event) []bac
 		return []backend.Event{ev}
 
 	case backend.EventError:
+		st.turnFailed = true
 		return []backend.Event{ev}
 
 	case backend.EventTodo:
@@ -976,6 +1062,10 @@ func (m *Materializer) translateLocked(st *sessionState, ev backend.Event) []bac
 
 	case backend.EventQueue:
 		st.queued = ev.Queued
+		return []backend.Event{ev}
+
+	case backend.EventBackground:
+		st.background = ev.Background
 		return []backend.Event{ev}
 
 	case backend.EventQuestionResolved:
@@ -1245,6 +1335,12 @@ func (m *Materializer) Sync(ctx context.Context, sessionID, epoch string, afterS
 		m.mu.Unlock()
 		return SyncResult{}, ErrUnknownSession
 	}
+	// A deleted session is kept only so that late events are dropped: to a
+	// reader it does not exist, and the backend is not asked about it.
+	if st.deleted {
+		m.mu.Unlock()
+		return SyncResult{}, ErrDeletedSession
+	}
 	if epoch == m.epoch {
 		if events, ok := st.since(afterSeq); ok {
 			seq := st.seq
@@ -1447,6 +1543,8 @@ func (m *Materializer) TrackedIDs() []string {
 // from scratch answers with a snapshot re-read from the backend: after a
 // revert the stored history no longer matches the session. seq keeps
 // counting, so no cursor ever goes backwards; a client resyncs from scratch.
+// No event says what changed, so seq moves on by one: a cursor that was up to
+// date gets the snapshot too.
 func (m *Materializer) Reseed(sessionID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1455,6 +1553,9 @@ func (m *Materializer) Reseed(sessionID string) {
 		return
 	}
 	st.generation++
+	if st.seeded || len(st.messages) > 0 {
+		st.seq++
+	}
 	st.seeded = false
 	st.ring = nil
 	st.messageOrder = nil
@@ -1465,9 +1566,99 @@ func (m *Materializer) Reseed(sessionID string) {
 	st.removed = map[string]int64{}
 }
 
+// Background is sessionID's own background command counts, nil for none.
+func (m *Materializer) Background(sessionID string) *backend.BackgroundWork {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st, ok := m.sessions[sessionID]
+	if !ok || st.background == (backend.BackgroundWork{}) {
+		return nil
+	}
+	b := st.background
+	return &b
+}
+
+// AnyBackground says whether any session has a command that is waited for.
+func (m *Materializer) AnyBackground() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, st := range m.sessions {
+		if st.background.Running > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Working says whether work of sessionID's goes on whatever its own turn does:
+// it has commands running that are waited for, or anything below it has a turn
+// or such commands.
+func (m *Materializer) Working(sessionID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if st, ok := m.sessions[sessionID]; ok && st.background.Running > 0 {
+		return true
+	}
+	active := m.activeLocked()
+	for id, st := range m.sessions {
+		if id != sessionID && st.parentID == sessionID && active[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// Descendants is every session below sessionID, a parent before its children.
+func (m *Materializer) Descendants(sessionID string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	children := map[string][]string{}
+	for id, st := range m.sessions {
+		if st.parentID != "" {
+			children[st.parentID] = append(children[st.parentID], id)
+		}
+	}
+	seen := map[string]bool{sessionID: true}
+	var out []string
+	for queue := []string{sessionID}; len(queue) > 0; queue = queue[1:] {
+		kids := children[queue[0]]
+		slices.Sort(kids)
+		for _, id := range kids {
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+				queue = append(queue, id)
+			}
+		}
+	}
+	return out
+}
+
+// activeLocked is every session that has, itself or anywhere below it, a turn
+// running or a command that is waited for. One pass: a walk up stops at the
+// first session already marked, which also ends a cycle. Caller holds m.mu.
+func (m *Materializer) activeLocked() map[string]bool {
+	active := map[string]bool{}
+	for id, st := range m.sessions {
+		if st.status != backend.StatusBusy && st.status != backend.StatusRetry && st.background.Running == 0 {
+			continue
+		}
+		for id != "" && !active[id] {
+			active[id] = true
+			cur, ok := m.sessions[id]
+			if !ok {
+				break
+			}
+			id = cur.parentID
+		}
+	}
+	return active
+}
+
 // ChildSummary counts sessionID's subagents from the tree edges the
 // materializer has learned (from any workspace): its direct children, those
-// of them mid-turn, and every descendant waiting on a permission reply. Nil
+// of them still working (a turn or a command waited for, at or below them),
+// and every descendant waiting on a permission reply. Nil
 // when it has no known child.
 //
 // A single-session lookup: O(tracked sessions). session.list wants every
@@ -1477,13 +1668,14 @@ func (m *Materializer) ChildSummary(sessionID string) *backend.ChildSummary {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var sum backend.ChildSummary
+	active := m.activeLocked()
 	for id, st := range m.sessions {
 		if id == sessionID || st.parentID == "" {
 			continue
 		}
 		if st.parentID == sessionID {
 			sum.Children++
-			if st.status == backend.StatusBusy || st.status == backend.StatusRetry {
+			if active[id] {
 				sum.Running++
 			}
 		}
@@ -1517,14 +1709,15 @@ func (m *Materializer) ChildSummaries() map[string]*backend.ChildSummary {
 		}
 		return s
 	}
-	// Pass 1: direct children and how many of them are mid-turn.
-	for _, st := range m.sessions {
+	// Pass 1: direct children and how many of them are still working.
+	active := m.activeLocked()
+	for id, st := range m.sessions {
 		if st.parentID == "" {
 			continue
 		}
 		parent := get(st.parentID)
 		parent.Children++
-		if st.status == backend.StatusBusy || st.status == backend.StatusRetry {
+		if active[id] {
 			parent.Running++
 		}
 	}
@@ -1642,37 +1835,132 @@ func (m *Materializer) LatestUserMessage(sessionID string) (backend.Message, boo
 	return backend.Message{}, false
 }
 
-// WithdrawPending closes every permission and question ask the materializer
-// still holds, announcing each as rejected/resolved so no client keeps a card
-// for it. It is for the moment the backend process was restarted on purpose
-// (a tightened ceiling): its asks lived in its memory and are gone, and a card
-// for one would answer into nothing.
-func (m *Materializer) WithdrawPending() {
+// ForgetAsks closes the asks of a deleted session and of those below it, and
+// takes no more for them: nobody can answer them, and they must not be listed
+// as waiting. Their transcripts are dropped too: an engine may give a deleted
+// session's id to the next one (goose does), which TrackNew then starts anew.
+// Background counts that were announced are announced as 0 here: the backend's
+// own news of it would be dropped as a deleted session's.
+func (m *Materializer) ForgetAsks(sessionID string) {
 	m.mu.Lock()
-	for _, h := range m.held {
-		h.gone = true // an ask held for its tree is gone with the process too
-	}
 	var envs []Envelope
-	for _, st := range m.sessions {
-		for _, id := range append([]string(nil), st.permissionOrder...) {
-			delete(st.permissions, id)
-			envs = append(envs, m.appendRingLocked(st, backend.Event{
-				Kind: backend.EventPermissionReplied, RequestID: id, Decision: backend.DecisionReject, By: "user",
-			}))
+	var ids []string
+	for id := range m.sessions {
+		if id != sessionID && !m.descendsFromLocked(id, sessionID) {
+			continue
 		}
-		st.permissionOrder = nil
-		for _, id := range append([]string(nil), st.questionOrder...) {
-			delete(st.questions, id)
-			envs = append(envs, m.appendRingLocked(st, backend.Event{
-				Kind: backend.EventQuestionResolved, QuestionRequestID: id, QuestionDecision: "rejected",
-			}))
+		ids = append(ids, id)
+	}
+	// Deepest first, and while the parents are there to name the root.
+	for _, st := range m.deepestFirstLocked() {
+		if !slices.Contains(ids, st.sessionID) {
+			continue
 		}
-		st.questionOrder = nil
+		envs = append(envs, m.withdrawLocked(st)...)
+		if st.background != (backend.BackgroundWork{}) {
+			st.background = backend.BackgroundWork{}
+			envs = append(envs, m.appendRingLocked(st, backend.Event{Kind: backend.EventBackground}))
+		}
+	}
+	// Replaced only once all are found: descendsFromLocked reads the parents.
+	for _, id := range ids {
+		old := m.sessions[id]
+		st := newSessionState(old.workspaceDir, id)
+		st.deleted = true
+		// Ahead of every cursor handed out, so that a viewer gets a snapshot.
+		st.seq = old.seq + 1
+		m.sessions[id] = st
 	}
 	m.mu.Unlock()
 	for _, env := range envs {
 		m.publish(env)
 	}
+}
+
+// withdrawLocked closes every ask st holds, returning what announces it.
+// Caller holds m.mu.
+func (m *Materializer) withdrawLocked(st *sessionState) []Envelope {
+	var envs []Envelope
+	for _, id := range append([]string(nil), st.permissionOrder...) {
+		delete(st.permissions, id)
+		envs = append(envs, m.appendRingLocked(st, backend.Event{
+			Kind: backend.EventPermissionReplied, RequestID: id, Decision: backend.DecisionReject, By: "user",
+		}))
+	}
+	st.permissionOrder = nil
+	for _, id := range append([]string(nil), st.questionOrder...) {
+		delete(st.questions, id)
+		envs = append(envs, m.appendRingLocked(st, backend.Event{
+			Kind: backend.EventQuestionResolved, QuestionRequestID: id, QuestionDecision: "rejected",
+		}))
+	}
+	st.questionOrder = nil
+	return envs
+}
+
+// WithdrawPending closes every permission and question ask the materializer
+// still holds, announcing each as rejected/resolved so no client keeps a card
+// for it, and ends every running turn as failed: an error, unless the turn
+// already reported one, then idle. It is for the start of a new backend
+// process: the old one's asks and turns lived in its memory and are gone, a
+// card for one would answer into nothing, and a session would be listed as busy
+// for good.
+//
+// Every ask goes first, then the turns from the deepest sub-agent up: a
+// consumer that sees a parent end has already seen its sub-agents end.
+func (m *Materializer) WithdrawPending() {
+	m.mu.Lock()
+	for _, h := range m.held {
+		h.gone = true // an ask held for its tree is gone with the process too
+	}
+	states := m.deepestFirstLocked()
+	var envs []Envelope
+	for _, st := range states {
+		envs = append(envs, m.withdrawLocked(st)...)
+	}
+	for _, st := range states {
+		// its turn died with the process, which will never say so itself
+		if st.status != backend.StatusBusy && st.status != backend.StatusRetry {
+			continue
+		}
+		// without the error, an idle reads as a turn that succeeded
+		if !st.turnFailed {
+			envs = append(envs, m.appendRingLocked(st, backend.Event{Kind: backend.EventError,
+				ErrorMessage: backend.ProcessRestartedMessage, ErrorCode: backend.ProcessRestartedCode}))
+		}
+		st.status = backend.StatusIdle
+		st.turnFailed = false
+		st.retry = nil
+		envs = append(envs, m.appendRingLocked(st, backend.Event{Kind: backend.EventStatus, Status: backend.StatusIdle}))
+	}
+	m.mu.Unlock()
+	for _, env := range envs {
+		m.publish(env)
+	}
+}
+
+// deepestFirstLocked is every session, a sub-agent before its parent. Caller
+// holds m.mu.
+func (m *Materializer) deepestFirstLocked() []*sessionState {
+	depth := make(map[string]int, len(m.sessions))
+	states := make([]*sessionState, 0, len(m.sessions))
+	for id, st := range m.sessions {
+		states = append(states, st)
+		seen := map[string]bool{id: true}
+		for p := st.parentID; p != "" && !seen[p]; {
+			seen[p] = true
+			depth[id]++
+			parent, ok := m.sessions[p]
+			if !ok {
+				break
+			}
+			p = parent.parentID
+		}
+	}
+	slices.SortFunc(states, func(a, b *sessionState) int {
+		return cmp.Or(cmp.Compare(depth[b.sessionID], depth[a.sessionID]), cmp.Compare(a.sessionID, b.sessionID))
+	})
+	return states
 }
 
 // WithdrawPermission closes one permission ask the materializer still holds,

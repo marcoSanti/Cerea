@@ -10,7 +10,7 @@
 #   upgrade_backup      galopin's state, the old binary, opencode's database
 #   (atomic install of galopin; upgrade_check_new puts the old one back when it does not run)
 #   (atomic install of opencode / goose / Mistral Vibe)
-#   upgrade_finish      browser runtime, a health check, start, summary
+#   upgrade_finish      a health check, start, summary
 #
 # `upgrade_on_exit` is the EXIT trap: after the stop, a failure or a signal restarts the old
 # galopin when nothing was replaced yet, and otherwise prints how to roll back.
@@ -49,6 +49,11 @@ upgrade_newer() {
 		for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
 		exit 1
 	}'
+}
+
+# The bare release number of the opencode at $1: 1.x prints "1.19.3", 2.x "opencode v2.6.0".
+upgrade_opencode_version() {
+	"$1" --version 2>/dev/null </dev/null | head -n 1 | sed 's/^opencode v//' || true
 }
 
 # One line per process of this user: "<pid> <executable> <argv0> <argv1> ...". The executable
@@ -316,7 +321,7 @@ upgrade_engines() {
 		if [ -n "$withopencode" ]; then
 			say "Installing opencode $oc_pinned as asked."
 		elif [ -x "$mine" ]; then
-			now=$("$mine" --version 2>/dev/null </dev/null | head -n 1 || true)
+			now=$(upgrade_opencode_version "$mine")
 			if [ "$now" = "$oc_pinned" ]; then
 				say "opencode $now is already the version this Cerea pins."
 			elif upgrade_newer "$oc_pinned" "$now"; then
@@ -325,11 +330,11 @@ upgrade_engines() {
 				say "opencode $now is newer than the $oc_pinned this Cerea pins; it is left alone (add --with-opencode to install the pinned one)."
 			fi
 		elif other=$(command -v opencode 2>/dev/null) && [ -n "$other" ]; then
-			now=$("$other" --version 2>/dev/null </dev/null | head -n 1 || true)
+			now=$(upgrade_opencode_version "$other")
 			if [ "$now" = "$oc_pinned" ]; then
 				say "opencode $now ($other) is already the version this Cerea pins."
 			else
-				say "Note: opencode ${now:-of unknown version} at $other is not the version this Cerea pins ($oc_pinned). It was not installed by galopin, so it is left alone: update it the way you installed it (for npm: npm install -g opencode-ai@$oc_pinned), or run this again with --with-opencode to install the pinned one into ~/.opencode/bin."
+				say "Note: opencode ${now:-of unknown version} at $other is not the version this Cerea pins ($oc_pinned). It was not installed by galopin, so it is left alone: update it the way you installed it (for npm: npm install -g @opencode/cli@$oc_pinned), or run this again with --with-opencode to install the pinned one into ~/.opencode/bin."
 			fi
 		else
 			withopencode=1
@@ -362,7 +367,7 @@ upgrade_vibe() {
 	mine="$dir/galopin-vibe/venv/bin/python"
 	dovibe=1
 	if [ -x "$mine" ]; then
-		now=$("$mine" -c 'import vibe; print(vibe.__version__)' 2>/dev/null </dev/null | head -n 1 || true)
+		now=$("$mine" -I -c 'import vibe; print(vibe.__version__)' 2>/dev/null </dev/null | head -n 1 || true)
 		if [ "$now" = "$vibe_pinned" ]; then
 			dovibe=
 			say "Mistral Vibe $vibe_pinned is already installed."
@@ -394,16 +399,15 @@ upgrade_prune_backups() {
 		n=0
 		while IFS= read -r b; do
 			n=$((n + 1))
-			if [ "$n" -gt 3 ]; then rm -rf "$b"; fi
+			[ "$n" -gt 3 ] || continue
+			# Mistral Vibe keeps its plugin packages in read-only folders, which rm can't empty.
+			find "$b" -type d ! -perm -200 -exec chmod u+w {} + 2>/dev/null
+			rm -rf "$b"
 		done
 	}
 }
 
 upgrade_finish() {
-	if [ -f "$state/browser/browser.json" ]; then
-		say "Refreshing the browser runtime..."
-		"$dir/galopin" browser setup --creds "$creds" </dev/null || say "Warning: the browser runtime could not be refreshed; run 'galopin browser setup' to see why."
-	fi
 	"$dir/galopin" auth status --creds "$creds" >/dev/null 2>&1 </dev/null || say "Warning: 'galopin auth status' reports a problem; run it to see what."
 	if [ -n "$start_unit" ]; then
 		systemctl --user start galopin.service || fail "could not start the galopin unit again"
@@ -419,7 +423,7 @@ upgrade_finish() {
 	say ""
 	say "galopin: $oldver -> $newver"
 	if [ "$engine" = opencode ]; then
-		if [ -x "$HOME/.opencode/bin/opencode" ]; then say "opencode: $("$HOME/.opencode/bin/opencode" --version 2>/dev/null </dev/null | head -n 1 || true) (~/.opencode/bin)"; fi
+		if [ -x "$HOME/.opencode/bin/opencode" ]; then say "opencode: $(upgrade_opencode_version "$HOME/.opencode/bin/opencode") (~/.opencode/bin)"; fi
 	fi
 	say "Enrollment and settings kept; backup in $backup"
 }

@@ -5,8 +5,10 @@
  * A device that is revoked, not paired or not the caller's is never remembered.
  */
 
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
+import { ringComputers } from "#lib/server/bus/channels.ts";
 
 export interface ChoiceStore {
 	/** The computer this conversation already uses: its `browserDeviceId`. */
@@ -22,7 +24,7 @@ export const mongoChoiceStore: ChoiceStore = {
 		const { ObjectId } = await import("mongodb");
 		if (!ObjectId.isValid(conversationId)) return undefined;
 		const conversation = await collections.conversations.findOne(
-			{ _id: new ObjectId(conversationId), userId },
+			{ _id: new ObjectId(conversationId), userId: await ownerFilterValue(userId) },
 			{ projection: { browserDeviceId: 1 } }
 		);
 		return conversation?.browserDeviceId;
@@ -30,7 +32,7 @@ export const mongoChoiceStore: ChoiceStore = {
 	async defaultDevice(userId) {
 		// Several can exist only after a race: the one set last wins.
 		const device = await collections.codeDevices.findOne(
-			{ userId, status: "paired", browserDefault: true },
+			{ userId: await ownerFilterValue(userId), status: "paired", browserDefault: true },
 			{ projection: { _id: 1 }, sort: { browserDefaultAt: -1 } }
 		);
 		return device?._id.toString();
@@ -39,7 +41,7 @@ export const mongoChoiceStore: ChoiceStore = {
 		const { ObjectId } = await import("mongodb");
 		if (!ObjectId.isValid(deviceId)) return undefined;
 		const device = await collections.codeDevices.findOne(
-			{ _id: new ObjectId(deviceId), userId, status: "paired" },
+			{ _id: new ObjectId(deviceId), userId: await ownerFilterValue(userId), status: "paired" },
 			{ projection: { name: 1 } }
 		);
 		return device?.name;
@@ -55,7 +57,7 @@ export async function rememberConversationDevice(
 	const { ObjectId } = await import("mongodb");
 	if (!ObjectId.isValid(conversationId)) return;
 	await collections.conversations.updateOne(
-		{ _id: new ObjectId(conversationId), userId },
+		{ _id: new ObjectId(conversationId), userId: await ownerFilterValue(userId) },
 		{ $set: { browserDeviceId: deviceId } }
 	);
 }
@@ -68,28 +70,30 @@ export async function setDefaultDevice(
 	const { ObjectId } = await import("mongodb");
 	if (deviceId === null) {
 		await collections.codeDevices.updateMany(
-			{ userId, browserDefault: true },
+			{ userId: await ownerFilterValue(userId), browserDefault: true },
 			{ $unset: { browserDefault: "", browserDefaultAt: "" } }
 		);
+		ringComputers(userId);
 		return true;
 	}
 	if (!ObjectId.isValid(deviceId)) return false;
 	const _id = new ObjectId(deviceId);
 	const device = await collections.codeDevices.findOne(
-		{ _id, userId, status: "paired" },
+		{ _id, userId: await ownerFilterValue(userId), status: "paired" },
 		{ projection: { _id: 1 } }
 	);
 	if (!device) return false;
 	// The new one first, then the others: no moment without a default, and if two requests race the
 	// one with the later `browserDefaultAt` is the default (see `defaultDevice`).
 	await collections.codeDevices.updateOne(
-		{ _id, userId },
+		{ _id, userId: await ownerFilterValue(userId) },
 		{ $set: { browserDefault: true, browserDefaultAt: new Date() } }
 	);
 	await collections.codeDevices.updateMany(
-		{ userId, browserDefault: true, _id: { $ne: _id } },
+		{ userId: await ownerFilterValue(userId), browserDefault: true, _id: { $ne: _id } },
 		{ $unset: { browserDefault: "", browserDefaultAt: "" } }
 	);
+	ringComputers(userId);
 	return true;
 }
 

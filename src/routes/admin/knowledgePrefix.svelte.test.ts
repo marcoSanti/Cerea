@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Knowledge from "./knowledge/+page.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen, saveBar } from "#lib/components/__tests__/settingsScreen.ts";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 
@@ -29,12 +30,12 @@ const status = (model: string, extra: object = {}) => ({
 	...extra,
 });
 
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
 
-const form = () => document.querySelector("form") as HTMLFormElement;
 const input = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
 
 describe("embedding prefixes", () => {
@@ -50,7 +51,7 @@ describe("embedding prefixes", () => {
 			)
 		);
 		vi.stubGlobal("fetch", fetchMock);
-		await renderWithApp(Knowledge, {});
+		await renderScreen(Knowledge);
 		await vi.waitFor(() => expect(input("query-prefix")).toBeTruthy());
 		expect(input("query-prefix").value).toBe("");
 		expect(input("passage-prefix").value).toBe("");
@@ -60,21 +61,22 @@ describe("embedding prefixes", () => {
 		expect(input("passage-prefix").value).toBe("passage: ");
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 
-		form().requestSubmit();
-		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-		const put = fetchMock.mock.calls[1];
+		await saveBar.save().click();
+		const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+		await vi.waitFor(() => expect(puts()).toHaveLength(1));
+		const [put] = puts();
 		expect(JSON.parse((put[1] as RequestInit).body as string)).toEqual({
 			query_prefix: "query: ",
 			passage_prefix: "passage: ",
 		});
 	});
 
-	it("leaves the helper disabled for an unknown model", async () => {
+	it("offers no helper for an unknown model", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json(status("text-embedding-3-small")))
 		);
-		await renderWithApp(Knowledge, {});
+		await renderScreen(Knowledge);
 		await vi.waitFor(() => expect(input("query-prefix")).toBeTruthy());
 		const button = document.querySelector('[data-testid="prefix-preset"]') as HTMLButtonElement;
 		expect(button.disabled).toBe(true);
@@ -85,14 +87,13 @@ describe("embedding prefixes", () => {
 	it("refuses an over-long prefix without sending it", async () => {
 		const fetchMock = vi.fn(async () => Response.json(status("m")));
 		vi.stubGlobal("fetch", fetchMock);
-		await renderWithApp(Knowledge, {});
+		await renderScreen(Knowledge);
 		await vi.waitFor(() => expect(input("query-prefix")).toBeTruthy());
 		const field = input("query-prefix");
 		field.value = "x".repeat(201);
 		field.dispatchEvent(new Event("input", { bubbles: true }));
 		await vi.waitFor(() => expect(document.body.textContent).toContain("At most 200"));
-		form().requestSubmit();
-		await new Promise((r) => setTimeout(r, 50));
+		await expect.element(saveBar.save()).toBeDisabled();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });

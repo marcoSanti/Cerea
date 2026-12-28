@@ -2,13 +2,15 @@ import { gatewayFetch } from "#lib/server/gatewayFetch.ts";
 import { classifyGatewayError, quotaNoticeForModel } from "#lib/server/gatewayErrors.ts";
 import { gateway, GatewayCallFailed } from "#lib/server/gatewayServer.ts";
 import type { BuiltinTool } from "./types";
+import { tokenNow } from "../utils/freshAuth";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 /**
  * The gateway's unified search, as a builtin (`POST /v1/search`).
  *
  * One shape in, one shape out: the gateway picks the backend — the one the
- * administrator chose on Admin → Web search when the caller is granted it,
+ * administrator chose on Administration → Web when the caller is granted it,
  * otherwise the caller's billing-group policy — and translates both ways, always at the
  * vendor's default depth. The per-vendor adapters this file used to carry —
  * Linkup's `q`/`depth`, Exa's `query`/`type` — are deleted, not moved: a
@@ -148,7 +150,7 @@ function searchOptions(parsed: Record<string, unknown>, offered: UnifiedOption[]
 }
 
 const clip = (value: string, max: number) =>
-	value.length > max ? `${value.slice(0, max - 1)}…` : value;
+	value.length > max ? `${safeSlice(value, 0, max - 1)}…` : value;
 
 /**
  * The search backend's refusal, for the model, by the envelope's `code`
@@ -214,7 +216,7 @@ export function createGatewaySearchBuiltins(params: {
 	/** The search backends this caller is granted, by name. */
 	searchModelIds: string[];
 	/**
-	 * The backend the administrator chose (Admin → Web search), named in the
+	 * The backend the administrator chose (Administration → Web), named in the
 	 * request. The gateway accepts it only among this caller's grants; absent,
 	 * the billing-group policy decides.
 	 */
@@ -226,6 +228,8 @@ export function createGatewaySearchBuiltins(params: {
 	searchBackends?: SearchBackend[];
 	/** Search result URLs become safe fetch targets in a later tool round. */
 	allowedFetchUrls?: Set<string>;
+	/** Keeps the results' addresses for the conversation's later messages. */
+	rememberAddresses?: (addresses: string[]) => Promise<void>;
 }): BuiltinTool[] {
 	if (params.searchModelIds.length === 0) return [];
 	const offered = offeredSearchOptions(params.searchBackends ?? [], params.backend);
@@ -266,7 +270,7 @@ export function createGatewaySearchBuiltins(params: {
 				`training data, error messages, recent releases, current documentation. Prefer 3-8 precise ` +
 				`keywords over full sentences, and cite the link you used. Do not search for what this ` +
 				`conversation already established.`,
-			async execute(args) {
+			async execute(args, ctx) {
 				const parsed = args as Record<string, unknown>;
 				const query = String(parsed.query ?? "").trim();
 				if (!query) return { error: "The search needs a query." };
@@ -286,7 +290,8 @@ export function createGatewaySearchBuiltins(params: {
 						backend?: unknown;
 						warnings?: unknown;
 					};
-					const answer = await gateway.post<Answer>(params.token, "search", {
+					const token = await tokenNow(params.token, ctx?.freshToken);
+					const answer = await gateway.post<Answer>(token, "search", {
 						query,
 						max_results: max,
 						...(params.backend ? { backend: params.backend } : {}),
@@ -306,14 +311,17 @@ export function createGatewaySearchBuiltins(params: {
 								];
 							})
 						: [];
+					const found: string[] = [];
 					for (const result of results) {
 						try {
 							const url = new URL(result.url);
-							if (url.protocol === "https:") params.allowedFetchUrls?.add(url.href);
+							if (url.protocol === "https:") found.push(url.href);
 						} catch {
 							// A malformed vendor result is not a fetch capability.
 						}
 					}
+					for (const address of found) params.allowedFetchUrls?.add(address);
+					await params.rememberAddresses?.(found);
 					const notes: string[] = [];
 					if (Array.isArray(answer.warnings)) {
 						for (const warning of answer.warnings.slice(0, 5)) {

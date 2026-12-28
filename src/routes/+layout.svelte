@@ -1,10 +1,12 @@
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
+	import { changeChat, deleteChat, refusalMessage, renameRefusal } from "#lib/utils/chatApi.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import "../styles/main.css";
 
 	import { onDestroy, onMount } from "svelte";
 	import { browser } from "$app/env";
-	import { beforeNavigate, goto, invalidateAll } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, goto, invalidateAll } from "$app/navigation";
 	import { base } from "#lib/utils/base.ts";
 	import { page, updated } from "$app/state";
 
@@ -36,12 +38,15 @@
 	import NavigationLoadingBar from "#lib/components/NavigationLoadingBar.svelte";
 	import MobileNav from "#lib/components/MobileNav.svelte";
 	import ExpandNavigation from "#lib/components/ExpandNavigation.svelte";
+	import DynamicBackground from "#lib/components/DynamicBackground.svelte";
 	import { setContext } from "svelte";
-	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
 	import { isAborted } from "#lib/stores/isAborted.ts";
 	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
 	import { requireAuthUser } from "#lib/utils/auth.ts";
 	import { createConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { chatDeleted, chatRenamed } from "#lib/stores/chatSync.ts";
+	import { lastChat } from "#lib/stores/lastChat.svelte.ts";
+	import { followChats, readingEverything } from "#lib/stores/chatFollow.ts";
 	import { createActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
 	import { projectTitle } from "#lib/stores/projectTitle.ts";
 	import { createNotificationsStore } from "#lib/stores/notifications.svelte.ts";
@@ -57,7 +62,6 @@
 	setContext("publicConfig", data.publicConfig);
 
 	const publicConfig = data.publicConfig;
-	const client = useAPIClient();
 
 	const convsStore = createConversationsStore();
 	// Cross-conversation generation liveness: the watcher (mounted below) feeds both.
@@ -68,10 +72,10 @@
 	// The $effect below handles client-side resyncs when data.conversations
 	// reference changes after subsequent invalidations.
 	// Last-write-wins from server is acceptable; see conversations.svelte.ts.
-	convsStore.init(data.conversations);
+	convsStore.init(data.conversations, data.conversationsNextCursor);
 
 	$effect(() => {
-		convsStore.init(data.conversations);
+		convsStore.init(data.conversations, data.conversationsNextCursor);
 	});
 
 	let isNavCollapsed = $state(false);
@@ -96,13 +100,11 @@
 		}, 5000);
 	}
 
-	async function deleteConversation(id: string) {
-		client
-			.conversations({ id })
-			.delete()
-			.then(handleResponse)
+	async function deleteConversation(id: string, sessions: SessionsDecision) {
+		deleteChat(id, sessions.agents)
 			.then(async () => {
-				convsStore.remove(id);
+				sessions.deleted();
+				chatDeleted(convsStore, id);
 
 				if (page.params.id === id) {
 					await goto(`${base}/`, { refreshAll: true });
@@ -110,21 +112,18 @@
 			})
 			.catch((err) => {
 				console.error(err);
-				$error = String(err);
+				$error = refusalMessage(err, m["nav.projects.delete_chat_failed"]());
 			});
 	}
 
 	async function editConversationTitle(id: string, title: string) {
-		client
-			.conversations({ id })
-			.patch({ title })
-			.then(handleResponse)
+		changeChat(id, { title })
 			.then(async () => {
-				convsStore.update(id, { title, titleByUser: true });
+				chatRenamed(convsStore, id, title);
 			})
 			.catch((err) => {
 				console.error(err);
-				$error = String(err);
+				$error = renameRefusal(err, m["nav.projects.rename_failed"]());
 			});
 	}
 
@@ -132,7 +131,7 @@
 		try {
 			convsStore.update(id, { title: await regenerateChatTitle(id) });
 		} catch (err) {
-			$error = err instanceof Error ? err.message : m["app.nav_item.regenerate_failed"]();
+			$error = refusalMessage(err, m["app.nav_item.regenerate_failed"]());
 		}
 	}
 
@@ -158,6 +157,12 @@
 	beforeNavigate(({ willUnload, to, shallow, type }) => {
 		if (shallow && type === "goto") return;
 		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
+
+	// Settings, Resources and Administration offer the way back to the chat the user came from.
+	afterNavigate(({ to, type }) => {
+		if (type === "enter") lastChat.restore();
+		if (to?.url) lastChat.visit(to.url);
 	});
 
 	const cleanups: Array<() => void> = [];
@@ -218,8 +223,10 @@
 		// A tab or PWA that slept (or lost the network) re-reads what the
 		// server knows — session, conversations — instead of showing a stale,
 		// broken shell until someone reloads.
-		const stopResume = onAppResume(() => void invalidateAll());
+		const stopResume = onAppResume(() => readingEverything(invalidateAll()));
 		cleanups.push(stopChunkWatch, stopResume);
+		// The user's other windows and devices change chats too.
+		if (data.user) cleanups.push(followChats(convsStore));
 		// Measure the window's real height for the shell (see appViewport):
 		// `100dvh` can go stale when an Android PWA returns from the login
 		// Custom Tab, cutting the composer off with no way to scroll it back.
@@ -270,7 +277,10 @@
 				: page.route.id === "/code"
 					? // The agent screen names itself once the daemon answers.
 						codeNav.agentTitle || m["app.layout.agents"]()
-					: convsStore.list.find((conv) => conv.id === page.params.id)?.title
+					: // An older chat is not among those the sidebar has loaded: the page knows its title.
+						(convsStore.list.find((conv) => conv.id === page.params.id)?.title ??
+						convsStore.titles[page.params.id ?? ""] ??
+						(page.route.id === "/conversation/[id]" ? page.data.title : undefined))
 	);
 </script>
 
@@ -342,6 +352,15 @@
 <HelpSpotlight />
 
 <!--
+	The Starlight pattern paints the page behind everything (Settings →
+	Appearance → Background pattern). A fixed layer at z-index 0, so the shell
+	above it keeps every surface it owns; mounted only while chosen.
+-->
+{#if $settings.background === "starlight"}
+	<DynamicBackground />
+{/if}
+
+<!--
 	The shell is overflow-hidden and must never scroll, but the browser still
 	scrolls such boxes for a hash jump, scrollIntoView or a focus — which slid
 	the whole app up and left the screen blank under it (Settings →
@@ -368,10 +387,11 @@
 	<MobileNav title={mobileNavTitle}>
 		<NavMenu
 			conversations={convsStore.list}
+			nextCursor={convsStore.nextCursor}
 			user={data.user}
 			gatewayIsAdmin={data.gatewayIsAdmin}
 			codeAgentsEnabled={data.codeAgentsEnabled}
-			ondeleteConversation={(id) => deleteConversation(id)}
+			ondeleteConversation={(id, sessions) => deleteConversation(id, sessions)}
 			oneditConversationTitle={(payload) => editConversationTitle(payload.id, payload.title)}
 			onregenerateTitle={(id) => regenerateTitle(id)}
 		/>
@@ -381,10 +401,11 @@
 	>
 		<NavMenu
 			conversations={convsStore.list}
+			nextCursor={convsStore.nextCursor}
 			user={data.user}
 			gatewayIsAdmin={data.gatewayIsAdmin}
 			codeAgentsEnabled={data.codeAgentsEnabled}
-			ondeleteConversation={(id) => deleteConversation(id)}
+			ondeleteConversation={(id, sessions) => deleteConversation(id, sessions)}
 			oneditConversationTitle={(payload) => editConversationTitle(payload.id, payload.title)}
 			onregenerateTitle={(id) => regenerateTitle(id)}
 		/>

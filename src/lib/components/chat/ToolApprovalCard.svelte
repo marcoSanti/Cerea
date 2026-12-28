@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useRevealAsk } from "#lib/utils/scroll/revealAsk.ts";
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { m } from "#lib/paraglide/messages.js";
@@ -20,8 +21,15 @@
 	import type { PermissionClass } from "#lib/types/machineProtocol.ts";
 	import type { RelayCardView } from "#lib/types/CodeRelay.ts";
 	import { isDetailsOpen, setDetailsOpen } from "#lib/stores/approvalDetails.ts";
-	import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
-	import type { Recurrence } from "#lib/types/Schedule.ts";
+	import {
+		agentFactsOf,
+		askedByLabel,
+		browseReasonText,
+		relayStateOf,
+		relayTitleOf,
+		relayWhereOf,
+		scheduleFactsOf,
+	} from "#lib/utils/approvalText.ts";
 	import { ALWAYS_CAPPED, type AlwaysCapped } from "#lib/utils/alwaysCappedContext.ts";
 	import {
 		ALWAYS_ASKS_KEYS,
@@ -58,6 +66,8 @@
 		) => Promise<{ ok: boolean; error?: string; note?: string }>;
 		/** The allow button's label; the agent path approves a single request. */
 		approveLabel?: string;
+		/** Drawn inside another card: no box, and the view is not scrolled to the buttons. */
+		flat?: boolean;
 	}
 
 	let {
@@ -67,26 +77,13 @@
 		resolved,
 		onanswer,
 		approveLabel = m["chat.approval.allow_once"](),
+		flat = false,
 	}: Props = $props();
 
 	const toolApproval = $derived(request.toolApproval);
 	/** A browsing sub-agent's ask (ADR 0116): the sentence, the site, a picture of the element. */
 	const browse = $derived(onanswer === undefined ? request.browse : undefined);
-	const BROWSE_REASONS: Record<string, () => string> = {
-		submit: m["chat.approval.browse.reason.submit"],
-		verb: m["chat.approval.browse.reason.verb"],
-		download: m["chat.approval.browse.reason.download"],
-		"new-domain": m["chat.approval.browse.reason.new-domain"],
-		"unknown-element": m["chat.approval.browse.reason.unknown-element"],
-		"bad-url": m["chat.approval.browse.reason.bad-url"],
-		clipboard: m["chat.approval.browse.reason.clipboard"],
-		"user-tab": m["chat.approval.browse.reason.user-tab"],
-		upload: m["chat.approval.browse.reason.upload"],
-		script: m["chat.approval.browse.reason.script"],
-		dialog: m["chat.approval.browse.reason.dialog"],
-		drag: m["chat.approval.browse.reason.drag"],
-	};
-	const browseReason = $derived(browse?.reason ? BROWSE_REASONS[browse.reason]?.() : undefined);
+	const browseReason = $derived(browseReasonText(browse?.reason));
 
 	/**
 	 * The agent path's "always" for a file edit is scoped by the machine to the
@@ -96,7 +93,9 @@
 		toolApproval?.tool === "edit" ? m["chat.approval.always_edits"]() : m["chat.approval.always"]()
 	);
 
-	let submitting = $state<"once" | "conversation" | "always" | "site" | "deny" | null>(null);
+	let submitting = $state<"once" | "conversation" | "always" | "site" | "task" | "deny" | null>(
+		null
+	);
 	let error = $state<string | null>(null);
 	/** Settles the card without waiting for the run to echo the outcome back. */
 	let submitted = $state<ElicitationAction | null>(null);
@@ -135,26 +134,14 @@
 	 * ("Subagent ‹title›"), since the tool and its args alone do not say
 	 * which session is blocked on this click.
 	 */
-	let subagentLabel = $derived.by(() => {
-		// One of the chat's own helpers (ADR 0147): named, so it is plain the ask is not the assistant's.
-		const helper = request.helper;
-		if (helper) {
-			const title = helper.title.trim();
-			return helper.kind === "research"
-				? m["chat.approval.helper_research"]()
-				: title
-					? m["chat.approval.helper_named"]({ title })
-					: m["chat.approval.helper"]();
-		}
-		if (!request.childSessionId) return null;
-		const title = request.childTitle?.trim();
-		return title ? m["chat.approval.subagent_named"]({ title }) : m["chat.approval.subagent"]();
-	});
+	let subagentLabel = $derived(askedByLabel(request));
 
 	/** Set when the machine said the ask was already answered (by itself, for a
 	 * subagent its root allows, or by another client): not an error, and the
 	 * click's own verb would be a lie on the settled row. */
 	let alreadyAnswered = $state<string | null>(null);
+	/** Brings the buttons above the composer when the card appears, unless it is drawn flat. */
+	const revealAsk = useRevealAsk(() => flat);
 
 	let settledLabel = $derived.by(() => {
 		if (alreadyAnswered && !resolved) return alreadyAnswered;
@@ -169,7 +156,7 @@
 
 	async function send(
 		action: ElicitationAction,
-		scope?: "once" | "conversation" | "always" | "site"
+		scope?: "once" | "conversation" | "always" | "site" | "task"
 	) {
 		if (submitting || !open) return;
 		submitting = scope ?? "deny";
@@ -241,63 +228,9 @@
 	/** The loop brake is once-only: an "always" on "you are repeating yourself"
 	 * is meaningless, so the machine keeps it once and the card does not offer it. */
 	const onceOnly = $derived(toolApproval?.tool === "doom_loop");
-	type Fact = { label: string; value: string; long?: boolean };
-	const galopinFacts = $derived.by((): Fact[] => {
-		const args = toolApproval?.args;
-		if (!galopin || !args) return [];
-		const text = (value: unknown) => (typeof value === "string" ? value : "");
-		const facts: Fact[] = [];
-		if (toolApproval?.tool === "session_spawn") {
-			facts.push({ label: m["chat.approval.fact.title"](), value: text(args.title) });
-			facts.push({ label: m["chat.approval.fact.mode"](), value: text(args.modeId) });
-			facts.push({
-				label: m["chat.approval.fact.model"](),
-				value: text(args.modelId) || m["chat.approval.fact.session_model"](),
-			});
-			// A profile is a name and a model: the card names it, and the Model
-			// line above shows the model it chose.
-			if (text(args.profile))
-				facts.push({ label: m["chat.approval.fact.profile"](), value: text(args.profile) });
-			if (text(args.committee))
-				facts.push({
-					label: m["chat.approval.fact.part_of"](),
-					value: m["chat.approval.fact.committee"](),
-				});
-			facts.push({ label: m["chat.approval.fact.prompt"](), value: text(args.prompt), long: true });
-		} else if (toolApproval?.tool === "session_read") {
-			const target = args.target as { title?: unknown } | undefined;
-			facts.push({ label: m["chat.approval.fact.session"](), value: text(target?.title) });
-			if (typeof args.last === "number")
-				facts.push({
-					label: m["chat.approval.fact.reads"](),
-					value: m["chat.approval.fact.reads_value"]({ count: args.last }),
-				});
-		} else if (toolApproval?.tool === "session_send") {
-			const target = args.target as { title?: unknown } | undefined;
-			if (args.fromSubagent === true) {
-				// A task subagent reporting sideways: galopin cards every send it
-				// makes, because its final message is its report to its parent.
-				const parent = text(args.parentTitle);
-				facts.push({
-					label: m["chat.approval.fact.from"](),
-					value: parent
-						? m["chat.approval.fact.from_parent"]({ parent })
-						: m["chat.approval.fact.from_unnamed"](),
-				});
-			}
-			facts.push({ label: m["chat.approval.fact.to"](), value: text(target?.title) });
-			facts.push({ label: m["chat.approval.fact.message"](), value: text(args.text), long: true });
-			if (typeof args.hop === "number")
-				facts.push({
-					label: m["chat.approval.fact.hop"](),
-					value:
-						args.hop > 3
-							? m["chat.approval.fact.hop_passed"]({ hop: args.hop })
-							: m["chat.approval.fact.hop_of"]({ hop: args.hop }),
-				});
-		}
-		return facts.filter((fact) => fact.value !== "");
-	});
+	const galopinFacts = $derived(
+		galopin && toolApproval?.args ? agentFactsOf(toolApproval.tool, toolApproval.args) : []
+	);
 
 	/**
 	 * A call to another of the user's computers (ADR 0121): the agent wants to message, read or start
@@ -322,23 +255,7 @@
 			? (relayBody ?? "")
 			: relayBody.slice(0, RELAY_PREVIEW)
 	);
-	const relayWord = (word: string | undefined) =>
-		word === "plan"
-			? m["chat.approval.relay.word.plan"]()
-			: word === "ask"
-				? m["chat.approval.relay.word.ask"]()
-				: word === "auto"
-					? m["chat.approval.relay.word.auto"]()
-					: word === "allow"
-						? m["chat.approval.relay.word.allow"]()
-						: "";
-	const relayTitle = $derived(
-		relayFacts?.op === "read"
-			? m["chat.approval.relay.title.read"]()
-			: relayFacts?.op === "spawn"
-				? m["chat.approval.relay.title.spawn"]()
-				: m["chat.approval.relay.title.send"]()
-	);
+	const relayTitle = $derived(relayTitleOf(relayFacts?.op));
 
 	/**
 	 * The assistant's `schedule` proposal, on the same card: what will be made, in
@@ -346,43 +263,9 @@
 	 * no "for this conversation" button: a schedule is confirmed one at a time.
 	 */
 	const proposesSchedule = $derived(onanswer === undefined && toolApproval?.tool === "schedule");
-	const scheduleFacts = $derived.by((): Fact[] => {
-		const args = toolApproval?.args;
-		if (!proposesSchedule || !args) return [];
-		const text = (value: unknown) => (typeof value === "string" ? value : "");
-		const recurrence = args.recurrence as Recurrence | undefined;
-		const facts: Fact[] = [
-			{ label: m["chat.approval.schedule.name"](), value: text(args.name) },
-			{
-				label: m["chat.approval.schedule.repeats"](),
-				value: recurrence ? `${recurrenceText(recurrence)} (${text(args.timezone) || "UTC"})` : "",
-			},
-			{
-				label: m["chat.approval.schedule.where"](),
-				value:
-					args.mode === "new"
-						? m["chat.approval.schedule.where_new"]()
-						: args.mode === "dedicated"
-							? m["chat.approval.schedule.where_dedicated"]()
-							: m["chat.approval.schedule.where_continue"](),
-			},
-			{
-				label: m["chat.approval.schedule.permission"](),
-				value:
-					args.permissionMode === "allow"
-						? m["chat.approval.schedule.permission_allow"]()
-						: m["chat.approval.schedule.permission_ask"](),
-			},
-			{ label: m["chat.approval.schedule.prompt"](), value: text(args.prompt), long: true },
-		];
-		if (typeof args.maxOccurrences === "number") {
-			facts.push({
-				label: m["chat.approval.schedule.stops"](),
-				value: m["chat.approval.schedule.stops_value"]({ count: args.maxOccurrences }),
-			});
-		}
-		return facts.filter((fact) => fact.value !== "");
-	});
+	const scheduleFacts = $derived(
+		proposesSchedule && toolApproval?.args ? scheduleFactsOf(toolApproval.args) : []
+	);
 	const shownFacts = $derived(galopin ? galopinFacts : scheduleFacts);
 
 	/** Plain-words title and risk tags: only for an ordinary tool ask, never for
@@ -392,10 +275,17 @@
 			? summarizeApproval({
 					tool: toolApproval.tool,
 					args: toolApproval.args ?? {},
+					notAPicture: toolApproval.notAPicture,
 					class: (request.permissionClass as PermissionClass | undefined) ?? null,
 					readOnly: request.readOnly ?? null,
 					chat: onanswer === undefined,
 				})
+			: null
+	);
+	/** A page or picture the assistant wants to get: the address is shown, not only the site. */
+	const webRead = $derived(
+		onanswer === undefined && toolApproval?.tool.startsWith("web_fetch") && summary?.detail
+			? summary
 			: null
 	);
 	const needsAlwaysConfirm = $derived(
@@ -472,7 +362,7 @@
 				</span>
 				<code
 					class="min-w-0 shrink truncate rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-muted opacity-90"
-					>{browse ? browse.sentence : toolApproval.tool}</code
+					>{browse ? browse.sentence : (webRead?.title ?? toolApproval.tool)}</code
 				>
 				<LucideChevronRight
 					class="size-3.5 shrink-0 transition-all duration-200 group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {showArgs
@@ -494,7 +384,10 @@
 	</BlockWrapper>
 {:else}
 	<BlockWrapper>
-		<div class="mx-1 my-4 rounded-lg border border-line bg-surface p-3.5">
+		<div
+			class={flat ? "" : "mx-1 my-4 rounded-lg border border-line bg-surface p-3.5"}
+			data-ask-card={request.elicitationId}
+		>
 			{#if relay}
 				<p class="mb-1.5">
 					<span class="{s.PILL} {s.PILL_TONES.warn}" data-testid="relay-badge"
@@ -503,7 +396,9 @@
 				</p>
 			{/if}
 			<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-				<span class="min-w-0 text-sm font-medium break-words text-ink" data-testid="approval-title"
+				<span
+					class="min-w-0 text-sm font-medium wrap-anywhere text-ink"
+					data-testid="approval-title"
 					>{#if subagentLabel}{subagentLabel} ·
 					{/if}{browse
 						? browse.sentence
@@ -610,11 +505,7 @@
 									{m["chat.approval.fact.from"]()}
 								</dt>
 								<dd class="min-w-0 text-ink" data-testid="relay-from">
-									{m["chat.approval.relay.where"]({
-										session: relayFacts.caller.session,
-										workspace: relayFacts.caller.workspace,
-										computer: relayFacts.caller.computer,
-									})}
+									{relayWhereOf(relayFacts.caller)}
 								</dd>
 							</div>
 							<div class="flex flex-wrap gap-x-2">
@@ -622,18 +513,7 @@
 									{m["chat.approval.fact.to"]()}
 								</dt>
 								<dd class="min-w-0 text-ink" data-testid="relay-to">
-									{#if relayFacts.target.session}
-										{m["chat.approval.relay.where"]({
-											session: relayFacts.target.session,
-											workspace: relayFacts.target.workspace,
-											computer: relayFacts.target.computer,
-										})}
-									{:else}
-										{m["chat.approval.relay.where_workspace"]({
-											workspace: relayFacts.target.workspace,
-											computer: relayFacts.target.computer,
-										})}
-									{/if}
+									{relayWhereOf(relayFacts.target)}
 								</dd>
 							</div>
 							{#if relayFacts.target.session}
@@ -642,11 +522,7 @@
 										{m["chat.approval.relay.state"]()}
 									</dt>
 									<dd class="min-w-0 text-ink" data-testid="relay-state">
-										{m["chat.approval.relay.state_value"]({
-											word: relayWord(relayFacts.target.word),
-											mode: relayFacts.target.agentMode ?? "",
-											status: relayFacts.target.status ?? "",
-										})}
+										{relayStateOf(relayFacts.target)}
 									</dd>
 								</div>
 							{/if}
@@ -746,6 +622,19 @@
 					{/each}
 				</dl>
 			{:else}
+				{#if webRead}
+					<div class="mt-2 space-y-1 text-sm" data-testid="web-approval">
+						<p class="max-h-24 overflow-y-auto break-all text-ink" data-testid="web-approval-url">
+							{webRead.detail}
+						</p>
+						{#if webRead.reason}
+							<p class="text-xs text-ink-faint" data-testid="web-approval-reason">
+								<span class="font-medium">{m["chat.approval.browse.why"]()}:</span>
+								{webRead.reason}
+							</p>
+						{/if}
+					</div>
+				{/if}
 				<button
 					type="button"
 					class="mt-3 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-ink-faint hover:text-ink"
@@ -766,7 +655,7 @@
 							/>
 						</div>
 						<pre
-							class="max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-mono text-xs whitespace-pre-wrap text-ink-muted">{summary?.detail &&
+							class="max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-ink-muted">{summary?.detail &&
 							toolApproval.tool.toLowerCase() === "bash"
 								? summary.detail
 								: argsJson}</pre>
@@ -784,7 +673,7 @@
 					role="alert"
 				>
 					<p>{m["chat.approval.always_confirm"]()}</p>
-					<div class="mt-2 flex flex-wrap gap-2">
+					<div class="mt-2 flex flex-wrap gap-2" use:revealAsk>
 						<button
 							type="button"
 							onclick={chooseAlways}
@@ -801,9 +690,14 @@
 					</div>
 				</div>
 			{:else}
+				{#if browse?.taskScope && !browse.challenge}
+					<p class="mt-3 text-xs text-ink-faint" data-testid="browse-approval-task-help">
+						{m["chat.approval.browse.allow_task_help"]()}
+					</p>
+				{/if}
 				<!-- Deny on the left, the allow actions on the right, the primary last. On a phone the
 				     buttons stack full width: Allow once, Always allow, then Deny. -->
-				<div class="mt-3 grid grid-cols-1 items-center gap-2 sm:flex sm:flex-wrap">
+				<div class="mt-3 grid grid-cols-1 items-center gap-2 sm:flex sm:flex-wrap" use:revealAsk>
 					<button
 						type="button"
 						onclick={() => send("decline")}
@@ -827,6 +721,16 @@
 							>{browse.reason === "script"
 								? m["chat.approval.browse.allow_scripts"]()
 								: m["chat.approval.browse.allow_site"]()}</button
+						>
+					{/if}
+					{#if browse?.taskScope && !browse.challenge}
+						<button
+							type="button"
+							onclick={() => send("accept", "task")}
+							disabled={submitting !== null}
+							data-testid="browse-approval-task"
+							class="min-h-11 rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-colors hover:bg-hover focus-visible:shadow-focus focus-visible:outline-hidden disabled:opacity-50 max-sm:order-2 sm:min-h-9"
+							>{m["chat.approval.browse.allow_task"]()}</button
 						>
 					{/if}
 					{#if !galopin && !onceOnly && !proposesSchedule && !browse && !relay}

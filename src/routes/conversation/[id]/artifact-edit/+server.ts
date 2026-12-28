@@ -1,4 +1,4 @@
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { collections } from "#lib/server/database.ts";
 import {
 	ArtifactEditError,
@@ -29,6 +29,7 @@ const body = z.discriminatedUnion("action", [
 		identifier: z.string().min(1).max(64),
 		key: z.string().uuid(),
 		messageId: z.string().min(1).max(128),
+		leafId: z.string().min(1).max(128).optional(),
 		baseVersion: z.number().int().min(1),
 		content: z.string(),
 		beforeAssistant: z.boolean().optional(),
@@ -50,7 +51,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (!ObjectId.isValid(params.id)) error(404, "Conversation not found");
 	const conversationId = new ObjectId(params.id);
 	const conversation = await collections.conversations.findOne(
-		{ _id: conversationId, ...authCondition(locals) },
+		{ _id: conversationId, ...ownerCondition(locals) },
 		{ projection: { _id: 1 } }
 	);
 	if (!conversation) error(404, "Conversation not found");
@@ -66,6 +67,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 				const saved = await saveUserVersion(conversationId, {
 					identifier: req.identifier,
 					messageId: req.messageId,
+					leafId: req.leafId,
 					baseVersion: req.baseVersion,
 					content: req.content,
 					session: req.key,

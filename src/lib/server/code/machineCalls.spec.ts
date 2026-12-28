@@ -24,6 +24,7 @@ import {
 	releaseDeviceScheduleClaim,
 } from "./deviceScheduleSlots";
 import { MAX_ACTIVE_AGENT_SCHEDULES, MAX_CALLS_PER_HOUR } from "./machineCalls";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 
 const flags = vi.hoisted(() => ({ schedules: true }));
 vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
@@ -181,6 +182,19 @@ describe("the link", () => {
 		});
 	});
 
+	it("offers the tools family only to a machine whose hello says runTools", async () => {
+		const m = new FakeMachine(
+			`ws://127.0.0.1:${port}/api/v2/code/machine`,
+			{},
+			{ machine: { capabilities: { runTools: true } } }
+		);
+		machines.push(m);
+		await m.hello();
+		expect(m.features).toEqual({
+			machineCalls: ["schedule", "connector", "coord", "tools"],
+		});
+	});
+
 	it("keeps the scheduleTools capability from the hello", async () => {
 		const m = new FakeMachine(
 			`ws://127.0.0.1:${port}/api/v2/code/machine`,
@@ -307,6 +321,23 @@ describe("schedule.create", () => {
 		);
 	});
 
+	it("reports an agent mode for a schedule with none only where it starts on Plan", async () => {
+		const stored = await personSchedule(deviceId);
+		await collections.schedules.updateOne({ _id: stored._id }, { $unset: { "target.modeId": "" } });
+		const listed = async () =>
+			(ok(await machine.call("schedule.list")) as { schedules: { agentMode?: string }[] })
+				.schedules[0];
+		const engine = (id: string) =>
+			collections.codeDevices.updateOne(
+				{ _id: new ObjectId(deviceId) },
+				{ $set: { "backends.0.id": id } }
+			);
+		await engine("opencode");
+		expect((await listed()).agentMode).toBe("plan");
+		await engine("vibe");
+		expect(await listed()).not.toHaveProperty("agentMode");
+	});
+
 	it("defaults the timezone to the person's own, and takes an explicit one", async () => {
 		await personSchedule(deviceId);
 		expect((await createViaCall()).timezone).toBe("Europe/Rome");
@@ -412,7 +443,10 @@ describe("schedule.create", () => {
 		);
 		// However the refusals went, the cap counter still matches the rows.
 		const rows = await collections.schedules.countDocuments({ userId: person.user._id });
-		expect((await collections.scheduleCounts.findOne({ _id: person.user._id }))?.count).toBe(rows);
+		const counted = await collections.scheduleCounts.findOne({
+			_id: await writeOwnerKey(person.user._id),
+		});
+		expect(counted?.count).toBe(rows);
 	});
 
 	it("never lets two creates racing for the last slot both through", async () => {
@@ -476,6 +510,7 @@ describe("schedule.create", () => {
 		expect(ok(await machine.call("schedule.context"))).toEqual({
 			scheduledRunOf: null,
 			enabled: false,
+			byRun: false,
 		});
 		expect(await collections.schedules.countDocuments({})).toBe(0);
 	});
@@ -505,6 +540,16 @@ describe("schedule.list, update and delete", () => {
 			self: false,
 		});
 		expect(schedules[1].createdBy).toMatchObject({ kind: "agent", sessionId: session.id });
+	});
+
+	it("stamps the agent as the writer of a prompt it creates or rewrites (ADR 0156)", async () => {
+		const item = await createViaCall();
+		expect((await getSchedule(person.user._id, item.id)).promptWrittenBy).toBe("agent");
+		// A person's own schedule (unstamped, as before the field existed), then an agent rewriting its prompt.
+		const mine = (await personSchedule(deviceId))._id.toString();
+		expect((await getSchedule(person.user._id, mine)).promptWrittenBy).toBeUndefined();
+		ok(await machine.call("schedule.update", { id: mine, prompt: "Something the agent wrote" }));
+		expect((await getSchedule(person.user._id, mine)).promptWrittenBy).toBe("agent");
 	});
 
 	it("updates the timetable and pauses", async () => {
@@ -608,12 +653,14 @@ describe("schedule.context and self", () => {
 		expect(ok(await machine.call("schedule.context"))).toEqual({
 			scheduledRunOf: null,
 			enabled: true,
+			byRun: false,
 		});
 		const theirs = await personSchedule(deviceId);
 		await recordRun(theirs._id, session.id);
 		expect(ok(await machine.call("schedule.context"))).toEqual({
 			scheduledRunOf: theirs._id.toString(),
 			enabled: true,
+			byRun: false,
 		});
 		// A subagent of that run: found through its root.
 		const child = addSession(machine, { parentId: session.id });
@@ -650,5 +697,95 @@ describe("schedule.context and self", () => {
 			await machine.call("schedule.update", { id: mine._id.toString(), paused: true })
 		);
 		expect(res.schedule).toMatchObject({ self: true, paused: true });
+	});
+});
+
+describe("schedule.again", () => {
+	async function recordRun(
+		scheduleId: ObjectId,
+		sessionId: string,
+		status: "sent" | "skipped-still-running" = "sent"
+	) {
+		await collections.scheduleRuns.insertOne({
+			_id: new ObjectId(),
+			scheduleId,
+			userId: person.user._id,
+			kind: "agent",
+			scheduledFor: new Date(),
+			firedAt: new Date(),
+			status,
+			trigger: "schedule",
+			scheduleName: "x",
+			result: { type: "agent-session", ids: { deviceId, workspaceId: "ws1", sessionId } },
+		});
+	}
+
+	it("plans a check of the schedule the session is a run of, outside the hourly limit", async () => {
+		const own = await personSchedule(deviceId, { maxOccurrences: 3 });
+		await recordRun(own._id, session.id);
+		for (let i = 0; i < MAX_CALLS_PER_HOUR + 1; i++) {
+			ok(await machine.call("schedule.again", { inMinutes: 30, note: "look" }));
+		}
+		const result = ok(await machine.call("schedule.again", { inMinutes: 45, note: "look" }));
+		expect(result.schedule).toMatchObject({
+			id: own._id.toString(),
+			self: true,
+			again: { note: "look", at: expect.stringMatching(/Z$/) },
+		});
+		expect(
+			await collections.codeAudit.countDocuments({ action: "schedule.again", outcome: "ok" })
+		).toBe(MAX_CALLS_PER_HOUR + 2);
+		// And it has not used up the budget of the other changes.
+		ok(await machine.call("schedule.create", createArgs()));
+	});
+
+	it("is refused outside a scheduled run, with bad arguments and at the limit", async () => {
+		refused(await machine.call("schedule.again", { inMinutes: 30 }), "invalid", /not a scheduled/);
+		const own = await personSchedule(deviceId, { maxOccurrences: 3 });
+		await recordRun(own._id, session.id);
+		refused(await machine.call("schedule.again", {}), "invalid", /inMinutes or at/);
+		refused(await machine.call("schedule.again", { at: "2031-01-01T10:00" }), "invalid");
+		refused(await machine.call("schedule.again", { inMinutes: 5 }), "invalid", /15 minutes/);
+		await collections.schedules.updateOne({ _id: own._id }, { $set: { extraRuns: 20 } });
+		refused(await machine.call("schedule.again", { inMinutes: 30 }), "limit", /Tell the user/);
+	});
+
+	it("is about the schedule that runs here, not one skipped because this session was busy", async () => {
+		const own = await personSchedule(deviceId, { maxOccurrences: 3 });
+		const other = await personSchedule(deviceId, { maxOccurrences: 3 });
+		await recordRun(own._id, session.id);
+		await recordRun(other._id, session.id, "skipped-still-running");
+		const result = ok(await machine.call("schedule.again", { inMinutes: 30 }));
+		expect(result.schedule).toMatchObject({ id: own._id.toString() });
+		expect((await getSchedule(person.user._id, other._id.toString())).again).toBeUndefined();
+	});
+
+	it("takes no note for a run with looser permissions than the session's", async () => {
+		const own = await personSchedule(deviceId, { maxOccurrences: 3 });
+		await collections.schedules.updateOne(
+			{ _id: own._id },
+			{ $set: { "target.permissionMode": "allow" } }
+		);
+		await recordRun(own._id, session.id);
+		const ask = { caller: { permissionMode: "ask" as const } };
+		refused(
+			await machine.call("schedule.again", { inMinutes: 30, note: "do it" }, ask),
+			"forbidden",
+			/without one/
+		);
+		ok(await machine.call("schedule.again", { inMinutes: 30 }, ask));
+	});
+
+	it("stamps what a scheduled run creates, and says so to that schedule's runs", async () => {
+		const own = await personSchedule(deviceId);
+		await recordRun(own._id, session.id);
+		const made = await createViaCall();
+		const row = await getSchedule(person.user._id, made.id);
+		expect(row.createdBy).toMatchObject({ kind: "agent", byRunOf: own._id.toString() });
+		const child = addSession(machine);
+		await recordRun(row._id, child.id);
+		expect(ok(await machine.call("schedule.context", {}, { sessionId: child.id }))).toMatchObject({
+			byRun: true,
+		});
 	});
 });

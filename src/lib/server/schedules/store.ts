@@ -7,6 +7,7 @@
  * executor for its kind (`executors.ts`) and stores what comes back.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { claimScheduleSlot, releaseScheduleSlot } from "./slots";
@@ -14,30 +15,38 @@ import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { getExecutor } from "./executors";
 import { maxSchedulesPerUser } from "./limits";
-import { isValidTimezone, nextOccurrence, validateRecurrence } from "./recurrence";
+import { earliest, isValidTimezone, nextOccurrence, validateRecurrence } from "./recurrence";
 import {
+	MAX_NAME_LENGTH,
+	MAX_OCCURRENCES,
+	MAX_PROMPT_LENGTH,
 	SCHEDULE_KINDS,
+	type PromptAuthor,
 	type Schedule,
 	type ScheduleCreator,
 	type ScheduleRun,
 	type ScheduleRunView,
 	type ScheduleView,
 } from "#lib/types/Schedule.ts";
+import { ownerFilterValue, userIdOfOwner, writeOwnerKey } from "#lib/server/identity/personKey.ts";
+
+export { MAX_NAME_LENGTH, MAX_OCCURRENCES, MAX_PROMPT_LENGTH };
+/** This many `failed` runs in a row switch a schedule off (`scheduler.ts`). */
+export const MAX_CONSECUTIVE_FAILURES = 3;
+/** Extra checks runs may plan before the timetable fires or a person steps in (`again.ts`). */
+export const MAX_EXTRA_RUNS_IN_A_ROW = 20;
 
 export class ScheduleError extends Error {
 	constructor(
 		readonly status: 400 | 403 | 404 | 409,
-		message: string
+		message: string,
+		/** Set where the status alone does not say why. */
+		readonly code?: "limit_reached"
 	) {
 		super(message);
 		this.name = "ScheduleError";
 	}
 }
-
-export const MAX_NAME_LENGTH = 80;
-export const MAX_PROMPT_LENGTH = 8000;
-/** The most runs a stopping criterion may ask for. */
-export const MAX_OCCURRENCES = 100_000;
 
 const occurrenceCap = z.number().int().min(1).max(MAX_OCCURRENCES).nullish();
 
@@ -133,7 +142,7 @@ async function checkPrecondition(kind: Schedule["kind"], userId: ObjectId): Prom
 export async function createSchedule(
 	userId: ObjectId,
 	body: unknown,
-	options: { createdBy?: ScheduleCreator; token?: string } = {}
+	options: { createdBy?: ScheduleCreator; token?: string; promptWrittenBy?: PromptAuthor } = {}
 ): Promise<Schedule> {
 	const parsed = createSchema.safeParse(body);
 	if (!parsed.success) throw new ScheduleError(400, "The schedule is missing a field.");
@@ -144,8 +153,16 @@ export async function createSchedule(
 	const timezone = checkTimezone(input.timezone);
 	const recurrence = checkRecurrence(input.recurrence, timezone);
 	// A cheap early refusal, before anything calls outside; the atomic claim below is what holds the cap.
-	if ((await collections.schedules.countDocuments({ userId })) >= cap) {
-		throw new ScheduleError(409, `You can have at most ${cap} schedules. Delete one first.`);
+	if (
+		(await collections.schedules.countDocuments({
+			userId: await ownerFilterValue(userId),
+		})) >= cap
+	) {
+		throw new ScheduleError(
+			409,
+			`You can have at most ${cap} schedules. Delete one first.`,
+			"limit_reached"
+		);
 	}
 	const target = await checkTarget(input.kind, input.target, userId, options.token);
 
@@ -154,7 +171,7 @@ export async function createSchedule(
 	if (enabled) await checkPrecondition(input.kind, userId);
 	const schedule: Schedule = {
 		_id: new ObjectId(),
-		userId,
+		userId: await writeOwnerKey(userId),
 		kind: input.kind,
 		name,
 		target,
@@ -170,11 +187,18 @@ export async function createSchedule(
 		updatedAt: now,
 		...(input.maxOccurrences != null ? { maxOccurrences: input.maxOccurrences } : {}),
 		...(options.createdBy ? { createdBy: options.createdBy } : {}),
+		// Never from the body. A caller that does not say leaves it unstamped, which reads as "not known".
+		...(options.promptWrittenBy ? { promptWrittenBy: options.promptWrittenBy } : {}),
+		...(options.promptWrittenBy ? { permissionWrittenBy: options.promptWrittenBy } : {}),
 	};
 	// The slot is taken atomically, after validation so a refusal costs nothing, and given back if
 	// the row does not land. A cap lowered below the count leaves rows alone and refuses new ones.
 	if (!(await claimScheduleSlot(userId, cap))) {
-		throw new ScheduleError(409, `You can have at most ${cap} schedules. Delete one first.`);
+		throw new ScheduleError(
+			409,
+			`You can have at most ${cap} schedules. Delete one first.`,
+			"limit_reached"
+		);
 	}
 	try {
 		await collections.schedules.insertOne(schedule);
@@ -189,21 +213,49 @@ export async function createSchedule(
 }
 
 export async function getSchedule(userId: ObjectId, id: string): Promise<Schedule> {
-	const schedule = await collections.schedules.findOne({ _id: parseId(id), userId });
+	const schedule = await collections.schedules.findOne({
+		_id: parseId(id),
+		userId: await ownerFilterValue(userId),
+	});
 	if (!schedule) throw new ScheduleError(404, "No such schedule.");
 	return schedule;
 }
 
 export async function listSchedules(userId: ObjectId): Promise<Schedule[]> {
-	return collections.schedules.find({ userId }).sort({ createdAt: 1 }).toArray();
+	return collections.schedules
+		.find({ userId: await ownerFilterValue(userId) })
+		.sort({ createdAt: 1 })
+		.toArray();
 }
 
 export async function updateSchedule(
 	userId: ObjectId,
 	id: string,
 	body: unknown,
-	options: { token?: string } = {}
+	options: UpdateOptions = {}
 ): Promise<Schedule> {
+	// A planned check can be written while this reads and writes: then it starts again.
+	for (let attempt = 0; attempt < 5; attempt++) {
+		const updated = await updateOnce(userId, id, body, options);
+		if (updated) return updated;
+	}
+	throw new ScheduleError(409, "The schedule was being changed. Try again.");
+}
+
+interface UpdateOptions {
+	token?: string;
+	promptWrittenBy?: PromptAuthor;
+	/** An agent's change, not the user's: the count of extra checks in a row stands. */
+	keepExtraRuns?: boolean;
+}
+
+/** One attempt: null when the row moved between the read and the write. */
+async function updateOnce(
+	userId: ObjectId,
+	id: string,
+	body: unknown,
+	options: UpdateOptions
+): Promise<Schedule | null> {
 	const parsed = updateSchema.safeParse(body);
 	if (!parsed.success) throw new ScheduleError(400, "The change is not valid.");
 	const patch = parsed.data;
@@ -212,7 +264,15 @@ export async function updateSchedule(
 
 	const set: Partial<Schedule> = { updatedAt: now };
 	if (patch.name !== undefined) set.name = checkName(patch.name);
-	if (patch.prompt !== undefined) set.prompt = checkPrompt(patch.prompt);
+	const unset: Record<string, ""> = {};
+	if (patch.prompt !== undefined) {
+		set.prompt = checkPrompt(patch.prompt);
+		// Saving the same text again does not change who wrote it (a form sends every field).
+		if (set.prompt !== existing.prompt) {
+			if (options.promptWrittenBy) set.promptWrittenBy = options.promptWrittenBy;
+			else unset.promptWrittenBy = "";
+		}
+	}
 	const timezone = patch.timezone !== undefined ? checkTimezone(patch.timezone) : existing.timezone;
 	if (patch.timezone !== undefined) set.timezone = timezone;
 	let timetableChanged = patch.timezone !== undefined && patch.timezone !== existing.timezone;
@@ -232,11 +292,16 @@ export async function updateSchedule(
 			existing.target
 		);
 		set.consecutiveFailures = 0;
+		// Who chose the step a run sets (`code/relay/policy.ts` counts only the user's): the user
+		// saving the target chose it; anyone else who changes anything in the target takes it over.
+		if (options.promptWrittenBy === "person" || !isDeepStrictEqual(set.target, existing.target)) {
+			if (options.promptWrittenBy) set.permissionWrittenBy = options.promptWrittenBy;
+			else unset.permissionWrittenBy = "";
+		}
 	}
 
 	const enabled = patch.enabled ?? existing.enabled;
 	const revived = patch.enabled === true && !existing.enabled;
-	const unset: Record<string, ""> = {};
 	// The stopping criterion: absent leaves it as it is, `null` clears it, a
 	// number sets it.
 	if (patch.maxOccurrences === null) unset.maxOccurrences = "";
@@ -245,7 +310,26 @@ export async function updateSchedule(
 		patch.maxOccurrences === undefined
 			? existing.maxOccurrences
 			: (patch.maxOccurrences ?? undefined);
-	const capReached = enabled && cap !== undefined && (existing.firedCount ?? 0) >= cap;
+	const atCap = cap !== undefined && (existing.firedCount ?? 0) >= cap;
+	// A planned check outlives an edit unless the edit switches off or changes the timetable.
+	const retimed =
+		(patch.timezone !== undefined && patch.timezone !== existing.timezone) ||
+		(set.recurrence !== undefined &&
+			JSON.stringify(set.recurrence) !== JSON.stringify(existing.recurrence));
+	const kept = enabled && existing.enabled && !retimed ? existing.again : undefined;
+	if (existing.again && !kept) unset.again = "";
+	const capReached = enabled && atCap && !kept;
+	if (existing.extraRuns && !options.keepExtraRuns) set.extraRuns = 0;
+	// Switching off a schedule that switched itself off at its cap makes it the user's switch-off.
+	if (
+		patch.enabled === false &&
+		!existing.enabled &&
+		Object.keys(patch).length === 1 &&
+		existing.maxOccurrences !== undefined &&
+		existing.disabledReason === capReachedReason(existing.maxOccurrences)
+	) {
+		unset.disabledReason = "";
+	}
 	if (patch.enabled !== undefined) set.enabled = patch.enabled;
 	if (revived || patch.target !== undefined) {
 		// Switching it back on, or pointing it somewhere new, is a fresh start.
@@ -254,9 +338,15 @@ export async function updateSchedule(
 	}
 	if (timetableChanged) set.anchorAt = now;
 	if (!enabled) set.nextRunAt = null;
-	else if (timetableChanged || revived || existing.nextRunAt === null) {
+	else if (
+		timetableChanged ||
+		revived ||
+		existing.nextRunAt === null ||
+		(kept && patch.maxOccurrences !== undefined)
+	) {
 		const recurrence = set.recurrence ?? existing.recurrence;
-		set.nextRunAt = nextOccurrence(recurrence, timezone, now, set.anchorAt ?? existing.anchorAt);
+		const next = nextOccurrence(recurrence, timezone, now, set.anchorAt ?? existing.anchorAt);
+		set.nextRunAt = !kept ? next : atCap ? kept.at : earliest(next, kept.at);
 	}
 	if (capReached) {
 		// Already at its stopping criterion: switch it off here with the same
@@ -272,11 +362,16 @@ export async function updateSchedule(
 	}
 
 	const updated = await collections.schedules.findOneAndUpdate(
-		{ _id: existing._id, userId },
+		{
+			_id: existing._id,
+			userId: await ownerFilterValue(userId),
+			updatedAt: existing.updatedAt,
+			nextRunAt: existing.nextRunAt,
+			"again.at": existing.again?.at ?? null,
+		},
 		{ $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
 		{ returnDocument: "after" }
 	);
-	if (!updated) throw new ScheduleError(404, "No such schedule.");
 	return updated;
 }
 
@@ -287,7 +382,10 @@ export async function deleteSchedule(
 	options: { token?: string } = {}
 ): Promise<void> {
 	void options;
-	const removed = await collections.schedules.findOneAndDelete({ _id: parseId(id), userId });
+	const removed = await collections.schedules.findOneAndDelete({
+		_id: parseId(id),
+		userId: await ownerFilterValue(userId),
+	});
 	if (!removed) throw new ScheduleError(404, "No such schedule.");
 	await releaseScheduleSlot(userId);
 	// Whatever the kind kept for it (chat: the grant, when it was the last) goes with it.
@@ -298,31 +396,50 @@ export async function deleteSchedule(
 	}
 }
 
-export async function listRuns(userId: ObjectId, id: string, limit = 50): Promise<ScheduleRun[]> {
+/** Newest first; `before` is the last run of the page already read. */
+export async function listRuns(
+	userId: ObjectId,
+	id: string,
+	limit = 50,
+	before?: { firedAt: Date; id: ObjectId }
+): Promise<ScheduleRun[]> {
 	const scheduleId = parseId(id);
 	return collections.scheduleRuns
-		.find({ scheduleId, userId })
+		.find({
+			scheduleId,
+			userId: await ownerFilterValue(userId),
+			...(before
+				? {
+						$or: [
+							{ firedAt: { $lt: before.firedAt } },
+							{ firedAt: before.firedAt, _id: { $lt: before.id } },
+						],
+					}
+				: {}),
+		})
 		.sort({ firedAt: -1, _id: -1 })
 		.limit(Math.min(Math.max(limit, 1), 200))
 		.toArray();
 }
 
 export async function scheduleView(schedule: Schedule): Promise<ScheduleView> {
+	const userId = await userIdOfOwner(schedule.userId);
 	let targetLabel = "";
 	try {
+		if (!userId) throw new Error("no account");
 		targetLabel =
 			(await getExecutor(schedule.kind)?.describeTarget(schedule.target, {
-				userId: schedule.userId,
+				userId,
 			})) ?? "";
 	} catch {
 		targetLabel = "";
 	}
 	// Derived from the grant as it is now, so a new login clears it without touching the schedule.
 	let accessIssue: string | null = null;
-	if (schedule.enabled) {
+	if (schedule.enabled && userId) {
 		accessIssue =
 			(await getExecutor(schedule.kind)
-				?.accessIssue?.(schedule.userId)
+				?.accessIssue?.(userId)
 				.catch(() => null)) ?? null;
 	}
 	return {
@@ -338,6 +455,7 @@ export async function scheduleView(schedule: Schedule): Promise<ScheduleView> {
 		...(schedule.disabledReason ? { disabledReason: schedule.disabledReason } : {}),
 		...(accessIssue ? { accessIssue } : {}),
 		nextRunAt: schedule.nextRunAt,
+		...(schedule.enabled && schedule.again ? { again: schedule.again } : {}),
 		...(schedule.maxOccurrences !== undefined ? { maxOccurrences: schedule.maxOccurrences } : {}),
 		firedCount: schedule.firedCount ?? 0,
 		...(schedule.lastRunAt ? { lastRunAt: schedule.lastRunAt } : {}),

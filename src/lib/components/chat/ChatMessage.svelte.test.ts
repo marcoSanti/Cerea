@@ -214,10 +214,9 @@ describe("a Thinking block a person opened while the turn was still running", ()
 	const stream = (token: string) => ({ type: "stream", token });
 	const updates = [stream("<think>Weighing the two options.</think>"), stream("Option B wins.")];
 
-	it("stays open when the turn ends and the message re-renders as the nested summary", async () => {
-		// While the turn runs the blocks render flat; once it ends the nested
-		// branch takes over, which used to mount a fresh block and snap an
-		// expanded one shut under the reader's eyes.
+	it("stays open when the turn ends and the run may fold", async () => {
+		// While the turn runs the blocks render flat; once it ends a run folds. An expanded
+		// block must not snap shut under the reader's eyes.
 		const screen = await mount(updates);
 		const el = screen.baseElement as HTMLElement;
 		(el.querySelector('button[aria-label="Expand"]') as HTMLButtonElement).click();
@@ -358,8 +357,8 @@ describe("a failed turn says why, on the turn itself", () => {
 });
 
 describe("a tool call that took a screenshot", () => {
-	// Exactly the forwarder's attachment route, the only image URL a tool card loads.
-	const SHOT = `/api/v2/code/v1/agents/ses_1/attachments/${"a".repeat(64)}?device=${"b".repeat(24)}`;
+	// Exactly the agent image route, the only image URL a tool card loads.
+	const SHOT = `/api/v3/agents/images?computerId=${"b".repeat(24)}&agentId=ses_1&sha256=${"a".repeat(64)}`;
 	const tool = (uuid: string, name: string, outputs: unknown[]) => [
 		{ type: "tool", subtype: "call", uuid, call: { name, parameters: {} } },
 		{
@@ -897,5 +896,25 @@ describe("a turn whose provider ran out of credit", () => {
 		expect(baseElement.querySelector('[data-testid="provider-refused"]')).toBeNull();
 		const plain = await mount({ onretry: vi.fn() });
 		expect(plain.baseElement.querySelector('[data-testid="provider-refused"]')).toBeNull();
+	});
+});
+
+describe("a reply with no words, only the tools it ran", () => {
+	it("offers nothing to copy", async () => {
+		const { baseElement } = await render(ChatMessage, {
+			message: {
+				id: "cut",
+				from: "assistant",
+				content: "",
+				children: [],
+				routerMetadata: { route: "r", model: "m" },
+				updates: [call("u1"), result("u1")],
+			},
+			loading: false,
+			isLast: false,
+			readOnly: false,
+		} as never);
+
+		expect(baseElement.querySelector('button[title="Copy to clipboard"]')).toBeNull();
 	});
 });

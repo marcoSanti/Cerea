@@ -12,18 +12,22 @@ subset that serves the gateway and its console, no chat:
                                 gateway; authelia; redaction and extractor). The gateway services
                                 are always on. Project name `pystino`. No chat, Mongo or chat add-on.
     .env.example                the kit's, filtered to the variables those services read
-    caddy/                      the kit's Caddy files, gateway mode, without the chat and share routes
-    authelia/                   the kit's file, without the `cerea` client and its chat-only lifespan
-    tools/pin                   the kit's tools/pin (it refreshes the config-rev labels)
+    caddy/                      the kit's Caddy files, gateway mode, without the chat, share and Authelia
+                                branding routes; its 404 page carries Pystino's mark, not Cerea's
+    authelia/                   the kit's file, without the `cerea` client, its chat-only lifespan and the
+                                Cerea logo, favicon and theme: the sign-in page keeps Authelia's own look
+    tools/pin                   the kit's tools/pin (it refreshes the config-rev labels), its docstring
+                                without the chat's `--cerea` pin and ./configure
     release.env                 only its upstream image lines (POSTGRES_IMAGE, VALKEY_IMAGE,
-                                CADDY_IMAGE, AUTHELIA_IMAGE, MONGO_IMAGE), as the kit pins them (the
-                                last with a comment: the default for new installs, MongoDB 4.4 stays supported)
+                                CADDY_IMAGE, AUTHELIA_IMAGE, MONGO_IMAGE), exactly as the kit's compose.yaml
+                                defaults them, digest included (the kit pins them; Pystino's `release-pin`
+                                pins only CEREA_IMAGE and PLAYWRIGHT_IMAGE); MONGO_IMAGE with a comment:
+                                the default for new installs, MongoDB 4.4 stays supported
 
 Every generated text file starts with a "generated from the Cerea kit ... do not edit" header.
 Only compose.yaml, .env.example and tools/pin name the kit tag: the files of caddy/ and authelia/
 carry a tagless header, so a kit bump that changes nothing in them does not alter their bytes (and
-does not recreate the proxy or Authelia). A binary file (the Authelia logo and favicon) cannot carry
-one and is copied as is.
+does not recreate the proxy or Authelia).
 
 Pystino releases on its own: when DIR/release.env names PYSTINO_VERSION, the generated compose.yaml
 and .env.example carry that version (through tools/pin) rather than the kit's, so --check stays
@@ -72,7 +76,7 @@ INFORMATIONAL = ("TLS_MODE",)
 #: The upstream image lines of release.env: variable -> where the kit names its default.
 UPSTREAM_PINS = ("POSTGRES_IMAGE", "VALKEY_IMAGE", "CADDY_IMAGE", "AUTHELIA_IMAGE", "MONGO_IMAGE")
 #: Directories whose every file is generated (stale ones are removed), and single files.
-GENERATED_TREES = ("caddy", "authelia")
+GENERATED_TREES = ("caddy", "authelia")  # authelia/assets (Cerea's logo and favicon) is no longer written: stale ones are removed
 GENERATED_FILES = ("compose.yaml", ".env.example", "tools/pin")
 #: Never written, never deleted.
 HAND_KEPT = ("release.env", "ci", "dev", "providers.d", "proxy.d", ".gitignore")
@@ -555,6 +559,17 @@ UNDOCUMENTED = {
     "OIDC_ENABLED": "gateway setting with a fixed default (true); this deployment always signs in through OIDC",
 }
 
+#: Redaction is off in Pystino's example (its profiles do not run it): the kit's example turns it on.
+ENV_ENGINE = ("GATEWAY_REDACTION__ENGINE='http'\n", "GATEWAY_REDACTION__ENGINE='noop'\n")
+#: References to the kit's own build script, which Pystino's deploy/ does not have.
+BUILD_SH_REWRITES = (
+    ("run images you built (dev/build.sh writes them) or mirrored:", "run images you built or mirrored:"),
+    ("# -ner image built locally (dev/build.sh --ner; its model is non-commercial,\n# so it is never published).",
+     "# -ner image built locally (its model is non-commercial, so it is never\n# published)."),
+    ("Image built locally:\n#                   dev/build.sh --ocr. All weights", "Image built locally.\n#                   All weights"),
+    ("Image built locally: dev/build.sh --docling. Its", "Image built locally. Its"),
+)
+
 ENV_PROFILES = """\
 # Which add-ons run, comma-separated:
 #   authelia   the bundled IdP, at /authelia (leave out with an external IdP)
@@ -634,6 +649,9 @@ def build_env_example(kit_example: str, compose: str, tag: str) -> str:
         text = text.replace(old, new)
     for old, new in ENV_BLOCK_REWRITES:
         text = replace_once(text, old, new, ".env.example prose")
+    text = replace_once(text, *ENV_ENGINE, ".env.example redaction engine")
+    for old, new in BUILD_SH_REWRITES:
+        text = replace_once(text, old, new, ".env.example build script reference")
     # The scopes' prose is about ./configure and the chat's offline_access.
     m = re.search(r"^# The scopes the console and the chat ask for\..*?^(?=OIDC_SCOPES_JSON=)", text, re.MULTILINE | re.DOTALL)
     if m is None:
@@ -650,6 +668,9 @@ def build_env_example(kit_example: str, compose: str, tag: str) -> str:
         raise Mismatch("gen-pystino-deploy: .env.example: no COMPOSE_PROFILES block")
     text = text[: m.start()] + ENV_PROFILES + text[m.end():]
     text = re.sub(r"\n{3,}", "\n\n", text)
+    for left in ("dev/build.sh", "./configure"):
+        if left in text:
+            raise Mismatch(f"gen-pystino-deploy: .env.example still mentions {left!r}")
     # The header, as a comment, after the first line (the file's own title).
     first, rest = text.split("\n", 1)
     # This header travels into an operator's .env when the example is copied, so it reads right there.
@@ -731,7 +752,12 @@ def build_caddyfile(kit_text: str, tag: str) -> str:
     end = find(text, "\t# Cerea's look for the bundled Authelia's sign-in page.", "locating 6")
     if not 0 < start < end or "euro-office" not in text[start:end] or "reverse_proxy chat:3000" not in text[start:end]:
         raise Mismatch("gen-pystino-deploy: the Caddyfile's chat and Office routes are not where expected")
-    text = text[:start] + text[end:]
+    # Cerea's look for Authelia's page (a stylesheet route and its mirror) is Cerea's: Pystino's sign-in
+    # keeps Authelia's own, so /authelia/* goes straight to Authelia.
+    brand_end = find(text, "\thandle /authelia/* {\n", "locating 6b")
+    if not end < brand_end or "authelia-brand.css" not in text[end:brand_end]:
+        raise Mismatch("gen-pystino-deploy: the Caddyfile's Authelia branding routes are not where expected")
+    text = text[:start] + text[brand_end:]
     start = find(text, "\t# What everything else", "locating 7")
     end = find(text, "\timport /etc/caddy/modes/", "locating 8")
     text = (
@@ -743,7 +769,7 @@ def build_caddyfile(kit_text: str, tag: str) -> str:
     text = replace_once(
         text, "import /etc/caddy/modes/{$PROXY_DEFAULT:gateway}.caddy", "import /etc/caddy/modes/gateway.caddy", "mode import"
     )
-    for left in ("chat:3000", "euro-office", "SHARE_", "PROXY_DEFAULT", "/chat"):
+    for left in ("chat:3000", "euro-office", "SHARE_", "PROXY_DEFAULT", "/chat", "authelia-brand", "authelia-src"):
         if left in text:
             raise Mismatch(f"gen-pystino-deploy: the generated Caddyfile still mentions {left!r}")
     return hash_header(None) + "#\n" + text
@@ -763,8 +789,25 @@ def build_gateway_mode(kit_text: str, tag: str) -> str:
     )
 
 
+#: Pystino's mark (brand/pystino-mark.svg in the Pystino repository), strokes in the text colour.
+PYSTINO_MARK = (
+    '<svg viewBox="40 140 432 248" role="img" aria-label="Pystino">'
+    '<g fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">'
+    '<circle cx="168" cy="290" r="58"/><circle cx="344" cy="290" r="58"/>'
+    '<path d="M225 282 Q256 256 287 282"/><path d="M110 288 L72 274"/><path d="M402 288 L440 274"/></g>'
+    '<g fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M92 214 L146 184 L234 226"/><path d="M420 214 L366 184 L278 226"/></g></svg>'
+)
+
+
 def build_404(kit_text: str, tag: str) -> str:
     text = replace_once(kit_text, '    <a class="primary" href="/chat/">Go to the chat</a>\n', "", "404 chat link")
+    # Cerea's ridge is a pixel mark (crisp edges, 24:8); Pystino's is a line drawing (432:248).
+    text = re.sub(r'  <svg viewBox="0 0 24 8" role="img" aria-label="Cerea">.*?</svg>\n', lambda m: "  " + PYSTINO_MARK + "\n", text, count=1, flags=re.DOTALL)
+    if "Cerea" in text or "Pystino" not in text:
+        raise Mismatch("gen-pystino-deploy: 404.html: the Cerea mark was not found")
+    text = replace_once(text, "svg { width: 96px; height: 32px; color: var(--text); shape-rendering: crispEdges; }",
+                        "svg { width: 96px; height: 55px; color: var(--text); }", "404 mark size")
     text = replace_once(
         text, '<a class="secondary" href="/console/">', '<a class="primary" href="/console/">', "404 console link"
     )
@@ -772,10 +815,6 @@ def build_404(kit_text: str, tag: str) -> str:
     if head.lower() != "<!doctype html>":
         raise Mismatch("gen-pystino-deploy: 404.html does not start with the doctype")
     return head + "\n" + "".join(f"<!-- {line} -->\n" for line in header_lines(None)) + rest
-
-
-def build_css(kit_text: str, tag: str) -> str:
-    return "/*\n" + "".join(f" * {line}\n" for line in header_lines(None)) + " */\n" + kit_text
 
 
 # --- Authelia -------------------------------------------------------------------
@@ -802,11 +841,22 @@ def build_authelia(kit_text: str, tag: str) -> str:
     for left in ("chat_background", "X_PYSTINO_CHAT_CLIENT_DIGEST", "'cerea'", "/chat/"):
         if left in text:
             raise Mismatch(f"gen-pystino-deploy: the generated Authelia file still mentions {left!r}")
+    # Pystino's sign-in page kept Authelia's own look (its logo, its light theme, its wording): no
+    # asset directory, no brand stylesheet route, no `theme: auto`.
     text = replace_once(
         text,
-        "# Light or dark by the browser's own setting, like the chat.\n",
-        "# Light or dark by the browser's own setting.\n",
-        "theme comment",
+        "  # Cerea's logo, favicon and sign-in wording (assets/). Read at start.\n"
+        "  # The stylesheet cannot be replaced this way: caddy/Caddyfile appends\n"
+        "  # caddy/authelia-brand.css to it.\n"
+        "  asset_path: '/etc/authelia/assets'\n",
+        "",
+        "asset_path",
+    )
+    text = replace_once(
+        text,
+        "# Light or dark by the browser's own setting, like the chat.\ntheme: 'auto'\n\n",
+        "",
+        "theme",
     )
     text = replace_once(
         text,
@@ -821,16 +871,41 @@ def build_authelia(kit_text: str, tag: str) -> str:
         "# `docker compose up -d --force-recreate authelia`, or tools/pin to refresh",
         "recreate comment",
     )
+    for left in ("asset_path", "theme:", "authelia-brand"):
+        if left in text:
+            raise Mismatch(f"gen-pystino-deploy: the generated Authelia file still mentions {left!r}")
     return hash_header(None) + "#\n" + text
 
 
 # --- the pin tool and release.env ------------------------------------------------
 
 
+PIN_DOC_REWRITES = (
+    ("    tools/pin --cerea 0.2.0           pin the chat image\n", ""),
+    ("""The pins: the default after `:-` in PYSTINO_VERSION and CEREA_VERSION. A
+release of this repository names one tested pair: it pins a Pystino
+release, and takes the Cerea version that Pystino release was tested with.
+
+A tree without a chat (the gateway-only deployment tools/gen-pystino-deploy writes)
+has no CEREA_VERSION pin, no sandbox/compose.yaml and no example of the cerea
+pin: those steps are skipped when the thing they update is absent.
+
+Standard library only, like ./configure.
+""",
+     """The pin: the default after `:-` in PYSTINO_VERSION, which a Pystino release sets;
+the commented example in .env.example follows it.
+
+Standard library only.
+"""),
+)
+
+
 def build_pin(kit_text: str, tag: str) -> str:
     first, rest = kit_text.split("\n", 1)
     if not first.startswith("#!"):
         raise Mismatch("gen-pystino-deploy: tools/pin has no shebang")
+    for old, new in PIN_DOC_REWRITES:
+        rest = replace_once(rest, old, new, "tools/pin docstring")
     return first + "\n" + hash_header(tag) + rest
 
 
@@ -846,8 +921,8 @@ def upstream_pins(kit_compose: str) -> dict[str, str]:
 
 
 def release_env(existing: str | None, pins: dict[str, str]) -> str:
-    """release.env with only the upstream image lines set to the kit's. A line that already names the
-    kit's reference with a digest is left as it is: the digest is a pin of that same reference."""
+    """release.env with only the upstream image lines set to the kit's, digest and all: the kit pins them,
+    so `pystino release-pin` leaves them alone and this is their only writer."""
     if existing is None:
         existing = (
             "# The compatibility manifest (ADR 0087, ADR 0162). Only the upstream image lines below\n"
@@ -859,7 +934,7 @@ def release_env(existing: str | None, pins: dict[str, str]) -> str:
         m = regex.search(text)
         if m is None:
             text += f"{name}={ref}\n"
-        elif m.group(1).split("@", 1)[0] != ref:
+        elif m.group(1) != ref:
             text = text[: m.start()] + f"{name}={ref}" + text[m.end():]
     return with_mongo_comment(text)
 
@@ -910,13 +985,10 @@ def build(kit: Path, tag: str, target: Path | None = None) -> dict[str, bytes]:
         "caddy/Caddyfile": build_caddyfile(read("caddy/Caddyfile"), tag),
         "caddy/modes/gateway.caddy": build_gateway_mode(read("caddy/modes/gateway.caddy"), tag),
         "caddy/errors/404.html": build_404(read("caddy/errors/404.html"), tag),
-        "caddy/authelia-brand.css": build_css(read("caddy/authelia-brand.css"), tag),
         "authelia/configuration.yml": build_authelia(read("authelia/configuration.yml"), tag),
         "tools/pin": build_pin(read("tools/pin"), tag),
     }
-    binary = {
-        f"authelia/assets/{p.name}": p.read_bytes() for p in sorted((kit / "authelia" / "assets").iterdir()) if p.is_file()
-    }
+    binary: dict[str, bytes] = {}  # none: Pystino's sign-in page keeps Authelia's own logo and favicon
     # The labels: the pin tool's own digest over what was just generated, so `tools/pin --check` agrees.
     with tempfile.TemporaryDirectory(prefix="gen-pystino-deploy-") as tmp:
         root = Path(tmp)

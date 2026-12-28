@@ -11,7 +11,7 @@ import { ObjectId } from "mongodb";
 import { collections, ready } from "#lib/server/database.ts";
 import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
-import { putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { ownerKey, putContentBlob } from "#lib/server/blobs/contentAddressed.ts";
 import { countBlobs, removeBlobs } from "#lib/server/blobs/testing.ts";
 import { OpError } from "#lib/types/machineProtocol.ts";
 import {
@@ -33,6 +33,7 @@ import {
 	pageSources,
 	verifyShow,
 	toAgentArtifactDto,
+	agentVersionId,
 	type CopyShownInput,
 } from "./agentArtifacts";
 import {
@@ -57,7 +58,11 @@ const okGate: TransferGate = {
 };
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 const store = () => collections.blobStore;
-const scope = (sessionId = "s1", deviceId = "d1") => ({
+// The ids of two pairing rows. What a machine sends is its own id (`machineIdOf`), never this one.
+const D1 = new ObjectId().toHexString();
+const D2 = new ObjectId().toHexString();
+const machineIdOf = (deviceId: string) => `machine-of-${deviceId}`;
+const scope = (sessionId = "s1", deviceId = D1) => ({
 	kind: "agentSession" as const,
 	deviceId,
 	sessionId,
@@ -89,7 +94,7 @@ interface Pushed {
 function fakeMachine(
 	files: Record<string, string | Buffer | OpError>,
 	revisions: Record<string, string> = {},
-	deviceId = "d1"
+	deviceId = D1
 ) {
 	const pushed: Pushed[] = [];
 	return {
@@ -102,12 +107,19 @@ function fakeMachine(
 				if (held instanceof OpError) throw held;
 				const bytes = Buffer.from(held);
 				if (bytes.length > args.maxBytes) throw new OpError("too_large", "too large");
-				const id = (await collections.transferTickets.findOne({
+				const ticket = (await collections.transferTickets.findOne({
 					tokenHash: sha(args.ticket),
-				}))!._id.toHexString();
+				}))!;
+				const id = ticket._id.toHexString();
+				// This machine's pairing row, under the ticket's owner.
+				await collections.codeDevices.updateOne(
+					{ _id: new ObjectId(deviceId) },
+					{ $set: { userId: ticket.userId as ObjectId, machineId: machineIdOf(deviceId) } },
+					{ upsert: true }
+				);
 				const h = {
 					[TICKET_HEADER]: args.ticket,
-					[MACHINE_HEADER]: deviceId,
+					[MACHINE_HEADER]: machineIdOf(deviceId),
 					"tus-resumable": "1.0.0",
 				};
 				await testRequest(upload.POST, {
@@ -137,7 +149,7 @@ function fakeMachine(
 
 const input = (userId: ObjectId, over: Partial<CopyShownInput> = {}): CopyShownInput => ({
 	userId,
-	deviceId: "d1",
+	deviceId: D1,
 	sessionId: "s1",
 	workspaceId: "w1",
 	path: "out/report.md",
@@ -197,6 +209,8 @@ describe("copying a shown file", () => {
 		expect(file?.versions).toHaveLength(1);
 		// the revision read is not the one shown: the version says so
 		expect(toAgentArtifactDto(file!).versions[0].changedSinceShown).toBe(true);
+		// The share dialog names the version by this.
+		expect(toAgentArtifactDto(file!).versions[0].id).toBe(agentVersionId(file!.versions[0]));
 	});
 
 	it("is not changed since shown when the revision read is the one shown", async () => {
@@ -536,7 +550,7 @@ const shownPart = (
 });
 const verified = (userId: ObjectId, over: Record<string, unknown> = {}) => ({
 	userId,
-	deviceId: "d1",
+	deviceId: D1,
 	sessionId: "s1",
 	workspaceId: "w1",
 	path: "out/report.md",
@@ -779,7 +793,7 @@ describe("the sweep of sessions gone from their machine", () => {
 	const DAY = 24 * 60 * 60 * 1000;
 	const T0 = new Date("2026-12-01T00:00:00Z");
 
-	async function keep(userId: ObjectId, sessionId: string, deviceId = "d1") {
+	async function keep(userId: ObjectId, sessionId: string, deviceId = D1) {
 		const machine = fakeMachine({ "out/report.md": `from ${sessionId}` }, {}, deviceId);
 		const r = await copyShownFile(
 			machine.link,
@@ -862,12 +876,12 @@ describe("the sweep of sessions gone from their machine", () => {
 			_id: new ObjectId(),
 			userId,
 			scope: scope("gone"),
-			scopeKey: "agent:d1:gone",
+			scopeKey: `agent:${D1}:gone`,
 			missingSince: T0,
 		});
 		await sweepAgentSessions(world({ listed: ["s1"] }).w, T0);
 		expect(
-			await collections.agentScopeMissing.countDocuments({ userId, scopeKey: "agent:d1:gone" })
+			await collections.agentScopeMissing.countDocuments({ userId, scopeKey: `agent:${D1}:gone` })
 		).toBe(0);
 	});
 
@@ -930,15 +944,15 @@ describe("the sweep of sessions gone from their machine", () => {
 		const userId = new ObjectId();
 		await keep(userId, "s1");
 		await keep(userId, "s2");
-		await keep(userId, "s3", "d2");
+		await keep(userId, "s3", D2);
 		const { w } = world({ listed: ["s1"] });
-		const world2 = { ...w, isOnline: (d: string) => d === "d1" };
+		const world2 = { ...w, isOnline: (d: string) => d === D1 };
 		await sweepAgentSessions(world2, T0);
 		await sweepAgentSessions(world2, new Date(T0.getTime() + 8 * DAY));
 		expect(await files(userId, "s1")).toBe(1);
 		expect(await files(userId, "s2")).toBe(0);
-		// d2 is offline: s3 is neither marked nor deleted
-		expect(await listScopeFiles(userId, scope("s3", "d2"))).toHaveLength(1);
+		// D2 is offline: s3 is neither marked nor deleted
+		expect(await listScopeFiles(userId, scope("s3", D2))).toHaveLength(1);
 	});
 	it("covers a session that holds copies but has no usage counter", async () => {
 		const userId = new ObjectId();
@@ -960,7 +974,9 @@ describe("the sweep of sessions gone from their machine", () => {
 		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
 		await sweepAgentSessions(world({ listed: [] }).w, T0);
 		expect(
-			(await listAgentScopes()).filter((r) => r.userId.equals(userId)).map((r) => r.missingSince)
+			(await listAgentScopes())
+				.filter((r) => ownerKey(r.userId) === userId.toHexString())
+				.map((r) => r.missingSince)
 		).toEqual([T0]);
 		expect(
 			await sweepAgentSessions(world({ listed: [] }).w, new Date(T0.getTime() + 8 * DAY))
@@ -972,12 +988,12 @@ describe("the sweep of sessions gone from their machine", () => {
 	it("deletes the copies of a machine whose row is gone or revoked, online or not", async () => {
 		const userId = new ObjectId();
 		await keep(userId, "s1");
-		await keep(userId, "s2", "d2");
+		await keep(userId, "s2", D2);
 		const { w, calls } = world({ online: false, deviceUsable: false });
 		expect(await sweepAgentSessions(w, T0)).toMatchObject({ devicesRemoved: 2, deleted: 0 });
 		expect(calls).toEqual([]);
 		expect(await files(userId, "s1")).toBe(0);
-		expect(await listScopeFiles(userId, scope("s2", "d2"))).toHaveLength(0);
+		expect(await listScopeFiles(userId, scope("s2", D2))).toHaveLength(0);
 		expect(await countBlobs()).toBe(0);
 		expect(await collections.fileScopeUsage.countDocuments({ userId })).toBe(0);
 	});

@@ -5,7 +5,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
+
+	"galopin/internal/foldname"
 )
 
 // Protected is the machine's list of paths no answer may reach (ADR 0107 §1).
@@ -28,6 +31,11 @@ type Protected struct {
 	OwnDirs []string
 	// SecretDirs are absolute credential directories (and files).
 	SecretDirs []string
+	// ReadableDirs are directories directly under a protected one whose files a
+	// plain read may reach as if unprotected: the skills folder of the user's own
+	// Vibe home. Searches, changes, commands, and sending a file off the computer
+	// are not excepted.
+	ReadableDirs []string
 	// WorkspaceGlobs are workspace-relative globs for WRITES only. `**` matches
 	// any depth.
 	WorkspaceGlobs []string
@@ -113,10 +121,29 @@ func NewProtected(home, stateDir string, extraOwn ...string) Protected {
 		vibe = append(vibe, filepath.Join(home, ".vibe"))
 	}
 	if root := os.Getenv("VIBE_HOME"); root != "" {
+		// a literal ~/ is expanded, as for the skill paths Vibe is given
+		if rest, ok := strings.CutPrefix(root, "~/"); ok && home != "" {
+			root = filepath.Join(home, rest)
+		}
 		vibe = append(vibe, root)
 	}
 	add(&pr.OwnDirs, vibe...)
 	add(&pr.SecretDirs, vibe...)
+	// The files bundled with the user's Vibe skills can be read. The root is
+	// taken with its links resolved and `skills` joined to it, never resolved
+	// itself: a skills folder that links to ~/.vibe must open nothing. A root that
+	// is (or is inside) galopin's own state has no exception.
+	var galopins []string
+	add(&galopins, stateDir)
+	add(&galopins, extraOwn...)
+	galopins = withResolved(galopins)
+	var roots []string
+	add(&roots, vibe...)
+	for _, v := range withResolved(roots) {
+		if !slices.ContainsFunc(galopins, func(g string) bool { return under(pr.cmp(g), pr.cmp(v)) }) {
+			pr.ReadableDirs = append(pr.ReadableDirs, filepath.Join(v, "skills"))
+		}
+	}
 	pr.OwnDirs = withResolved(pr.OwnDirs)
 	pr.SecretDirs = withResolved(pr.SecretDirs)
 	return pr
@@ -200,15 +227,17 @@ func (pr Protected) CIHit(r Request) (string, bool) {
 	}
 	for _, pat := range r.Patterns {
 		abs := pr.abs(pat, r.Workspace)
-		rel, err := filepath.Rel(r.Workspace, abs)
+		// folded before Rel, so that the workspace matches however the path spells it
+		rel, err := filepath.Rel(pr.cmp(r.Workspace), pr.cmp(abs))
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		if hasGitSegment(filepath.ToSlash(rel)) {
+		name := filepath.ToSlash(rel)
+		if hasGitSegment(name) {
 			return ".git/**", true
 		}
 		for _, g := range pr.WorkspaceGlobs {
-			if globMatch(g, filepath.ToSlash(rel)) {
+			if globMatch(pr.cmp(g), name) {
 				return g, true
 			}
 		}
@@ -217,15 +246,20 @@ func (pr Protected) CIHit(r Request) (string, bool) {
 }
 
 func (pr Protected) abs(pat, workspace string) string {
+	return filepath.Clean(pr.rawAbs(pat, workspace))
+}
+
+// rawAbs is abs with `..` left in, for resolve.
+func (pr Protected) rawAbs(pat, workspace string) string {
 	abs := pat
 	if strings.HasPrefix(abs, "~/") {
 		if pr.Home != "" {
-			abs = filepath.Join(pr.Home, abs[2:])
+			abs = joinRaw(pr.Home, abs[2:])
 		}
-	} else if !filepath.IsAbs(abs) && workspace != "" {
-		abs = filepath.Join(workspace, abs)
+	} else {
+		abs = joinRaw(workspace, abs)
 	}
-	return filepath.Clean(strings.TrimSuffix(abs, "/*"))
+	return strings.TrimSuffix(abs, "/*")
 }
 
 // hit is structural: paths are compared as paths (as written and with symlinks
@@ -242,18 +276,56 @@ func (pr Protected) hit(dirs []string, r Request) (string, bool) {
 		}
 		abs := pr.abs(pat, r.Workspace)
 		forms := []string{abs}
-		if real, ok := resolve(abs); ok && real != abs {
+		real, ok := resolve(abs)
+		if ok && real != abs {
 			forms = append(forms, real)
 		}
+		if phys, ok := resolve(pr.rawAbs(pat, r.Workspace)); ok && phys != abs && phys != real {
+			forms = append(forms, phys)
+		}
+		// Only a plain read of an existing file is excepted. A folder could be
+		// searched and meet a link to the key; a path that cannot be resolved, or
+		// whose spelling cannot be trusted, gets nothing either.
+		reading := ok && r.Key == "read" && plainPath(pat) && regularFile(real)
 		for _, d := range dirs {
 			for _, f := range forms {
-				if under(pr.cmp(d), pr.cmp(f)) {
+				if under(pr.cmp(d), pr.cmp(f)) && !(reading && pr.readable(d, f)) {
 					return d, true
 				}
 			}
 		}
 	}
 	return "", false
+}
+
+func regularFile(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// plainPath reports a pattern that means the path it cleans to. After a link,
+// ".." leads elsewhere than cleaning says, and braces can expand to "..".
+func plainPath(pat string) bool {
+	return !strings.Contains(pat, "{") && !slices.Contains(strings.Split(filepath.ToSlash(pat), "/"), "..")
+}
+
+// readable reports a path in a readable directory of the protected directory dir.
+// Only dir's own protection is lifted: another protected directory above or
+// below it still holds.
+func (pr Protected) readable(dir, path string) bool {
+	for _, rd := range pr.ReadableDirs {
+		if pr.cmp(filepath.Dir(rd)) == pr.cmp(filepath.Clean(dir)) && under(pr.cmp(rd), pr.cmp(path)) {
+			return true
+		}
+	}
+	return false
+}
+
+// strict is the list with no readable exception, for the checks that guard
+// something other than an agent's file read.
+func (pr Protected) strict() Protected {
+	pr.ReadableDirs = nil
+	return pr
 }
 
 // bashHit is hit for a command: the raw text (absolute, ~/, $HOME/ and ${HOME}/
@@ -332,11 +404,12 @@ func globMatch(glob, rel string) bool {
 }
 
 // hasGitSegment reports whether a workspace-relative path is a repository's git
-// directory (or inside one), at any depth: `.git` as a whole path segment, so
-// `.gitignore` and `.github` do not match.
+// directory (or inside one), at any depth: `.git` as a whole path segment,
+// compared as the files package does (foldname), so `.gitignore` and `.github` do
+// not match.
 func hasGitSegment(rel string) bool {
 	for _, seg := range strings.Split(rel, "/") {
-		if seg == ".git" {
+		if foldname.IsGitDir(seg) {
 			return true
 		}
 	}

@@ -49,7 +49,8 @@ export function escapeHTML(content: string) {
  * protocol-relative and refused). Anything else (relative paths, `:/id` note
  * links, joplin:, obsidian:, file:, javascript:, ...) would resolve to nothing
  * useful against the page, so it is shown as plain text: no link is better than
- * a broken link. Images additionally accept data:image/* and blob:.
+ * a broken link. Images additionally accept data:image/* and blob:, and refuse the sandbox's
+ * /mnt/data/ and /mnt/output/, which the page does not serve.
  */
 export function safeLinkTarget(
 	href: string | null | undefined,
@@ -63,6 +64,7 @@ export function safeLinkTarget(
 	const probe = target.replace(/[\u0000-\u0020]/g, "");
 	if (probe.startsWith("#")) return kind === "link" && probe.length > 1 ? target : undefined;
 	if (probe.startsWith("/")) {
+		if (kind === "image" && /^\/mnt\/(data|output)\//.test(probe)) return undefined;
 		return /^\/[/\\]/.test(probe) ? undefined : target;
 	}
 	const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(probe)?.[1]?.toLowerCase();
@@ -137,6 +139,10 @@ export function findClosedFences(content: string): ClosedFence[] {
 }
 
 export function fallbackBlocks(content: string): BlockToken[] {
+	// Markdown draws no blank lines around a text. Kept here, they make the first paint taller
+	// than the rendered one (a reply's text after a tool starts with a paragraph break), and the
+	// chat moves when it is replaced.
+	const shown = content.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
 	// Static id: it is only used as the {#each} key for this single throwaway block and
 	// has no semantic meaning, so there is no need to hash the (potentially large) content.
 	return [
@@ -146,9 +152,19 @@ export function fallbackBlocks(content: string): BlockToken[] {
 			tokens: [
 				{
 					type: "text",
-					html: `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(content)}</div>`,
+					html: `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(shown)}</div>`,
 				},
 			],
 		},
 	];
 }
+
+/** Links of an answer that nothing in the chat accounts for (`linkKey`s), and what to call them. */
+export interface LinkMarks {
+	keys: string[];
+	label: string;
+}
+
+/** What a render cache adds to its key for them. */
+export const linkMarksKey = (marks: LinkMarks | undefined): string =>
+	marks?.keys.length ? `${marks.label}\n${marks.keys.join("\n")}` : "";

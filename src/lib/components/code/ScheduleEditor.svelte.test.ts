@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import superjson from "superjson";
 import { renderWithApp, setPage } from "#lib/components/__tests__/renderWithApp.ts";
 import ScheduleEditor from "./ScheduleEditor.svelte";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
@@ -117,6 +116,20 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 			available: true,
 			perClass: {},
 			sessionStart: { step: "deny", modelId: "pystino/m" },
+		});
+		const { screen } = await mount();
+		await expect
+			.element(screen.getByRole("radio", { name: "Plan" }))
+			.toHaveAttribute("aria-checked", "true");
+		await screen.getByLabelText("1. Computer").selectOptions("d1");
+		await expect.element(screen.getByLabelText("Model")).toHaveValue("pystino/m");
+	});
+
+	it("prefills the model saved as the gateway's bare id", async () => {
+		api.getAutoApproval.mockResolvedValue({
+			available: true,
+			perClass: {},
+			sessionStart: { step: "deny", modelId: "m" },
 		});
 		const { screen } = await mount();
 		await expect
@@ -253,6 +266,7 @@ describe("ScheduleEditor new workspace", () => {
 		await expect
 			.element(screen.getByLabelText("2. Workspace").getByRole("option", { name: "repo" }))
 			.toBeInTheDocument();
+		await screen.getByLabelText("1. Computer").selectOptions("d1");
 		await screen.getByLabelText("2. Workspace").selectOptions("__new__");
 		await screen.getByLabelText("Name", { exact: true }).fill("Fresh");
 		await screen.getByLabelText("Prompt", { exact: true }).fill("build it");
@@ -494,7 +508,7 @@ describe("ScheduleEditor for a chat", () => {
 		expect(screen.getByLabelText("1. Computer").elements()).toHaveLength(0);
 		await expect
 			.element(screen.getByTestId("chat-unattended-hint"))
-			.toMatchTextContent("cannot run Python");
+			.toMatchTextContent("cannot run Python in your browser");
 	});
 
 	it("words the subtitle for a chat, not for a coding session", async () => {
@@ -583,8 +597,7 @@ describe("ScheduleEditor for a chat", () => {
 
 	it("says up front when the sign-in gave no background access, and how to get it", async () => {
 		const stub = vi.fn(
-			async () =>
-				new Response(superjson.stringify({ required: true, granted: false, chatSchedules: 0 }))
+			async () => new Response(JSON.stringify({ required: true, granted: false, chatSchedules: 0 }))
 		);
 		vi.stubGlobal("fetch", stub);
 		try {
@@ -608,8 +621,7 @@ describe("ScheduleEditor for a chat", () => {
 
 	it("says nothing about background access when it is there, or not needed", async () => {
 		const stub = vi.fn(
-			async () =>
-				new Response(superjson.stringify({ required: true, granted: true, chatSchedules: 1 }))
+			async () => new Response(JSON.stringify({ required: true, granted: true, chatSchedules: 1 }))
 		);
 		vi.stubGlobal("fetch", stub);
 		try {
@@ -644,7 +656,7 @@ describe("ScheduleEditor for a chat", () => {
 		const { screen } = await mount({ prefill: { conversationId: "c1" } });
 		await expect
 			.element(screen.getByTestId("chat-unattended-hint"))
-			.toMatchTextContent("cannot run Python");
+			.toMatchTextContent("cannot run Python in your browser");
 	});
 
 	it("makes the kind of the area it was opened from, with no kind switch", async () => {
@@ -707,5 +719,64 @@ describe("ScheduleEditor for a chat", () => {
 				target: { mode: "dedicated", model: "m1", permissionMode: "ask" },
 			})
 		);
+	});
+});
+
+describe("ScheduleEditor new folder", () => {
+	it("offers where to start on focus and carries on inside a folder that leads there", async () => {
+		api.suggestWorkspaceDirectories.mockImplementation(async (_d: string, prefix: string) => ({
+			directories:
+				prefix === ""
+					? [{ path: "/home/me", name: "me", isGitRepo: false, leadsToRoot: true }]
+					: [{ path: "/home/me/x", name: "x", isGitRepo: false }],
+		}));
+		const { screen } = await mount();
+		await screen.getByLabelText("1. Computer").selectOptions("d1");
+		await screen.getByLabelText("2. Workspace").selectOptions("__new__");
+		const field = screen.getByRole("combobox", { name: "Directory on the computer" });
+		await field.click();
+		await screen.getByRole("option", { name: "/home/me leads to an allowed folder" }).click();
+		await expect.element(field).toHaveValue("/home/me/");
+		await screen.getByRole("option", { name: "/home/me/x" }).click();
+		await expect.element(field).toHaveValue("/home/me/x");
+	});
+});
+
+describe("ScheduleEditor agent mode per engine", () => {
+	const engine = (id: string, modes: string[]) => {
+		const device = codeDeviceList.devices[0];
+		codeDeviceList.devices = [
+			{ ...device, backends: [{ id, version: "1", capabilities: {} }] },
+		] as never;
+		api.listProviders.mockResolvedValue({
+			providers: [{ id, available: true, enrollmentExpired: false }],
+		});
+		api.listProviderModes.mockResolvedValue({ modes: modes.map((m) => ({ id: m, label: m })) });
+	};
+
+	async function save() {
+		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		await screen.getByLabelText("Name", { exact: true }).fill("Nightly");
+		await screen.getByLabelText("Prompt", { exact: true }).fill("go");
+		await expect.element(screen.getByLabelText("Model")).toBeEnabled();
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(api.createSchedule).toHaveBeenCalled());
+		return { screen, target: api.createSchedule.mock.calls[0][0].target };
+	}
+
+	it.each([
+		["acp:@mistralai/mistral-vibe", ["ask", "plan"], "ask"],
+		["acp:goose", ["auto", "approve", "chat"], "approve"],
+	])("%s: no mode to pick, and the usual one is saved", async (id, modes, usual) => {
+		engine(id, modes);
+		const { screen, target } = await save();
+		expect(screen.getByLabelText("Agent mode").elements()).toHaveLength(0);
+		expect(target.modeId).toBe(usual);
+	});
+
+	it("keeps opencode's mode select and its plan default", async () => {
+		const { screen, target } = await save();
+		await expect.element(screen.getByLabelText("Agent mode")).toBeVisible();
+		expect(target.modeId).toBe("plan");
 	});
 });

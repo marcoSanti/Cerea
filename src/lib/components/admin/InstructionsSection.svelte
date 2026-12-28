@@ -1,182 +1,73 @@
 <!--
-	The deployment's instructions for every chat: one text, and whether users
-	can read it in Settings. Chat only; coding agents never get it.
-
-	A section of the Assistant tab (`/admin/assistant#instructions`).
+	The deployment's instructions for every chat: one text, and whether users can read it in
+	Settings. Chat only; coding agents never get it. A screen of its own
+	(`/admin/assistant/instructions`).
 -->
 <script lang="ts">
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
-	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
-	import Rich from "#lib/i18n/Rich.svelte";
+	import { INPUT } from "#lib/components/overlay/styles.ts";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SettingRow from "#lib/components/settings/SettingRow.svelte";
+	import SwitchRow from "#lib/components/settings/SwitchRow.svelte";
+	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
+	import { Draft, offerDraft } from "#lib/settings/draft.svelte.ts";
 
-	let text = $state("");
-	let visible = $state(true);
-	let savedText = $state("");
-	let savedVisible = $state(true);
-	let max = $state(4000);
-	let configurable = $state(true);
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
-
-	const dirty = $derived(text.trim() !== savedText || visible !== savedVisible);
+	const setting = adminSettings().instructions;
+	const text = new Draft(() => setting.data?.instructions ?? "");
+	const max = $derived(setting.data?.max ?? 4000);
 	// Trimmed, like the server: trailing blanks are not saved, so not counted.
-	const length = $derived(text.trim().length);
+	const length = $derived(text.value.trim().length);
 	const over = $derived(length > max);
 
-	async function problem(response: Response): Promise<Error> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return new Error(
-			parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
-		);
-	}
-
-	function apply(data: { instructions: string; visible: boolean }) {
-		text = data.instructions;
-		savedText = data.instructions;
-		visible = data.visible;
-		savedVisible = data.visible;
-	}
-
-	async function load() {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/instructions`);
-			if (!response.ok) throw await problem(response);
-			const data = await response.json();
-			apply(data);
-			max = data.max;
-			configurable = data.configurable;
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
-	}
-
-	onMount(load);
-
 	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/instructions`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ instructions: text.trim(), visible }),
-			});
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-			note = m["admin.instructions.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
-		}
+		const from = text.over;
+		const settle = text.sending();
+		const kept = await setting.save(
+			{ instructions: text.value.trim() },
+			{ unchanged: (now) => now.instructions === from }
+		);
+		settle(kept);
 	}
-
-	function revert() {
-		text = savedText;
-		visible = savedVisible;
-		note = null;
-		failure = null;
-	}
+	offerDraft(() => ({
+		dirty: text.dirty,
+		invalid: over,
+		busy: setting.busy,
+		save,
+		discard: () => text.reset(),
+	}));
 </script>
 
-{#snippet code(value: string)}<code>{value}</code>{/snippet}
-
-<section
-	id="instructions"
-	class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5"
->
-	<div class="flex flex-col gap-1">
-		<h2 class="font-medium">{m["admin.instructions.title"]()}</h2>
-		<p class="text-xs text-ink-faint">{m["admin.instructions.description"]()}</p>
-	</div>
-
-	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
-			{failure}
-		</p>
-	{/if}
-
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else}
-		{#if !configurable}
-			<p class="rounded-lg bg-hover px-3 py-2 text-sm text-ink-muted">
-				<Rich
-					parts={m["admin.common.env_only"].parts({ name: "ADMIN_INSTRUCTIONS" })}
-					tags={{ code }}
-				/>
-			</p>
-		{/if}
-
-		<div class="flex flex-col gap-1">
-			<label for="admin-instructions-text" class="text-sm font-medium">
-				{m["admin.instructions.label"]()}
-			</label>
-			<textarea
-				id="admin-instructions-text"
-				bind:value={text}
-				disabled={!configurable || busy}
-				rows="10"
-				placeholder={m["admin.instructions.placeholder"]()}
-				class="w-full rounded-lg border border-line bg-transparent p-3 font-mono text-xs"
-				data-testid="instructions-text"
-			></textarea>
-			<p
-				class="text-right text-xs {over ? 'text-danger' : 'text-ink-faint'}"
-				data-testid="instructions-count"
-			>
-				{m["admin.instructions.count"]({ count: length, max })}
-			</p>
-		</div>
-
-		<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
-			<input
-				type="checkbox"
-				bind:checked={visible}
-				disabled={!configurable || busy}
-				class="mt-1"
-				data-testid="instructions-visible"
+<TopicBody {setting} intro={m["admin.instructions.description"]()} envName="ADMIN_INSTRUCTIONS">
+	{#snippet children(data)}
+		<SettingsCard>
+			<SettingRow stacked label={m["admin.instructions.label"]()} for="admin-instructions-text">
+				<textarea
+					id="admin-instructions-text"
+					bind:value={text.value}
+					disabled={!data.configurable}
+					rows="10"
+					placeholder={m["admin.instructions.placeholder"]()}
+					class="{INPUT} font-mono"
+					aria-invalid={over}
+					data-testid="instructions-text"
+				></textarea>
+				<p
+					class="text-right text-xs {over ? 'text-danger' : 'text-ink-muted'}"
+					data-testid="instructions-count"
+				>
+					{m["admin.instructions.count"]({ count: length, max })}
+				</p>
+			</SettingRow>
+			<SwitchRow
+				name="instructions-visible"
+				label={m["admin.instructions.visible.title"]()}
+				description={m["admin.instructions.visible.description"]()}
+				checked={data.visible}
+				disabled={!data.configurable}
+				testid="instructions-visible"
+				onchange={(visible) => void setting.save({ visible }, { shown: { visible } })}
 			/>
-			<span class="flex flex-col gap-0.5">
-				<span class="font-medium">{m["admin.instructions.visible.title"]()}</span>
-				<span class="text-xs text-ink-faint">
-					{m["admin.instructions.visible.description"]()}
-				</span>
-			</span>
-		</label>
-
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="text-xs text-ink-faint">{note ?? ""}</p>
-			<div class="flex items-center gap-2">
-				<button
-					onclick={revert}
-					disabled={busy || !dirty}
-					class="btn min-h-9 rounded-lg border border-line px-3 py-1.5 text-sm font-medium disabled:opacity-50 max-sm:min-h-11"
-				>
-					{m["admin.instructions.revert"]()}
-				</button>
-				<button
-					onclick={save}
-					disabled={!configurable || busy || !dirty || over}
-					class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				>
-					{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-				</button>
-			</div>
-		</div>
-	{/if}
-</section>
+		</SettingsCard>
+	{/snippet}
+</TopicBody>

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import NavConversationItem from "./NavConversationItem.svelte";
+import { chatsHeld } from "#lib/stores/chatFollow.ts";
 import { ACTIVE_GENERATIONS_CONTEXT_KEY } from "#lib/stores/activeGenerations.svelte.ts";
 import {
 	CONVERSATIONS_CONTEXT_KEY,
@@ -80,7 +81,7 @@ describe("NavConversationItem Archive", () => {
 			"fetch",
 			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 				calls.push({ url: String(input), body: String(init?.body) });
-				return new Response(JSON.stringify({ json: { success: true, leftProject: false } }));
+				return Response.json({ leftProject: false });
 			})
 		);
 		const store = newConversationsStore();
@@ -95,7 +96,7 @@ describe("NavConversationItem Archive", () => {
 		await screen.getByRole("button", { name: "Chat actions" }).click();
 		await screen.getByRole("menuitem", { name: "Archive" }).click();
 		await vi.waitFor(() => expect(calls).toHaveLength(1));
-		expect(calls[0].url).toMatch(/\/api\/v2\/conversations\/c1$/);
+		expect(calls[0].url).toMatch(/\/api\/v3\/conversations\/c1$/);
 		expect(JSON.parse(calls[0].body)).toEqual({ archived: true });
 		await vi.waitFor(() => expect(store.list).toHaveLength(0));
 		vi.unstubAllGlobals();
@@ -119,9 +120,35 @@ describe("NavConversationItem sizes", () => {
 		expect(row.getBoundingClientRect().height).toBe(40);
 	});
 
-	it("leaves the desktop size and row height alone", async () => {
+	it("is smaller still on the desktop: 14px in a 32px row", async () => {
 		const row = await rowAt(1200);
 		expect(getComputedStyle(row).fontSize).toBe("15px");
-		expect(row.getBoundingClientRect().height).toBe(36);
+		expect(row.getBoundingClientRect().height).toBe(32);
+		// The 14px is the sidebar's: its tokens are set on `nav.app-sidebar`.
+		const nav = document.createElement("nav");
+		nav.className = "app-sidebar";
+		row.replaceWith(nav);
+		nav.append(row);
+		expect(getComputedStyle(row).fontSize).toBe("14px");
+	});
+});
+
+describe("NavConversationItem while renaming", () => {
+	it("holds the lists still until the edit ends", async () => {
+		const screen = await renderWithApp(NavConversationItem, { conv } as never, {
+			page: { params: { id: "other" }, data: { user: { username: "ada" } } },
+			context: new Map<unknown, unknown>([
+				[ACTIVE_GENERATIONS_CONTEXT_KEY, { has: () => false, ids: () => [] }],
+				[CONVERSATIONS_CONTEXT_KEY, newConversationsStore()],
+			]),
+		});
+		const link = document.querySelector('a[href$="/conversation/c1"]') as HTMLElement;
+		link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+		await vi.waitFor(() => expect(chatsHeld()).toBe(true));
+		(document.querySelector("input") as HTMLInputElement).dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+		);
+		await vi.waitFor(() => expect(chatsHeld()).toBe(false));
+		screen.unmount();
 	});
 });

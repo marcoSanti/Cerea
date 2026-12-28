@@ -1,3 +1,9 @@
+import {
+	hasOwnerKey,
+	ownerIdentity,
+	ownerKeysFor,
+	usersByOwnerKey,
+} from "#lib/server/identity/personKey.ts";
 import { clearedToUse } from "#lib/server/approval/decide.ts";
 import { ObjectId } from "mongodb";
 import { base } from "#lib/utils/base.ts";
@@ -26,11 +32,13 @@ import {
 	PROJECT_FILES_MAX_COUNT,
 	PROJECT_FILE_MAX_MB,
 } from "#lib/types/Memory.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { Project } from "#lib/types/Project.ts";
 import type { KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { latestArtifactAsFile } from "./artifactTool";
 import { findConversationFile, branchOfCall } from "./conversationFiles";
-import { canonicalUrl, isAllowedUrl, WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
+import { requestedAddress } from "#lib/utils/webAddress.ts";
+import { isAllowedUrl, WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { fetchForStorage } from "./fetchForStorage";
 import { REMEMBER_FOR_PROJECT_TOOL_NAME } from "./memoryTool";
 import { MAX_FETCHES_PER_TURN } from "./webFetchTool";
@@ -202,7 +210,7 @@ interface Dest {
 	/** A file the assistant wrote itself (a person's upload is never replaced from a chat). */
 	wroteItself(row: KnowledgeDocument): boolean;
 	/** Why this person may not replace the row, or `null`. */
-	replaceRefusal(row: KnowledgeDocument, ctx: BuiltinToolContext): string | null;
+	replaceRefusal(row: KnowledgeDocument, ctx: BuiltinToolContext): Promise<string | null>;
 	/** Store the file; the row is `pending` (the reading goes on behind the call). */
 	add(
 		file: File,
@@ -284,7 +292,18 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 	function projectDest(): Dest {
 		const current = project as Project;
 		const id = current._id;
-		const ownedBy = (ctx: BuiltinToolContext) => Boolean(ctx.userId?.equals(current.userId));
+		// The caller's keys (ADR 0161) are a database read and `origin` runs per listed row: read once.
+		let keys: Promise<OwnerKey[]> | undefined;
+		const keysOf = (ctx: BuiltinToolContext): Promise<OwnerKey[]> =>
+			ctx.userId
+				? (keys ??= ownerKeysFor(ctx.userId).catch((err) => {
+						// Not kept: the next call reads again.
+						keys = undefined;
+						throw err;
+					}))
+				: Promise.resolve([]);
+		const ownedBy = async (ctx: BuiltinToolContext) =>
+			hasOwnerKey(await keysOf(ctx), current.userId);
 		return {
 			key: `project:${id.toString()}`,
 			label: "the project",
@@ -295,8 +314,8 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				`The project holds ${rows.length} of ${PROJECT_FILES_MAX_COUNT} files ` +
 				`(${PROJECT_FILE_MAX_MB} MB each at most).`,
 			wroteItself: (row) => row.projectFile?.origin === "assistant",
-			replaceRefusal: (row, ctx) =>
-				mayManageFile(row, ctx.userId as ObjectId, ownedBy(ctx))
+			replaceRefusal: async (row, ctx) =>
+				mayManageFile(row, await keysOf(ctx), await ownedBy(ctx))
 					? null
 					: `"${nameOf(row)}" was written in another member's chat, so only they or the project's owner can replace it. Add the new version under another name.`,
 			add: async (file, ctx, replacing) => {
@@ -322,22 +341,18 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 			origin: async (row, ctx) => {
 				const info = row.projectFile;
 				const user = info
-					? await collections.users.findOne(
-							{ _id: info.addedByUserId },
-							{ projection: { name: 1, username: 1 } }
-						)
-					: null;
-				const by = info?.addedByUserId.equals(ctx.userId as ObjectId)
+					? (await usersByOwnerKey([info.addedByUserId])).get(ownerIdentity(info.addedByUserId))
+					: undefined;
+				const keys = await keysOf(ctx);
+				const by = hasOwnerKey(keys, info?.addedByUserId)
 					? "you"
-					: (user?.name as string | undefined) ||
-						(user?.username as string | undefined) ||
-						"a former member";
+					: user?.name || user?.username || "a former member";
 				const origin =
 					info?.origin === "assistant"
 						? `added by the assistant in ${by === "you" ? "your" : `${by}'s`} chat`
 						: `added by ${by}`;
 				const replaceable =
-					info?.origin === "assistant" && mayManageFile(row, ctx.userId as ObjectId, ownedBy(ctx))
+					info?.origin === "assistant" && mayManageFile(row, keys, await ownedBy(ctx))
 						? " (you can replace it)"
 						: "";
 				return `${origin}${replaceable}`;
@@ -373,10 +388,10 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 				knowledgeBaseId: target._id.toString(),
 				knowledgeBaseName: target.name,
 			},
-			rows: () => listBaseRows(target._id),
+			rows: () => listBaseRows(target),
 			room: (rows) => `The base holds ${rows.length} files.`,
 			wroteItself: (row) => Boolean(row.assistantAdded),
-			replaceRefusal: () => null,
+			replaceRefusal: async () => null,
 			add: (file, ctx) =>
 				addKnowledgeFile({
 					base: target,
@@ -416,7 +431,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 		if (hits.length > 0) {
 			const row = await collections.vectorStores.findOne({ _id: new ObjectId(hits[0].id) });
 			// The owner, as of now: a base given away or removed since the turn began is not written.
-			if (!row || !ctx.userId || !row.ownerId.equals(ctx.userId)) {
+			if (!row || !ctx.userId || !hasOwnerKey(await ownerKeysFor(ctx.userId), row.ownerId)) {
 				return { error: `"${asked}" is not a knowledge base you can add to.` };
 			}
 			return { dest: baseDest(row) };
@@ -514,7 +529,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 		if (!rules) {
 			return { ok: false, error: "Web access is off in this chat, so a page cannot be fetched." };
 		}
-		const requested = canonicalUrl(url);
+		const requested = requestedAddress(url);
 		if (!requested) return { ok: false, error: "The page URL must be a valid HTTPS URL." };
 		if (!isAllowedUrl(rules.allowedUrls, requested)) {
 			// The same gate `web_fetch` has: a URL the user did not give and search did not return
@@ -731,7 +746,7 @@ export function createKnowledgeFileBuiltins(params: KnowledgeFilesParams): Built
 							"Add the new version under another name, or ask them to replace it themselves."
 					);
 				}
-				const refusedReplace = dest.replaceRefusal(target, ctx);
+				const refusedReplace = await dest.replaceRefusal(target, ctx);
 				if (refusedReplace) return fileError(refusedReplace);
 				const source = await sourceOf({ ...args, name: nameOf(target) }, ctx, true);
 				if (!source.ok) return fileError(source.error);

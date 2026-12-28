@@ -1,3 +1,4 @@
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -48,7 +49,8 @@ function buildUpdate(
 /** A producer took (or resumed) the turn. */
 export async function turnRunning(
 	key: TurnKey,
-	opts: { keepEnded?: boolean } = {}
+	/** `required`: throw when the state cannot be recorded. */
+	opts: { keepEnded?: boolean; required?: boolean; since?: Date } = {}
 ): Promise<MessageTurnStateUpdate> {
 	const now = new Date();
 	// A late resumer (a sweep, an expiry) must not turn a failed or finished turn back into a
@@ -62,14 +64,20 @@ export async function turnRunning(
 			return buildUpdate(doc.status as TurnStatus);
 		}
 	}
+	// `since`: this producer's id was made then. It never takes the turn from a newer one; the
+	// unique index on the reply turns that attempt into an error.
+	const notNewer = opts.since
+		? { $or: [{ producerAt: { $exists: false } }, { producerAt: { $lte: opts.since } }] }
+		: {};
 	await collections.turnStates
 		.updateOne(
-			{ conversationId: key.conversationId, messageId: key.messageId },
+			{ conversationId: key.conversationId, messageId: key.messageId, ...notNewer },
 			{
 				$set: {
+					...(opts.since ? { producerAt: opts.since } : {}),
 					status: "running" satisfies TurnStatus,
 					producerId: key.producerId,
-					...(key.userId ? { userId: key.userId } : {}),
+					...(key.userId ? { userId: await writeOwnerKey(key.userId) } : {}),
 					...(key.sessionId ? { sessionId: key.sessionId } : {}),
 					updatedAt: now,
 				},
@@ -78,7 +86,10 @@ export async function turnRunning(
 			},
 			{ upsert: true }
 		)
-		.catch((err) => logger.error({ err }, "[turnState] failed to record running"));
+		.catch((err) => {
+			if (opts.required) throw err;
+			logger.error({ err }, "[turnState] failed to record running");
+		});
 	ringTurnState(key.conversationId, key.messageId, key);
 	return buildUpdate("running");
 }
@@ -98,7 +109,7 @@ export async function turnWaiting(
 					producerId: key.producerId,
 					waitUntil: park.until,
 					waitReason: park.reason,
-					...(key.userId ? { userId: key.userId } : {}),
+					...(key.userId ? { userId: await writeOwnerKey(key.userId) } : {}),
 					...(key.sessionId ? { sessionId: key.sessionId } : {}),
 					updatedAt: now,
 				},
@@ -115,6 +126,16 @@ export async function turnWaiting(
 /** The turn parked on a question only the user can answer. */
 export async function turnAwaitingInput(key: TurnKey): Promise<MessageTurnStateUpdate> {
 	const now = new Date();
+	// A call that was still asking when its run was stopped must not reopen the turn that run ended.
+	const doc = await collections.turnStates
+		.findOne(
+			{ conversationId: key.conversationId, messageId: key.messageId, producerId: key.producerId },
+			{ projection: { status: 1 } }
+		)
+		.catch(() => null);
+	if (doc && (doc.status === "failed" || doc.status === "done")) {
+		return buildUpdate(doc.status as TurnStatus);
+	}
 	await collections.turnStates
 		.updateOne(
 			{ conversationId: key.conversationId, messageId: key.messageId },
@@ -122,7 +143,7 @@ export async function turnAwaitingInput(key: TurnKey): Promise<MessageTurnStateU
 				$set: {
 					status: "awaiting_input" satisfies TurnStatus,
 					producerId: key.producerId,
-					...(key.userId ? { userId: key.userId } : {}),
+					...(key.userId ? { userId: await writeOwnerKey(key.userId) } : {}),
 					...(key.sessionId ? { sessionId: key.sessionId } : {}),
 					updatedAt: now,
 				},
@@ -151,12 +172,13 @@ export async function turnAwaitingInput(key: TurnKey): Promise<MessageTurnStateU
 export async function turnAbandoned(
 	conversationId: Conversation["_id"],
 	messageId: Message["id"],
-	error: string
+	error: string,
+	from: TurnStatus[] = ["waiting", "running"]
 ): Promise<MessageTurnStateUpdate | null> {
 	const now = new Date();
 	try {
 		const result = await collections.turnStates.updateOne(
-			{ conversationId, messageId, status: { $in: ["waiting", "running"] } },
+			{ conversationId, messageId, status: { $in: from } },
 			{ $set: { status: "failed" satisfies TurnStatus, endedAt: now, updatedAt: now, error } }
 		);
 		if (result.matchedCount === 0) return null;

@@ -6,10 +6,12 @@ enable_update_checks = false
 enable_auto_update = false
 enable_auto_approve = false
 enable_connectors = false
-experimental_enable_model_catalog = false
+enable_model_catalog = false
+# A second set of shell tools, which a remote experiment can turn on: off.
+managed_shell_tools_enabled = false
 applied_migrations = ["bash_read_only_defaults_v1"]
 outside_workdir = "ask"
-default_agent = "ask"
+default_approval_policy = "ask"
 # web_search calls Mistral with whatever Mistral key Vibe finds (its keyring): spend outside the gateway.
 disabled_tools = ["web_search"]
 
@@ -19,6 +21,15 @@ allowlist = []
 
 [tools.read_file]
 permission = "ask"
+
+# Vibe 3.2.3 has a web page reader: it asks for each site, and reads from this computer, never through a Mistral connector.
+[tools.web_fetch]
+permission = "ask"
+source = "local"
+
+# With connectors off Vibe answers "never" unless a permission is written here.
+[tools.web_search]
+permission = "never"
 
 [tools.galopin_ask_user]
 permission = "always"
@@ -39,5 +50,5 @@ name = "b"
 provider = "galopin"
 alias = "b"
 display_name = "B \"x\""
-max_context_length = 13334
+max_context_length = 40000
 supports_images = true

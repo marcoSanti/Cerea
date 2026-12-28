@@ -1,3 +1,4 @@
+import { routeComputers } from "./computersStub";
 /**
  * The /code panel's kebabs, hermetically: the /code endpoints are stubbed at
  * the network layer, so the client code paths driving the sidebar tree are
@@ -11,9 +12,9 @@
  * glyph, not the vertical one the workspace/session rows used to carry. And
  * a device that already has a workspace still gets a + to add another one.
  */
-import { test, expect, E2E_APP_BASE } from "./fixtures";
+import { test, expect, E2E_APP_BASE, openComputers } from "./fixtures";
 import type { Locator, Page } from "playwright/test";
-import superjson from "superjson";
+import { routeAgents } from "./agentsStub";
 
 const DEVICE = "srv_e2e_device";
 const WS1 = "ws_e2e_one";
@@ -23,50 +24,40 @@ const WS1_NAME = "e2e-workspace-one";
 const WS2_NAME = "e2e-workspace-two";
 const AGENT_TITLE = "e2e-agent-one";
 
-const superjsonBody = (data: unknown) => superjson.stringify(data);
-
 async function stubCodePanel(page: Page) {
-	await page.route("**/api/v2/code/devices", (route) =>
+	await routeComputers(page, () => [{ id: DEVICE, name: "e2e box", status: "paired" }]);
+	await page.route("**/api/v3/workspaces?*", (route) =>
 		route.fulfill({
 			contentType: "application/json",
-			body: superjsonBody({ devices: [{ id: DEVICE, name: "e2e box", status: "paired" }] }),
-		})
-	);
-	await page.route("**/api/v2/code/v1/workspaces?*", (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({
-				workspaces: [
+			body: JSON.stringify({
+				items: [
 					{ id: WS1, name: WS1_NAME, path: "/repo/one" },
 					{ id: WS2, name: WS2_NAME, path: "/repo/two" },
 				],
+				nextCursor: null,
 			}),
 		})
 	);
-	await page.route("**/api/v2/code/v1/agents?*", (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjsonBody({
-				agents: [
-					{
-						id: AGENT,
-						title: AGENT_TITLE,
-						provider: "opencode",
-						state: "running",
-						cwd: "/repo/one",
-						workspaceId: WS1,
-						modeId: "plan",
-						modelId: "pystino/coder-large",
-					},
-				],
-			}),
-		})
-	);
+	await routeAgents(page, () => ({
+		agents: [
+			{
+				id: AGENT,
+				title: AGENT_TITLE,
+				provider: "opencode",
+				state: "running",
+				cwd: "/repo/one",
+				workspaceId: WS1,
+				modeId: "plan",
+				modelId: "pystino/coder-large",
+			},
+		],
+	}));
 }
 
 async function openAgentsPanel(page: Page) {
+	// At this desktop width the panel is beside the page from the start.
 	await page.goto(`${E2E_APP_BASE}/code?device=${DEVICE}`);
-	await page.getByRole("button", { name: "Open Agents panel" }).click();
+	await openComputers(page);
 }
 
 /** A bounding box or a clear failure — the null return is never useful here. */
@@ -121,7 +112,8 @@ test.beforeEach(async ({ page }) => {
  * this element, and scoping locators to it disambiguates rows sharing the
  * same button titles (two workspaces both offer "Start a coding session"). */
 function rowOf(page: Page, text: string): Locator {
-	return page.locator("div.group").filter({ hasText: text });
+	// Not the sidebar list's row of the same session, which has a menu of its own.
+	return page.locator('div.group:not([data-testid="session-list-item"])').filter({ hasText: text });
 }
 
 test("hovering the workspace row moves neither its + nor its kebab, which stays reserved-width while hidden", async ({
@@ -194,9 +186,7 @@ test("the workspace, session and chat kebabs all draw the same horizontal glyph"
 		await dotCenters(rowOf(page, AGENT_TITLE).getByRole("button", { name: "Session actions" }))
 	);
 
-	// Switch back to the chat list — the panel switch at the foot of the
-	// sidebar, not a fresh navigation, so the same page is reused.
-	await page.getByRole("button", { name: "Chats", exact: true }).click();
+	// The chat rows share the sidebar with the machine tree.
 	await expect(page.getByText("a chat row")).toBeVisible();
 	expectHorizontalDots(await dotCenters(page.getByRole("button", { name: "Chat actions" })));
 });
@@ -205,8 +195,10 @@ test("the + next to Pair opens the workspace dialog, even when the device alread
 	page,
 }) => {
 	await openAgentsPanel(page);
-	await expect(page.getByText(WS1_NAME, { exact: true })).toBeVisible();
-	await expect(page.getByText(WS2_NAME, { exact: true })).toBeVisible();
+	// In the sidebar: the Computers page beside it lists the workspaces too.
+	const sidebar = page.locator("nav.app-sidebar");
+	await expect(sidebar.getByText(WS1_NAME, { exact: true })).toBeVisible();
+	await expect(sidebar.getByText(WS2_NAME, { exact: true })).toBeVisible();
 
 	await page.locator('button[title="Add a workspace to this computer"]').click();
 

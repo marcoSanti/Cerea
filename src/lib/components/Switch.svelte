@@ -11,6 +11,7 @@
 		label?: string;
 		/** The id of the element that explains it, read after the name. */
 		describedby?: string;
+		testid?: string;
 	}
 
 	let {
@@ -20,6 +21,7 @@
 		disabled = false,
 		label,
 		describedby,
+		testid,
 	}: Props = $props();
 
 	// Explicit class strings per size (Tailwind needs literal class names to scan).
@@ -77,6 +79,7 @@
 	aria-label={label ?? m["app.switch.label"]()}
 	aria-describedby={describedby}
 	role="switch"
+	data-testid={testid}
 	tabindex={disabled ? -1 : 0}
 	onclick={onToggleClick}
 	onkeydown={onKeydown}

@@ -33,6 +33,8 @@ type Capabilities struct {
 	// Unrevert says session.unrevert works: a rollback can be undone while no prompt has
 	// been sent since (opencode). An engine whose rollback is final (Vibe's rewind) says no.
 	Unrevert bool `json:"unrevert"`
+	// RevertPreview says session.revertPreview lists the files a rollback would restore.
+	RevertPreview bool `json:"revertPreview"`
 	// Fork says session.fork works: a new session that continues from a copy of this one,
 	// up to a message (Vibe's session/fork).
 	Fork bool `json:"fork"`
@@ -63,9 +65,11 @@ type Capabilities struct {
 	// Cerea then shows no working switch.
 	CoordinationGrant bool `json:"coordinationGrant"`
 	// ScheduleTools says galopin installed its schedule tools (schedule_list,
-	// schedule_create, schedule_update, schedule_delete; PROTOCOL.md §6 "Agent
+	// schedule_create, schedule_update, schedule_delete, schedule_again; PROTOCOL.md §6 "Agent
 	// tools"), which reach Cerea through machine calls (§5).
 	ScheduleTools bool `json:"scheduleTools"`
+	// ScheduleAgain says schedule_again is among them, so a scheduled run can plan one more check.
+	ScheduleAgain bool `json:"scheduleAgain"`
 	// ShowUser says galopin installed its show_user tool (an agent shows the
 	// user a file of its workspace, PROTOCOL.md §6 "Agent tools") and lists
 	// the shown file on the tool part as `presented` (§7). Set with
@@ -188,6 +192,14 @@ type Backend interface {
 	Subscribe(ctx context.Context) (<-chan BackendEvent, error)
 }
 
+// BackgroundStopper ends the ordinary background commands of the named
+// sessions (persistent ones are left) and reports which sessions had any: each
+// of those starts a new turn for the news of it. A backend without background
+// commands does not implement it.
+type BackgroundStopper interface {
+	StopBackground(ctx context.Context, sessionIDs []string) ([]string, error)
+}
+
 // BackendEvent pairs a backend's own session identity with the normalized
 // Event, so a subscriber fanning out events (internal/sessions) can route
 // each one without the backend having to know about workspace or session
@@ -196,6 +208,31 @@ type BackendEvent struct {
 	WorkspaceDir string
 	SessionID    string
 	Event        Event
+}
+
+// The two ways a DeleteSession fails that a caller tells apart from the engine
+// refusing it. Their text is what the user reads.
+var (
+	// ErrDeleteUnsupported: the engine has no way to delete a session. Nothing was done.
+	ErrDeleteUnsupported = errors.New("this engine cannot delete sessions, so the session was not deleted")
+	// ErrDeleteNoAnswer: the engine is not running or did not answer, so the
+	// delete may or may not have happened.
+	ErrDeleteNoAnswer = errors.New("the engine did not answer, so it is not known whether the session was deleted")
+)
+
+// CompleteLister is implemented by a backend that can say when a listing is not
+// whole. complete is false when it was cut (a page limit, a later page that
+// failed) or failed; on an error the sessions the backend still knows of may be
+// returned with it. ListSessions is the same listing without the flag.
+type CompleteLister interface {
+	ListSessionsComplete(ctx context.Context, workspaceDir string) (sessions []Session, complete bool, err error)
+}
+
+// MemoryLister is implemented by a backend whose engine cannot list sessions:
+// its listing is only what this process has seen, so a session it does not hold
+// may still exist.
+type MemoryLister interface {
+	ListsFromMemory() bool
 }
 
 // Differ is the optional "diff" capability (PROTOCOL.md §6 session.diff).
@@ -222,6 +259,13 @@ type Reverter interface {
 // one up to (and including) the turn that ends with messageID ("" for the whole session).
 type Forker interface {
 	Fork(ctx context.Context, workspaceDir, sessionID, messageID, title string) (Session, error)
+}
+
+// RevertPreviewer is the optional "revertPreview" capability.
+type RevertPreviewer interface {
+	// RevertPreview lists the files Revert would restore, relative to the workspace,
+	// and changes nothing. It refuses what Revert would refuse.
+	RevertPreview(ctx context.Context, workspaceDir, sessionID, messageID string) ([]string, error)
 }
 
 // ErrUnrevertUnsupported is session.unrevert on an engine whose rollback cannot be undone.
@@ -411,6 +455,17 @@ type SavedApproval struct {
 	Patterns   []string `json:"patterns"`
 	Removable  bool     `json:"removable"`
 	GrantedAt  string   `json:"grantedAt,omitempty"`
+}
+
+// OwnModes is implemented by a backend whose modes are the engine's own, which may
+// include neither "plan" nor "build" (ACP). On such an engine the word is a matter of
+// the permission mode (PROTOCOL.md §6 "Modes"). opencode does not implement it: its
+// agents may not be listed yet, which does not mean they are missing.
+type OwnModes interface {
+	// LacksMode says whether the session's engine has no mode of this id.
+	LacksMode(ctx context.Context, workspaceDir, sessionID, modeID string) (bool, error)
+	// SafeMode is the engine's mode that asks before changing anything, "" if unknown.
+	SafeMode() string
 }
 
 // RuleHost is the optional "permissions" capability: a ROOT session's selector

@@ -14,6 +14,7 @@
  * contacted only when the assistant loads it, or calls one of its tools.
  */
 
+import { signInIsFor } from "./signInRow.ts";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
@@ -24,6 +25,7 @@ import { knownTools, type CatalogTool } from "./catalogCache";
 import {
 	baseKey,
 	connectorKey,
+	isDefaultOn,
 	isEnabled,
 	loadPolicies,
 	loadSwitches,
@@ -38,6 +40,8 @@ import { nameClashLosers, type NameCandidate } from "./nameClashes";
 import { connectorNameKey } from "#lib/utils/connectorName.ts";
 
 import type { ResolvedServer } from "./selection";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 export interface TurnConnector {
 	key: string;
@@ -80,7 +84,7 @@ export function summaryOf(description: string | undefined, tools: CatalogTool[])
 	const first = tools.find((t) => t.description?.trim())?.description?.trim();
 	if (first) {
 		const sentence = first.split(/(?<=[.!?])\s/)[0].replace(/\s+/g, " ");
-		return sentence.length > 110 ? `${sentence.slice(0, 107)}...` : sentence;
+		return sentence.length > 110 ? `${safeSlice(sentence, 0, 107)}...` : sentence;
 	}
 	return tools.length > 0
 		? "Tools it offers are listed below."
@@ -129,7 +133,7 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 	}
 	const rows = userId
 		? await collections.mcpConnectors
-				.find({ $or: [{ userId }, { scope: "deployment" }] })
+				.find({ $or: [{ userId: await ownerFilterValue(userId) }, { scope: "deployment" }] })
 				.sort({ name: 1 })
 				.limit(200)
 				.toArray()
@@ -189,20 +193,32 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 	if (!userId) return { connectors, blocked };
 
 	// The administrator's and the person's own connectors.
-	const oauthIds = rows
-		.filter((r) => r.auth === "oauth" || r.auth === "user-key")
-		.map((r) => r._id);
+	const withSignIn = new Map(
+		rows
+			.filter((r) => r.auth === "oauth" || r.auth === "user-key")
+			.map((r) => [r._id.toString(), r])
+	);
+	const oauthIds = [...withSignIn.values()].map((r) => r._id);
 	const signedIn = new Set(
 		oauthIds.length === 0
 			? []
 			: (
 					await collections.mcpTokens
 						.find(
-							{ userId, connectorId: { $in: oauthIds }, refusedAt: { $exists: false } },
-							{ projection: { connectorId: 1 } }
+							{
+								userId: await ownerFilterValue(userId),
+								connectorId: { $in: oauthIds },
+								refusedAt: { $exists: false },
+							},
+							{ projection: { connectorId: 1, url: 1 } }
 						)
 						.toArray()
-				).map((t) => t.connectorId.toString())
+				)
+					.filter((t) => {
+						const row = withSignIn.get(t.connectorId.toString());
+						return row !== undefined && signInIsFor(t, row);
+					})
+					.map((t) => t.connectorId.toString())
 	);
 	const { credentialHeaders } = await import("./selection");
 	for (const row of rows) {
@@ -259,6 +275,19 @@ export async function resolveConnectors(userId: ObjectId | undefined): Promise<R
 		const wanted = listed
 			.filter((view) => isEnabled(view.id, undefined, switches))
 			.map((view) => view.id);
+		// A browser that is there but switched off is said when no other is on, so the assistant can
+		// tell the user about the switch instead of answering that it has no browser. Not one on a
+		// computer that paired itself and that nobody has looked at (`isDefaultOn`): it adds nothing
+		// to a turn until the user turns it on.
+		const readyBrowsers = listed.filter(
+			(view) => isPlaywrightConnectorId(view.id) && view.local?.state === "ready"
+		);
+		if (!switches.unreadable && !readyBrowsers.some((view) => wanted.includes(view.id))) {
+			for (const { id, name } of readyBrowsers) {
+				if (!isDefaultOn(id, switches.helloPaired)) continue;
+				blocked.push({ key: id, name, reason: "switched off" });
+			}
+		}
 		if (wanted.length > 0) {
 			const views = listed;
 			// A computer's server named like another connector, or like another computer's, loses.

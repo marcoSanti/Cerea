@@ -5,6 +5,7 @@ import NeedsYouInbox from "./NeedsYouInbox.svelte";
 import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { livePage } from "./codeNavPage.svelte";
+import { fakeEventFeed } from "#lib/stores/__tests__/fakeEventFeed.ts";
 import { flushSync } from "svelte";
 
 vi.mock("$app/state", async () => {
@@ -31,6 +32,8 @@ const fake = vi.hoisted(() => ({
 	permissionCalls: [] as unknown[][],
 	questionCalls: [] as unknown[][],
 	streamFrames: {} as Record<string, unknown[]>,
+	/** The sessions whose stream was opened, in order. */
+	followed: [] as string[],
 	/** Held until the test releases it, so presence can be asserted first. */
 	streamGate: null as null | (() => void),
 	/** Each subagent's own transcript, by session id (MOCK of the timeline route). */
@@ -71,6 +74,7 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 vi.mock("#lib/codeAgentStream.ts", () => ({
 	agentStreamUrl: () => "",
 	async *codeAgentStream(_device: string, agent: string, signal: AbortSignal) {
+		fake.followed.push(agent);
 		if ((fake.streamFrames[agent] ?? []).length > 0) {
 			// Held until the test asserts presence first — a stream that
 			// resolves instantly would clear the item before any assertion
@@ -150,6 +154,7 @@ beforeEach(() => {
 	fake.permissionCalls = [];
 	fake.questionCalls = [];
 	fake.streamFrames = {};
+	fake.followed = [];
 	fake.streamGate = null;
 	fake.timelines = {};
 	fake.rootModes = {};
@@ -271,6 +276,20 @@ describe("NeedsYouInbox", () => {
 		fake.streamGate?.();
 		await vi.waitFor(() => expect(inbox()).toBeNull(), { timeout: 5000 });
 		expect(fake.permissionCalls).toEqual([]);
+	});
+
+	it("follows a session again after its stream resets", async () => {
+		fake.pendingByDevice = { d1: { permissions: [permission()], questions: [] } };
+		fake.streamFrames = { a1: [{ type: "reset" }] };
+		await browserPage.viewport(1200, 800);
+		const screen = await mount();
+		await expect.element(screen.getByTestId("needs-you-inbox")).toBeVisible();
+
+		await vi.waitFor(() => expect(fake.streamGate).not.toBeNull());
+		// The stream opened after this one is held too, so it resets only once.
+		fake.streamGate?.();
+
+		await vi.waitFor(() => expect(fake.followed).toEqual(["a1", "a1"]));
 	});
 
 	it("answers a subagent's ask through its root and links at the child", async () => {
@@ -583,9 +602,9 @@ describe("NeedsYouInbox, browse approvals (ADR 0116)", () => {
 						headers: { "content-type": "application/json" },
 					});
 				}
-				if (url.includes("/elicitation")) {
+				if (url.includes("/approvals/")) {
 					posts.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
-					return new Response(JSON.stringify({ ok: true }), {
+					return new Response(JSON.stringify({}), {
 						headers: { "content-type": "application/json" },
 					});
 				}
@@ -610,11 +629,8 @@ describe("NeedsYouInbox, browse approvals (ADR 0116)", () => {
 
 		await screen.getByRole("button", { name: "Allow this action" }).click();
 		await vi.waitFor(() => expect(posts).toHaveLength(1));
-		expect(posts[0].url).toContain("/conversation/c1/elicitation");
-		expect(posts[0].body).toMatchObject({
-			elicitationId: approval.elicitationId,
-			action: "accept",
-		});
+		expect(posts[0].url).toContain(`/api/v3/conversations/c1/approvals/${approval.elicitationId}`);
+		expect(posts[0].body).toMatchObject({ action: "accept" });
 	});
 
 	it("works on a phone viewport and counts the ask", async () => {
@@ -628,13 +644,66 @@ describe("NeedsYouInbox, browse approvals (ADR 0116)", () => {
 		await screen.getByRole("button", { name: "Deny" }).click();
 		await vi.waitFor(() => expect(posts[0]?.body).toMatchObject({ action: "decline" }));
 	});
+});
 
-	it("is not listed in a pinned view, which belongs to agent sessions", async () => {
-		await browserPage.viewport(1200, 800);
-		codeDeviceList.devices = [];
-		codeDeviceList.loading = false;
-		await renderWithApp(NeedsYouInbox, { sessions: [{ deviceId: "d1", sessionId: "a1" }] });
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		expect(document.body.querySelector('[data-testid="needs-you-browse-item"]')).toBeNull();
+describe("NeedsYouInbox browse approvals and the event stream", () => {
+	// No spreading of reads: the one after a snapshot can otherwise come up to a second later.
+	beforeEach(() => {
+		vi.spyOn(Math, "random").mockReturnValue(0);
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	const snapshot = async (server: ReturnType<typeof fakeEventFeed>) => {
+		await vi.waitFor(() => expect(server.open()).toBe(1));
+		server.snapshot();
+	};
+
+	it("are read when an approval event says so, and about once a minute besides", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		try {
+			let reads = 0;
+			const server = fakeEventFeed(() => {
+				reads += 1;
+				return Response.json({ approvals: [] });
+			});
+			await mount();
+			await snapshot(server);
+			// The first read, and the one after the snapshot.
+			await vi.waitFor(() => expect(reads).toBe(2));
+			server.send("approval", { id: "e1", conversationId: "c1", state: "open" });
+			await vi.waitFor(() => expect(reads).toBe(3));
+			vi.advanceTimersByTime(56_000);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(reads).toBe(3);
+			vi.advanceTimersByTime(8000);
+			await vi.waitFor(() => expect(reads).toBe(4));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("are read again at the next tick when the read for an event failed", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		try {
+			let reads = 0;
+			let failing = false;
+			const server = fakeEventFeed(() => {
+				reads += 1;
+				return failing ? new Response("", { status: 502 }) : Response.json({ approvals: [] });
+			});
+			await mount();
+			await snapshot(server);
+			await vi.waitFor(() => expect(reads).toBe(2));
+			failing = true;
+			server.send("approval", { id: "e1", conversationId: "c1", state: "open" });
+			await vi.waitFor(() => expect(reads).toBe(3));
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			vi.advanceTimersByTime(8000);
+			await vi.waitFor(() => expect(reads).toBe(4));
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

@@ -93,6 +93,27 @@ func (r *coordRig) toCaller() []coordPrompt {
 	return out
 }
 
+// A delegate whose process restarted mid-turn did not finish: its partial text
+// is not a result.
+func TestADelegateCutShortByARestartIsReportedAsFailed(t *testing.T) {
+	r := reportRig(t)
+	child := r.spawn(map[string]any{})
+	r.status(child, backend.StatusBusy)
+	r.say(child, "assistant", "Half a thought", t0)
+	r.mc.mat.WithdrawPending()
+	for len(r.mc.mat.Events()) > 0 {
+		r.mc.agentTools.observe(<-r.mc.mat.Events())
+	}
+	got := r.toCaller()
+	if len(got) != 1 {
+		t.Fatalf("prompts to the spawner = %d, want 1", len(got))
+	}
+	text := got[0].prompt.Text
+	if !strings.Contains(text, "failed: "+backend.ProcessRestartedMessage) || strings.Contains(text, "Half a thought") {
+		t.Errorf("report text = %q", text)
+	}
+}
+
 func TestDelegateReportsItsFinalMessage(t *testing.T) {
 	r := reportRig(t)
 	child := r.spawn(map[string]any{})
@@ -392,17 +413,43 @@ func quiesceReports(t *testing.T, at *agentTools, spawner string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		at.reports.flushMu.Lock()
 		at.reports.mu.Lock()
 		n := len(at.reports.Queue[spawner])
+		one := at.reports.flushing[spawner]
 		at.reports.mu.Unlock()
-		at.reports.flushMu.Unlock()
 		if n == 0 {
+			// wait out a delivery still finishing
+			if one != nil {
+				one.Lock()
+				one.Unlock()
+			}
 			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("queue for %s never drained (%d left)", spawner, n)
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// An id can be given out again after a session vanished outside galopin: the
+// new session's turns are not the old delegate's.
+func TestAReusedIDDoesNotReportToTheOldSpawner(t *testing.T) {
+	r := reportRig(t)
+	child := r.spawn(map[string]any{})
+	dir, wsID, operr := r.mc.resolveSession(child)
+	if operr != nil {
+		t.Fatal(operr)
+	}
+	w, ok := r.mc.workspaces.Get(wsID)
+	if !ok || w.Path != dir {
+		t.Fatalf("workspace %q of %s not found", wsID, child)
+	}
+	r.mc.trackNewSession(w, backend.Session{ID: child})
+	r.finishTurn(child, "Somebody else's answer.")
+	for _, p := range r.toCaller() {
+		if strings.Contains(p.prompt.Text, "Report from") || strings.Contains(p.prompt.Text, "Somebody else's answer.") {
+			t.Errorf("the old spawner got %q", p.prompt.Text)
+		}
 	}
 }

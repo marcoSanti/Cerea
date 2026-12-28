@@ -22,3 +22,8 @@ func signalGroup(cmd *exec.Cmd, sig syscall.Signal) {
 
 func signalGroupTerm(cmd *exec.Cmd) { signalGroup(cmd, syscall.SIGTERM) }
 func signalGroupKill(cmd *exec.Cmd) { signalGroup(cmd, syscall.SIGKILL) }
+
+// groupAlive reports whether a process of the group the child led is still there.
+func groupAlive(cmd *exec.Cmd) bool {
+	return cmd.Process != nil && syscall.Kill(-cmd.Process.Pid, 0) == nil
+}

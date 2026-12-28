@@ -76,16 +76,16 @@ beforeEach(() => {
 });
 
 describe("AgentSessionCard", () => {
-	it("names the session, the machine and workspace, and links to it in /code", async () => {
+	it("names the session, the machine and workspace, and links to it in Agents", async () => {
 		machine();
 		const screen = await mount();
 		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("agent-session-route"))
 			.toMatchTextContent("Started · Studio laptop › cerea");
-		const link = screen.getByRole("link", { name: "Open Fix the flaky login test in /code" });
+		const link = screen.getByRole("link", { name: "Open session Fix the flaky login test" });
 		await expect.element(link).toHaveAttribute("href", "/code?device=d1&ws=w1&agent=ses%201");
-		await expect.element(screen.getByRole("link")).toMatchTextContent("Open in /code");
+		await expect.element(screen.getByRole("link")).toMatchTextContent("Open session");
 	});
 
 	it("says prompted for a message sent to an existing session", async () => {
@@ -186,5 +186,18 @@ describe("AgentSessionCard", () => {
 		const screen = await mount();
 		await expect.element(screen.getByText("Fix the flaky login test")).toBeVisible();
 		expect(screen.baseElement.querySelector('[data-testid="agent-session-wake"]')).toBeNull();
+	});
+
+	it("reads deleted, with no link, from the chat's own delete, and so does the earlier card", async () => {
+		machine();
+		const earlier = await mount({ sessionId: "ses 9" });
+		const deleted = await mount({ sessionId: "ses 9", action: "deleted" });
+		await expect
+			.element(deleted.getByTestId("agent-session-route").last())
+			.toMatchTextContent("Deleted · Studio laptop › cerea");
+		await expect
+			.element(earlier.getByTestId("agent-session-removed").first())
+			.toMatchTextContent("Deleted");
+		await expect.element(earlier.getByRole("link")).not.toBeInTheDocument();
 	});
 });

@@ -67,7 +67,14 @@
 	import { forkableMessageIds } from "#lib/utils/codeFork.ts";
 	import { shouldShowPendingPlaceholder } from "#lib/utils/pendingPlaceholder.ts";
 	import { consumeAgentUpdates } from "#lib/utils/consumeAgentUpdates.ts";
+	import { keepOlderMessages } from "#lib/utils/keepOlderMessages.ts";
 	import { codeAgentStream } from "#lib/codeAgentStream.ts";
+	import { where } from "#lib/code/v3.ts";
+	import { resolveActiveModel } from "#lib/utils/activeModel.ts";
+	import { onAppResume } from "#lib/utils/appResume.ts";
+	import { watchCodeAsks } from "#lib/stores/codeAsks.svelte.ts";
+	import { SUBAGENT_TRANSCRIPTS } from "#lib/utils/subAgents.ts";
+	import { setPdfAttachmentHost } from "#lib/utils/pdfAttachment.ts";
 	import {
 		CodeApiError,
 		cancelAgent,
@@ -85,7 +92,9 @@
 		listWorkspaces,
 		respondPermission,
 		respondQuestion,
+		messageArrived,
 		sendFollowUp,
+		previewRevert,
 		revertAgent,
 	} from "#lib/codeApi.ts";
 	import type { CodeProviderMode, CodeProviderModel } from "#lib/codeApi.ts";
@@ -98,7 +107,10 @@
 	import { error as errorToast } from "#lib/stores/errors.ts";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
-	import { uploadComposerFiles } from "#lib/utils/composerFiles.ts";
+	import { uploadAttachments } from "#lib/utils/apiSend.ts";
+	import { removeUploads, uploadsSent } from "#lib/utils/apiUpload.ts";
+	import { mayHaveArrived } from "#lib/code/agentCall.ts";
+	import { codeError } from "#lib/code/v3.ts";
 	import { keepReportedUsage } from "#lib/utils/agentUsage.ts";
 	import {
 		dropTranscript,
@@ -122,6 +134,8 @@
 		buildPresentedRegistry,
 	} from "#lib/utils/presentedArtifacts.ts";
 	import { agentVersionUrl } from "#lib/utils/agentArtifactsApi.ts";
+	import { agentEditCheck, AgentEditRefused, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
+	import { copyKey } from "#lib/utils/presentedArtifacts.ts";
 	import { PresentedFilesStore } from "#lib/utils/presentedFiles.svelte.ts";
 	import SidePane from "#lib/components/chat/SidePane.svelte";
 	import AgentHeaderRow, { type PaneId, type PaneItem } from "./AgentHeaderRow.svelte";
@@ -163,9 +177,26 @@
 		agentId: string;
 		/** The workspace the address named, so the strip can name it without guessing. */
 		workspaceId?: string;
+		/**
+		 * Shown beside a chat, in its side pane: the transcript, its cards and the composer
+		 * only. No side pane or panels of its own, no phone top bar, nothing that reads or
+		 * changes the page address, and nothing shared with the chat (its artifacts, draft
+		 * or quotes).
+		 */
+		embedded?: boolean;
 	}
 
-	let { deviceId, agentId, workspaceId }: Props = $props();
+	let { deviceId, agentId, workspaceId, embedded = false }: Props = $props();
+	// Never the chat's own: nothing here offers its sub-agents or edits its attachments.
+	// svelte-ignore state_referenced_locally
+	if (embedded) {
+		setContext(SUBAGENT_TRANSCRIPTS, false);
+		setPdfAttachmentHost({
+			conversationId: () => undefined,
+			answerMessageId: () => undefined,
+			hasFile: () => false,
+		});
+	}
 
 	/** Whether `CodePanel`'s probe (on agent open, on device switch) last
 	 * found this device's enrollment expired — the composer refuses to send
@@ -222,6 +253,8 @@
 	let messages = $state<Message[]>([]);
 	let pending = $state(false);
 	let failure = $state<string | null>(null);
+	/** Why the stream is waiting, while it is. */
+	let streamNotice = $state<string | null>(null);
 	/** The machine's whole transcript is still replaying into `messages`
 	 * (a fresh subscription's history, or a rollback's re-replay): the
 	 * transcript area shows a loading state instead of the turns, and the
@@ -352,7 +385,8 @@
 	 * its cards read the file back through the explorer's own ops, so they need the
 	 * explorer too. An older galopin shows no card: the call stays a plain tool row. */
 	let presentedOffered = $derived(
-		filesOffered &&
+		!embedded &&
+			filesOffered &&
 			!filesVetoed &&
 			codeDeviceList.devices
 				.find((d) => d.id === deviceId)
@@ -360,8 +394,7 @@
 	);
 	/** Files the agent showed, in transcript order, and what the computer says of
 	 * them now. The cards, the registry the chat's artifact panel reads, and the
-	 * panel's own refresh all hang off these (docs/code-panel.md "Showing you
-	 * results"). */
+	 * panel's own refresh all hang off these (docs/agents-panel.md "Files an agent shows you"). */
 	let shownFiles = $derived(presentedOffered ? presentedFilesOf(messages) : []);
 	let presentedWorkspaceId = $derived(workspace?.id ?? workspaceId ?? agent?.workspaceId);
 	let presentedStore = $derived(
@@ -370,16 +403,22 @@
 			: null
 	);
 	let presentedRegistry = $derived(
-		buildPresentedRegistry(shownFiles, presentedStore?.live ?? {}, presentedStore?.kept)
+		buildPresentedRegistry(
+			shownFiles,
+			presentedStore?.live ?? {},
+			presentedStore?.kept,
+			deviceOffline && presentedStore?.copiesRead === true
+		)
 	);
 	/** Images, PDFs and Office files Cerea kept a copy of: the chat's file view opens them. */
 	let presentedFileRegistry = $derived(
 		buildPresentedFileRegistry(shownFiles, presentedStore?.kept)
 	);
-	/** A kept file's version is served from Cerea's copy, by its artifact and digest. */
+	/** A kept file's version is served from Cerea's copy, by its artifact and version. */
 	function presentedFileUrl(version: { name: string; sha256: string }): string | undefined {
 		const copy = presentedStore?.copies[version.name];
-		return copy ? agentVersionUrl(copy.id, version.sha256) : undefined;
+		const held = copy?.versions.find((v) => v.sha256 === version.sha256);
+		return copy && held ? agentVersionUrl(copy.id, held.id) : undefined;
 	}
 	/**
 	 * Share link… (ADR 0150 item 3): only a version Cerea holds a copy of. The panel's version
@@ -389,12 +428,12 @@
 	function presentedAgentShare(
 		identifier: string,
 		version: number
-	): { fileId: string; sha256: string; latest: number } | undefined {
+	): { fileId: string; versionId: string; latest: number } | undefined {
 		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
 		const copy = presentedStore?.copies[path];
 		const held = copy?.versions[version - 1];
-		return copy && held
-			? { fileId: copy.id, sha256: held.sha256, latest: copy.versions.length }
+		return copy && held?.id
+			? { fileId: copy.id, versionId: held.id, latest: copy.versions.length }
 			: undefined;
 	}
 	/** "Delete older versions" of a shown file's copies. */
@@ -404,6 +443,43 @@
 		const path = identifier.startsWith("show:") ? identifier.slice(5) : identifier;
 		return (await presentedStore?.deleteOlder(path)) ?? { deleted: 0, keptShared: 0 };
 	}
+	/**
+	 * Edit… for a file the agent showed (ADR 0150 item 4): the chat's Markdown editor and table grid,
+	 * saved by writing the file back to the computer. Offered only where files may be written (the
+	 * deployment's switch, this galopin and the machine's policy), for the newest copy Cerea holds,
+	 * and only when no later "current file" follows it (that one has no copy to guard the write).
+	 * With the computer offline Edit is still there: saving is refused with a plain message.
+	 */
+	const pathOf = (identifier: string) =>
+		identifier.startsWith("show:") ? identifier.slice(5) : identifier;
+	const editCheck = (identifier: string, versionNumber: number) => {
+		const path = pathOf(identifier);
+		const copy = presentedStore?.copies[path];
+		const sha = copy?.versions[versionNumber - 1]?.sha256;
+		return agentEditCheck({
+			path,
+			versionNumber,
+			copy,
+			listed: presentedRegistry.artifacts.get(identifier)?.versions.length ?? 0,
+			writable: filesOffered && !filesVetoed && fileSaveBlocked === null,
+			text: copy && sha ? presentedStore?.texts[copyKey(copy.id, sha)] : undefined,
+		});
+	};
+	const presentedEdit: AgentEditHooks = {
+		canEdit: (identifier, versionNumber) => editCheck(identifier, versionNumber).kind,
+		editNote: (identifier, versionNumber) => editCheck(identifier, versionNumber).note,
+		baseVersion(identifier, versionNumber) {
+			return presentedStore?.copies[pathOf(identifier)]?.versions[versionNumber - 1]?.id ?? null;
+		},
+		async save(identifier, content, session, baseVersionId) {
+			if (!presentedStore) throw new AgentEditRefused("failed");
+			return presentedStore.saveEdit(pathOf(identifier), content, session, baseVersionId);
+		},
+		async reload(identifier) {
+			const shown = [...shownFiles].reverse().find((p) => `show:${p.path}` === identifier);
+			if (shown) await presentedStore?.refresh(shown);
+		},
+	};
 	setArtifactsContext({
 		get registry() {
 			return presentedRegistry;
@@ -534,6 +610,13 @@
 			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
 		return Boolean(caps?.steer || caps?.queue);
 	});
+	/** The capability alone, whatever git says: for a computer that lists the files itself. */
+	let revertFilesSupported = $derived.by(() => {
+		const caps = codeDeviceList.devices
+			.find((d) => d.id === deviceId)
+			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
+		return Boolean(caps?.revertFiles);
+	});
 	let revertRestoresFiles = $derived.by(() => {
 		const caps = codeDeviceList.devices
 			.find((d) => d.id === deviceId)
@@ -541,17 +624,25 @@
 		return Boolean(caps?.revertFiles) && workspace?.isGitRepo === true;
 	});
 
-	/** The session's slot in the attachment store (owner key
-	 * `code:<device>:<session>`): where the composer uploads, and where the
-	 * transcript's user files are served from. */
-	let attachmentsUrl = $derived(
-		`${base}/api/v2/code/attachments/${encodeURIComponent(`code:${deviceId}:${agentId}`)}`
-	);
+	/** The computer can name the files a rollback would restore (`revertPreview`). */
+	let revertPreviewSupported = $derived.by(() => {
+		const caps = codeDeviceList.devices
+			.find((d) => d.id === deviceId)
+			?.backends?.find((b) => b.id === agent?.provider)?.capabilities;
+		return Boolean(caps?.revertPreview);
+	});
+
+	/** Where the transcript's user files are served from: the session's own store. */
+	let attachmentUrl = $derived.by(() => {
+		const session = `${base}/api/v3/agents/attachments/content?${where(deviceId, { agentId })}`;
+		return (sha: string) => `${session}&fileId=${encodeURIComponent(sha)}`;
+	});
 
 	// The mobile top bar names the screen it is on; chats get their title
 	// from the conversations store, and an agent is not one — it reports
 	// itself here, and clears the slot when the screen goes away.
 	$effect(() => {
+		if (embedded) return;
 		codeNav.agentTitle = agent
 			? agentDisplayTitle(agent.title, workspace, m["code.nav.new_session"]())
 			: "";
@@ -561,6 +652,7 @@
 	// A fresh agent screen owns the side pane: whatever a previous surface
 	// left open is not this agent's content.
 	$effect(() => {
+		if (embedded) return;
 		sidePane.reset();
 		return () => sidePane.reset();
 	});
@@ -577,7 +669,7 @@
 	}
 	let terminalRestoreChecked = false;
 	$effect(() => {
-		if (!browser || terminalRestoreChecked || !terminalOffered) return;
+		if (embedded || !browser || terminalRestoreChecked || !terminalOffered) return;
 		terminalRestoreChecked = true;
 		if (sessionStorage.getItem(terminalOpenKey()) === "1") {
 			sidePane.openTerminal();
@@ -607,6 +699,11 @@
 	// on every poll tick of an offline machine.
 	$effect(() => {
 		if (skipMachineFetches) return;
+		void deviceId;
+		void agentId;
+		snapshotEpoch += 1;
+		snapshotLive = true;
+		modelRetries = 0;
 		refreshAgent();
 		(async () => {
 			if (!workspaceId) return;
@@ -617,15 +714,60 @@
 				workspace = null;
 			}
 		})();
+		// Back from the background, a model that never came is asked for again.
+		const stopResume = onAppResume(() => {
+			modelRetries = 0;
+			if (modelUnknown()) void refreshAgent();
+		});
+		return () => {
+			stopResume();
+			clearTimeout(modelRetryTimer);
+			snapshotEpoch += 1;
+			snapshotLive = false;
+		};
 	});
+
+	/** Bumped when the view moves to another session or its computer goes away:
+	 * an answer that lands after that is of the old one, and dropped. */
+	let snapshotEpoch = 0;
+	/** Off while the computer is offline and once the view is gone: a composer
+	 * action that ends after that must not start asking again. */
+	let snapshotLive = false;
+	/** Waits before the session and its model list are asked for again while the
+	 * model is unknown: a computer or a folder that is still starting answers
+	 * the first read with an error, or with a list that is not complete yet. */
+	const MODEL_RETRY_MS = [1000, 2000, 4000, 8000, 15_000];
+	let modelRetries = 0;
+	let modelRetryTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Whether the pill has no model of the list to name. */
+	function modelUnknown(): boolean {
+		return !agent || !resolveActiveModel(agent.modelId, models);
+	}
+
+	function retryModel() {
+		clearTimeout(modelRetryTimer);
+		if (!modelUnknown()) {
+			modelRetries = 0;
+			return;
+		}
+		if (modelRetries >= MODEL_RETRY_MS.length) return;
+		modelRetryTimer = setTimeout(
+			() => void (agent ? refreshLists() : refreshAgent()),
+			MODEL_RETRY_MS[modelRetries++]
+		);
+	}
 
 	/** One snapshot read, from mount and after every composer switch: the
 	 * strip's pills, the composer's mode/model pills and the permission
 	 * selector label from the daemon's own word, never from what a request
 	 * claimed. */
 	async function refreshAgent(lists = true) {
+		if (!snapshotLive) return;
+		const epoch = snapshotEpoch;
 		try {
 			const detail = await getAgent(deviceId, agentId);
+			if (epoch !== snapshotEpoch) return;
 			agent = detail.agent;
 			agentCwd = detail.cwd;
 			// The snapshot's own word, not a guess: if the daemon's last real
@@ -634,11 +776,16 @@
 			// probe's next poll to catch up.
 			if (detail.enrollmentExpired) codeEnrollment[deviceId] = "expired";
 			if (lists) void refreshLists();
-		} catch {
+		} catch (err) {
+			if (epoch !== snapshotEpoch) return;
 			// The transcript carries its own states; a strip that only
-			// errors when the daemon is off is worse than fallbacks.
-			agent = null;
-			agentCwd = null;
+			// errors when the daemon is off is worse than fallbacks. A session
+			// that is gone stays gone; anything else may pass, so what was read
+			// before stays on screen.
+			if (err instanceof CodeApiError && err.status === 404) {
+				agent = null;
+				agentCwd = null;
+			} else retryModel();
 		}
 	}
 
@@ -647,6 +794,7 @@
 	 * daemon. A failure lands in the pill's own menu — sending a follow-up
 	 * never needed the lists. */
 	async function refreshLists() {
+		const epoch = snapshotEpoch;
 		const provider = agent?.provider;
 		if (!provider) {
 			modes = null;
@@ -661,6 +809,7 @@
 			listProviderModes(deviceId, provider, folder),
 			listProviderModels(deviceId, provider, folder),
 		]);
+		if (epoch !== snapshotEpoch) return;
 		if (modesResult.status === "fulfilled") {
 			modes = modesResult.value.modes;
 			modesFailure = null;
@@ -679,6 +828,7 @@
 			modelsHidden = 0;
 			modelsFailure = err instanceof Error ? err.message : m["code.view.could_not_models"]();
 		}
+		retryModel();
 	}
 
 	// Other sessions this transcript names (a "From agent" bubble, a
@@ -718,7 +868,8 @@
 	// A new subagent's first turn asks whatever the setting is: the card says so,
 	// reading the asking subagent's own transcript once per ask.
 	const firstTurnTracker = new FirstTurnTracker(
-		async (childId) => (await fetchSubagentTimeline(deviceId, agentId, childId)).updates
+		async (childId) =>
+			(await fetchSubagentTimeline(deviceId, agentId, childId, { turnsOnly: true })).updates
 	);
 	setContext(FIRST_TURN_SUBAGENT, firstTurnTracker);
 	// The chip draws only on an Allow root. Viewed agent first (a parent's own
@@ -773,7 +924,9 @@
 		// (stale-while-revalidate); a rollback's re-run never does.
 		const cached = skipCacheOnce ? undefined : untrack(() => getTranscript(key));
 		skipCacheOnce = false;
-		const staged = cached !== undefined;
+		let staged = cached !== undefined;
+		// From a `reset` until its history is whole.
+		let rebuilding = false;
 		pending = false;
 		if (cached) {
 			messages = [...cached.messages];
@@ -804,6 +957,7 @@
 		}
 		historyFetching = false;
 		historyError = null;
+		streamNotice = null;
 		pagingEpoch += 1;
 		const abort = new AbortController();
 		// The array the fold appends to: `messages` itself on a cold open,
@@ -816,15 +970,25 @@
 		// (and its own paging row) is on screen.
 		let freshHasMore: boolean | null = null;
 		let freshBefore: string | null = null;
+		// Beside a chat, a stream that gave up is opened again when the app comes back (the
+		// network returns, the tab wakes): until then the chat's cards answer the asks.
+		let stopResume: (() => void) | undefined;
+		streamEnded = false;
+		/** Set by the first replay: the next one is a reconnect's. */
+		let replayed = false;
 		const swapIn = () => {
 			if (!staged || swapped) return;
 			swapped = true;
 			const apply = () => {
-				// The cached copy's older pages are dropped here: the replay
-				// brings the newest page, and older ones page in again.
+				// The replay brings the newest page. Older pages already on screen
+				// stay when it joins them, else they are dropped and page in again.
+				const joined = freshHasMore ? keepOlderMessages(messages, target) : null;
+				if (joined) target.splice(0, target.length, ...joined);
 				messages = target;
-				historyHasMore = freshHasMore;
-				historyBefore = freshBefore;
+				if (!joined) {
+					historyHasMore = freshHasMore;
+					historyBefore = freshBefore;
+				}
 				historyFetching = false;
 				historyError = null;
 				pagingEpoch += 1;
@@ -836,18 +1000,36 @@
 		untrack(() => {
 			(async () => {
 				try {
-					await consumeAgentUpdates(codeAgentStream(deviceId, agentId, abort.signal), target, {
+					const stream = codeAgentStream(deviceId, agentId, abort.signal);
+					// Its answers clear the cards at once, and no second stream follows the session.
+					const updates = watchCodeAsks(deviceId, agentId, stream);
+					await consumeAgentUpdates(updates, target, {
 						isAborted: () => abort.signal.aborted,
 						onAbort: () => abort.abort(),
 						onTurnEvent: () => (pending = false),
 						onUsage: (u) => (usage = keepReportedUsage(usage, u)),
-						onQueued: (q) => (queued = q),
+						onQueued: (q) => {
+							queued = q;
+							for (const entry of q) arrived(entry.id);
+						},
+						onUserMessage: arrived,
 						onCompaction: (c) => (lastCompaction = c),
+						onStreamNotice: (message) => (streamNotice = message ?? null),
 						onChildActivity: (childId) => noteChildActivity(childId),
+						onBackgroundWork: (counts) => noteBackgroundWork(counts),
 						onHistoryDone: () => {
+							rebuilding = false;
 							if (staged) swapIn();
 							else historyPending = false;
 							saveTranscript(key);
+							// Reading the history is what makes goose or Vibe open a session it
+							// did not hold since it started: only now can it say the model
+							// and list its modes.
+							if (!agent?.modelId) void refreshAgent();
+							// A snapshot carries no command counts: those shown may have changed
+							// while the stream was away.
+							else if (replayed && agent.background) backgroundPoll.call();
+							replayed = true;
 						},
 						onHistoryMeta: (meta) => {
 							if (staged && !swapped) {
@@ -859,7 +1041,16 @@
 							historyBefore = meta.before ?? null;
 						},
 						onReset: () => {
-							// A new epoch: the cached copy is of the old one.
+							// What is on screen stays until the new history is whole,
+							// as a cached copy does.
+							if (!historyPending && !cachedView) {
+								messages = [...target];
+								staged = true;
+								swapped = false;
+								cachedView = true;
+							}
+							rebuilding = true;
+							// A cached copy is of what is being replaced.
 							dropTranscript(key);
 							usage = null;
 							lastCompaction = null;
@@ -892,16 +1083,21 @@
 					// here would open it while the new history is still folding.
 					if (!abort.signal.aborted) {
 						historyPending = false;
-						if (staged && target.length > 0) swapIn();
+						if (staged && !rebuilding && target.length > 0) swapIn();
+						if (embedded) {
+							streamEnded = true;
+							stopResume = onAppResume(() => (streamNonce += 1));
+						}
 					}
 				}
 			})();
 		});
 		return () => {
 			abort.abort();
+			stopResume?.();
 			// Leaving the session (or re-running for the same one): keep the
 			// transcript for the way back, unless a rollback just changed it.
-			if (!skipCacheOnce) saveTranscript(key);
+			if (!skipCacheOnce && !rebuilding) saveTranscript(key);
 		};
 	});
 
@@ -931,6 +1127,8 @@
 	}
 
 	let streamNonce = $state(0);
+	/** Beside a chat: the stream gave up. The chat's cards answer the asks until it is back. */
+	let streamEnded = $state(false);
 
 	// ── Paging the older transcript (§6 `session.history`) ──────────
 	//
@@ -1004,6 +1202,40 @@
 	// (opencode drops the reverted turns on the next prompt).
 	let rollback = $state<{ userMessageId: string; text: string; files: string } | null>(null);
 
+	// What the open confirmation lists, when the computer can say: with or without git, its
+	// list is the truth. Null for a computer that cannot.
+	let restore = $state<
+		| { status: "loading" }
+		| { status: "ready"; files: string[] }
+		| { status: "failed"; error: string }
+		| null
+	>(null);
+	let restoreRequest = 0;
+
+	/** Ask for the list and answer the dialog's files sentence, empty when the list says it. */
+	function previewRestore(userMessageId: string): string {
+		// An answer for a dialog that was closed or replaced is dropped.
+		const request = ++restoreRequest;
+		if (!revertPreviewSupported) {
+			restore = null;
+			return revertRestoresFiles
+				? m["code.view.files_restored"]()
+				: m["code.view.files_not_restored"]();
+		}
+		restore = { status: "loading" };
+		previewRevert(deviceId, agentId, userMessageId).then(
+			({ files }) => {
+				if (request === restoreRequest) restore = { status: "ready", files };
+			},
+			(err: unknown) => {
+				if (request !== restoreRequest) return;
+				const error = err instanceof Error ? err.message : m["code.confirm.refused"]();
+				restore = { status: "failed", error };
+			}
+		);
+		return "";
+	}
+
 	// ── /undo — the composer's roll-back command ─────────────────────
 	// Shares the capability facts and the confirmation idiom the retry
 	// action uses (same dialog, same files sentence), but never re-sends:
@@ -1022,9 +1254,7 @@
 			undoTarget = {
 				userMessageId: user.machineMessageId,
 				text: user.content,
-				files: revertRestoresFiles
-					? m["code.view.files_restored"]()
-					: m["code.view.files_not_restored"](),
+				files: previewRestore(user.machineMessageId),
 			};
 			return;
 		}
@@ -1073,9 +1303,7 @@
 		rollback = {
 			userMessageId: user.machineMessageId,
 			text: payload.content ?? user.content,
-			files: revertRestoresFiles
-				? m["code.view.files_restored"]()
-				: m["code.view.files_not_restored"](),
+			files: previewRestore(user.machineMessageId),
 		};
 	}
 
@@ -1085,8 +1313,9 @@
 		await revertAgent(deviceId, agentId, userMessageId);
 		rollback = null;
 		restartStream();
-		// A refused resend is already on the banner; nothing else to keep here.
-		await handleSend(text).catch(() => undefined);
+		// A refused resend is already on the banner; nothing else to keep here. Its text is quoted
+		// from the transcript, whoever wrote it first (ADR 0156).
+		await handleSend(text, [], true).catch(() => undefined);
 	}
 
 	let loading = $derived(isConversationGenerationActive(messages));
@@ -1141,16 +1370,32 @@
 		return agent?.state ?? ("idle" as CodeTurnState);
 	});
 
-	// A background child still working while its parent is settled: the
-	// parent's own pill honestly reads idle/done — this banner is what says
-	// work continues. Read off the daemon's `childSummary`, never inferred
-	// from the transcript's markers, so it clears exactly when the roster
-	// does.
+	// Subagents and commands still working while the session is settled: the
+	// pill honestly reads idle/done — this line is what says work continues.
+	// Read off the daemon's `childSummary` and `background`, never inferred
+	// from the transcript's markers, so it clears exactly when they do.
 	let backgroundRunningCount = $derived(agent?.childSummary?.running ?? 0);
+	let backgroundCommandCount = $derived(agent?.background?.running ?? 0);
+	let leftRunningCount = $derived(agent?.background?.persistent ?? 0);
+	let settled = $derived(shownState !== "running" && shownState !== "waiting-permission");
 	let backgroundRunning = $derived(
-		backgroundRunningCount > 0 && shownState !== "running" && shownState !== "waiting-permission"
+		settled && (backgroundRunningCount > 0 || backgroundCommandCount > 0)
 	);
 	let backgroundWaitingCount = $derived(agent?.childSummary?.waiting ?? 0);
+	/** What is at work, in one sentence. */
+	let backgroundText = $derived.by(() => {
+		const subagents = backgroundRunningCount;
+		const commands = backgroundCommandCount;
+		if (subagents > 0 && commands > 0) {
+			return m["code.view.bg_both"]({
+				subagents: m["code.view.bg_part_subagents"]({ count: subagents }),
+				commands: m["code.view.bg_part_commands"]({ count: commands }),
+			});
+		}
+		return commands > 0
+			? m["code.view.bg_commands"]({ count: commands })
+			: m["code.view.bg_running"]({ count: subagents });
+	});
 
 	// ── Tasks ─────────────────────────────────────────────────────────────
 	//
@@ -1210,7 +1455,7 @@
 	// A list that has just become active opens the pane on its own, once,
 	// on a screen with room for it, and only into an empty slot.
 	$effect(() => {
-		if (!latestTasks || !planIsActive(latestTasks, sessionBusy)) return;
+		if (embedded || !latestTasks || !planIsActive(latestTasks, sessionBusy)) return;
 		const key = planKey(agentId, latestTasks);
 		untrack(() => sidePane.maybeAutoOpenTasks(key, !narrowViewport.current));
 	});
@@ -1313,6 +1558,17 @@
 		backgroundPoll.call();
 	}
 
+	/** The session's command counts changed: shown at once, and the snapshot
+	 * (with its `childSummary`) is asked for again. */
+	function noteBackgroundWork(counts: { running: number; persistent: number }) {
+		if (!agent) return;
+		agent = {
+			...agent,
+			background: counts.running + counts.persistent > 0 ? counts : undefined,
+		};
+		if (rosterPhase === "settled" && !skipMachineFetches) backgroundPoll.call();
+	}
+
 	/** The claim ChatMessage asks per tool call: does a subagent own this
 	 * row? The polled roster rules; a task-named call anchors pre-pairing. */
 	function subagentFor(callId: string): CodeSubagentAnchor | undefined {
@@ -1323,8 +1579,10 @@
 			subagent,
 			fallbackTitle: description ?? subagent?.description ?? "",
 			load: subagent
-				? () =>
-						fetchSubagentTimeline(deviceId, agentId, subagent.id).then((result) => result.updates)
+				? (held) =>
+						fetchSubagentTimeline(deviceId, agentId, subagent.id, { held }).then(
+							(result) => result.updates
+						)
 				: null,
 		};
 	}
@@ -1409,7 +1667,7 @@
 	// strip simply carries the pills.
 	let workspaceName = $derived(workspace?.name ?? "");
 
-	async function handleSend(text: string, files: File[] = []) {
+	async function handleSend(text: string, files: File[] = [], pasted?: boolean) {
 		// The composer already refuses to submit on a known-expired
 		// enrollment; this is the backstop for a send that raced ahead of
 		// the probe's answer (Enter fired before `enrollmentExpired` landed).
@@ -1423,12 +1681,7 @@
 		// The send is the request to see the exchange — same contract as chat.
 		column?.notifySend();
 		try {
-			// Files go up first, under the id the prompt then carries: the server
-			// finds them by it, hands them to the machine, and the transcript
-			// renders them from the store after the machine echoes the id back.
-			const messageId = crypto.randomUUID();
-			if (files.length) await uploadComposerFiles(attachmentsUrl, messageId, files);
-			await sendFollowUp(deviceId, agentId, text, messageId);
+			await deliver(text, files, pasted);
 		} catch (err) {
 			pending = false;
 			// A 401 here is the forwarder's own word that the daemon's
@@ -1440,6 +1693,75 @@
 			failure = err instanceof Error ? err.message : m["code.view.could_not_send"]();
 			// Tell the composer it did not land, so it keeps the draft.
 			throw err;
+		}
+	}
+
+	/** A message whose answer was lost and which the session did not show: sending the same again
+	 * uses the same id, so that it is never sent twice. */
+	let unanswered: { key: string; messageId: string } | null = null;
+
+	/** The messages being sent, and whether the session has shown each: it may, before the send
+	 * itself fails. */
+	const sending = new Map<string, boolean>();
+
+	/** The session shows it: the same words sent later are a message of their own. */
+	function arrived(messageId: string) {
+		if (unanswered?.messageId === messageId) unanswered = null;
+		if (sending.has(messageId)) sending.set(messageId, true);
+	}
+
+	async function deliver(text: string, files: File[], pasted?: boolean) {
+		const [computer, session] = [deviceId, agentId];
+		const key = JSON.stringify([
+			computer,
+			session,
+			text,
+			files.map((file) => [file.name, file.size, file.lastModified]),
+		]);
+		const again = unanswered?.key === key ? unanswered.messageId : null;
+		// It may have turned up since: waiting for the running turn, or in the transcript.
+		if (
+			again &&
+			(queued.some((entry) => entry.id === again) ||
+				(await messageArrived(computer, session, again)))
+		) {
+			unanswered = null;
+			pending = false;
+			return;
+		}
+		const messageId = again ?? crypto.randomUUID();
+		let uploads: string[] = [];
+		sending.set(messageId, false);
+		try {
+			// Files go up first; the message takes them.
+			if (files.length) uploads = await uploadFiles(files);
+			await sendFollowUp(computer, session, text, messageId, uploads, pasted);
+			uploadsSent(uploads);
+			unanswered = null;
+		} catch (err) {
+			if (mayHaveArrived(err)) {
+				if (sending.get(messageId)) {
+					uploadsSent(uploads);
+					unanswered = null;
+					pending = false;
+					return;
+				}
+				unanswered = { key, messageId };
+			} else {
+				unanswered = null;
+				removeUploads(uploads);
+			}
+			throw err;
+		} finally {
+			sending.delete(messageId);
+		}
+	}
+
+	async function uploadFiles(files: File[]): Promise<string[]> {
+		try {
+			return await uploadAttachments(files, new AbortController().signal);
+		} catch (err) {
+			throw codeError(err);
 		}
 	}
 
@@ -1468,10 +1790,12 @@
 	 * of scope. A subagent's card (labelled with its session by the bridge)
 	 * answers through the same call with the child's session, so the reply
 	 * reaches the child's own waiting request. */
-	/** The trailing `ticket` argument of `respondPermission`, only for a relay card that has one. */
-	function relayTicketArg(relay: unknown): [string] | [] {
-		const ticket = (relay as { ticket?: string } | undefined)?.ticket;
-		return ticket ? [ticket] : [];
+	/** The trailing arguments of `respondPermission`: a relay card's ticket, and the digest of the
+	 * ask as this card shows it. */
+	function shownArgs(request: ElicitationRequestPayload): [string?, string?] {
+		const relay = request.toolApproval?.args?.relay as { ticket?: string } | undefined;
+		if (request.shown) return [relay?.ticket, request.shown];
+		return relay?.ticket ? [relay.ticket] : [];
 	}
 
 	async function answerPermission(
@@ -1484,6 +1808,10 @@
 		if (cachedView) {
 			return { ok: false, error: m["code.view.refreshing"]() };
 		}
+		// Nor once the stream gave up: the card may be long answered.
+		if (streamEnded) {
+			return { ok: false, error: m["code.view.disconnected_answer"]() };
+		}
 		try {
 			const reply = await respondPermission(
 				deviceId,
@@ -1491,9 +1819,8 @@
 				request.elicitationId,
 				action === "accept" ? (scope === "always" ? "always" : "once") : "reject",
 				request.childSessionId,
-				// A relay card's ticket binds the answer to the card as shown (ADR 0121); other
-				// cards pass nothing extra.
-				...relayTicketArg(request.toolApproval?.args?.relay)
+				// What binds the answer to the card as shown (ADR 0121).
+				...shownArgs(request)
 			);
 			permissionsKey += 1;
 			if (reply?.alreadyResolved) return { ok: true, note: m["code.view.already_answered"]() };
@@ -1530,14 +1857,19 @@
 							return (Array.isArray(value) ? value : [value]).map(String);
 						})
 				: undefined;
-			await respondQuestion(
+			const { shown } = askQuestion.request;
+			const reply = await respondQuestion(
 				deviceId,
 				agentId,
 				requestId,
 				action === "accept" ? "accept" : "decline",
 				answers,
-				askQuestion.request.childSessionId
+				askQuestion.request.childSessionId,
+				...(shown ? [shown] : [])
 			);
+			if (reply?.alreadyResolved) {
+				return { ok: false, error: m["code.view.already_answered"]() };
+			}
 			return { ok: true };
 		} catch (err) {
 			return {
@@ -1626,7 +1958,9 @@
 	<div
 		class="pointer-events-auto flex flex-col gap-0.5 px-4 pt-3 pb-2 {headerHasLines
 			? ''
-			: 'max-md:py-0'}"
+			: embedded
+				? ''
+				: 'max-md:py-0'}"
 		data-testid="agent-header-block"
 	>
 		{#if agent?.parentId}
@@ -1661,11 +1995,13 @@
 			</a>
 		{/if}
 		<AgentHeaderRow
-			name={workspaceName}
+			name={embedded ? workspaceName : codeNav.agentTitle}
+			folder={embedded ? undefined : workspaceName}
 			path={workspace?.path}
 			turnState={agent ? shownState : null}
 			stateLabel={STATE_LABELS[shownState]()}
 			engine={agent?.provider}
+			{embedded}
 			items={paneItems}
 			onselect={selectPane}
 			onopenpanels={refreshChangesCount}
@@ -1679,8 +2015,8 @@
 			</span>
 		{/if}
 		{#if backgroundRunning}
-			<!-- The parent is settled (its pill reads idle/done) while a
-			     background subagent still works: say so here, with the
+			<!-- The session is settled (its pill reads idle/done) while
+			     subagents or commands still work: say so here, with the
 			     daemon's own counts, rather than letting the idle pill imply
 			     nothing is happening. -->
 			<span
@@ -1692,11 +2028,19 @@
 					aria-label={m["code.view.running_label"]()}
 				></span>
 				<span class="truncate">
-					{m["code.view.bg_running"]({ count: backgroundRunningCount })}
-					{#if backgroundWaitingCount > 0}
+					{backgroundText}
+					{#if backgroundWaitingCount > 0 && backgroundRunningCount > 0}
 						{m["code.view.bg_waiting"]({ count: backgroundWaitingCount })}
 					{/if}
+					{#if leftRunningCount > 0}
+						{m["code.view.bg_left"]({ count: leftRunningCount })}
+					{/if}
 				</span>
+			</span>
+		{:else if settled && leftRunningCount > 0}
+			<!-- Left running on purpose: said, not shown as work. -->
+			<span class="truncate pl-6 text-xs text-ink-muted" data-testid="background-left">
+				{m["code.view.bg_left"]({ count: leftRunningCount })}
 			</span>
 		{/if}
 		{#if shownState === "running" && liveTurn?.retry}
@@ -1720,8 +2064,8 @@
 		>
 			{m["code.view.offline"]()}
 		</div>
-	{:else if failure}
-		<div class="pointer-events-auto {s.ERROR} mx-4 mb-2">{failure}</div>
+	{:else if failure || streamNotice}
+		<div class="pointer-events-auto {s.ERROR} mx-4 mb-2">{failure ?? streamNotice}</div>
 	{/if}
 	{#if agent?.staleDeny}
 		<!-- An earlier Deny is stuck in this session's stored rules (opencode
@@ -1760,7 +2104,7 @@
 			{showPlaceholder}
 			conversationKey="{deviceId}:{agentId}"
 			conversationId={agentId}
-			fileBaseUrl={attachmentsUrl}
+			fileBaseUrl={attachmentUrl}
 			onanswerElicitation={answerPermission}
 			onScrollNearTop={requestPreviousPage}
 			onretry={revertSupported &&
@@ -1773,7 +2117,8 @@
 			{subagentFor}
 			{subagentCard}
 			presentedCard={presentedOffered && presentedStore ? presentedCard : undefined}
-			{messageActions}
+			messageActions={embedded ? undefined : messageActions}
+			narrowPane={embedded}
 			{messageActionsWhen}
 			bind:this={column}
 		>
@@ -1832,7 +2177,22 @@
 				</div>
 			{/snippet}
 			{#snippet composer()}
-				{#if askQuestion}
+				{#if streamEnded}
+					<p
+						class="pointer-events-auto mb-1 flex items-center gap-2 px-1 text-xs text-ink-muted"
+						data-testid="agent-disconnected"
+					>
+						{m["code.view.disconnected"]()}
+						<button
+							type="button"
+							class="underline underline-offset-2"
+							onclick={() => (streamNonce += 1)}
+						>
+							{m["code.view.reconnect"]()}
+						</button>
+					</p>
+				{/if}
+				{#if askQuestion && !streamEnded}
 					<AskQuestion
 						conversationId={askQuestion.conversationId}
 						request={askQuestion.request}
@@ -1841,6 +2201,7 @@
 				{/if}
 				<QueuedMessages {queued} oncancel={cancelQueued} />
 				<AgentComposer
+					compact={embedded}
 					{deviceId}
 					{agentId}
 					{agent}
@@ -1880,14 +2241,17 @@
 		</ChatMessageColumn>
 
 		<!-- The chat's own artifact panel, for a page or document the agent showed -->
-		<ArtifactPanel
-			registry={presentedRegistry}
-			fileRegistry={presentedFileRegistry}
-			items={[]}
-			fileUrlFor={presentedFileUrl}
-			deleteOlder={presentedDeleteOlder}
-			agentShare={presentedAgentShare}
-		/>
+		{#if !embedded}
+			<ArtifactPanel
+				registry={presentedRegistry}
+				fileRegistry={presentedFileRegistry}
+				items={[]}
+				fileUrlFor={presentedFileUrl}
+				deleteOlder={presentedDeleteOlder}
+				agentShare={presentedAgentShare}
+				agentEdit={presentedEdit}
+			/>
+		{/if}
 
 		{#if sidePane.open && sidePane.view === "tasks"}
 			<SidePane label={m["code.view.tasks"]()} title={m["code.view.tasks"]()}>
@@ -1962,16 +2326,52 @@
 	/>
 {/if}
 
+{#snippet restoreList()}
+	{#if restore}
+		{#if restore.status === "failed" && revertFilesSupported}
+			<p class="mt-3 text-sm text-ink-muted">{m["code.view.files_restored"]()}</p>
+		{/if}
+		<p
+			id="code-restore-files"
+			class="mt-3 text-sm {restore.status === 'failed' ? 'text-danger' : 'text-ink-muted'}"
+			aria-live="polite"
+		>
+			{#if restore.status === "loading"}
+				{m["code.view.restore_loading"]()}
+			{:else if restore.status === "failed"}
+				{restore.error}
+			{:else if restore.files.length === 0}
+				{m["code.view.restore_none"]()}
+			{:else}
+				{m["code.view.restore_list"]()}
+			{/if}
+		</p>
+		{#if restore.status === "ready" && restore.files.length > 0}
+			<ul
+				aria-labelledby="code-restore-files"
+				class="mt-2 scrollbar-custom max-h-48 overflow-y-auto rounded-lg border border-line px-3 py-2 font-mono text-xs break-all text-ink"
+			>
+				{#each restore.files as file (file)}
+					<li class="py-0.5">{file}</li>
+				{/each}
+			</ul>
+		{/if}
+	{/if}
+{/snippet}
+
 {#if rollback}
 	<CodeConfirmDialog
 		title={m["code.view.retry_title"]()}
 		target={rollback.text.length > 80 ? `${rollback.text.slice(0, 80)}…` : rollback.text}
-		message={m["code.view.retry_message"]({ files: rollback.files })}
+		message={m["code.view.retry_message"]({ files: rollback.files }).trim()}
 		confirmLabel={m["code.view.retry_confirm"]()}
 		busyLabel={m["code.view.rolling_back"]()}
+		confirmDisabled={restore?.status === "loading"}
 		onconfirm={confirmRollback}
 		onclose={() => (rollback = null)}
-	/>
+	>
+		{@render restoreList()}
+	</CodeConfirmDialog>
 {/if}
 
 {#if undoTarget}
@@ -1980,12 +2380,15 @@
 	<CodeConfirmDialog
 		title={m["code.view.undo_title"]()}
 		target={undoTarget.text.length > 80 ? `${undoTarget.text.slice(0, 80)}…` : undoTarget.text}
-		message={m["code.view.undo_message"]({ files: undoTarget.files })}
+		message={m["code.view.undo_message"]({ files: undoTarget.files }).trim()}
 		confirmLabel={m["code.view.undo_confirm"]()}
 		busyLabel={m["code.view.rolling_back"]()}
+		confirmDisabled={restore?.status === "loading"}
 		onconfirm={confirmUndo}
 		onclose={() => (undoTarget = null)}
-	/>
+	>
+		{@render restoreList()}
+	</CodeConfirmDialog>
 {/if}
 
 {#if newAgentDialogOpen && workspace}
@@ -2000,7 +2403,15 @@
 		oncreated={(created) => {
 			const createdInto = workspace;
 			newAgentDialogOpen = false;
-			if (createdInto) {
+			if (createdInto && embedded) {
+				// Beside a chat the new session is followed here; the page address stays.
+				sidePane.openAgentSession({
+					deviceId,
+					workspaceId: createdInto.id,
+					sessionId: created.id,
+					title: created.title,
+				});
+			} else if (createdInto) {
 				void goto(`${base}/code?device=${deviceId}&ws=${createdInto.id}&agent=${created.id}`, {
 					reset: false,
 				});

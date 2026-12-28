@@ -4,20 +4,23 @@
  * Docker). The path a user takes: Create cloud environment beside Pair, the progress card, the
  * machine appearing as a row once galopin has connected (a `FakeMachine` on the machine link with
  * the access token Cerea would have handed the container), then Stop, Start, Rename, the idle
- * stop, the limit of three, Delete behind its inline confirmation, and the sign-in notice.
+ * stop, the limit of three (said when pressed), Delete behind its inline confirmation, and the sign-in notice.
  */
 import type { Page } from "playwright/test";
-import { test, expect, E2E_APP_BASE } from "./fixtures";
+import { test, expect, E2E_APP_BASE, openComputers } from "./fixtures";
 import { seedUser } from "./machineHarness";
 import type { FakeMachine } from "./fake-machine";
 import { SUB, connectEnvironment, control, managerState, seedGrant } from "./cloudHarness";
 
+/** In the sidebar: the Computers page beside it shows the same states and menu. */
+const sidebar = (page: Page) => page.locator("nav.app-sidebar");
+
 async function openPanel(page: Page) {
 	await page.goto(`${E2E_APP_BASE}/code`);
-	await page.getByRole("button", { name: "Agents", exact: true }).click();
+	await openComputers(page);
 }
 
-const createButton = (page: Page) => page.getByTestId("cloud-create").first();
+const createButton = (page: Page) => sidebar(page).getByTestId("cloud-create").first();
 
 test.beforeEach(async () => {
 	await control("reset");
@@ -41,7 +44,7 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 
 		// creating: the card walks creating -> starting
 		await createButton(page).click();
-		const card = page.getByTestId("cloud-card");
+		const card = sidebar(page).getByTestId("cloud-card");
 		await expect(card).toBeVisible();
 		await expect(card.getByTestId("cloud-progress")).toHaveAttribute(
 			"data-step",
@@ -61,16 +64,21 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 		// galopin connects: pairing, then ready once the container that carried the code is replaced
 		fakes.push(await connectEnvironment(db, userId, firstId));
 		await expect(
-			page.getByTestId("device-row").filter({ hasText: "Cloud environment" })
+			sidebar(page).getByTestId("device-row").filter({ hasText: "Cloud environment" })
 		).toBeVisible({
 			timeout: 20_000,
 		});
-		await expect(page.getByTestId("cloud-card")).toHaveCount(0);
-		await expect(page.getByTestId("cloud-progress")).toHaveAttribute("data-step", "pairing");
+		await expect(sidebar(page).getByTestId("cloud-card")).toHaveCount(0);
+		await expect(sidebar(page).getByTestId("cloud-progress")).toHaveAttribute(
+			"data-step",
+			"pairing"
+		);
 		await control("settle", { owner: userId.toHexString(), id: firstId });
-		await expect(page.getByTestId("cloud-state")).toHaveText("Running", { timeout: 20_000 });
-		await expect(page.getByTestId("cloud-badge")).toBeVisible();
-		await expect(page.getByTestId("cloud-disk")).toHaveText("Disk 120 MB of 10 GB");
+		await expect(sidebar(page).getByTestId("cloud-state")).toHaveText("Running", {
+			timeout: 20_000,
+		});
+		await expect(sidebar(page).getByTestId("cloud-badge")).toBeVisible();
+		await expect(sidebar(page).getByTestId("cloud-disk")).toHaveText("Disk 120 MB of 10 GB");
 		const row = await db
 			.collection("codeDevices")
 			.findOne({ userId, cloudEnvironmentId: first._id });
@@ -78,13 +86,15 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 		await expect(page.getByRole("button", { name: "Confirm this computer" })).toHaveCount(0);
 
 		// the menu: Stop / Rename / Delete, and no plain Remove
-		await page.getByRole("button", { name: "Computer settings" }).click();
+		await sidebar(page).getByRole("button", { name: "Computer settings" }).click();
 		await expect(page.getByRole("menuitem", { name: "Stop" })).toBeVisible();
 		await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveCount(0);
 		await page.getByRole("menuitem", { name: "Rename" }).click();
 		await page.getByLabel("Name of this cloud environment").fill("Research box");
 		await page.getByRole("button", { name: "Save" }).click();
-		await expect(page.getByTestId("device-row").filter({ hasText: "Research box" })).toBeVisible({
+		await expect(
+			sidebar(page).getByTestId("device-row").filter({ hasText: "Research box" })
+		).toBeVisible({
 			timeout: 15_000,
 		});
 		expect((await db.collection("cloudEnvironments").findOne({ _id: first._id }))?.name).toBe(
@@ -92,31 +102,40 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 		);
 
 		// stop, then start
-		await page.getByRole("button", { name: "Computer settings" }).click();
+		await sidebar(page).getByRole("button", { name: "Computer settings" }).click();
 		await page.getByRole("menuitem", { name: "Stop" }).click();
-		await expect(page.getByTestId("cloud-state")).toHaveText("Stopped", { timeout: 15_000 });
+		await expect(sidebar(page).getByTestId("cloud-state")).toHaveText("Stopped", {
+			timeout: 15_000,
+		});
 		expect((await managerState()).machines[0].state).toBe("stopped");
-		await page.getByRole("button", { name: "Computer settings" }).click();
+		await sidebar(page).getByRole("button", { name: "Computer settings" }).click();
 		await page.getByRole("menuitem", { name: "Start" }).click();
-		await expect(page.getByTestId("cloud-state")).not.toHaveText("Stopped", { timeout: 15_000 });
+		await expect(sidebar(page).getByTestId("cloud-state")).not.toHaveText("Stopped", {
+			timeout: 15_000,
+		});
 		expect((await managerState()).machines[0].state).toBe("running");
 
 		// the idle timer stops it behind Cerea's back: the row says so
 		await control("idle", { owner: userId.toHexString(), id: firstId });
-		await expect(page.getByTestId("cloud-state")).toHaveText("Stopped after 60 minutes idle", {
-			timeout: 20_000,
-		});
+		await expect(sidebar(page).getByTestId("cloud-state")).toHaveText(
+			"Stopped after 60 minutes idle",
+			{
+				timeout: 20_000,
+			}
+		);
 
-		// two more: at the limit the button is disabled and says why
+		// two more: at the limit, pressing the button says so for a few seconds
 		await createButton(page).click();
-		await expect(page.getByTestId("cloud-card")).toBeVisible();
-		await expect(page.getByTestId("cloud-card")).toHaveCount(1);
+		await expect(sidebar(page).getByTestId("cloud-card")).toBeVisible();
+		await expect(sidebar(page).getByTestId("cloud-card")).toHaveCount(1);
 		await expect(createButton(page)).toBeEnabled({ timeout: 20_000 });
 		await createButton(page).click();
-		await expect(createButton(page)).toBeDisabled();
-		await expect(page.getByTestId("cloud-limit")).toHaveText(/You have 3 of 3 cloud environments/, {
-			timeout: 20_000,
-		});
+		await expect(createButton(page)).toHaveText("Cloud", { timeout: 20_000 }); // done creating
+		const limit = page.getByText(/You have 3 of 3 cloud environments/);
+		await expect(limit).toHaveCount(0);
+		await createButton(page).click();
+		await expect(limit).toBeVisible();
+		await expect(limit).toHaveCount(0, { timeout: 10_000 }); // and it goes away by itself
 		expect(await db.collection("cloudEnvironments").countDocuments({ userId })).toBe(3);
 		expect((await managerState()).machines).toHaveLength(3);
 		const names = (
@@ -125,12 +144,14 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 		expect(names).toEqual(["Research box", "Cloud environment 2", "Cloud environment 3"]);
 
 		// the limit is the server's too: a create that skips the button is refused
-		const refused = await page.request.post(`${E2E_APP_BASE}/api/v2/code/cloud`, { data: {} });
+		const refused = await page.request.post(`${E2E_APP_BASE}/api/v3/cloud-environments`, {
+			data: {},
+		});
 		expect(refused.status()).toBe(409);
-		expect((await refused.json()).error.code).toBe("limit");
+		expect((await refused.json()).code).toBe("limit_reached");
 
 		// creating: Stop and Delete are greyed out with the reason, and the server refuses them too
-		const cards = page.getByTestId("cloud-card");
+		const cards = sidebar(page).getByTestId("cloud-card");
 		await expect(cards).toHaveCount(2);
 		for (const name of ["Stop", "Delete cloud environment"]) {
 			const b = cards.first().getByRole("button", { name });
@@ -142,13 +163,17 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 			.find({ userId, name: { $ne: "Research box" } })
 			.toArray();
 		for (const c of creating) {
-			const base = `${E2E_APP_BASE}/api/v2/code/cloud/${c._id.toHexString()}`;
+			const environmentId = c._id.toHexString();
+			const api = `${E2E_APP_BASE}/api/v3/cloud-environments`;
 			for (const res of [
-				await page.request.post(`${base}/stop`),
-				await page.request.delete(base),
+				await page.request.post(`${api}/stop`, { data: { environmentId } }),
+				await page.request.delete(`${api}?environmentId=${environmentId}`),
 			]) {
 				expect(res.status()).toBe(409);
-				expect((await res.json()).error.code).toBe("environment_busy");
+				expect(await res.json()).toMatchObject({
+					code: "conflict",
+					details: { reason: "environment_busy" },
+				});
 			}
 		}
 		expect(await db.collection("cloudEnvironments").countDocuments({ userId })).toBe(3);
@@ -179,14 +204,44 @@ test("create, pair, stop, start, rename, idle stop, limit and delete", async ({
 			.getByTestId("cloud-delete-confirm")
 			.getByRole("button", { name: "Delete", exact: true })
 			.click();
-		await expect(createButton(page)).toBeEnabled({ timeout: 20_000 });
+		await expect(cards).toHaveCount(1, { timeout: 20_000 });
 		expect(await db.collection("cloudEnvironments").countDocuments({ userId })).toBe(2);
 		expect((await managerState()).machines).toHaveLength(2);
 		// the first environment, with its machine row, is untouched
-		await expect(page.getByTestId("device-row").filter({ hasText: "Research box" })).toBeVisible();
+		await expect(
+			sidebar(page).getByTestId("device-row").filter({ hasText: "Research box" })
+		).toBeVisible();
 	} finally {
 		for (const f of fakes) f.close();
 	}
+});
+
+test("a new environment is one card that says it is being created, never a stopped one", async ({
+	page,
+	db,
+	session,
+}) => {
+	const userId = await seedUser(db, session.sessionId, SUB);
+	await seedGrant(db, userId);
+	// longer than the panel's poll (2.5 s), so it reads the environment while the manager makes it
+	await control("delay", { ms: 8_000 });
+	await openPanel(page);
+	await expect(createButton(page)).toBeEnabled({ timeout: 20_000 });
+	await createButton(page).click();
+	const card = sidebar(page).getByTestId("cloud-card");
+	// the server's own row has taken over from the placeholder (which has no buttons)
+	await expect(card.getByRole("button", { name: "Stop", exact: true })).toBeVisible({
+		timeout: 7_000,
+	});
+	expect((await managerState()).machines[0].state).toBe("stopped"); // the create is still waiting
+	await expect(card).toHaveCount(1);
+	await expect(card.getByTestId("cloud-progress")).toHaveAttribute("data-step", "creating");
+	await expect(card.getByRole("button", { name: "Delete cloud environment" })).toBeDisabled();
+	await expect(sidebar(page).getByTestId("cloud-state")).toHaveCount(0);
+	await expect(card.getByTestId("cloud-progress")).toHaveAttribute("data-step", "starting", {
+		timeout: 15_000,
+	});
+	await expect(card).toHaveCount(1);
 });
 
 test("deleting a machine row's environment removes the machine and keeps the other environment working", async ({
@@ -209,7 +264,7 @@ test("deleting a machine row's environment removes the machine and keeps the oth
 				})
 				.toBe(i + 1);
 			await expect(
-				page.getByTestId("cloud-card").last().getByTestId("cloud-progress")
+				sidebar(page).getByTestId("cloud-card").last().getByTestId("cloud-progress")
 			).toHaveAttribute("data-step", "starting", { timeout: 20_000 });
 			const env = (
 				await db.collection("cloudEnvironments").find({ userId }).sort({ createdAt: 1 }).toArray()
@@ -218,21 +273,23 @@ test("deleting a machine row's environment removes the machine and keeps the oth
 			fakes.push(await connectEnvironment(db, userId, ids[i]));
 			await control("settle", { owner: userId.toHexString(), id: ids[i] });
 		}
-		await expect(page.getByTestId("device-row")).toHaveCount(2, { timeout: 30_000 });
-		await expect(page.getByTestId("cloud-state")).toHaveText(["Running", "Running"], {
+		await expect(sidebar(page).getByTestId("device-row")).toHaveCount(2, { timeout: 30_000 });
+		await expect(sidebar(page).getByTestId("cloud-state")).toHaveText(["Running", "Running"], {
 			timeout: 30_000,
 		});
 
 		// delete the first one ("Cloud environment", not "Cloud environment 2") from its row's menu
-		const rowOfFirst = page.getByTestId("device-row").filter({ hasNotText: "Cloud environment 2" });
+		const rowOfFirst = sidebar(page)
+			.getByTestId("device-row")
+			.filter({ hasNotText: "Cloud environment 2" });
 		await rowOfFirst.getByRole("button", { name: "Computer settings" }).click();
 		await page.getByRole("menuitem", { name: "Delete cloud environment" }).click();
 		await page
 			.getByTestId("cloud-delete-confirm")
 			.getByRole("button", { name: "Delete", exact: true })
 			.click();
-		await expect(page.getByTestId("device-row")).toHaveCount(1, { timeout: 20_000 });
-		await expect(page.getByTestId("device-row")).toContainText("Cloud environment 2");
+		await expect(sidebar(page).getByTestId("device-row")).toHaveCount(1, { timeout: 20_000 });
+		await expect(sidebar(page).getByTestId("device-row")).toContainText("Cloud environment 2");
 		const gone = await db
 			.collection("codeDevices")
 			.findOne({ userId, cloudEnvironmentId: { $exists: true }, status: "revoked" });
@@ -242,7 +299,7 @@ test("deleting a machine row's environment removes the machine and keeps the oth
 		expect(await db.collection("cloudEnvironments").countDocuments({ userId })).toBe(1);
 		expect((await managerState()).machines.map((m) => m.id)).toHaveLength(1);
 		// the survivor is still online and still paired: its link was never closed
-		await expect(page.getByTestId("cloud-state")).toHaveText("Running");
+		await expect(sidebar(page).getByTestId("cloud-state")).toHaveText("Running");
 		expect(fakes[1].ws.readyState).toBe(fakes[1].ws.OPEN);
 		// and the deleted one's link was closed by Cerea (4403: the environment was deleted)
 		await expect.poll(() => fakes[0].ws.readyState, { timeout: 10_000 }).not.toBe(fakes[0].ws.OPEN);
@@ -258,16 +315,18 @@ test("a user whose background sign-in is gone is told to sign in again, with the
 }) => {
 	await seedUser(db, session.sessionId, SUB); // no grant
 	await openPanel(page);
+	await expect(createButton(page)).toBeEnabled();
+	await expect(page.getByTestId("cloud-sign-in-again")).toHaveCount(0); // only when they try
+	await createButton(page).click();
 	await expect(page.getByText("Sign in to Cerea again to use cloud environments")).toBeVisible();
 	await expect(page.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
 		"href",
 		/login\?reauth=1/
 	);
-	await expect(createButton(page)).toBeDisabled();
 	// the server refuses a create too, with its own code (never a raw error in the panel)
-	const r = await page.request.post(`${E2E_APP_BASE}/api/v2/code/cloud`, { data: {} });
+	const r = await page.request.post(`${E2E_APP_BASE}/api/v3/cloud-environments`, { data: {} });
 	expect(r.status()).toBe(409);
-	expect((await r.json()).error.code).toBe("sign_in_again");
+	expect((await r.json()).details.reason).toBe("sign_in_again");
 });
 
 test("one user cannot see or act on another user's environment", async ({ page, db, session }) => {
@@ -295,12 +354,15 @@ test("one user cannot see or act on another user's environment", async ({ page, 
 	await openPanel(page);
 	await expect(createButton(page)).toBeEnabled();
 	await expect(page.getByText("Not yours")).toHaveCount(0);
-	const base = `${E2E_APP_BASE}/api/v2/code/cloud/${id}`;
-	expect((await page.request.get(base)).status()).toBe(404);
-	expect((await page.request.patch(base, { data: { name: "mine now" } })).status()).toBe(404);
-	expect((await page.request.post(`${base}/stop`)).status()).toBe(404);
-	expect((await page.request.post(`${base}/start`)).status()).toBe(404);
-	expect((await page.request.delete(base)).status()).toBe(404);
+	const api = `${E2E_APP_BASE}/api/v3/cloud-environments`;
+	const data = { environmentId: id };
+	expect((await (await page.request.get(api)).json()).environments).toEqual([]);
+	expect((await page.request.patch(api, { data: { ...data, name: "mine now" } })).status()).toBe(
+		404
+	);
+	expect((await page.request.post(`${api}/stop`, { data })).status()).toBe(404);
+	expect((await page.request.post(`${api}/start`, { data })).status()).toBe(404);
+	expect((await page.request.delete(`${api}?environmentId=${id}`)).status()).toBe(404);
 	expect((await db.collection("cloudEnvironments").findOne({ _id: env.insertedId }))?.name).toBe(
 		"Not yours"
 	);

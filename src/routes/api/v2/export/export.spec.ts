@@ -1,14 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-const state = vi.hoisted(() => ({ added: [] as Array<{ name: string; text: string }> }));
+const state = vi.hoisted(() => ({
+	added: [] as Array<{ name: string; text: string }>,
+	failTranscripts: false,
+}));
 
 vi.mock("yazl", () => ({
 	default: {
 		ZipFile: class {
-			outputStream = {};
+			outputStream = { once() {} };
 			addBuffer(buf: Buffer, name: string) {
 				state.added.push({ name, text: buf.toString() });
+			}
+			addReadStream(stream: AsyncIterable<Buffer>, name: string) {
+				void (async () => {
+					const chunks: Buffer[] = [];
+					for await (const chunk of stream) chunks.push(chunk);
+					state.added.push({ name, text: Buffer.concat(chunks).toString() });
+				})();
 			}
 			end() {}
 		},
@@ -26,6 +36,7 @@ const CONVERSATION = {
 			id: "m1",
 			from: "assistant",
 			content: "Hello Mario",
+			timezone: "Europe/Rome",
 			updates: [{ type: "stream", token: "Hello" }],
 			files: [
 				{
@@ -51,8 +62,26 @@ const CONVERSATION = {
 
 vi.mock("#lib/server/database.ts", () => ({
 	collections: {
+		users: { findOne: async () => null },
 		messageEvents: { countDocuments: async () => 0, insertOne: async () => ({}) },
-		conversations: { find: () => ({ toArray: async () => [CONVERSATION] }) },
+		conversations: {
+			find: () => ({
+				toArray: async () => [CONVERSATION],
+				project: () => ({ toArray: async () => [{ _id: CONVERSATION._id }] }),
+			}),
+		},
+		subAgentTranscripts: {
+			find: (filter: { conversationId: { $in: ObjectId[] } }) => ({
+				project: () => ({
+					batchSize: () =>
+						(async function* () {
+							if (!filter.conversationId.$in.some((id) => id.equals(CONVERSATION._id))) return;
+							yield { uuid: "call-1", title: "Sky", entries: [{ kind: "asked", text: "why" }] };
+							if (state.failTranscripts) throw new Error("cursor lost");
+						})(),
+				}),
+			}),
+		},
 		backgroundTasks: {
 			find: () => ({
 				toArray: async () => [
@@ -76,6 +105,7 @@ describe("data export", () => {
 		expect(text).not.toContain("Mario Rossi");
 		expect(text).not.toContain("<PERSON_1>");
 		expect(text).not.toContain('"values"');
+		expect(text).not.toContain("Europe/Rome");
 		// A withheld file is listed by name and reason, with no bytes in the zip.
 		expect(text).toContain("secret.pdf");
 		expect(text).toContain("withheld by privacy rule 'no-health' (pipeline 'strict')");
@@ -84,5 +114,32 @@ describe("data export", () => {
 		const tasks = state.added.find((f) => f.name === "background-tasks.json")?.text ?? "";
 		expect(tasks).toContain('"Sky"');
 		expect(tasks).not.toContain("userId");
+	});
+
+	it("includes the sub-agent transcripts of the user's own chats", async () => {
+		state.added.length = 0;
+		const { GET } = await import("./+server");
+		await GET({ locals: { user: { _id: new ObjectId() }, isAdmin: true } } as never);
+		await vi.waitFor(() =>
+			expect(state.added.some((f) => f.name === "sub-agents.json")).toBe(true)
+		);
+		const file = state.added.find((f) => f.name === "sub-agents.json");
+		expect(JSON.parse(file?.text ?? "null")).toEqual([
+			{ uuid: "call-1", title: "Sky", entries: [{ kind: "asked", text: "why" }] },
+		]);
+	});
+
+	it("says so in the file when the transcripts cannot all be read", async () => {
+		state.added.length = 0;
+		state.failTranscripts = true;
+		const { GET } = await import("./+server");
+		await GET({ locals: { user: { _id: new ObjectId() }, isAdmin: true } } as never);
+		await vi.waitFor(() =>
+			expect(state.added.some((f) => f.name === "sub-agents.json")).toBe(true)
+		);
+		const list = JSON.parse(state.added.find((f) => f.name === "sub-agents.json")?.text ?? "");
+		expect(list).toHaveLength(2);
+		expect(list[1].note).toContain("incomplete");
+		state.failTranscripts = false;
 	});
 });

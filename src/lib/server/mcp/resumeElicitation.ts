@@ -1,3 +1,4 @@
+import { userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import { codeAgentsAccessFor } from "#lib/server/codeEnabled.ts";
 import { randomUUID } from "node:crypto";
 import type { ObjectId } from "mongodb";
@@ -23,8 +24,10 @@ import {
 	parseImageArgs,
 } from "#lib/server/imageGeneration.ts";
 import { ASK_USER_QUESTION_TOOL_NAME, answerToToolResult } from "#lib/server/askUserQuestion.ts";
+import { requestedAddress } from "#lib/utils/webAddress.ts";
 import {
 	WEB_FETCH_TOOL_NAME,
+	fetchedPictureUpdate,
 	performFetch,
 } from "#lib/server/textGeneration/builtinTools/webFetchTool.ts";
 import {
@@ -43,10 +46,8 @@ import {
 	noteOpenAsk,
 } from "#lib/server/textGeneration/builtinTools/subAgentApprovals.ts";
 import { collections } from "#lib/server/database.ts";
-import {
-	resolveFileReferences,
-	withFileRefNotes,
-} from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { withFileRefNotes } from "#lib/server/textGeneration/mcp/fileReferences.ts";
+import { prepareSharedFolderCall, recordSharedFolderCall } from "./sharedFolderFiles";
 import { GENERATE_IMAGE_TOOL_NAME } from "#lib/server/textGeneration/builtinTools/generateImageTool.ts";
 import {
 	AGENT_ACTING_TOOLS,
@@ -54,8 +55,11 @@ import {
 } from "#lib/server/textGeneration/builtinTools/agentSessionTools.ts";
 import {
 	SCHEDULE_TOOL_NAME,
-	createScheduleFromApproval,
+	createScheduleFromChat,
 } from "#lib/server/textGeneration/builtinTools/scheduleTool.ts";
+import type { PictureOwner } from "#lib/server/textGeneration/builtinTools/fetchedPicture.ts";
+import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 /** One queued (or originally parked) tool-approval call, ready to run or to be denied. */
 type ApprovableCall = Pick<QueuedApprovalCall, "tool" | "args" | "mcp">;
@@ -82,14 +86,25 @@ const NON_MCP_GATED_TOOLS: Record<
 	(
 		url: string,
 		args: Record<string, unknown>,
-		token?: string
-	) => Promise<{ result: FetchOutcome; finalUrl?: string }>
+		token?: string,
+		/** The chat the call belongs to, where a fetched picture is kept. */
+		owner?: PictureOwner
+	) => Promise<{ result: FetchOutcome; finalUrl?: string; file?: PersistedDeliverableRef }>
 > = {
 	// The token is the approving person's, from their own POST. Where a resume
 	// runs without a request (the sweeper) there is none, and a document fetch
 	// says to approve it again from the conversation rather than returning bytes.
-	[WEB_FETCH_TOOL_NAME]: (url, args, token) =>
-		performFetch(url, { offset: args.offset as number, token, render: args.render === true }),
+	[WEB_FETCH_TOOL_NAME]: (url, args, token, owner) =>
+		performFetch(url, {
+			offset: args.offset as number,
+			token,
+			owner,
+			// Kept like any page read in the chat, so that its pictures do not ask again.
+			...(owner?.conversationId
+				? { persist: { conversationId: owner.conversationId, userId: owner.userId } }
+				: {}),
+			render: args.render === true,
+		}),
 	[WEB_FETCH_STRUCTURED_TOOL_NAME]: (url) => performAccessibilitySnapshot(url),
 };
 
@@ -124,9 +139,10 @@ async function generateApprovedImages(
 		};
 	}
 	const settings = owner.userId
-		? await collections.settings
-				.findOne({ userId: owner.userId }, { projection: { billingOrganization: 1 } })
-				.catch(() => null)
+		? await findSettings(
+				{ userId: owner.userId },
+				{ projection: { billingOrganization: 1 } }
+			).catch(() => null)
 		: null;
 	const result = await generateImages({
 		token,
@@ -260,13 +276,15 @@ async function runApprovedCall(
 		};
 	}
 	if (!call.mcp && call.tool === SCHEDULE_TOOL_NAME) {
-		// The person's click on the schedule card is the only thing that makes one.
+		// The person's click on the schedule card: the call runs here.
 		const made = owner
-			? await createScheduleFromApproval({
+			? await createScheduleFromChat({
+					confirmed: true,
 					args: call.args,
 					conversationId: owner.conversationId,
 					userId: owner.userId,
 					token,
+					sessionId: owner.sessionId,
 				}).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }))
 			: { error: "There is no conversation to schedule from." };
 		return "error" in made
@@ -290,7 +308,8 @@ async function runApprovedCall(
 				};
 	}
 	if (!call.mcp) {
-		const url = typeof call.args.url === "string" ? call.args.url : "";
+		const url =
+			requestedAddress(call.args.url) ?? (typeof call.args.url === "string" ? call.args.url : "");
 		const runner = NON_MCP_GATED_TOOLS[call.tool];
 		if (!runner) {
 			return {
@@ -300,7 +319,8 @@ async function runApprovedCall(
 				message: `Unknown tool: ${call.tool}`,
 			};
 		}
-		const { result } = await runner(url, call.args, token);
+		const { result, file } = await runner(url, call.args, token, owner);
+		if (file) sideUpdates?.push(fetchedPictureUpdate(file));
 		return "error" in result
 			? {
 					type: MessageUpdateType.Tool,
@@ -334,7 +354,9 @@ async function runApprovedCall(
 	}
 
 	// The call kept its `{"$file": ...}` references (the card showed them); the content is read now.
-	const fileRefs = await resolveFileReferences(
+	const fileRefs = await prepareSharedFolderCall(
+		server,
+		mcp.toolName,
 		call.args,
 		owner?.conversationId
 			? { conversationId: owner.conversationId, messageId: owner.messageId }
@@ -354,6 +376,9 @@ async function runApprovedCall(
 			signal,
 			timeoutMs: getMcpToolTimeoutMs(),
 		});
+		if (!raw.isError && !raw.inputRequired) {
+			await recordSharedFolderCall(server, raw.meta, owner?.conversationId);
+		}
 		// Files the tool returned are stored and leave the result as notes (see resultFiles.ts).
 		const saved = raw.inputRequired
 			? undefined
@@ -455,6 +480,7 @@ export async function resumeParkedToolCall({
 	signal,
 	token,
 	viaServer = false,
+	sessionId,
 }: {
 	conversationId: ObjectId;
 	elicitationId: string;
@@ -465,6 +491,8 @@ export async function resumeParkedToolCall({
 	 * and a browser's resume request for one is ignored rather than running it twice.
 	 */
 	viaServer?: boolean;
+	/** The session that answered, when it is an app's: it replaces the one the ask was made in. */
+	sessionId?: string;
 	extraServers?: McpServerConfig[];
 	signal?: AbortSignal;
 	/** The approving person's token, from the request this resume runs inside. Absent for a sweeper. */
@@ -575,7 +603,7 @@ export async function resumeParkedToolCall({
 								userId: pending.userId,
 								messageId: pending.messageId,
 								imageBudget,
-								sessionId: pending.sessionId,
+								sessionId: sessionId ?? pending.sessionId,
 							},
 							side
 						)
@@ -590,6 +618,8 @@ export async function resumeParkedToolCall({
 
 		let queue: PendingToolApprovalCall["queue"] = pending.queue;
 		while (queue.length > 0) {
+			// Stopped while a call ran: the rest neither runs nor asks.
+			if (signal?.aborted) break;
 			const [next, ...rest] = queue;
 			if (next.subAgent && grantedNow.has(next.tool)) {
 				// A helper's call the click just covered: it runs when its run carries on.
@@ -611,7 +641,7 @@ export async function resumeParkedToolCall({
 							userId: pending.userId,
 							messageId: pending.messageId,
 							imageBudget,
-							sessionId: pending.sessionId,
+							sessionId: sessionId ?? pending.sessionId,
 						},
 						queuedSide
 					),
@@ -636,7 +666,7 @@ export async function resumeParkedToolCall({
 				queue: rest,
 				...(next.subAgent ? { subAgent: next.subAgent } : {}),
 				userId: pending.userId,
-				sessionId: pending.sessionId,
+				sessionId: sessionId ?? pending.sessionId,
 			});
 			if (opened.opened) {
 				if (next.subAgent && opened.elicitationId) {
@@ -661,7 +691,7 @@ export async function resumeParkedToolCall({
 	const server = (await serversForResume(extraServers)).find((s) => s.name === pending.server);
 	if (!server) return { resumed: false, reason: `unknown server ${pending.server}`, updates: [] };
 
-	const fileRefs = await resolveFileReferences(pending.args, {
+	const fileRefs = await prepareSharedFolderCall(server, pending.tool, pending.args, {
 		conversationId,
 		messageId: pending.messageId,
 	});
@@ -681,9 +711,11 @@ export async function resumeParkedToolCall({
 
 	let update: MessageUpdate;
 	let filesUpdate: MessageUpdate | undefined;
-	const ownerUserId = (
+	const ownerKey = (
 		await collections.conversations.findOne({ _id: conversationId }, { projection: { userId: 1 } })
 	)?.userId;
+	// The tools below keep their per-user state by Cerea user id, not by the person key.
+	const ownerUserId = ownerKey ? ((await userIdOfOwner(ownerKey)) ?? undefined) : undefined;
 	try {
 		const raw = await callMcpTool(server, pending.tool, fileRefs.args, {
 			signal,
@@ -693,6 +725,9 @@ export async function resumeParkedToolCall({
 				...(pending.requestState !== undefined ? { requestState: pending.requestState } : {}),
 			},
 		});
+		if (!raw.isError && !raw.inputRequired) {
+			await recordSharedFolderCall(server, raw.meta, conversationId);
+		}
 		// Files the tool returned are stored and leave the result as notes (see resultFiles.ts).
 		const saved = raw.inputRequired
 			? undefined

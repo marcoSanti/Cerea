@@ -47,7 +47,15 @@ export interface FileRefContext {
 
 export type FileRefResult =
 	| { ok: true; args: Record<string, unknown>; resolved: number; notes: string[] }
-	| { ok: false; error: string };
+	/** `reason`: set when the file was found but cannot be sent as asked. */
+	| { ok: false; error: string; reason?: "too_large" | "not_text" };
+
+/** How much one call may carry, when its connector takes more than the usual limits. */
+export interface FileRefLimits {
+	maxBytes: number;
+	/** Counted on what is sent, so base64 is a third more than the files. */
+	maxTotalBytes: number;
+}
 
 type LookupFile = (
 	conversationId: ObjectId,
@@ -57,6 +65,11 @@ type LookupFile = (
 
 const DATA_PREFIX = `${MOUNT_ROOT}/`;
 const OUTPUT_PREFIX = `${OUTPUT_ROOT}/`;
+
+/** True when the value is itself a `{"$file": ...}` reference. */
+export function isFileReference(value: unknown): value is Record<string, unknown> {
+	return isRefObject(value);
+}
 
 function isRefObject(value: unknown): value is Record<string, unknown> {
 	return (
@@ -219,7 +232,11 @@ function describeSent(file: Found): string {
 export async function resolveFileReferences(
 	args: Record<string, unknown>,
 	ctx: FileRefContext | undefined,
-	lookup: LookupFile = findConversationFile
+	lookup: LookupFile = findConversationFile,
+	limits: FileRefLimits = {
+		maxBytes: MAX_FILE_REF_BYTES,
+		maxTotalBytes: MAX_FILE_REF_TOTAL_BYTES,
+	}
 ): Promise<FileRefResult> {
 	const stringified = findStringifiedRef(args);
 	if (stringified) {
@@ -255,10 +272,11 @@ export async function resolveFileReferences(
 			const { file } = picked;
 			const { source } = parsed;
 			const shown = pathOf(source, parsed.name);
-			if (file.bytes.length > MAX_FILE_REF_BYTES) {
+			if (file.bytes.length > limits.maxBytes) {
 				return {
 					ok: false,
-					error: `File reference "${shown}" is ${megabytes(file.bytes.length)}, over the ${megabytes(MAX_FILE_REF_BYTES)} limit for one file. Nothing was sent.`,
+					reason: "too_large",
+					error: `File reference "${shown}" is ${megabytes(file.bytes.length)}, over the ${megabytes(limits.maxBytes)} limit for one file. Nothing was sent.`,
 				};
 			}
 			let content: string;
@@ -266,10 +284,12 @@ export async function resolveFileReferences(
 				content = file.bytes.toString("base64");
 			} else {
 				try {
-					content = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+					// `ignoreBOM` keeps a leading byte-order mark: what is sent is the file's bytes.
+					content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(file.bytes);
 				} catch {
 					return {
 						ok: false,
+						reason: "not_text",
 						error: `File reference "${shown}" is not UTF-8 text. For binary content use {"$file": "${shown}", "encoding": "base64"}.`,
 					};
 				}
@@ -281,10 +301,11 @@ export async function resolveFileReferences(
 			cache.set(key, hit);
 		}
 		total += hit.content.length;
-		if (total > MAX_FILE_REF_TOTAL_BYTES) {
+		if (total > limits.maxTotalBytes) {
 			return {
 				ok: false,
-				error: `The file references of this call add up to more than ${megabytes(MAX_FILE_REF_TOTAL_BYTES)}. Nothing was sent; split the work across several calls.`,
+				reason: "too_large",
+				error: `The file references of this call add up to more than ${megabytes(limits.maxTotalBytes)}. Nothing was sent; split the work across several calls.`,
 			};
 		}
 		contents.set(ref, hit.content);

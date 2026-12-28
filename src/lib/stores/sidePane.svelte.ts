@@ -1,4 +1,5 @@
 import { browser } from "$app/env";
+import type { PdfAttachmentPreview } from "#lib/utils/pdfAttachment.ts";
 
 // Loose absolute bounds for a resized width; the real visual bounds are
 // proportional (each pane keeps at least 20% of the chat/panel split, see
@@ -18,7 +19,17 @@ export type SidePaneView =
 	| "files"
 	| "terminal"
 	| "tasks"
-	| "backgroundTask";
+	| "backgroundTask"
+	| "subAgent"
+	| "agentSession";
+
+/** A coding-agent session followed in the chat's side pane. */
+export interface AgentSessionPaneRef {
+	deviceId: string;
+	workspaceId: string;
+	sessionId: string;
+	title: string;
+}
 
 /**
  * A one-shot rendered view of a single fence or file: no registry entry, no
@@ -58,6 +69,8 @@ export interface FencePreview {
 	/** For "slides": the "approximate rendering" note, and what it is about. */
 	note?: string | null;
 	details?: string[];
+	/** For "pdf": the attachment shown, when it may be edited or has a newer version. */
+	attachment?: PdfAttachmentPreview;
 }
 
 /**
@@ -72,6 +85,11 @@ export interface FencePreview {
  */
 class SidePaneStore {
 	open = $state(false);
+	/**
+	 * How wide the chat is beside the desktop pane, for what floats over it; null without
+	 * such a pane, or with the pane expanded over the chat.
+	 */
+	chatWidth = $state<number | null>(null);
 	view = $state<SidePaneView>("artifact");
 	/** The framed Trackio dashboard, when `view` is "trackio". */
 	trackio = $state<{ url: string; label: string } | null>(null);
@@ -85,6 +103,10 @@ class SidePaneStore {
 	identifier = $state<string | null>(null);
 	/** The background task whose thread shows, when `view` is "backgroundTask" (ADR 0143). */
 	backgroundTaskId = $state<string | null>(null);
+	/** The sub-agent whose transcript shows, when `view` is "subAgent": its call's uuid. */
+	subAgentUuid = $state<string | null>(null);
+	/** The session followed here, when `view` is "agentSession". */
+	agentSession = $state<AgentSessionPaneRef | null>(null);
 	/** 1-based version to display; null follows the latest version (including streaming growth) */
 	version = $state<number | null>(null);
 	tab = $state<"preview" | "code">("preview");
@@ -142,6 +164,35 @@ class SidePaneStore {
 	 */
 	filesLeaveGuard: (() => boolean) | null = null;
 
+	/**
+	 * Set by the artifact panel while an editor of a file on the user's computer holds unsaved
+	 * changes (a file an agent showed: nothing is saved behind the user's back). Showing another
+	 * artifact, another view, or closing the pane asks first (`confirm`) and stays put when it
+	 * answers false; the pane's own auto-open does not ask, it just does not switch away.
+	 * The PDF editor sets it for as long as it edits (`editing`: the pane does not switch away
+	 * by itself even with nothing changed) and says when the document it shows is not the one
+	 * the pane was asked for (`newer`: asking for the same again is then a switch too).
+	 */
+	artifactEditGuard: {
+		dirty: () => boolean;
+		confirm: () => boolean;
+		editing?: boolean;
+		newer?: () => boolean;
+	} | null = null;
+
+	/** Before another version of the open artifact is shown: asks about unsaved changes. */
+	mayLeaveVersion(): boolean {
+		return this.mayLeaveArtifact();
+	}
+
+	/** Whether the pane may leave the artifact open now (see `artifactEditGuard`). */
+	private mayLeaveArtifact(): boolean {
+		// The plain preview too: an attached PDF is edited there.
+		const editable = this.view === "artifact" || this.view === "preview";
+		if (!this.open || !editable || !this.artifactEditGuard) return true;
+		return !this.artifactEditGuard.dirty() || this.artifactEditGuard.confirm();
+	}
+
 	/** Whether the pane may leave the Files view now (see `filesLeaveGuard`). */
 	private mayLeaveFiles(next?: SidePaneView): boolean {
 		if (!this.open || this.view !== "files" || next === "files") return true;
@@ -156,7 +207,7 @@ class SidePaneStore {
 	 * picked from the deliverables list returns to the list. Null for a view
 	 * opened from the chat. Only the phone's full-screen pane uses it.
 	 */
-	returnTo = $state<"library" | null>(null);
+	returnTo = $state<"library" | "agentSession" | null>(null);
 
 	/**
 	 * The view's own step back, set while it shows something it was taken into
@@ -190,6 +241,11 @@ class SidePaneStore {
 			this.viewBack();
 			return;
 		}
+		if (this.returnTo === "agentSession" && this.agentSession) {
+			this.returnTo = null;
+			this.view = "agentSession";
+			return;
+		}
 		if (this.returnTo) {
 			this.openLibrary();
 			return;
@@ -202,11 +258,16 @@ class SidePaneStore {
 		if (!this.open) this.returnTo = null;
 		else if (next === "library") this.returnTo = null;
 		else if (this.view === "library") this.returnTo = "library";
+		// A preview opened from a followed session's transcript goes back to the session.
+		else if (this.view === "agentSession" && next === "preview") this.returnTo = "agentSession";
 		else if (next === "files" || next === "diff" || next === "terminal" || next === "tasks")
 			this.returnTo = null;
 	}
 
 	openArtifact(identifier: string, version: number | null = null) {
+		const same =
+			this.view === "artifact" && this.identifier === identifier && this.version === version;
+		if ((!same || this.artifactEditGuard?.newer?.()) && !this.mayLeaveArtifact()) return;
 		if (this.identifier !== identifier) {
 			this.tab = "preview";
 			this.userPinnedTab = false;
@@ -231,7 +292,18 @@ class SidePaneStore {
 		if (this.autoOpenedKeys.has(key)) return;
 		this.autoOpenedKeys.add(key);
 		if (!allowed) return;
+		if (this.holdsPane()) return;
 		this.openArtifact(identifier, null);
+	}
+
+	/**
+	 * An editor with unsaved changes, a PDF being edited, or a session being followed (the user
+	 * may be typing to it) is never switched away from by the pane itself.
+	 */
+	private holdsPane(): boolean {
+		if (this.open && this.view === "agentSession") return true;
+		const guard = this.artifactEditGuard;
+		return this.open && !!guard && (guard.editing === true || guard.dirty());
 	}
 
 	/**
@@ -239,6 +311,7 @@ class SidePaneStore {
 	 * like an artifact opened from it.
 	 */
 	openBackgroundTask(taskId: string) {
+		if (!this.mayLeaveArtifact()) return;
 		this.noteOpening("backgroundTask");
 		this.view = "backgroundTask";
 		this.backgroundTaskId = taskId;
@@ -246,7 +319,39 @@ class SidePaneStore {
 		this.revealNonce += 1;
 	}
 
+	/** A sub-agent's transcript, opened from its card or from the list; Back returns to the list. */
+	openSubAgent(uuid: string) {
+		if (!this.mayLeaveArtifact()) return;
+		this.noteOpening("subAgent");
+		this.view = "subAgent";
+		this.subAgentUuid = uuid;
+		this.open = true;
+		this.revealNonce += 1;
+	}
+
+	/** Is this session the one followed in the open pane? */
+	showsAgentSession(deviceId: string, sessionId: string): boolean {
+		const shown = this.agentSession;
+		return (
+			this.open &&
+			this.view === "agentSession" &&
+			shown?.deviceId === deviceId &&
+			shown.sessionId === sessionId
+		);
+	}
+
+	/** Follow a coding-agent session beside the chat; Back returns to where it was opened from. */
+	openAgentSession(ref: AgentSessionPaneRef) {
+		if (!this.mayLeaveArtifact()) return;
+		this.noteOpening("agentSession");
+		this.view = "agentSession";
+		this.agentSession = { ...ref };
+		this.open = true;
+		this.revealNonce += 1;
+	}
+
 	openTrackio(url: string, label: string) {
+		if (!this.mayLeaveArtifact()) return;
 		this.noteOpening("trackio");
 		this.view = "trackio";
 		this.trackio = { url, label };
@@ -260,6 +365,7 @@ class SidePaneStore {
 	 * on the same block twice still brings the pane back.
 	 */
 	openPreview(preview: FencePreview) {
+		if (!this.mayLeaveArtifact()) return;
 		this.noteOpening("preview");
 		this.view = "preview";
 		this.preview = preview;
@@ -274,6 +380,7 @@ class SidePaneStore {
 	 * selection of its own.
 	 */
 	openLibrary() {
+		if (!this.mayLeaveArtifact()) return;
 		this.noteOpening("library");
 		this.view = "library";
 		this.open = true;
@@ -286,7 +393,7 @@ class SidePaneStore {
 	 * itself (`getAgentDiff`), so there is no selection to hold.
 	 */
 	openDiff() {
-		if (!this.mayLeaveFiles("diff")) return;
+		if (!this.mayLeaveFiles("diff") || !this.mayLeaveArtifact()) return;
 		this.noteOpening("diff");
 		this.view = "diff";
 		this.open = true;
@@ -295,6 +402,7 @@ class SidePaneStore {
 
 	/** The /code explorer: the workspace's files, read-only (ADR 0090). */
 	openFiles() {
+		if (!this.mayLeaveArtifact()) return;
 		this.noteOpening("files");
 		this.view = "files";
 		this.open = true;
@@ -314,7 +422,7 @@ class SidePaneStore {
 	 * double veto (ADR 0090). Like Files, this is per-workspace state the
 	 * panel itself (CodeTerminals.svelte) owns, not this store. */
 	openTerminal() {
-		if (!this.mayLeaveFiles("terminal")) return;
+		if (!this.mayLeaveFiles("terminal") || !this.mayLeaveArtifact()) return;
 		this.noteOpening("terminal");
 		this.view = "terminal";
 		this.open = true;
@@ -333,7 +441,7 @@ class SidePaneStore {
 	/** The /code Tasks view: the session's current todo list. Like Changes it
 	 * holds no selection; the list is derived from the timeline by the caller. */
 	openTasks() {
-		if (!this.mayLeaveFiles("tasks")) return;
+		if (!this.mayLeaveFiles("tasks") || !this.mayLeaveArtifact()) return;
 		this.noteOpening("tasks");
 		this.view = "tasks";
 		this.open = true;
@@ -397,6 +505,7 @@ class SidePaneStore {
 		const key = `trackio:${url}`;
 		if (this.autoOpenedKeys.has(key)) return;
 		this.autoOpenedKeys.add(key);
+		if (this.holdsPane()) return;
 		this.openTrackio(url, label);
 	}
 
@@ -415,7 +524,7 @@ class SidePaneStore {
 	}
 
 	close() {
-		if (!this.mayLeaveFiles()) return;
+		if (!this.mayLeaveFiles() || !this.mayLeaveArtifact()) return;
 		this.open = false;
 		this.returnTo = null;
 	}
@@ -430,6 +539,8 @@ class SidePaneStore {
 		this.preview = null;
 		this.identifier = null;
 		this.backgroundTaskId = null;
+		this.subAgentUuid = null;
+		this.agentSession = null;
 		this.version = null;
 		this.tab = "preview";
 		this.userPinnedTab = false;
@@ -437,6 +548,8 @@ class SidePaneStore {
 		this.widthPx = null;
 		this.expanded = {};
 		this.autoOpenedKeys.clear();
+		this.artifactEditGuard = null;
+		this.filesLeaveGuard = null;
 	}
 }
 

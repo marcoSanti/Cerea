@@ -1,6 +1,6 @@
 <!--
 	Usage & billing: every enabled `UsageProvider`'s report
-	(`GET /api/v2/usage`), plus the billing-group selector that used to live on
+	(`GET /api/v3/usage`), plus the billing-group selector that used to live on
 	the Application tab (ADR 0061 — a gateway/bill-to concept, so it belongs
 	here now).
 
@@ -18,6 +18,7 @@
 	import { page } from "$app/state";
 	import { invalidateAll } from "$app/navigation";
 	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { apiV3 } from "#lib/utils/apiV3.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import UsageBar from "#lib/components/settings/UsageBar.svelte";
@@ -68,8 +69,8 @@
 
 	async function loadUsage() {
 		try {
-			const report = (await client.usage.get().then(handleResponse)) as UsageReport | null;
-			sections = report?.sections ?? [];
+			const report = await apiV3<UsageReport>("/usage");
+			sections = report.sections;
 			summary = summariseQuota(report);
 		} catch {
 			loadError = m["settings.usage.load_failed"]();
@@ -113,12 +114,12 @@
 		itself is already absent from `settings/+layout.svelte`'s `sections`.
 	-->
 	<div
-		class="rounded-lg border border-line bg-surface px-3 py-6 text-center text-sm text-ink-faint"
+		class="rounded-lg border border-line bg-surface px-4 py-6 text-center text-sm text-ink-faint"
 	>
 		{m["settings.usage.unavailable"]()}
 	</div>
 {:else}
-	<div class="flex w-full flex-col gap-4">
+	<div class="flex w-full max-w-3xl flex-col gap-4">
 		{#if sk.visible}
 			<SkeletonBusy region="usage" label={m["settings.usage.loading"]()}>
 				<SkeletonFormRow count={4} />
@@ -126,14 +127,14 @@
 		{:else if loading}
 			<!-- inside the delay: nothing yet -->
 		{:else if loadError}
-			<div class="rounded-lg border border-line bg-surface px-3 py-3 text-sm text-ink-faint">
+			<div class="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink-faint">
 				{loadError}
 			</div>
 		{:else if sections.length === 0}
 			<p class="text-sm text-ink-faint">{m["settings.usage.none"]()}</p>
 		{:else}
 			{#if summary}
-				<div data-testid="usage-summary" class="rounded-lg border border-line bg-surface px-3 py-3">
+				<div data-testid="usage-summary" class="rounded-lg border border-line bg-surface px-4 py-3">
 					<h2 class="text-sm font-medium text-ink">
 						{m["settings.usage.summary_title"]()}
 					</h2>
@@ -172,7 +173,7 @@
 				</div>
 			{/if}
 			{#each sections as section (section.title)}
-				<div class="rounded-lg border border-line bg-surface px-3">
+				<div class="rounded-lg border border-line bg-surface px-4">
 					<div class="flex items-center justify-between py-3">
 						<h2 class="text-sm font-medium text-ink">
 							{section.title}
@@ -197,7 +198,7 @@
 						</p>
 					{:else}
 						<div class="divide-y divide-line">
-							{#each section.entries as entry (entry.label)}
+							{#each section.entries as entry, i (`${i}:${entry.label}`)}
 								<UsageBar {entry} />
 							{/each}
 						</div>
@@ -210,7 +211,7 @@
 		     one billable group, so a deployment that does not answer shows
 		     nothing rather than an empty control. -->
 		{#if page.data.user && billingOrgs.length > 0}
-			<div class="rounded-lg border border-line bg-surface px-3">
+			<div class="rounded-lg border border-line bg-surface px-4">
 				<div class="flex items-start justify-between gap-3 py-3 max-sm:flex-col">
 					<div>
 						<div class="text-sm font-medium text-ink">

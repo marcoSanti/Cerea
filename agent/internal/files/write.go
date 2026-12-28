@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 )
 
 // MaxWriteBytes is files.write's cap on the decoded content (PROTOCOL.md §9.3).
@@ -73,7 +74,8 @@ func DecodeContent(content, encoding string) ([]byte, error) {
 // the file must not exist yet. The same confinement as reads applies: the
 // path is workspace-relative and resolved through os.Root, a symlink (inside
 // the root or out of it) is never written through, .git is never touched,
-// and a path on the deny list is forbidden. The directory must exist.
+// and a path on the deny list is forbidden, both judged also where the
+// folders lead. The directory must exist.
 func (s *Service) Write(root, rel string, body []byte, baseRevision *string) (Entry, error) {
 	return s.write(root, rel, body, baseRevision, MaxWriteBytes)
 }
@@ -102,13 +104,13 @@ func (s *Service) write(root, rel string, body []byte, baseRevision *string, lim
 	}
 	defer r.Close()
 
-	dirRel, base := path.Dir(rel), path.Base(rel)
-	// Every step below works on the directory's own handle, opened once
-	// through the workspace root: a directory swapped for a symlink after
-	// this point cannot redirect the write elsewhere.
-	dirRoot, err := r.OpenRoot(dirRel)
+	base := path.Base(rel)
+	// Every step below works on the directory's own handle, checked where it
+	// really is: a directory swapped for a symlink after this point cannot
+	// redirect the write elsewhere.
+	dirRoot, _, err := s.openParent(r, rel)
 	if err != nil {
-		return Entry{}, mapFSErr(err)
+		return Entry{}, err
 	}
 	defer dirRoot.Close()
 
@@ -215,6 +217,9 @@ func (s *Service) write(root, rel string, body []byte, baseRevision *string, lim
 // beforePlace runs between the temp file's sync and putting it in place: a seam
 // for tests to land a concurrent change in that window. A no-op in production.
 var beforePlace = func() {}
+
+// ownTemp matches the names tempName makes, and no other.
+var ownTemp = regexp.MustCompile(`^\.(?:.+\.)?galopin-[0-9a-f]{12}\.tmp$`)
 
 // tempName is a fresh hidden name next to the target, for the write's temp file.
 func tempName(base string) (string, error) {

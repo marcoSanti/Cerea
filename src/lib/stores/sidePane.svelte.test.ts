@@ -77,3 +77,66 @@ describe("sidePane Back", () => {
 		expect(sidePane.open).toBe(true);
 	});
 });
+
+describe("sidePane edit guards", () => {
+	it("does not auto-open over an editor with unsaved changes, whatever the artifact", () => {
+		sidePane.openArtifact("a", 1);
+		let asked = 0;
+		sidePane.artifactEditGuard = {
+			dirty: () => true,
+			confirm: () => {
+				asked += 1;
+				return true;
+			},
+		};
+		sidePane.maybeAutoOpen("a", 2);
+		sidePane.maybeAutoOpen("b", 1);
+		expect(sidePane.identifier).toBe("a");
+		expect(sidePane.version).toBe(1);
+		expect(asked).toBe(0);
+	});
+
+	it("clears both leave guards on reset", () => {
+		sidePane.artifactEditGuard = { dirty: () => true, confirm: () => false };
+		sidePane.filesLeaveGuard = () => false;
+		sidePane.reset();
+		expect(sidePane.artifactEditGuard).toBeNull();
+		expect(sidePane.filesLeaveGuard).toBeNull();
+	});
+});
+
+describe("a followed agent session", () => {
+	const session = { deviceId: "d1", workspaceId: "w1", sessionId: "a1", title: "Mine" };
+	const fence = { language: "html", content: "<p></p>" } as never;
+
+	it("is the pane's view until closed", () => {
+		sidePane.openAgentSession(session);
+		expect(sidePane.view).toBe("agentSession");
+		expect(sidePane.showsAgentSession("d1", "a1")).toBe(true);
+		expect(sidePane.showsAgentSession("d1", "a2")).toBe(false);
+		sidePane.back();
+		expect(sidePane.open).toBe(false);
+		expect(sidePane.showsAgentSession("d1", "a1")).toBe(false);
+	});
+
+	it("is not replaced by a pane that opens on its own", () => {
+		sidePane.openAgentSession(session);
+		sidePane.maybeAutoOpenTasks("conversation", true);
+		expect(sidePane.view).toBe("agentSession");
+	});
+
+	it("is where a preview opened from its transcript goes back to", () => {
+		sidePane.openAgentSession(session);
+		sidePane.openPreview(fence);
+		expect(sidePane.depth).toBe(1);
+		sidePane.back();
+		expect(sidePane.view).toBe("agentSession");
+		expect(sidePane.showsAgentSession("d1", "a1")).toBe(true);
+	});
+
+	it("is forgotten by a reset", () => {
+		sidePane.openAgentSession(session);
+		sidePane.reset();
+		expect(sidePane.agentSession).toBeNull();
+	});
+});

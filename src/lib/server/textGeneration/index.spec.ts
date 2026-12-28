@@ -1,5 +1,6 @@
+import { storeUserVersion } from "#lib/server/execution/userVersion.ts";
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { ready } from "#lib/server/database.ts";
+import { collections, ready } from "#lib/server/database.ts";
 import { ObjectId } from "mongodb";
 import {
 	MessageToolUpdateType,
@@ -163,6 +164,136 @@ describe("textGeneration MCP fallback", () => {
 		await collect(makeContext());
 
 		expect(mocks.generate).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("textGeneration and a file saved from the user's own app", () => {
+	it("tells a generation without tools what a small text file says now", async () => {
+		const ctx = makeContext();
+		const saved = await storeUserVersion({
+			conversationId: ctx.conv._id,
+			name: "notes.txt",
+			mime: "text/plain",
+			bytes: Buffer.from("the new line"),
+			baseSha: "0".repeat(64),
+			tool: "app_edit",
+			summary: "Edited in your own app",
+			messageId: "m1",
+			rowFields: {},
+		});
+		expect(saved.ok).toBe(true);
+		// On every branch: the context here has no messages of its own.
+		await collections.codeExecutionOutputs.updateMany(
+			{ conversationId: ctx.conv._id },
+			{ $unset: { messageIds: "" } }
+		);
+		mocks.runMcpFlow.mockImplementation(mcpFlow({ result: "not_applicable" }));
+
+		await collect(ctx);
+
+		expect(mocks.generate.mock.calls[0][2]).toContain("the new line");
+	});
+});
+
+describe("textGeneration and a PDF the user edited (ADR 0168)", () => {
+	it("tells a generation without tools once that it cannot read the notes", async () => {
+		const ctx = makeContext();
+		await collections.codeExecutionOutputs.insertOne({
+			_id: new ObjectId(),
+			conversationId: ctx.conv._id,
+			name: "report.pdf",
+			sha256: "1".repeat(64),
+			mime: "application/pdf",
+			size: 1,
+			gridFsId: new ObjectId(),
+			version: 2,
+			tool: "pdf_editor",
+			createdAt: new Date(),
+		});
+		mocks.runMcpFlow.mockImplementation(mcpFlow({ result: "not_applicable" }));
+
+		await collect(ctx);
+		await collect(ctx);
+
+		expect(mocks.generate.mock.calls[0][2]).toContain("You have no tool here");
+		expect(mocks.generate.mock.calls[1][2]).not.toContain("You have no tool here");
+	});
+});
+
+describe("textGeneration without tools", () => {
+	/** Runs the real `generate` and returns the messages the endpoint would send. */
+	async function outgoing(
+		model: Record<string, unknown>,
+		flow: Parameters<typeof mcpFlow>[0],
+		change: (ctx: ReturnType<typeof makeContext>) => void = () => {}
+	) {
+		const { generate } = await vi.importActual<typeof import("./generate")>("./generate");
+		const { prepareMessagesWithFiles } = await import("./utils/prepareFiles");
+		let sent: unknown;
+		const endpoint = async (params: Parameters<TextGenerationContext["endpoint"]>[0]) => {
+			sent = await prepareMessagesWithFiles(
+				params.messages,
+				async () => undefined as never,
+				false,
+				{
+					turnContext: params.turnContext,
+				}
+			);
+			return (async function* () {})();
+		};
+		mocks.generate.mockImplementation(generate);
+		mocks.runMcpFlow.mockImplementation(mcpFlow(flow));
+		const ctx = makeContext();
+		ctx.model = { ...ctx.model, parameters: {}, ...model } as never;
+		ctx.endpoint = endpoint as never;
+		ctx.promptedAt = new Date();
+		change(ctx);
+		await collect(ctx);
+		return JSON.stringify(sent);
+	}
+
+	it("tells a model that cannot use tools, on the latest user message", async () => {
+		const sent = await outgoing({ supportsTools: false }, { result: "not_applicable" });
+		expect(sent).toContain("you have no tools to call");
+		expect(sent).toContain("please @csv-shaping this file");
+	});
+
+	it("tells a model whose tools the user switched off", async () => {
+		const sent = await outgoing(
+			{ supportsTools: true },
+			{ result: "not_applicable" },
+			(ctx) => (ctx.forceTools = false)
+		);
+		expect(sent).toContain("you have no tools to call");
+	});
+
+	it("tells a tool-capable model whose tool flow failed before any output", async () => {
+		const sent = await outgoing({ supportsTools: true }, { error: new Error("mcp server down") });
+		expect(sent).toContain("please @csv-shaping this file");
+		expect(sent).toContain("no tools can be called for it");
+		expect(sent).not.toContain("this model cannot use tools");
+		expect(sent).not.toContain("Tools did run earlier");
+	});
+
+	it("says that earlier calls are not all shown when the branch has some", async () => {
+		const sent = await outgoing(
+			{ supportsTools: true },
+			{ error: new Error("mcp server down") },
+			(ctx) => {
+				const last = ctx.messages[ctx.messages.length - 1];
+				last.updates = [...(last.updates ?? []), TOOL_UPDATE];
+			}
+		);
+		expect(sent).toContain("Tools did run earlier in this conversation");
+	});
+
+	it("adds nothing when the tool flow answers", async () => {
+		mocks.runMcpFlow.mockImplementation(mcpFlow({ updates: [STREAM_UPDATE], result: "completed" }));
+		await collect(makeContext());
+		expect(mocks.generate).not.toHaveBeenCalled();
+		expect(JSON.stringify(mocks.runMcpFlow.mock.calls[0][0].turnContext ?? "")).not.toContain(
+			"no tools"
+		);
 	});
 });
 

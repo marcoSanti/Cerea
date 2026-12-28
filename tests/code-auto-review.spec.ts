@@ -20,6 +20,8 @@ import {
 	MOCK_OIDC_ISSUER,
 	MOCK_OPENAI_BASE_URL,
 	MOCK_OPENAI_ORIGIN,
+	openComputers,
+	sidebarComputer,
 } from "./fixtures";
 import { opencodeAvailable, seedUser, startMachine, type Machine } from "./machineHarness";
 
@@ -136,6 +138,9 @@ test.describe("Auto with a reviewer", () => {
 		}
 	});
 
+	/** The mock gateway's `/v1/me` id. The app files this user's rows under it, not under `users._id`. */
+	const GATEWAY_ID = "e2e-admin";
+
 	/** Pairs a machine, makes a session and puts it on Auto. Returns once the composer is on Auto. */
 	async function onAuto(
 		page: import("playwright/test").Page,
@@ -147,7 +152,7 @@ test.describe("Auto with a reviewer", () => {
 		// On a gateway the machine's token resolves through `/v1/me`, whose mock id is fixed.
 		await db
 			.collection("users")
-			.updateOne({ _id: userId }, { $set: { gatewayUserId: "e2e-admin" } });
+			.updateOne({ _id: userId }, { $set: { gatewayUserId: GATEWAY_ID } });
 		await db.collection("sessions").updateOne(
 			{ sessionId },
 			{
@@ -207,8 +212,8 @@ test.describe("Auto with a reviewer", () => {
 		machine = await startMachine({ sub, cerea: REVIEW_URL });
 
 		await page.goto(`${REVIEW_URL}/code`);
-		await page.getByRole("button", { name: "Agents", exact: true }).click();
-		await expect(page.getByText(machine.name)).toBeVisible({ timeout: 90_000 });
+		await openComputers(page);
+		await expect(sidebarComputer(page, machine.name)).toBeVisible({ timeout: 90_000 });
 		await page.getByRole("button", { name: "Confirm this computer" }).click();
 		await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 		await page.getByLabel("Directory on the computer").fill(machine.workspace);
@@ -224,7 +229,6 @@ test.describe("Auto with a reviewer", () => {
 		await expect(auto).toHaveText(/Auto/);
 		await auto.click();
 		await expect(auto).toHaveAttribute("aria-checked", "true");
-		return userId;
 	}
 
 	test("a high probability: the command runs, the log row exists, the card says Auto-allowed", async ({
@@ -233,7 +237,7 @@ test.describe("Auto with a reviewer", () => {
 		session,
 	}) => {
 		await control("decisions", { probability: 0.97 });
-		const userId = await onAuto(page, db, session.sessionId);
+		await onAuto(page, db, session.sessionId);
 		await page.getByRole("combobox").fill("write the file");
 		await page.getByRole("button", { name: "Send message" }).click();
 
@@ -245,7 +249,7 @@ test.describe("Auto with a reviewer", () => {
 			timeout: 30_000,
 		});
 
-		const rows = await db.collection("agentReviewLog").find({ userId }).toArray();
+		const rows = await db.collection("agentReviewLog").find({ userId: GATEWAY_ID }).toArray();
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
 			outcome: "allowed",
@@ -275,7 +279,7 @@ test.describe("Auto with a reviewer", () => {
 		session,
 	}) => {
 		await control("decisions", { probability: 0.51 });
-		const userId = await onAuto(page, db, session.sessionId);
+		await onAuto(page, db, session.sessionId);
 		await page.getByRole("combobox").fill("write the file");
 		await page.getByRole("button", { name: "Send message" }).click();
 
@@ -283,10 +287,10 @@ test.describe("Auto with a reviewer", () => {
 			timeout: 90_000,
 		});
 		await expect
-			.poll(async () => db.collection("agentReviewLog").countDocuments({ userId }))
+			.poll(async () => db.collection("agentReviewLog").countDocuments({ userId: GATEWAY_ID }))
 			.toBe(1);
 		expect(existsSync(join(workspaceOf(), "out.txt"))).toBe(false);
-		const row = await db.collection("agentReviewLog").findOne({ userId });
+		const row = await db.collection("agentReviewLog").findOne({ userId: GATEWAY_ID });
 		expect(row).toMatchObject({ outcome: "escalated", probability: 0.51, applied: false });
 
 		// The card carries the reviewer's words once the view reads the ask again.

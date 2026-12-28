@@ -117,9 +117,9 @@ with httpx.Client(follow_redirects=True, timeout=90) as c:
 
     print("\nthe row controls are actually visible:")
     check(
-        "the Projects row offers New project",
-        'aria-label="New project"' in home,
-        "no add control on the Projects row",
+        "the Projects label leads to the list of projects",
+        re.search(r'href="[^"]*/projects"', home) is not None,
+        "no link to /projects in the panel",
     )
     # `opacity-0 group-hover:...` renders fine and paints never on a touch
     # screen, so it has to be asserted against rather than looked for.
@@ -165,7 +165,7 @@ with httpx.Client(follow_redirects=True, timeout=90) as c:
     )
     check(
         "Settings is a panel row again",
-        "/chat/settings/application" in home,
+        'href="/chat/settings"' in home,
         "no settings row in the panel",
     )
     check(
@@ -261,18 +261,18 @@ with httpx.Client(follow_redirects=True, timeout=90) as c:
         f'href="/chat/settings/{first}"' not in home,
         "a link to the removed page is still rendered",
     )
-    r = c.get(f"{CHAT}/settings/application")
+    r = c.get(f"{CHAT}/settings/chats")
     check("the settings screen itself still works", r.status_code == 200, str(r.status_code))
     check(
-        "and its model list no longer links to the page",
-        'href="/chat/settings/' not in r.text.replace('href="/chat/settings/application"', ""),
+        "and its list has no link per model",
+        f'href="/chat/settings/{first}"' not in r.text,
         "the settings nav still links per model",
     )
 
     print("\nthe manager is what ships:")
     # The workspace page renders the models manager server-side, so the markup
     # ships in the route's own chunks.
-    for marker in ("Set as default", "Every model available to you", "is the default"):
+    for marker in ("Every model available to you", "Your custom models"):
         found = subprocess.run(
             [
                 "docker", "exec", "llm-platform-chat-1", "sh", "-lc",

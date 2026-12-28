@@ -20,17 +20,24 @@ export function withheldOf(
 	return { rule, ...(typeof pipeline === "string" ? { pipeline } : {}) };
 }
 
+/**
+ * One filename can have several entries with different bytes (text is hashed after decoding, so a
+ * byte order mark does not count). The first in this order is the one read.
+ */
+export const STORED_ENTRY_ORDER = { uploadDate: 1, _id: 1 } as const;
+
 /** The stored entry for this owner's file, 404 when there is none and 403 when it is not theirs. */
 async function lookup(
 	sha256: string,
 	convId: Conversation["_id"] | string,
 	options?: { allowWithheld?: boolean }
 ) {
-	// One filename can have several entries (the same bytes uploaded twice);
-	// `findOne` order is unspecified, so a withholding on any of them refuses.
-	const entries = await collections.blobStore.find("files", {
-		filename: `${convId.toString()}-${sha256}`,
-	});
+	// A withholding on any entry of the filename refuses.
+	const entries = await collections.blobStore.find(
+		"files",
+		{ filename: `${convId.toString()}-${sha256}` },
+		{ sort: STORED_ENTRY_ORDER }
+	);
 	const file = entries[0];
 	if (!file) {
 		error(404, "File not found");
@@ -215,11 +222,16 @@ export function attachmentStreamResponse(sha256: string, file: StoredFileStream)
 	});
 }
 
+/** What keeps a browser from running a stored file, whatever its bytes are. */
+export const PROTECTIVE_HEADERS = {
+	"Content-Security-Policy": "default-src 'none'; script-src 'none'; style-src 'none'; sandbox;",
+	"X-Content-Type-Options": "nosniff",
+} as const;
+
 function attachmentHeaders(sha256: string, mime: string | undefined, length: number) {
 	return {
 		"Content-Type": mime ?? "application/octet-stream",
-		"Content-Security-Policy": "default-src 'none'; script-src 'none'; style-src 'none'; sandbox;",
-		"X-Content-Type-Options": "nosniff",
+		...PROTECTIVE_HEADERS,
 		"Content-Disposition": `attachment; filename="${sha256.slice(0, 8)}.${
 			mime ? mimeTypes.extension(mime) || "bin" : "bin"
 		}"`,

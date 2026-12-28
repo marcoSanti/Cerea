@@ -20,7 +20,7 @@
 	Below the context/compaction content, the popup also carries the
 	person's Pystino quotas (queued item,
 	`reports/2026-09-24-thin-agent-progress.md`): only the entries of
-	`GET /api/v2/usage` that carry a `limit` — the quotas the person is
+	`GET /api/v3/usage` that carry a `limit` — the quotas the person is
 	actually subject to — rendered with the same `UsageBar` the Settings →
 	Usage page uses, plus a link to that page. The per-entry consumption list
 	(spend/requests/tokens with no limit) belongs on the Settings page, not
@@ -46,7 +46,7 @@
 		type GatewayUsage,
 		type TurnSpan,
 	} from "#lib/utils/gatewayUsage.ts";
-	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { apiV3 } from "#lib/utils/apiV3.ts";
 	import type { AgentCompactionUpdate, AgentUsageUpdate } from "#lib/types/CodeAgent.ts";
 	import type { UsageReport, UsageSection } from "#lib/types/UsageReport.ts";
 	import UsageBar from "#lib/components/settings/UsageBar.svelte";
@@ -83,8 +83,6 @@
 		onchanged,
 	}: Props = $props();
 
-	const apiClient = useAPIClient();
-
 	let quotaSections = $state<UsageSection[] | null>(null);
 	let quotaError = $state<string | null>(null);
 	let quotaPopupOpen = $state(false);
@@ -93,8 +91,8 @@
 	async function loadQuotas() {
 		quotaError = null;
 		try {
-			const report = (await apiClient.usage.get().then(handleResponse)) as UsageReport | null;
-			quotaSections = report?.sections ?? [];
+			const report = await apiV3<UsageReport>("/usage");
+			quotaSections = report.sections;
 		} catch {
 			quotaError = m["code.context.quotas_error"]();
 		}
@@ -218,7 +216,7 @@
 			await compactAgent(deviceId, agentId);
 			onchanged?.();
 		} catch (err) {
-			if (err instanceof CodeApiError && err.status === 404) {
+			if (err instanceof CodeApiError && err.code === "not_supported_by_computer") {
 				compactUnsupported = true;
 			} else {
 				compactFailure = err instanceof Error ? err.message : m["code.context.compact_refused"]();
@@ -266,7 +264,7 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Portal>
 			<DropdownMenu.Content
-				class="{menuContentClass} w-64"
+				class="{menuContentClass} w-72"
 				side="top"
 				align="end"
 				sideOffset={8}
@@ -360,9 +358,9 @@
 							{:else if quotaDisplay.kind === "empty"}
 								<p class="text-ink-faint">{m["code.context.no_quotas"]()}</p>
 							{:else}
-								<div class="-mx-3 divide-y divide-line px-3">
+								<div class="mb-1">
 									{#each quotaDisplay.quotas as quota, i (`${i}:${quota.label}`)}
-										<UsageBar entry={quota} />
+										<UsageBar entry={quota} compact />
 									{/each}
 								</div>
 								<a

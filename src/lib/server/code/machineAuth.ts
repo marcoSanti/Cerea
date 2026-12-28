@@ -39,6 +39,8 @@ import { forwardedHeaders } from "#lib/server/oidcBackchannel.ts";
 import { me, type GatewayIdentityOptions } from "#lib/server/identity/gatewayIdentity.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { hashSecret } from "#lib/server/appSignIn/secrets.ts";
 
 function normalizeIssuer(raw: string): string {
 	return raw.trim().replace(/\/+$/, "");
@@ -102,6 +104,7 @@ interface DiscoveryDoc {
 	jwks_uri: string;
 	userinfo_endpoint?: string;
 	introspection_endpoint?: string;
+	revocation_endpoint?: string;
 }
 
 const DISCOVERY_TTL_MS = 10 * 60_000;
@@ -258,6 +261,41 @@ function viaBackchannel(issuer: string, url: string): string {
 		: url;
 }
 
+/** Where the machine issuer takes an RFC 7009 revocation, or null when it names no endpoint. */
+export async function machineRevocationEndpoint(): Promise<{
+	url: string;
+	headers: Record<string, string>;
+} | null> {
+	const issuer = machineIssuer();
+	await jwksFor(issuer); // fills the discovery cache
+	const url = cachedDoc?.revocation_endpoint;
+	return url
+		? { url: viaBackchannel(issuer, url), headers: cachedBackchannel?.headers ?? {} }
+		: null;
+}
+
+/** Whether this is the last token a removed computer of this user presented: refused under any
+ * other machine id until it expires. Under its own id it passes here, so that `onHello` closes
+ * that computer with 4403 (PROTOCOL.md §4). */
+async function presentedByRemovedComputer(
+	userId: User["_id"],
+	token: string,
+	machineId: string | undefined
+): Promise<boolean> {
+	const row = await collections.codeDevices.findOne(
+		{
+			userId: await ownerFilterValue(userId),
+			status: "revoked",
+			machineId: { $ne: machineId },
+			refusedTokenHashes: hashSecret(token),
+		},
+		{ projection: { _id: 1 } }
+	);
+	return row !== null;
+}
+
+const REMOVED_SIGN_IN = "This sign-in belongs to a removed computer. Sign in again.";
+
 async function getWithToken(url: string, token: string): Promise<Response> {
 	return fetch(url, {
 		headers: {
@@ -362,7 +400,15 @@ export interface MachinePrincipal {
 
 export type MachineAuthResult =
 	| { ok: true; principal: MachinePrincipal; token: string }
-	| { ok: false; status: 401 | 403; message: string };
+	| {
+			ok: false;
+			status: 401 | 403;
+			message: string;
+			/** The check could not be made (issuer or gateway away): not a verdict on the token. */
+			unavailable?: true;
+			/** The gateway's own error code, when it sent one. */
+			code?: string;
+	  };
 
 /** What the gateway says this person holds, for the machine kinds Cerea serves (Pystino's
  * `code_agents` and `local_connectors` capabilities). Absent on a resolution means no
@@ -582,7 +628,6 @@ export async function authenticateMachineRequest(
 			: machineId.trim();
 
 	const token = authorization.slice("Bearer ".length).trim();
-	let validated: ValidatedMachineToken;
 	// A cloud environment's bearer is a token Cerea itself handed out for its credential: it is
 	// recognised by hash, bound to that environment's machine id and user, and then goes through
 	// the same user resolution as any other. Everything else is validated by signature as before.
@@ -611,13 +656,27 @@ export async function authenticateMachineRequest(
 			token,
 		};
 	}
+	return authenticateMachineToken(token, machineId.trim(), machineName);
+}
+
+/**
+ * A bearer checked by signature and issuer (or with the issuer, when opaque) and mapped to its
+ * user: what every machine token goes through but a cloud environment's. The browser endpoint
+ * (§10.9) takes its token from the first frame and calls only this.
+ */
+export async function authenticateMachineToken(
+	token: string,
+	machineId: string,
+	machineName: string
+): Promise<MachineAuthResult> {
+	let validated: ValidatedMachineToken;
 	try {
 		validated = await validateMachineToken(token);
 	} catch (err) {
 		if (err instanceof MachineAuthError)
 			return { ok: false, status: err.status, message: err.message };
 		logger.warn({ err }, "machine link: unexpected auth failure");
-		return { ok: false, status: 401, message: "Authentication failed." };
+		return { ok: false, status: 401, message: "Authentication failed.", unavailable: true };
 	}
 
 	const resolution = await resolveMachineUser(validated.sub, validated.exp, token);
@@ -631,7 +690,7 @@ export async function authenticateMachineRequest(
 			// which is fine: there is nothing to leave enrolled.
 			await collections.codeDevices
 				.updateOne(
-					{ sub: validated.sub, machineId: machineId.trim() },
+					{ sub: validated.sub, machineId },
 					{
 						$set: {
 							status: "revoked",
@@ -646,7 +705,17 @@ export async function authenticateMachineRequest(
 					logger.warn({ err, sub: validated.sub }, "machine link: failed to revoke device row")
 				);
 		}
-		return { ok: false, status: resolution.status, message: resolution.message };
+		return {
+			ok: false,
+			status: resolution.status,
+			message: resolution.message,
+			...(resolution.refused ? {} : { unavailable: true as const }),
+			...(resolution.code ? { code: resolution.code } : {}),
+		};
+	}
+
+	if (await presentedByRemovedComputer(resolution.user._id, token, machineId)) {
+		return { ok: false, status: 401, message: REMOVED_SIGN_IN };
 	}
 
 	return {
@@ -656,7 +725,7 @@ export async function authenticateMachineRequest(
 			sub: validated.sub,
 			iss: validated.iss,
 			exp: validated.exp,
-			machineId: machineId.trim(),
+			machineId,
 			machineName,
 		},
 		token,
@@ -665,19 +734,31 @@ export async function authenticateMachineRequest(
 
 /** Re-validate a renewal (`{"type":"auth","token":"…"}`, §3): same checks,
  * and the same `sub` as the connection's original principal — a renewal
- * cannot hand the connection to a different identity. */
+ * cannot hand the connection to a different identity. `userId` is that principal's user, whose
+ * removed computers' tokens are refused. */
 export async function revalidateMachineAuth(
 	token: string,
 	expectedSub: string,
-	machineId?: string
+	machineId: string | undefined,
+	{
+		userId,
+		cloud: acceptCloud = true,
+	}: {
+		userId: User["_id"];
+		/** False on the browser endpoint, which never accepts a cloud environment's token. */
+		cloud?: boolean;
+	}
 ): Promise<ValidatedMachineToken> {
 	const { cloudLinkPrincipal } = await import("#lib/server/code/cloud/environments.ts");
-	const cloud = await cloudLinkPrincipal(token, machineId).catch(() => null);
+	const cloud = acceptCloud ? await cloudLinkPrincipal(token, machineId).catch(() => null) : null;
 	const validated: ValidatedMachineToken = cloud
 		? { sub: cloud.sub, iss: machineIssuer(), exp: cloud.exp }
 		: await validateMachineToken(token);
 	if (validated.sub !== expectedSub) {
 		throw new MachineAuthError(401, "A renewal must carry the same subject as the original token.");
+	}
+	if (await presentedByRemovedComputer(userId, token, machineId)) {
+		throw new MachineAuthError(401, REMOVED_SIGN_IN);
 	}
 	return validated;
 }

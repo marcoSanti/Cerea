@@ -8,6 +8,9 @@ import {
 	USER_KEYED_COLLECTIONS,
 } from "./userKeyedCollections";
 import { findBlobs, putBlob, removeBlobs } from "#lib/server/blobs/testing.ts";
+// The merge's keep-target and rename rules act on a duplicate key: without the unique index, which
+// `database.ts` builds without awaiting, a merge moves the row and the spec fails.
+import { indexesReady } from "./restPersonKey.indexes.ts";
 
 const NO_CONVERSATIONS: EraseContext = { conversationIds: [] };
 
@@ -44,6 +47,8 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	sharedArtifacts: true, // a person's public artifact links (ADR 0120); owner-keyed, reassigned on merge, erased with the account
 	shareSettings: false, // the deployment's one sharing switch, not user content
 	mcpTokens: true,
+	appSignIns: true, // native apps' sign-ins (ADR 0169); owner-keyed, ended on merge and erased with the account
+	appSignInRequests: true, // consent pages and one-time codes of those; dropped on merge, erased with the account
 	mcpOauthPending: true,
 	localConnectorOauth: true, // a local connector's sign-in in flight; deleted on merge, erased with the account
 	withheldDownloadTokens: true, // one-time withheld-file links; owner is a string id; deleted on merge, erased with the account
@@ -51,19 +56,24 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	codeAppPairings: true, // the desktop app's ten-minute pairing expectation (appPairing.ts); userId; dropped on merge, erased with the account
 	cloudEnvironments: true, // a person's hosted agent environment (ADR 0130); the stray's is dropped on a merge, erased with the account
 	cloudEnvTokens: true, // the short-lived access tokens handed to it; owner-keyed, expire by TTL
+	cloudRemovals: false, // machines still to remove for erased or merged accounts: environment id and the manager's owner string; must survive the erasure that writes it
 	codeAudit: true,
 	codeRelayTickets: true, // a relayed-coordination approval in flight (ADR 0121); owner-keyed, deleted on merge, erased with the account
 	codeRelayLedger: true, // hop and depth of sessions on a person's computers, 24 hours; deleted on merge, erased with the account
 	codeRelayEvents: true, // counters of relayed calls and cards, two hours; deleted on merge, erased with the account
 	codeSessionConnectors: true, // which connectors a coding session may use; owner-keyed, merged and erased with the account
+	codeRunTokens: true, // ten-minute bearers of an agent session's run tools (ADR 0166); dropped on merge, erased with the account
 	codeReviewMarks: true, // Keep and Revert marks of the /code change review; owner-keyed, deleted with the session, merged and erased with the account
+	codeMessageOrigins: true, // which kind of sender wrote each prompt sent to a coding-agent session (ADR 0156), never the text; owner-keyed, deleted with the session, 90 days, merged and erased with the account
+	codeApprovals: true, // commands the user allowed on a coding-agent session's cards (ADR 0156); owner-keyed, deleted with the session, 90 days, merged and erased with the account
 	schedules: true, // a person's scheduled actions; owner-keyed, erased and merged with the account
 	agentReviewLog: true, // what the reviewer decided for a person's machines; owner-keyed, 90 days
 	agentReviewUserSettings: true, // one document per account (ADR 0109); the target's survives a merge
 	agentReviewConfig: false, // the deployment's auto-approval settings, not user content
 	scheduleCounts: true, // the per-user schedule cap counter, _id is the user; rebuilt on merge, dropped with the schedules
 	scheduleRuns: true, // one row per occurrence considered: the record of what a schedule did
-	agentSessionChats: true, // which chat started or last prompted a coding-agent session (ADR 0106); owner-keyed, merged and erased with the account
+	agentSessionRemovals: true, // sessions of deleted chats still to be deleted; owner-keyed, merged and erased with the account
+	agentSessionChats: true, // which chats started and last prompted a coding-agent session (ADR 0106); owner-keyed, merged and erased with the account
 	fileRegistry: true, // ADR 0152: kept files by owner, scope and path; merged with folding, erased with the owner's content-addressed blobs
 	fileScopeUsage: true, // ADR 0152: a session's copy counters (the caller's caps); owner-keyed, dropped on merge, erased with the account
 	agentScopeMissing: true, // ADR 0150 item 3: the clock of the 7-day sweep of agent sessions gone from their computer; owner-keyed, dropped on merge, erased with the account
@@ -80,7 +90,10 @@ const ALL_COLLECTIONS: Record<string, boolean> = {
 	turnStates: true,
 	mcpElicitations: true, // conversation-keyed, no owner field of its own
 	parkedCalls: true,
+	messageSendClaims: true, // conversation-keyed, no owner field of its own
+	waitingMessages: true,
 	nestedAgentCalls: true, // conversation-keyed, no owner field of its own
+	subAgentTranscripts: true, // conversation-keyed, no owner field of its own
 	subAgentRuns: true, // conversation-keyed (a paused helper's loop, ADR 0147); userId is only the identity a resume acts as
 	settings: true,
 	users: false, // the account itself, not user-keyed content
@@ -177,6 +190,8 @@ describe("agentScopeMissing (the sweep's clock)", () => {
 describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)", () => {
 	beforeAll(async () => {
 		await ready;
+		await indexesReady("mcpTokens", "connectorId_1_userId_1");
+		await indexesReady("codeDevices", "userId_1_machineId_1");
 	});
 
 	it("mcpTokens: keeps the target's row and drops the stray's on a unique-index collision", async () => {
@@ -207,7 +222,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 
 		const remaining = await collections.mcpTokens.find({ connectorId }).toArray();
 		expect(remaining).toHaveLength(1);
-		expect(remaining[0].userId.equals(target)).toBe(true);
+		expect(String(remaining[0].userId)).toBe(String(target));
 		expect((remaining[0] as unknown as { accessTokenSealed: string }).accessTokenSealed).toBe(
 			"target-token"
 		);
@@ -232,7 +247,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 		expect(moved).toBe(1);
 
 		const row = await collections.mcpTokens.findOne({ connectorId });
-		expect(row?.userId.equals(target)).toBe(true);
+		expect(String(row?.userId)).toBe(String(target));
 
 		await collections.mcpTokens.deleteMany({ connectorId });
 	});
@@ -272,7 +287,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 
 			const remaining = await collections.codeDevices.find({ machineId }).toArray();
 			expect(remaining).toHaveLength(1);
-			expect(remaining[0].userId.equals(target)).toBe(true);
+			expect(String(remaining[0].userId)).toBe(String(target));
 			expect(remaining[0].name).toBe("laptop-target");
 		} finally {
 			await collections.codeDevices.deleteMany({ machineId });
@@ -283,6 +298,7 @@ describe("reassignWithUniqueConflict (mcpTokens, codeDevices: keep the target's)
 describe("reassignWithRenameOnConflict (skills: rename, never drop)", () => {
 	beforeAll(async () => {
 		await ready;
+		await indexesReady("skills", "scope_1_userId_1_name_1");
 	});
 
 	function skillDoc(userId: ObjectId, name: string) {
@@ -358,6 +374,7 @@ describe("reassignWithRenameOnConflict (skills: rename, never drop)", () => {
 describe("customModels: merge renames, erase removes", () => {
 	beforeAll(async () => {
 		await ready;
+		await indexesReady("customModels", "userId_1_nameKey_1");
 	});
 
 	function customModel(userId: ObjectId, name: string) {
@@ -575,9 +592,15 @@ describe("the conversation-keyed entries (by-conversation erase)", () => {
 			updatedAt: new Date(),
 		} as never);
 		await collections.abortedGenerations.insertOne({ conversationId } as never);
+		await collections.subAgentTranscripts.insertOne({ conversationId, uuid: "u" } as never);
 
 		const ctx: EraseContext = { conversationIds: [conversationId] };
-		for (const name of ["nestedAgentCalls", "mcpElicitations", "abortedGenerations"]) {
+		for (const name of [
+			"nestedAgentCalls",
+			"mcpElicitations",
+			"abortedGenerations",
+			"subAgentTranscripts",
+		]) {
 			const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === name);
 			if (!entry) throw new Error(`${name} must be registered`);
 			expect(await entry.erase(new ObjectId(), ctx)).toBeGreaterThan(0);
@@ -586,6 +609,7 @@ describe("the conversation-keyed entries (by-conversation erase)", () => {
 		expect(await collections.nestedAgentCalls.findOne({ conversationId })).toBeNull();
 		expect(await collections.mcpElicitations.findOne({ conversationId })).toBeNull();
 		expect(await collections.abortedGenerations.findOne({ conversationId })).toBeNull();
+		expect(await collections.subAgentTranscripts.findOne({ conversationId })).toBeNull();
 	});
 
 	it("erases nothing when the erased person had no conversations", async () => {
@@ -618,8 +642,8 @@ describe("turnStates and parkedCalls (reassign on merge, owner-or-conversation o
 		const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "turnStates");
 		if (!entry) throw new Error("turnStates must be registered");
 		expect(await entry.merge(stray, target)).toBe(1);
-		expect((await collections.turnStates.findOne({ conversationId }))?.userId?.equals(target)).toBe(
-			true
+		expect((await collections.turnStates.findOne({ conversationId }))?.userId?.toString()).toBe(
+			target.toString()
 		);
 
 		const erased = await entry.erase(target, { conversationIds: [] });
@@ -670,9 +694,9 @@ describe("turnStates and parkedCalls (reassign on merge, owner-or-conversation o
 		const entry = USER_KEYED_COLLECTIONS.find((e) => e.name === "parkedCalls");
 		if (!entry) throw new Error("parkedCalls must be registered");
 		expect(await entry.merge(stray, target)).toBe(1);
-		expect(
-			(await collections.parkedCalls.findOne({ conversationId }))?.userId?.equals(target)
-		).toBe(true);
+		expect((await collections.parkedCalls.findOne({ conversationId }))?.userId?.toString()).toBe(
+			target.toString()
+		);
 
 		await collections.parkedCalls.deleteMany({ conversationId });
 	});

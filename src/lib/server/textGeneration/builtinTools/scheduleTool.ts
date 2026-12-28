@@ -1,17 +1,22 @@
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import { clampSchedulePermission } from "#lib/server/approval/decide.ts";
 import { z } from "zod";
 import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { isValidTimezone, validateRecurrence } from "#lib/server/schedules/recurrence.ts";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
 import { runStamp } from "#lib/server/schedules/runHeader.ts";
+import { offByCapOnly } from "#lib/server/schedules/again.ts";
 import {
 	createSchedule,
+	getSchedule,
 	MAX_NAME_LENGTH,
 	MAX_OCCURRENCES,
 	MAX_PROMPT_LENGTH,
 	ScheduleError,
 } from "#lib/server/schedules/store.ts";
-import { authTimeFresh } from "#lib/server/code/stepUp.ts";
+import { userSignInFresh } from "#lib/server/code/stepUp.ts";
+import { tokenNow } from "../utils/freshAuth.ts";
 import { userApprovalPolicy } from "#lib/server/schedules/permission.ts";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 import type { Recurrence } from "#lib/types/Schedule.ts";
@@ -19,19 +24,23 @@ import { recurrenceText } from "#lib/utils/scheduleFormat.ts";
 import type { BuiltinTool } from "./types";
 
 /**
- * `schedule`: the assistant proposes a scheduled action for the conversation the
- * person is in ("remind me every Friday to…"). A call never creates anything by
- * itself: it opens the approval card (`toolInvocation.ts` gates it whatever the
- * person's approval policy is, and a grant for the conversation never covers it),
- * and only the person's click runs `createScheduleFromApproval`
- * (`mcp/resumeElicitation.ts`). `execute` is therefore reached only by a call that
- * was not valid, and says why; or, should the gate ever be bypassed, refuses.
+ * `schedule`: the assistant makes a scheduled action for the conversation the
+ * person is in ("remind me every Friday to…"). The approval gate
+ * (`toolInvocation.ts`) judges every call like any acting tool: under Ask a card
+ * the person confirms, under Allow it runs at once, on Auto the reviewer decides.
+ * A grant for the conversation never covers it, and a turn nobody started always
+ * asks. A card's click runs `createScheduleFromChat` through
+ * `mcp/resumeElicitation.ts`; a call the gate let run, or one confirmed on a code
+ * run's card, runs it from `execute`. Without `ctx.cleared`, `execute` creates
+ * nothing.
  */
 export const SCHEDULE_TOOL_NAME = "schedule";
 
-/** What the assistant may make on a person's behalf: a confirmed click is not a licence to fill their list. */
+/** What the assistant may make on a person's behalf: an approval is not a licence to fill their list. */
 export const MAX_ACTIVE_PER_CONVERSATION = 3;
 export const MAX_ASSISTANT_SCHEDULES_PER_HOUR = 10;
+/** Running schedules made by the runs of one schedule. */
+export const MAX_ACTIVE_PER_SCHEDULE_RUNS = 3;
 
 const inputSchema = z.object({
 	name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
@@ -88,7 +97,13 @@ export function parseScheduleToolArgs(
 	};
 }
 
-export function createScheduleTool(defaults: { timezone?: string }): BuiltinTool {
+export function createScheduleTool(defaults: {
+	timezone?: string;
+	/** The turn's own token: the key a chat schedule runs with is made with it. */
+	token?: string;
+	/** The turn is a scheduled run: the schedule it is a run of. */
+	runOf?: string;
+}): BuiltinTool {
 	return {
 		name: SCHEDULE_TOOL_NAME,
 		definition: {
@@ -96,12 +111,14 @@ export function createScheduleTool(defaults: { timezone?: string }): BuiltinTool
 			function: {
 				name: SCHEDULE_TOOL_NAME,
 				description:
-					"Propose a scheduled action: the person's prompt sent again on a timetable, " +
-					"for example 'every Friday at 16:00 remind me to send the report'. The person sees " +
-					"the proposal on a card and the schedule exists only if they confirm it, so call " +
-					"it when they ask for something recurring, not to suggest one. The run is unattended: " +
-					"it can use web search, fetching and documents, but no Python sandbox, and any tool " +
-					"that needs approval is refused. Write `prompt` as the instruction to carry out at " +
+					"Make a scheduled action: the person's prompt sent again on a timetable, " +
+					"for example 'every Friday at 16:00 remind me to send the report'. Depending on the " +
+					"person's settings it is created at once or only after they confirm it, so call it " +
+					"only when they ask for something recurring or later, never to suggest one. The run " +
+					"is unattended: " +
+					"it can use web search, fetching and documents, but " +
+					(executionBackend().supportsUnattended ? "" : "no Python sandbox, and ") +
+					"any tool that needs approval is refused. Write `prompt` as the instruction to carry out at " +
 					"each run, self-contained. It posts into this conversation by default (`mode: " +
 					"continue`); `mode: new` starts a new conversation each run; `mode: dedicated` makes one conversation " +
 					"for the schedule, named after it, and every run posts into that.",
@@ -145,36 +162,92 @@ export function createScheduleTool(defaults: { timezone?: string }): BuiltinTool
 				},
 			},
 		},
-		async execute(args) {
+		completeArgs(args) {
+			const parsed = parseScheduleToolArgs(args, defaults);
+			return parsed.ok ? { ...args, timezone: parsed.value.timezone } : args;
+		},
+		async execute(args, ctx) {
 			const parsed = parseScheduleToolArgs(args, defaults);
 			if (!parsed.ok) return { error: parsed.error };
-			// A valid proposal is answered by the card, never here.
-			return {
-				error: "A schedule is created only when the person confirms it on the approval card.",
-			};
+			// Fail closed: only a call the approval gate cleared makes anything.
+			if (!ctx.cleared) {
+				return {
+					error: "A schedule is created only when the person confirms it on the approval card.",
+				};
+			}
+			const { conversationId } = ctx;
+			if (!conversationId) return { error: "There is no conversation to schedule from." };
+			try {
+				const made = await createScheduleFromChat({
+					args,
+					conversationId,
+					userId: ctx.userId,
+					token: await tokenNow(defaults.token, ctx.freshToken),
+					sessionId: ctx.sessionId,
+					confirmed: ctx.cleared === "person",
+					...(defaults.runOf ? { runOf: defaults.runOf } : {}),
+				});
+				return "error" in made ? made : { resultText: made.text };
+			} catch (err) {
+				return { error: err instanceof Error ? err.message : String(err) };
+			}
 		},
 	};
 }
 
-/**
- * The person confirmed the card: make the schedule, as them, from the conversation
- * it was proposed in. Returns the text the model reads next, or why it could not.
- */
-export async function createScheduleFromApproval(input: {
+/** The creations in flight, by user: the limits are counted and then used, one at a time. */
+const creating = new Map<string, Promise<unknown>>();
+
+function oneAtATime<T>(key: string, run: () => Promise<T>): Promise<T> {
+	const result = (creating.get(key) ?? Promise.resolve()).then(run);
+	const tail: Promise<void> = result
+		.then(
+			() => undefined,
+			() => undefined
+		)
+		.then(() => {
+			if (creating.get(key) === tail) creating.delete(key);
+		});
+	creating.set(key, tail);
+	return result;
+}
+
+interface CreateFromChat {
 	args: Record<string, unknown>;
 	conversationId: ObjectId;
 	userId: ObjectId | undefined;
-	/** The approving person's own session token: the key a chat schedule runs with is made with it. */
+	/** The person's own session token: the key a chat schedule runs with is made with it. */
 	token: string | undefined;
-}): Promise<{ text: string } | { error: string }> {
-	if (!input.userId) return { error: "Scheduling needs a signed-in account." };
+	/**
+	 * The session whose sign-in is judged: an app's by its own, never a web one. A scheduled run's
+	 * (`schedule:<id>`) names no session, so the user's newest sign-in is judged.
+	 */
+	sessionId?: string;
+	/** A scheduled run is making it: the schedule it is a run of. */
+	runOf?: string;
+	/** The person confirmed it on a card, rather than their settings letting it run. */
+	confirmed: boolean;
+}
+
+/**
+ * The call was cleared: make the schedule, as the person, from the conversation it
+ * was asked in. Returns the text the model reads next, or why it could not.
+ */
+export async function createScheduleFromChat(
+	input: CreateFromChat
+): Promise<{ text: string } | { error: string }> {
+	const { userId } = input;
+	if (!userId) return { error: "Scheduling needs a signed-in account." };
+	return oneAtATime(userId.toString(), () => createOne({ ...input, userId }));
+}
+
+async function createOne(
+	input: CreateFromChat & { userId: ObjectId }
+): Promise<{ text: string } | { error: string }> {
 	// The same gates as the schedules API: the switch, and a sign-in within the 7-day window.
 	if (!schedulesEnabled()) return { error: "Scheduled actions are switched off here." };
-	const session = await collections.sessions
-		.find({ userId: input.userId })
-		.sort({ updatedAt: -1 })
-		.next();
-	if (!authTimeFresh(session?.authTime)) {
+	const fresh = await userSignInFresh(input.userId, input.sessionId);
+	if (!fresh) {
 		return {
 			error:
 				"The person's sign-in is older than 7 days: they need to sign in again before a schedule can be made.",
@@ -184,7 +257,7 @@ export async function createScheduleFromApproval(input: {
 	if (!proposal.ok) return { error: proposal.error };
 	const { value } = proposal;
 	const conversation = await collections.conversations.findOne(
-		{ _id: input.conversationId, userId: input.userId },
+		{ _id: input.conversationId, userId: await ownerFilterValue(input.userId) },
 		{ projection: { title: 1, toolApprovalOverride: 1 } }
 	);
 	if (!conversation) return { error: "The conversation this was proposed in is gone." };
@@ -196,8 +269,28 @@ export async function createScheduleFromApproval(input: {
 		clampSchedulePermission(value.permissionMode ?? "ask", userPolicy),
 		conversationPolicy
 	);
+	if (input.runOf) {
+		const own = await getSchedule(input.userId, input.runOf).catch(() => null);
+		// Gone, or switched off meanwhile by the user: its run makes nothing.
+		if (!own || (!own.enabled && !offByCapOnly(own))) {
+			return { error: "The schedule of this run is switched off, so it cannot make another." };
+		}
+		if (own.createdBy && own.createdBy.kind !== "person" && own.createdBy.byRunOf) {
+			return { error: "A schedule that a scheduled run made cannot make further schedules." };
+		}
+		const fromRuns = await collections.schedules.countDocuments({
+			userId: await ownerFilterValue(input.userId),
+			enabled: true,
+			"createdBy.byRunOf": input.runOf,
+		});
+		if (fromRuns >= MAX_ACTIVE_PER_SCHEDULE_RUNS) {
+			return {
+				error: `Runs of this schedule already have ${MAX_ACTIVE_PER_SCHEDULE_RUNS} running schedules. The user can delete or switch one off under Schedules.`,
+			};
+		}
+	}
 	const active = await collections.schedules.countDocuments({
-		userId: input.userId,
+		userId: await ownerFilterValue(input.userId),
 		enabled: true,
 		"createdBy.kind": "chat",
 		"createdBy.conversationId": input.conversationId.toString(),
@@ -208,7 +301,7 @@ export async function createScheduleFromApproval(input: {
 		};
 	}
 	const lately = await collections.schedules.countDocuments({
-		userId: input.userId,
+		userId: await ownerFilterValue(input.userId),
 		"createdBy.kind": "chat",
 		createdAt: { $gte: new Date(Date.now() - 3600_000) },
 	});
@@ -236,16 +329,25 @@ export async function createScheduleFromApproval(input: {
 					kind: "chat",
 					conversationId: input.conversationId.toString(),
 					title: conversation.title,
+					...(input.runOf ? { byRunOf: input.runOf } : {}),
 				},
 				token: input.token,
+				// The assistant wrote the text, whether or not the person confirmed it.
+				promptWrittenBy: "chat",
 			}
 		);
 		const next = schedule.nextRunAt ? runStamp(schedule.nextRunAt, schedule.timezone) : null;
 		return {
 			text:
-				`The person confirmed. Created the schedule "${schedule.name}": ` +
+				(input.confirmed ? "The person confirmed. " : "") +
+				`Created the schedule "${schedule.name}"` +
+				(input.confirmed ? "" : " without asking, as the person's settings allow") +
+				": " +
 				`${recurrenceText(schedule.recurrence).toLowerCase()} (${schedule.timezone})` +
 				`${next ? `, first run ${next}` : ""}. ` +
+				(permissionMode === "allow"
+					? "Its runs may use tools that need approval. "
+					: "Its runs refuse tools that need approval. ") +
 				"They can change, switch off or delete it under Schedules.",
 		};
 	} catch (err) {

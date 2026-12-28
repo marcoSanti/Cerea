@@ -10,7 +10,15 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright/test";
-import { test, expect, E2E_APP_BASE, E2E_APP_URL, MOCK_OIDC_ISSUER } from "./fixtures";
+import {
+	test,
+	expect,
+	E2E_APP_BASE,
+	E2E_APP_URL,
+	MOCK_OIDC_ISSUER,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures";
 import { seedUser } from "./machineHarness";
 import { FakeMachine } from "./fake-machine";
 import type { Transcript } from "../src/lib/types/machineProtocol";
@@ -57,8 +65,8 @@ async function connectFakeMachine(sub: string, name: string): Promise<FakeMachin
 
 async function pairAndStartSession(page: Page, name: string) {
 	await page.goto(`${E2E_APP_BASE}/code`);
-	await page.getByRole("button", { name: "Agents", exact: true }).click();
-	await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+	await openComputers(page);
+	await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 	await page.getByRole("button", { name: "Confirm this computer" }).click();
 	await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 	await page.getByLabel("Directory on the computer").fill("/repo");
@@ -125,27 +133,43 @@ function seededTranscript(turns: number): Transcript {
 }
 
 /** The viewport-relative top of the first element containing `needle`
- * inside the scroll container, or null when it is outside the viewport. */
+ * inside the scroll container, or null when it is outside the viewport.
+ *
+ * Read as painted: late markdown grows the column a few lines' worth at a
+ * time, and the column takes each growth back in a ResizeObserver before the
+ * frame is painted. A script reading between the two sees a position no
+ * reader ever does, so this reads from a later observer of the same frame. */
 async function viewportOffset(page: Page, needle: string): Promise<number | null> {
 	return page.evaluate(
-		([text]) => {
-			const scroller = document.querySelector('[aria-label="Chat messages"]');
-			if (!scroller) return null;
-			const box = scroller.getBoundingClientRect();
-			const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
-			let node = walker.nextNode();
-			while (node) {
-				if (node.textContent?.includes(text)) {
-					const el = node.parentElement;
-					if (!el) return null;
-					const rect = el.getBoundingClientRect();
-					if (rect.bottom > box.top && rect.top < box.bottom) return rect.top - box.top;
+		([text]) =>
+			new Promise<number | null>((resolve) => {
+				const scroller = document.querySelector('[aria-label="Chat messages"]');
+				if (!scroller) return resolve(null);
+				const read = () => {
+					const box = scroller.getBoundingClientRect();
+					const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
+					let node = walker.nextNode();
+					while (node) {
+						if (node.textContent?.includes(text)) {
+							const el = node.parentElement;
+							if (!el) return null;
+							const rect = el.getBoundingClientRect();
+							if (rect.bottom > box.top && rect.top < box.bottom) return rect.top - box.top;
+							return null;
+						}
+						node = walker.nextNode();
+					}
 					return null;
-				}
-				node = walker.nextNode();
-			}
-			return null;
-		},
+				};
+				// A new observer is told at once, after the column's own (older) one.
+				requestAnimationFrame(() => {
+					const observer = new ResizeObserver(() => {
+						observer.disconnect();
+						resolve(read());
+					});
+					observer.observe(scroller);
+				});
+			}),
 		[needle]
 	);
 }

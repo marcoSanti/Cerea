@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,13 @@ const DefaultPollInterval = 500 * time.Millisecond
 // IdleReapAfter is how long a terminal may sit with no attached viewer
 // before it gets SIGHUP (PROTOCOL.md §9.3 "Terminal process rules").
 const IdleReapAfter = 24 * time.Hour
+
+// drainWait bounds how long a shell's exit waits for what it printed last: the
+// read ends at once unless something left in the background holds the PTY open.
+const drainWait = 500 * time.Millisecond
+
+// hangupWait bounds how long a PTY that has ended waits for its process.
+const hangupWait = 5 * time.Second
 
 // ExitRetention is how long an exited terminal is kept (with its exit code)
 // before Manager.Reap drops it for good.
@@ -136,9 +144,45 @@ type viewer struct {
 	channel  string
 	acked    uint64
 	sentUpTo uint64
+	// skipped are the ranges between acked and sentUpTo that were never sent.
+	skipped []span
+	// send keeps this channel's frames in offset order: held from taking a
+	// frame out of the ring until onOutput returns. Taken before Terminal.mu,
+	// never while holding it, and Terminal.mu is not held during onOutput.
+	send *sync.Mutex
 }
 
-func (v *viewer) hasCredit() bool { return v.sentUpTo-v.acked < CreditWindow }
+type span struct{ from, to uint64 }
+
+// unacked is how many bytes the viewer was sent and has not acknowledged.
+// What was skipped takes no credit: it will never be acknowledged by itself.
+func (v *viewer) unacked() int64 {
+	n := int64(v.sentUpTo) - int64(v.acked)
+	for _, s := range v.skipped {
+		n -= int64(s.to - max(s.from, v.acked))
+	}
+	return n
+}
+
+// skipTo moves the viewer past output the ring no longer holds.
+func (v *viewer) skipTo(to uint64) {
+	if last := len(v.skipped) - 1; last >= 0 && v.skipped[last].to == v.sentUpTo {
+		v.skipped[last].to = to
+	} else {
+		v.skipped = append(v.skipped, span{v.sentUpTo, to})
+	}
+	v.sentUpTo = to
+}
+
+func (v *viewer) ack(upTo uint64) {
+	if upTo <= v.acked {
+		return
+	}
+	v.acked = upTo
+	v.skipped = slices.DeleteFunc(v.skipped, func(s span) bool { return s.to <= upTo })
+}
+
+func (v *viewer) hasCredit() bool { return v.unacked() < CreditWindow }
 
 // OutputFunc delivers one term.output frame to Cerea for (terminalID,
 // channel), payload starting at the given absolute offset.
@@ -162,6 +206,8 @@ type Terminal struct {
 
 	starveTimeout time.Duration
 	pollInterval  time.Duration
+	drainWait     time.Duration
+	hangupWait    time.Duration
 
 	onOutput OutputFunc
 	onNotice NoticeFunc
@@ -178,11 +224,16 @@ type Terminal struct {
 	viewers      map[string]*viewer
 	lastViewerAt time.Time
 	starvedSince time.Time
+	draining     bool // the process has exited: read on whatever the viewers' credit
 
 	closeOnce sync.Once
 	doneCh    chan struct{}
 	// wakeCh (capacity 1) cuts the read loop's flow-control wait short.
 	wakeCh chan struct{}
+	// readDone closes when the read loop has ended; readErr is set before it,
+	// nil for an EOF.
+	readDone chan struct{}
+	readErr  error
 }
 
 // newTerminal builds a Terminal around an already-spawned PTY. Unexported:
@@ -193,19 +244,62 @@ func newTerminal(id, workspaceID, cwd, shell string, cols, rows int, ptmx ptyIO,
 		ptmx: ptmx, rsz: rsz, proc: proc,
 		ring: NewRing(), mode: NewModeTracker(),
 		starveTimeout: DefaultStarveTimeout, pollInterval: DefaultPollInterval,
+		drainWait: drainWait, hangupWait: hangupWait,
 		onOutput: onOutput, onNotice: onNotice,
 		cols: cols, rows: rows, createdAt: time.Now(), state: StateRunning,
 		viewers: map[string]*viewer{}, lastViewerAt: time.Now(),
 		doneCh: make(chan struct{}), wakeCh: make(chan struct{}, 1),
-	}
-	go t.readLoop()
-	if proc != nil {
-		go func() {
-			err := proc.Wait()
-			t.finish(exitInfo(err))
-		}()
+		readDone: make(chan struct{}),
 	}
 	return t
+}
+
+// start runs the terminal's goroutines, once its timings are set.
+func (t *Terminal) start() {
+	go t.readLoop()
+	go t.supervise()
+}
+
+// supervise ends the terminal. The process's exit status is what is reported:
+// the PTY usually fails (EIO on Linux, EOF on macOS) before Wait returns.
+func (t *Terminal) supervise() {
+	if t.proc == nil {
+		<-t.readDone
+		t.finish(nil, t.readFailure())
+		return
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- t.proc.Wait() }()
+	var err error
+	select {
+	case err = <-exited:
+	case <-t.readDone:
+		select {
+		case err = <-exited:
+		case <-time.After(t.hangupWait):
+			t.finish(nil, t.readFailure())
+			return
+		}
+	}
+	// What the process printed last may still be in the PTY.
+	t.mu.Lock()
+	t.draining = true
+	t.mu.Unlock()
+	t.wake()
+	select {
+	case <-t.readDone:
+	case <-time.After(t.drainWait):
+	}
+	t.finish(exitInfo(err))
+}
+
+// readFailure is why the read loop ended, nil for an EOF.
+func (t *Terminal) readFailure() *string {
+	if t.readErr == nil {
+		return nil
+	}
+	msg := t.readErr.Error()
+	return &msg
 }
 
 // exitInfo turns a Wait() error into (exitCode, signal) the way PROTOCOL.md
@@ -257,6 +351,7 @@ func derefStr(s *string) string {
 // of credit, unless there are no viewers or every viewer has been out of
 // credit for starveTimeout, in which case it keeps filling the ring.
 func (t *Terminal) readLoop() {
+	defer close(t.readDone)
 	buf := make([]byte, MaxOutputFrame)
 	for {
 		for !t.shouldRead() {
@@ -273,10 +368,7 @@ func (t *Terminal) readLoop() {
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
-				msg := err.Error()
-				t.finish(nil, &msg)
-			} else {
-				t.finish(nil, nil)
+				t.readErr = err
 			}
 			return
 		}
@@ -294,7 +386,7 @@ func (t *Terminal) wake() {
 func (t *Terminal) shouldRead() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.viewers) == 0 {
+	if t.draining || len(t.viewers) == 0 {
 		t.starvedSince = time.Time{}
 		return true
 	}
@@ -357,18 +449,25 @@ func (t *Terminal) ingest(chunk []byte) {
 }
 
 // flushViewer sends as much ring content to v as its credit allows, chunked
-// to MaxOutputFrame, starting from wherever v last left off.
+// to MaxOutputFrame, starting from wherever v last left off. It stops once v
+// is detached or replaced. onOutput must not call Ack for the same channel.
 func (t *Terminal) flushViewer(v *viewer) {
+	v.send.Lock()
+	defer v.send.Unlock()
 	for {
-		ringStart, ringTotal := t.ring.Bounds()
 		t.mu.Lock()
-		sentUpTo := v.sentUpTo
-		if sentUpTo < uint64(ringStart) {
-			sentUpTo = uint64(ringStart) // data fell out from under a slow viewer; skip ahead silently
+		if t.viewers[v.channel] != v {
+			t.mu.Unlock()
+			return
 		}
-		avail := int64(v.acked) + CreditWindow - int64(sentUpTo)
+		// Read under mu, which ingest holds to write: the start cannot move before the Read.
+		ringStart, ringTotal := t.ring.Bounds()
+		if v.sentUpTo < uint64(ringStart) {
+			v.skipTo(uint64(ringStart)) // data fell out from under a slow viewer; skip ahead silently
+		}
+		sentUpTo := v.sentUpTo
+		avail := CreditWindow - v.unacked()
 		if avail <= 0 || int64(sentUpTo) >= ringTotal {
-			v.sentUpTo = sentUpTo
 			t.mu.Unlock()
 			return
 		}
@@ -415,9 +514,15 @@ func (t *Terminal) Attach(channel string, from *int64) (effectiveFrom int64, res
 	if from == nil || requested < ringStart {
 		reset = true
 	}
-	t.viewers[channel] = &viewer{channel: channel, acked: uint64(effectiveFrom), sentUpTo: uint64(effectiveFrom)}
+	// A channel attaching again keeps its send lock, so that a frame still on
+	// its way goes out before the new ones.
+	send := &sync.Mutex{}
+	if old, ok := t.viewers[channel]; ok {
+		send = old.send
+	}
+	v := &viewer{channel: channel, acked: uint64(effectiveFrom), sentUpTo: uint64(effectiveFrom), send: send}
+	t.viewers[channel] = v
 	t.lastViewerAt = time.Now()
-	v := t.viewers[channel]
 	if reset {
 		prelude = t.mode.Prelude()
 	}
@@ -451,9 +556,7 @@ func (t *Terminal) Ack(channel string, upTo uint64) error {
 		t.mu.Unlock()
 		return ErrUnknownChannel
 	}
-	if upTo > v.acked {
-		v.acked = upTo
-	}
+	v.ack(upTo)
 	t.mu.Unlock()
 	t.wake()
 	t.flushViewer(v)

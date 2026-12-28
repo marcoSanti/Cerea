@@ -21,15 +21,22 @@ const skill = (id: string, name: string, files: string[] = []) => ({
 });
 
 function stub() {
+	const mine = skill("1".repeat(24), "my-skill", ["scripts/run.py"]);
+	const shipped = skill("2".repeat(24), "csv-shaping");
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async () =>
-			Response.json({
-				data: {
-					user: [skill("1".repeat(24), "my-skill", ["scripts/run.py"])],
-					admin: [skill("2".repeat(24), "csv-shaping")],
-				},
-			})
+		vi.fn(async (url: string) =>
+			Response.json(
+				url.includes("/api/v3/")
+					? {
+							items: [
+								{ ...mine, scope: "user" },
+								{ ...shipped, scope: "deployment" },
+							],
+							nextCursor: null,
+						}
+					: { data: { user: [mine], admin: [shipped] } }
+			)
 		)
 	);
 }
@@ -78,7 +85,7 @@ describe("Skills, in the pseudo-locale", () => {
 			.element(page.getByText(m["skills.manager.form.admin_saved"]({}, { locale: "en-XA" })))
 			.not.toBeInTheDocument();
 		await expect
-			.element(page.getByText(m["skills.manager.back"]({}, { locale: "en-XA" })))
+			.element(page.getByText(m["skills.manager.form.create"]({}, { locale: "en-XA" })))
 			.toBeVisible();
 		expect(unbracketedWords(ALLOWED)).toEqual([]);
 	});

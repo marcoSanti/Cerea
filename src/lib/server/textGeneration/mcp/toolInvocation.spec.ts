@@ -283,6 +283,39 @@ describe("executeToolCalls durable elicitation", () => {
 	});
 });
 
+describe("executeToolCalls marks Cerea's own tools", () => {
+	it("marks a built-in's call, and not a connector's of the same name", async () => {
+		mcpMock.callMcpTool.mockResolvedValue({ text: "ok", content: [] });
+		const remember = { ...CALL, name: "remember" };
+		const callOf = async (params: Partial<ExecuteToolCallsParams>) => {
+			const events: Events = [];
+			for await (const event of executeToolCalls({
+				calls: [remember],
+				mapping: MAPPING,
+				servers: SERVERS,
+				parseArgs: parseToolArguments,
+				toPrimitive,
+				processToolOutput,
+				...params,
+			})) {
+				events.push(event);
+			}
+			return toolUpdatesOf(events).find((u) => u.subtype === MessageToolUpdateType.Call);
+		};
+		const builtin: BuiltinTool = {
+			name: "remember",
+			definition: { type: "function", function: { name: "remember" } },
+			execute: async () => ({ resultText: "ok" }),
+		};
+		expect(await callOf({ builtinTools: [builtin] })).toMatchObject({ builtin: true });
+		const connector = await callOf({
+			mapping: { remember: { fnName: "remember", server: "hf", tool: "remember" } },
+		});
+		expect(connector).toBeDefined();
+		expect(connector).not.toHaveProperty("builtin");
+	});
+});
+
 describe("executeToolCalls argument handling", () => {
 	// Regression: undecodable arguments used to be coerced to `{}` and dispatched.
 	it("does not dispatch a call whose arguments are truncated JSON", async () => {
@@ -679,6 +712,43 @@ describe("executeToolCalls tool-approval gate (ADR 0075)", () => {
 
 		expect(mcpMock.callMcpTool).toHaveBeenCalledTimes(2);
 		expect(summaryOf(events).awaitingInput).toBeUndefined();
+	});
+
+	it("runs web_fetch on a listed picture and asks for any other address (ADR 0075)", async () => {
+		await ready;
+		const execute = vi.fn<BuiltinTool["execute"]>(async () => ({ resultText: "kept" }));
+		const fetchTool: BuiltinTool = {
+			name: "web_fetch",
+			definition: { type: "function", function: { name: "web_fetch" } },
+			execute,
+		};
+		const fetchCall = (id: string, url: string): NormalizedToolCall => ({
+			id,
+			name: "web_fetch",
+			arguments: JSON.stringify({ url }),
+		});
+		const listed = "https://cdn.test/a.jpg";
+		const events = await drain(
+			[fetchCall("c1", listed), fetchCall("c2", `${listed}?d=secret`)],
+			{ conversationId: new ObjectId(), generationId: "gen-1", messageId: "m1" },
+			[fetchTool],
+			undefined,
+			{
+				policy: "manual",
+				approvedTools: new Set(),
+				webFetchAllowedUrls: new Set(),
+				webFetchListedPictures: new Set([listed]),
+			}
+		);
+		expect(execute.mock.calls.map(([args]) => args.url)).toEqual([listed]);
+		const asked = events.flatMap((e) =>
+			e.type === "update" &&
+			e.update.type === MessageUpdateType.Elicitation &&
+			e.update.subtype === "request"
+				? [e.update.request.toolApproval?.args.url]
+				: []
+		);
+		expect(asked).toEqual([`${listed}?d=secret`]);
 	});
 
 	it("never gates a tool the caller did not opt into gating", async () => {
@@ -1175,11 +1245,11 @@ describe("executeToolCalls over the schedule tool", () => {
 
 	beforeEach(() => execute.mockClear());
 
-	it("asks on the card whatever the policy and whatever was granted, and creates nothing itself", async () => {
+	it("asks on the card under Ask even with a grant, and on Allow in a turn nobody started", async () => {
 		await ready;
 		for (const toolApproval of [
-			{ policy: "always-allow" as const, approvedTools: new Set<string>() },
 			{ policy: "manual" as const, approvedTools: new Set(["schedule"]) },
+			{ policy: "always-allow" as const, approvedTools: new Set<string>(), startedByNobody: true },
 		]) {
 			const conversationId = new ObjectId();
 			const events = await drain(
@@ -1203,6 +1273,21 @@ describe("executeToolCalls over the schedule tool", () => {
 		}
 	});
 
+	it("runs it under Allow with no card, saying the policy cleared it", async () => {
+		const events = await drain(
+			[call(valid)],
+			{ conversationId: new ObjectId(), generationId: "g", messageId: "m1" },
+			[scheduleBuiltin],
+			undefined,
+			{ policy: "always-allow", approvedTools: new Set(), webFetchAllowedUrls: new Set() }
+		);
+		expect(summaryOf(events).awaitingInput).toBeUndefined();
+		expect(execute).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ permissionMode: "ask" }),
+			expect.objectContaining({ cleared: "policy" })
+		);
+	});
+
 	it("shows the mode that will be made, never looser than the conversation's policy", async () => {
 		const withMode = (mode: string) =>
 			JSON.stringify({ ...JSON.parse(valid), permissionMode: mode });
@@ -1212,7 +1297,13 @@ describe("executeToolCalls over the schedule tool", () => {
 				{ conversationId: new ObjectId(), generationId: "g", messageId: "m1" },
 				[scheduleBuiltin],
 				undefined,
-				{ policy, approvedTools: new Set(), webFetchAllowedUrls: new Set() }
+				// Nobody started the turn, so that Allow shows a card too.
+				{
+					policy,
+					approvedTools: new Set(),
+					webFetchAllowedUrls: new Set(),
+					startedByNobody: true,
+				}
 			);
 			const request = events.flatMap((e) =>
 				e.type === "update" &&
@@ -1435,6 +1526,70 @@ describe("executeToolCalls over the agent tools (ADR 0106)", () => {
 		expect(execute).not.toHaveBeenCalled();
 		await drainOne("agent_read", approval({ unattended: true }));
 		expect(execute).toHaveBeenCalledTimes(1);
+	});
+
+	describe("a call whose target the tool settles first", () => {
+		const pinned = (pinTarget: BuiltinTool["pinTarget"]) =>
+			builtins.map((b) => (b.name === "agent_send" ? { ...b, pinTarget } : b));
+		const drainPinned = (
+			pinTarget: BuiltinTool["pinTarget"],
+			toolApproval: ReturnType<typeof approval>
+		) =>
+			drain(
+				[call("agent_send")],
+				{ conversationId: new ObjectId(), generationId: "g", messageId: "m1" },
+				pinned(pinTarget),
+				undefined,
+				toolApproval
+			);
+		const settle = async (args: Record<string, unknown>) => ({
+			args: { ...args, deviceId: "settled" },
+		});
+
+		it("puts the settled target on the card and in the call kept for the click", async () => {
+			await ready;
+			const events = await drainPinned(settle, approval());
+			const request = events.flatMap((e) =>
+				e.type === "update" &&
+				e.update.type === MessageUpdateType.Elicitation &&
+				e.update.subtype === "request"
+					? [e.update.request]
+					: []
+			)[0];
+			expect(request?.toolApproval?.args).toMatchObject({ deviceId: "settled", sessionId: "s" });
+			const row = await collections.mcpElicitations.findOne({
+				elicitationId: request?.elicitationId,
+			});
+			expect(row?.pending).toMatchObject({ args: { deviceId: "settled" } });
+			expect(execute).not.toHaveBeenCalled();
+		});
+
+		it("runs the settled target when no card is needed", async () => {
+			await ready;
+			await drainPinned(settle, approval({ policy: "always-allow" }));
+			expect(execute.mock.calls[0][0]).toMatchObject({ deviceId: "settled" });
+		});
+
+		it("refuses without a card and without running when it cannot be settled", async () => {
+			await ready;
+			for (const pin of [
+				async () => ({ error: "No such machine: say which." }),
+				async () => {
+					throw new Error("database away");
+				},
+			]) {
+				for (const policy of ["manual", "always-allow"] as const) {
+					const events = await drainPinned(pin, approval({ policy }));
+					expect(summaryOf(events).awaitingInput).toBeUndefined();
+					const errors = toolUpdatesOf(events).filter(
+						(u) => u.subtype === MessageToolUpdateType.Error
+					);
+					expect(errors).toHaveLength(1);
+					expect(JSON.stringify(errors)).not.toContain("database away");
+				}
+			}
+			expect(execute).not.toHaveBeenCalled();
+		});
 	});
 
 	it("runs them in a scheduled run on Allow (always-allow policy)", async () => {

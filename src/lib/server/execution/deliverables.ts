@@ -9,6 +9,7 @@ import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
 import type { User } from "#lib/types/User.ts";
 import type { WithheldByPrivacy } from "#lib/types/Message.ts";
+import type { CodeExecutionOutput } from "#lib/types/CodeExecutionOutput.ts";
 import { versionWriteFor, type VersionAuthor } from "#lib/utils/turnVersions.ts";
 import { deleteArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import {
@@ -16,13 +17,14 @@ import {
 	heldBlobIds,
 	sweepStaleLiveDocuments,
 } from "#lib/server/documents/live/liveDocumentStore.ts";
-import { isDuplicateKeyError, nextVersionNumber } from "./fileVersions";
+import { APP_SAVES_KEPT, isDuplicateKeyError, nextVersionNumber } from "./fileVersions";
 import {
 	earlierShasOf,
 	freeBytes,
 	repointShares,
 	turnIdFor,
 	turnLockKey,
+	withPdfNameLock,
 	withTurnLock,
 } from "./turnRows";
 import { sweepArtifactVersions } from "#lib/server/artifactVersions/prune.ts";
@@ -33,6 +35,9 @@ import {
 	wantsEagerPreview,
 } from "#lib/server/office/previewStore.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
+import { APP_SAVED_NAME } from "#lib/utils/appEditTool.ts";
 
 /**
  * Server-side, per-user persistence for `execute_code` deliverables (ADR
@@ -152,12 +157,17 @@ export async function storeDeliverable(
 ): Promise<StoreDeliverableResult> {
 	// ADR 0135 decision 3: all of one assistant turn's writes to a name are one version. The
 	// turn's writes to one name are applied one at a time (two parallel tool calls: last wins).
-	// A user's own save (the Office editor) is not an assistant write: it never joins a turn.
-	if (!args.messageId || args.appPage || args.author === "user") return storeDeliverableOnce(args);
+	// A user's own save (an editor) is not an assistant write: it never joins a turn.
+	if (args.author === "user" || args.appPage) return storeDeliverableOnce(args);
 	const { messageId } = args;
+	// A PDF can also be saved by the user while a turn writes it (the PDF viewer): each write of
+	// the name runs alone, so neither sees a half-made version of the other (`withPdfNameLock`).
+	const write = (turnId?: string) =>
+		withPdfNameLock(args.conversationId, args.name, () => storeDeliverableOnce(args, turnId));
+	if (!messageId) return write();
 	// Queued before anything is awaited, so the writes run in the order they were made.
 	return withTurnLock(turnLockKey(args.conversationId, args.name, messageId), async () =>
-		storeDeliverableOnce(args, await turnIdFor(args.conversationId, messageId))
+		write(await turnIdFor(args.conversationId, messageId))
 	);
 }
 
@@ -173,6 +183,10 @@ async function storeDeliverableOnce(
 		summary,
 		messageId,
 		appPage,
+		rowFields,
+		withheld,
+		appSave,
+		current,
 	}: {
 		conversationId: Conversation["_id"];
 		userId?: User["_id"];
@@ -194,6 +208,14 @@ async function storeDeliverableOnce(
 		author?: VersionAuthor;
 		/** Set for an MCP App page: it takes the app caps instead of the deliverable ones. */
 		appPage?: { connector: string; uri: string };
+		/** Set on a new row by its insert, so it is never there without them. */
+		rowFields?: Record<string, unknown>;
+		/** A privacy rule refused these bytes: no row of them is ever readable. */
+		withheld?: WithheldByPrivacy;
+		/** An app's save (`/api/v3`): kept by the write that stores or finds its version. */
+		appSave?: NonNullable<CodeExecutionOutput["appSaves"]>[number];
+		/** Bytes an earlier version of the name has make that version the current one (`markCurrentVersion`). */
+		current?: true;
 	},
 	/** Set when `messageId` is a turn that follows one-version-per-turn: see `storeDeliverable`. */
 	turnId?: string
@@ -207,6 +229,53 @@ async function storeDeliverableOnce(
 	}
 
 	const sha256 = createHash("sha256").update(bytes).digest("hex");
+
+	// An earlier version these bytes already had: one write, so a repeat never finds half of it.
+	const claim = async (rowId: ObjectId) => {
+		if (!withheld && !appSave) return;
+		await collections.codeExecutionOutputs.updateOne(
+			{ _id: rowId },
+			{
+				$set: {
+					...(withheld ? { withheld } : {}),
+					...(appSave ? { latestAt: await currentFrom(conversationId, name) } : {}),
+				},
+				// The user came back to it: it is theirs now, no reply may rewrite it, it is no side
+				// version, and the assistant has not been told of this.
+				...(appSave
+					? {
+							$push: { appSaves: { $each: [appSave], $slice: -APP_SAVES_KEPT } },
+							$unset: {
+								turnMessageId: "",
+								sideVersion: "",
+								modelSeen: "",
+								modelToldUnreadable: "",
+							},
+						}
+					: {}),
+			}
+		);
+	};
+
+	const appSavedName =
+		!appPage &&
+		Boolean(
+			await collections.codeExecutionOutputs.findOne(
+				{ conversationId, name, ...APP_SAVED_NAME },
+				{ projection: { _id: 1 } }
+			)
+		);
+	// A version that already has these bytes is the one this write ends on.
+	const reuse = async (rowId: ObjectId) => {
+		await noteProducer(rowId, messageId);
+		if (appSavedName) {
+			await collections.codeExecutionOutputs.updateOne(
+				{ _id: rowId },
+				{ $set: { appSavedName: true } }
+			);
+		}
+		if (current) await markCurrentVersion(conversationId, name, sha256);
+	};
 
 	// One row per (name, content): the same bytes under another name are another file with
 	// its own version history, never this one's row.
@@ -242,11 +311,12 @@ async function storeDeliverableOnce(
 		);
 		await collections.codeExecutionOutputs.deleteOne({ _id: own._id });
 		await freeBytes(own);
-		await noteProducer(existing._id, messageId);
+		await reuse(existing._id);
 		return { ok: true, ref: { name: existing.name, size: existing.size, sha256 }, existing: true };
 	}
 	if (existing) {
-		await noteProducer(existing._id, messageId);
+		await reuse(existing._id);
+		await claim(existing._id);
 		if (appPage) {
 			// Used again: newest for the pruning below.
 			await collections.codeExecutionOutputs.updateOne(
@@ -304,12 +374,13 @@ async function storeDeliverableOnce(
 					size: bytes.byteLength,
 					gridFsId,
 					latestAt: new Date(),
+					...(appSavedName ? { appSavedName } : {}),
 					earlierShas: earlierShasOf(own, sha256),
 					...(derivedFrom
 						? { derivedFromSha256: derivedFrom.sha256, derivedFromName: derivedFrom.name }
 						: {}),
 					...(tool ? { tool } : {}),
-					...(summary ? { summary: summary.slice(0, 200) } : {}),
+					...(summary ? { summary: safeSlice(summary, 0, 200) } : {}),
 					...(refused?.withheld ? { withheld: refused.withheld } : {}),
 				},
 				...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
@@ -376,7 +447,7 @@ async function storeDeliverableOnce(
 			await collections.codeExecutionOutputs.insertOne({
 				_id: new ObjectId(),
 				conversationId,
-				...(userId ? { userId } : {}),
+				...(userId ? { userId: await writeOwnerKey(userId) } : {}),
 				sha256,
 				name,
 				mime,
@@ -386,10 +457,13 @@ async function storeDeliverableOnce(
 					? { derivedFromSha256: derivedFrom.sha256, derivedFromName: derivedFrom.name }
 					: {}),
 				version,
-				...(refused?.withheld ? { withheld: refused.withheld } : {}),
+				...(appSavedName ? { appSavedName } : {}),
+				...rowFields,
+				...(appSave ? { appSaves: [appSave] } : {}),
+				...((withheld ?? refused?.withheld) ? { withheld: withheld ?? refused?.withheld } : {}),
 				...(tool ? { tool } : {}),
 				...(appPage ? { appConnector: appPage.connector, appUri: appPage.uri } : {}),
-				...(summary ? { summary: summary.slice(0, 200) } : {}),
+				...(summary ? { summary: safeSlice(summary, 0, 200) } : {}),
 				...(messageId ? { messageIds: [messageId] } : {}),
 				...(turnId ? { turnMessageId: turnId } : {}),
 				createdAt: new Date(),
@@ -399,7 +473,8 @@ async function storeDeliverableOnce(
 			if (!isDuplicateKeyError(err) || attempt >= MAX_VERSION_RETRIES) throw err;
 			const twin = await collections.codeExecutionOutputs.findOne({ conversationId, name, sha256 });
 			if (twin) {
-				await noteProducer(twin._id, messageId);
+				await reuse(twin._id);
+				await claim(twin._id);
 				return { ok: true, ref: { name: twin.name, size: twin.size, sha256 }, existing: true };
 			}
 			version = await nextVersionNumber(conversationId, name);
@@ -410,7 +485,7 @@ async function storeDeliverableOnce(
 
 	// A produced Office file is opened at once, so its PDF preview is made now
 	// (when the deployment has a converter) instead of at the first click.
-	if (wantsEagerPreview(name, bytes.byteLength)) {
+	if (!withheld && wantsEagerPreview(name, bytes.byteLength)) {
 		previewInBackground({
 			bytes,
 			name,
@@ -528,20 +603,25 @@ export async function withholdDeliverable(
  * The stored file with these bytes, or the one whose turn last wrote them: a card of an
  * assistant turn that named an earlier state of a file still opens the turn's version.
  */
-async function rowBySha(conversationId: Conversation["_id"], sha256: string) {
+async function rowBySha(
+	conversationId: Conversation["_id"],
+	sha256: string,
+	options?: { exact?: boolean }
+) {
 	const filter = { conversationId, tool: { $ne: MCP_APP_FILE_TOOL } };
-	return (
-		(await collections.codeExecutionOutputs.findOne({ ...filter, sha256 })) ??
-		(await collections.codeExecutionOutputs.findOne({ ...filter, earlierShas: sha256 }))
-	);
+	const now = await collections.codeExecutionOutputs.findOne({ ...filter, sha256 });
+	if (now || options?.exact) return now;
+	return collections.codeExecutionOutputs.findOne({ ...filter, earlierShas: sha256 });
 }
 
 /** Read one deliverable's bytes back. The caller is responsible for the access check. Throws `WithheldDeliverableError`. */
 export async function downloadDeliverable(
 	conversationId: Conversation["_id"],
-	sha256: string
+	sha256: string,
+	/** Only a file whose bytes these are now, not one that had them in an earlier state. */
+	options?: { exact?: boolean }
 ): Promise<{ buffer: Buffer; name: string; mime: string } | undefined> {
-	const meta = await rowBySha(conversationId, sha256);
+	const meta = await rowBySha(conversationId, sha256, options);
 	if (!meta) return undefined;
 	await refuseWithheld(conversationId, meta.sha256, meta);
 
@@ -553,13 +633,19 @@ export async function downloadDeliverable(
 /** One deliverable as a stream, for the download route; undefined when there is none. */
 export async function openDeliverable(
 	conversationId: Conversation["_id"],
-	sha256: string
+	sha256: string,
+	/** Only these bytes, `end` inclusive and inside the file; `size` stays the whole file's. */
+	range?: { start: number; end: number }
 ): Promise<{ stream: Readable; name: string; mime: string; size: number } | undefined> {
 	const meta = await rowBySha(conversationId, sha256);
 	if (!meta) return undefined;
 	await refuseWithheld(conversationId, meta.sha256, meta);
 	return {
-		stream: await collections.blobStore.open("codeOutputs", meta.gridFsId),
+		stream: await collections.blobStore.open(
+			"codeOutputs",
+			meta.gridFsId,
+			range ? { range } : undefined
+		),
 		name: meta.name,
 		mime: meta.mime,
 		size: meta.size,
@@ -831,8 +917,23 @@ export async function markCurrentVersion(
 ): Promise<void> {
 	await collections.codeExecutionOutputs.updateOne(
 		{ conversationId, name, sha256 },
-		{ $set: { latestAt: new Date() } }
+		// Made current, it is no longer kept beside another.
+		{ $set: { latestAt: await currentFrom(conversationId, name) }, $unset: { sideVersion: "" } }
 	);
+}
+
+/**
+ * The time that puts a version of `name` on top: now, or just after the newest one where that is not
+ * later (recorded in the same millisecond, or by a server whose clock is ahead). On a tie the other
+ * version would count as current, and "Delete older versions" would delete this one.
+ */
+async function currentFrom(conversationId: Conversation["_id"], name: string): Promise<Date> {
+	const rows = await collections.codeExecutionOutputs
+		.find({ conversationId, name })
+		.project<{ latestAt?: Date | null; createdAt: Date }>({ latestAt: 1, createdAt: 1 })
+		.toArray();
+	const newest = Math.max(0, ...rows.map((row) => (row.latestAt ?? row.createdAt).getTime()));
+	return new Date(Math.max(Date.now(), newest + 1));
 }
 
 /**

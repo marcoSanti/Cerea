@@ -10,6 +10,9 @@ import { connectors } from "#lib/stores/mcpConnectors.ts";
 import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { renderWithApp } from "../__tests__/renderWithApp";
+import { openRow } from "#lib/components/__tests__/openRow.ts";
+import { openConnector } from "#lib/settings/openConnector.svelte.ts";
+import { connectorListing, LIST_URL } from "../__tests__/connectorListing";
 import { unbracketedWords, useEnglish, usePseudoLocale } from "../__tests__/enXaManage";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -47,13 +50,14 @@ const LIST: McpConnectorView[] = [
 
 describe("Connectors, in the pseudo-locale", () => {
 	beforeEach(() => {
+		openConnector.close();
 		connectors.set([]);
 		allMcpServers.set([]);
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-				String(input).includes("/api/v2/mcp/connectors") && (init?.method ?? "GET") === "GET"
-					? Response.json({ data: LIST })
+				String(input).includes(LIST_URL) && (init?.method ?? "GET") === "GET"
+					? connectorListing(LIST)
 					: Response.json({})
 			)
 		);
@@ -71,6 +75,13 @@ describe("Connectors, in the pseudo-locale", () => {
 		await expect.element(screen.getByText(heading)).toBeVisible();
 
 		// Names and addresses are data, not words of ours.
-		expect(unbracketedWords([/^(Mine|Shared|Linked)$/, /^https?:/])).toEqual([]);
+		const DATA = [/^(Mine|Shared|Linked|one\.test|http)$/, /^https?:/];
+		expect(unbracketedWords(DATA)).toEqual([]);
+		for (const { name } of LIST) {
+			await openRow(name);
+			expect(document.querySelector('[data-testid="connector-screen"]'), name).not.toBeNull();
+			expect(unbracketedWords(DATA), name).toEqual([]);
+			openConnector.close();
+		}
 	});
 });

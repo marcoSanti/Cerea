@@ -58,7 +58,7 @@ needed is deleted; an address needs no store.
 Two things worth knowing:
 
 - **"Default" is what a _new_ chat starts on.** An open conversation keeps the
-  model it was started with, so the button says "Set as default" and the pill
+  model it was started with, so the button says "Set as default" and its row
   says "Default", not "Active";
 - **There is no inference-provider choice.** Every call goes to the gateway,
   and which upstream serves a model is the gateway's decision (ADR 0032).
@@ -80,7 +80,7 @@ Two things a person writes, both on the **Custom models** tab
   the /code panel never reaches the pipeline that applies it, and title
   generation is a separate internal completion that does not.
 - **Custom models** (`customModels` collection, `types/CustomModel.ts`,
-  `server/customModels.ts`, routes `api/v2/custom-models`): a name (unique per
+  `server/customModels.ts`, routes `api/v3/custom-models`, which the web calls, and `api/v2/custom-models`): a name (unique per
   owner, case-insensitively), a **base** (a catalogue model the caller can see,
   never another custom model), a system prompt and an optional description.
   **Private**, owner-keyed exactly like `settings` (`userId`, or `sessionId` for
@@ -116,10 +116,13 @@ default is not among the declared ones carries the nearest declared level instea
 that mentions `reasoning_effort` and lists what it expects (`parseEffortRefusal`) is
 remembered per model for the life of the process, which wins over the catalogue, so the
 user's Retry goes out right; the chat shows `EffortRefusedCard` for it (the client keeps
-the learned levels for the browser session in `stores/learnedEfforts.ts`).
+the learned levels for the browser session in `stores/learnedEfforts.ts`). galopin reads the same
+`reasoning_efforts` (`effortLevels` in `agent/gateway.go`): opencode offers the declared levels, Vibe
+those among low, medium, high and max, neither offers `off`, and a model that declares no list gets
+low, medium and high. A computer picks up new levels when galopin restarts.
 
 **The client sees custom models as ordinary catalogue entries.** `+layout.ts`
-loads `GET /api/v2/custom-models` beside the catalogue and appends
+loads `GET /api/v3/custom-models` beside the catalogue and appends
 `customModelEntries()` (`utils/customModelEntries.ts`) to `data.models`: each
 copy of its base's entry with a new id, name and `customBase`, so vision, tools,
 reasoning and effort gating carry over with no second code path. They go
@@ -132,7 +135,7 @@ models.
 **One function composes the prompt**: `composeUserPrompt` (`textGeneration/preprompt.ts`,
 called by `resolvePreprompt`, fed by `textGeneration/userPrompts.ts`): **the
 administrator's instructions** (`server/adminInstructions.ts`: config keys
-`ADMIN_INSTRUCTIONS` / `ADMIN_INSTRUCTIONS_VISIBLE`, edited at `/admin/instructions`,
+`ADMIN_INSTRUCTIONS` / `ADMIN_INSTRUCTIONS_VISIBLE`, edited at `/admin/assistant/instructions`,
 read from the config's in-memory copy so a turn adds no query, a saved empty value winning over the env default via `getSaved`; sent as a labelled, closed block, first in the system prompt even on tool turns (`runMcpFlow` puts it ahead of the tool contract); also put first in
 every sub-agent's system prompt in `runNestedAgent`; never the /code panel,
 galopin or titles; Settings gets the text only while visible, and no field at
@@ -152,3 +155,18 @@ share's); and `dropPerModelPrompts` — run once at boot from
 is empty and routines run in a transaction — `$unset`s what is stored.
 Conversations that already stored one keep it: it is that conversation's own
 system message now.
+
+## What a turn sends and measures
+
+- **The time.** The date, in the user's timezone, is one line at the end of the instructions; the
+  time of day, and what project files or knowledge bases returned for the question, are added to the
+  latest message for the model only (never saved or shown). Instructions, tool list and earlier
+  messages stay identical between turns, so a provider's prompt cache keeps working. After more than
+  an hour's silence the message gets a model-only "(sent …, … after the previous message)" prefix.
+- **Large text** (`textGeneration/utils/largeContent.ts`): past 25% of the context window,
+  attachments and pastes become a pointer with a head and tail sample; the file is under `/mnt/data`.
+- **Session.** The chat's model requests carry `x-session-id: <conversation id>`
+  (`sessionHeader.ts`), so an alias with several targets keeps the chat on one. A sub-agent run sends
+  `<conversation id>:<hash of the call that started it>`; titles carry none.
+- **Cost.** Every gateway request of a turn carries `x-pystino-tag: turn:<conversation id>:<message id>`; the settled
+  cost is the gateway's total for that tag, read in the background after the turn ends.

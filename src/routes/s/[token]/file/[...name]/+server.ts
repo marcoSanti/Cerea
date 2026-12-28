@@ -8,7 +8,8 @@ import type { RequestHandler } from "./$types";
 import { Readable } from "node:stream";
 import { collections } from "#lib/server/database.ts";
 import { isBlobNotFound } from "#lib/server/blobs/types.ts";
-import { CAS_BUCKET, findContentBlob } from "#lib/server/blobs/contentAddressed.ts";
+import { CAS_BUCKET } from "#lib/server/blobs/contentAddressed.ts";
+import { findOwnedBlob } from "#lib/server/transfer/blobRefs.ts";
 import { findActiveShare, viewableOf } from "#lib/server/sharing/shares.ts";
 import { accessFor, notAvailable } from "#lib/server/sharing/serve.ts";
 import { attachmentHeaders, downloadName } from "#lib/server/sharing/pages.ts";
@@ -34,7 +35,7 @@ export const GET: RequestHandler = async (event) => {
 	if (share.agent) {
 		// A file an agent showed (ADR 0150 item 3): the owner's copy in the registry. The version
 		// was looked up again just now (`findViewableShare`); a blob that went since is a 404.
-		const blob = await findContentBlob(collections.blobStore, share.ownerId, snapshot.sha256);
+		const blob = (await findOwnedBlob(share.ownerId, snapshot.sha256))?.blob;
 		if (!blob) return notAvailable(locale);
 		try {
 			const stream = await collections.blobStore.open(CAS_BUCKET, blob.id);

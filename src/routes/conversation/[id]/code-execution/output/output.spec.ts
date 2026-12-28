@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
 import {
@@ -10,6 +11,7 @@ import {
 import { markCurrentVersion, storeDeliverable } from "#lib/server/execution/deliverables.ts";
 import { GET as listDeliverables, POST } from "./+server";
 import { GET } from "./[sha256]/+server";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 
 function uploadRequest(files: Array<{ name: string; content: string; type?: string }>): Request {
 	const form = new FormData();
@@ -49,7 +51,40 @@ describe("POST /conversation/[id]/code-execution/output", { concurrent: false },
 		expect(body.files[0].sha256).toMatch(/^[0-9a-f]{64}$/);
 
 		const stored = await collections.codeExecutionOutputs.findOne({ conversationId: conv._id });
-		expect(stored?.userId).toEqual(locals.user?._id);
+		expect(stored?.userId).toEqual(await writeOwnerKey((locals.user as { _id: ObjectId })._id));
+	});
+
+	it("makes an earlier version current when a reply's run writes its bytes again", async () => {
+		const { locals } = await createTestUser();
+		const conv = await createTestConversation(locals, {
+			messages: [{ id: "a1", from: "assistant", content: "", oneVersionPerTurn: true }],
+		});
+		const upload = async (content: string, messageId?: string) => {
+			const request = uploadRequest([{ name: "report.txt", content }]);
+			const form = await request.formData();
+			if (messageId) form.append("messageId", messageId);
+			await POST({
+				params: { id: conv._id.toString() },
+				locals,
+				request: new Request("http://localhost/irrelevant", { method: "POST", body: form }),
+			} as never);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		};
+		const newest = async () => {
+			const rows = await collections.codeExecutionOutputs
+				.find({ conversationId: conv._id })
+				.toArray();
+			rows.sort((a, b) => +(b.latestAt ?? b.createdAt) - +(a.latestAt ?? a.createdAt));
+			return rows[0].size;
+		};
+
+		await upload("one");
+		await upload("second");
+		// A code block run again names no message: nothing changes.
+		await upload("one");
+		expect(await newest()).toBe(6);
+		await upload("one", "a1");
+		expect(await newest()).toBe(3);
 	});
 
 	it("refuses a stranger's conversation with 404, not 403 — existence is not disclosed", async () => {

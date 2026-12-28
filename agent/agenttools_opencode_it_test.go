@@ -290,8 +290,18 @@ func TestAgentToolsIntegration(t *testing.T) {
 			"content": []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}, "chunkDelayMs": 400, "finishReason": "stop",
 		}})
 	}
+	// textRoute answers with plain text, for a session whose history still
+	// holds an earlier trigger and which must not act on it again.
+	textRoute := func(contains string) {
+		routes = append([]map[string]any{{"contains": contains, "scenario": map[string]any{
+			"content": []string{"ok"}, "chunkDelayMs": 5, "finishReason": "stop",
+		}}}, routes...)
+	}
 	publish := func() {
-		all := append(append([]map[string]any{}, routes...), tail...)
+		// A turn that an answer to a send starts must not send again.
+		all := append([]map[string]any{{"lastUser": "Answer from ", "scenario": map[string]any{
+			"content": []string{"noted"}, "chunkDelayMs": 5, "finishReason": "stop"}}}, routes...)
+		all = append(all, tail...)
 		setMockScenario(t, mockOrigin, map[string]any{"content": []string{"ok"}, "chunkDelayMs": 5, "finishReason": "stop", "routes": all})
 	}
 	// settle waits for a session that has started a turn to finish it. It
@@ -1058,11 +1068,11 @@ func TestAgentToolsIntegration(t *testing.T) {
 				if len(asks) != 0 {
 					t.Errorf("%s: an auto-approved send raised a card: %+v", c.name, asks)
 				}
-				if part.Output != `{"autoApproved":true}` {
+				if part.Output != `{"answerComesBack":true,"autoApproved":true}` {
 					t.Errorf("%s: result = %q, want the autoApproved marker", c.name, part.Output)
 				}
-			} else if part.Output != "{}" {
-				t.Errorf("%s: a carded send's result = %q, want {}", c.name, part.Output)
+			} else if part.Output != `{"answerComesBack":true}` {
+				t.Errorf("%s: a carded send's result = %q, want answerComesBack only", c.name, part.Output)
 			}
 		}
 		autos := 0
@@ -1097,7 +1107,7 @@ func TestAgentToolsIntegration(t *testing.T) {
 		if asks := hub.asks(mark, a.ID); len(asks) != 0 {
 			t.Errorf("an Allow-word send with no rule raised a card: %+v", asks)
 		}
-		if part.Output != `{"autoApproved":true}` {
+		if part.Output != `{"answerComesBack":true,"autoApproved":true}` {
 			t.Errorf("result = %q, want the autoApproved marker", part.Output)
 		}
 		// The same send from an Ask-word session still asks.
@@ -1105,6 +1115,9 @@ func TestAgentToolsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		route("trigger-word-ba", "session_send", mustJSON2(map[string]any{"target": a.ID, "text": "blanket no"}))
+		// Without this, a's turn on the message would match trigger-word-ab
+		// again and send to b, whose turn would then raise a second card.
+		textRoute("blanket no")
 		publish()
 		mark = hub.mark()
 		prompt(b, ws1, "trigger-word-ba")
@@ -1131,7 +1144,7 @@ func TestAgentToolsIntegration(t *testing.T) {
 		mark := hub.mark()
 		prompt(a, ws1, "trigger-xws-ab")
 		part := hub.toolDone(t, mark, a.ID, "session_send")
-		if part.ToolStatus != backend.ToolCompleted || part.Output != "{}" {
+		if part.ToolStatus != backend.ToolCompleted || part.Output != `{"answerComesBack":true}` {
 			t.Errorf("cross-workspace send = %s / %q / %q", part.ToolStatus, part.Output, part.ToolError)
 		}
 		if asks := hub.asks(mark, a.ID); len(asks) != 1 || asks[0].Tool != "session_send" {
@@ -1371,7 +1384,7 @@ func TestAgentToolsIntegration(t *testing.T) {
 		}
 
 		part, asks = runTool(t, a, ws1, "trigger-grant-send", "session_send")
-		if part.ToolStatus != backend.ToolCompleted || part.Output != `{"autoApproved":true}` {
+		if part.ToolStatus != backend.ToolCompleted || part.Output != `{"answerComesBack":true,"autoApproved":true}` {
 			t.Fatalf("session_send = %s / %q / %q", part.ToolStatus, part.Output, part.ToolError)
 		}
 		if len(asks) != 0 {
@@ -1520,6 +1533,67 @@ func TestAgentToolsIntegration(t *testing.T) {
 		hub.waitIdle(t, mark, caller2.ID) // a report would have started its turn before this idle
 		if strings.Contains(mockPrompts(), "Report from it-child-q") {
 			t.Errorf("report:false still reported")
+		}
+	})
+
+	t.Run("answer: a session it did not spawn answers the sender once, idle or in a running turn, with no card", func(t *testing.T) {
+		hub.setApprove(approveAll)
+		text := func(contains, answer string, delay int) map[string]any {
+			return map[string]any{"contains": contains, "scenario": map[string]any{
+				"content": strings.SplitAfter(answer, " "), "chunkDelayMs": delay, "finishReason": "stop"}}
+		}
+		for _, busy := range []bool{false, true} {
+			tag := fmt.Sprintf("ans-%v", busy)
+			caller, peer := newSession(ws1, "it-caller-"+tag, ""), newSession(ws1, "it-peer-"+tag, "")
+			route("trigger-"+tag, "session_send", mustJSON2(map[string]any{"target": peer.ID, "text": "question-" + tag}))
+			routes = append([]map[string]any{text("question-"+tag, "the answer is 42-"+tag, 5)}, routes...)
+			slowRoute("slow-" + tag)
+			publish()
+			mark := hub.mark()
+			if busy {
+				prompt(peer, ws1, "slow-"+tag)
+				hub.wait(t, mark, 60*time.Second, "the peer to be busy", func(e sessions.Envelope) bool {
+					return e.SessionID == peer.ID && e.Event.Status == backend.StatusBusy
+				})
+			}
+			prompt(caller, ws1, "trigger-"+tag)
+			part := hub.toolDone(t, mark, caller.ID, "session_send")
+			if !strings.Contains(part.Output, `"answerComesBack":true`) {
+				t.Errorf("%s: tool output = %q", tag, part.Output)
+			}
+			isAnswer := func(e sessions.Envelope) bool {
+				m := e.Event.Message
+				return e.SessionID == caller.ID && m != nil && m.Role == "user" && m.SentBy != nil && m.SentBy.SessionID == peer.ID
+			}
+			got := hub.wait(t, mark, 60*time.Second, "the answer in the sender", isAnswer)
+			if got.Event.Message.SentBy.Hop != 1 {
+				t.Errorf("%s: the answer's hop = %d, want the message's, 1", tag, got.Event.Message.SentBy.Hop)
+			}
+			time.Sleep(3 * time.Second) // a second one, or a loop, would show
+			ids := map[string]bool{}
+			for _, e := range hub.since(mark) {
+				if isAnswer(e) {
+					ids[e.Event.Message.ID] = true
+				}
+			}
+			if len(ids) != 1 {
+				t.Errorf("%s: %d answers, want 1", tag, len(ids))
+			}
+			want := "Answer from it-peer-" + tag + " (session " + peer.ID + "):"
+			if _, body := mc.agentTools.finalMessage(ctx, caller.ID); body != "noted" {
+				t.Errorf("%s: the sender's last message = %q, want its turn on the answer", tag, body)
+			}
+			res, err := mat.Sync(ctx, caller.ID, "", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(res.Snapshot)
+			if !strings.Contains(string(raw), want) || !strings.Contains(string(raw), "the answer is 42-"+tag) {
+				t.Errorf("%s: the sender's transcript lacks the answer: %s", tag, truncate(string(raw), 4000))
+			}
+			if a := hub.asks(mark, caller.ID); len(a) != 1 || a[0].Metadata["answerComesBack"] != true {
+				t.Errorf("%s: asks = %+v, want the send's card only, saying the answer comes back", tag, a)
+			}
 		}
 	})
 

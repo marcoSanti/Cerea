@@ -14,13 +14,13 @@
  * an edit keeps the one the schedule has); later runs post into it like "continue". A dedicated
  * chat that was deleted is made again on the next run and does not switch the schedule off.
  *
- * **A run** is the conversation route's own turn (`routes/conversation/[id]`), driven
- * by a request this file builds: the same pipeline as a chat message, rate limits,
- * persistence, resumable log and all. Only the identity differs: the schedule's
- * own gateway key stands in for the session token, and `locals.scheduledRun` tells
+ * **A run** is a turn of the pipeline a chat message goes through (`driveTurn`, `chatTurn.ts`):
+ * rate limits, persistence, resumable log and all. Only the identity differs: the user's
+ * background access stands in for the session token, and `locals.scheduledRun` tells
  * the pipeline nobody is watching, so the browser sandbox, questions and the
- * `schedule` tool are withheld and a tool that needs approval is refused (as a
- * sub-agent's is). The user message is the `[Scheduled run …]` header and the prompt.
+ * `schedule` tool (on Ask, or when a run made the schedule) are withheld and a tool that needs approval is refused
+ * (as a sub-agent's is); `this_schedule` is offered. The user message is the `[Scheduled run …]`
+ * header, the prompt, and the previous run's note if it left one.
  *
  * **Statuses.** `skipped-still-running` when a turn of that conversation is still
  * generating (the last run's, for "new"); `failed` on a refusal or an error the turn
@@ -39,18 +39,24 @@
  * **Permission mode.** `ask` (default for a user on the manual approval policy): every tool that
  * needs approval is refused. `allow`: such tools run as they would for the user (their "always
  * allow" policy and what the chat already approved), and only what would still need a click is
- * refused. A user on manual cannot make an `allow` schedule. The sandbox, questions and the
- * `schedule` tool are never available.
+ * refused. A user on manual cannot make an `allow` schedule. The sandbox and questions are never
+ * available; the `schedule` tool follows the run's mode like any acting tool.
  */
 
+import {
+	ownerFilterValue,
+	userIdOfOwner,
+	withUsableFormerIds,
+} from "#lib/server/identity/personKey.ts";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "#lib/server/database.ts";
+import { ringChats } from "#lib/server/bus/channels.ts";
 import { logger } from "#lib/server/logger.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { validateModel, models } from "#lib/server/models.ts";
 import { isSelectableCatalogueId } from "#lib/server/visibleModels.ts";
-import { isSelectableModel } from "#lib/server/customModels.ts";
+import { isSelectableModel, conversationOwnerFilter } from "#lib/server/customModels.ts";
 import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
 import { notifyUser } from "#lib/server/push/notify.ts";
 import type { Schedule } from "#lib/types/Schedule.ts";
@@ -64,7 +70,9 @@ import {
 	stopScheduleUse,
 } from "./grants";
 import { clampPermission, userApprovalPolicy, type SchedulePermission } from "./permission";
-import { runStamp, scheduledChatHeader } from "./runHeader";
+import { promptIsPersons, promptWriterOf } from "./promptAuthor";
+import { executionBackend } from "#lib/server/codeExecution/backend.ts";
+import { noteLine, runStamp, scheduledChatHeader } from "./runHeader";
 import {
 	backgroundToken,
 	chatRunConfig,
@@ -72,7 +80,6 @@ import {
 	driveTurn,
 	httpMessage,
 	objectId,
-	readTurn,
 	releaseTurnSlot,
 	takeTurnSlot,
 	type TurnReport,
@@ -82,7 +89,11 @@ export { chatRunConfig, conversationBusy };
 
 export { SIGN_IN_AGAIN };
 
-const label = z.string().trim().max(160);
+/** Cut, not refused: these are names of chats and folders, and a long one must not stop a schedule. */
+const label = z
+	.string()
+	.trim()
+	.transform((name) => [...name].slice(0, 160).join(""));
 
 const targetSchema = z.object({
 	mode: z.enum(["continue", "new", "dedicated"]),
@@ -131,7 +142,7 @@ async function ownedConversation(userId: ObjectId, id: string | undefined) {
 	const _id = objectId(id);
 	if (!_id) return null;
 	return collections.conversations.findOne(
-		{ _id, userId },
+		{ _id, userId: await ownerFilterValue(userId) },
 		{ projection: { title: 1, model: 1, projectId: 1, messages: 1 } }
 	);
 }
@@ -148,17 +159,20 @@ async function projectLabel(
 	return access ? access.project.name || "Project" : null;
 }
 
-/** What a turn that outlived the run (or any turn) leaves behind: the unread mark and the push. */
+/** What a turn that outlived the run (or any turn) leaves behind: the push. */
 async function announce(
 	schedule: Schedule,
 	conversationId: ObjectId,
 	report: TurnReport,
 	options: { push: boolean }
 ): Promise<void> {
-	await collections.conversations
-		.updateOne({ _id: conversationId }, { $set: { scheduledUnread: true } })
-		.catch((err) => logger.warn({ err }, "scheduled_chat_unread_failed"));
-	if (!options.push) return;
+	if (report.broken) {
+		await collections.conversations
+			.updateOne({ _id: conversationId }, { $set: { scheduledUnread: true } })
+			.catch((err) => logger.warn({ err }, "scheduled_chat_unread_failed"));
+	}
+	// A reply that only made way for the user's message is no answer to tell them of.
+	if (!options.push || (report.madeWay && !report.error)) return;
 	await notifyUser(schedule.userId, "scheduleRun", {
 		title: report.error ? "Scheduled chat failed" : "Scheduled chat answered",
 		body: report.error
@@ -177,27 +191,21 @@ async function createChatFor(input: {
 	projectId?: string;
 	title: string;
 }): Promise<ObjectId> {
-	const { POST } = await import("../../../routes/conversation/+server");
+	// Loaded here, as the pipeline is: it pulls in modules that import this one's.
+	const { createConversation } = await import("#lib/server/conversation/create.ts");
 	const locals: App.Locals = {
 		sessionId: `schedule:${input.scheduleId.toString()}`,
 		user: input.user,
 		isAdmin: false,
 		...(input.token ? { token: input.token } : {}),
 	};
-	const response = await POST({
-		locals,
-		request: new Request("http://localhost/conversation", {
-			method: "POST",
-			body: JSON.stringify({
-				model: input.model,
-				...(input.projectId ? { projectId: input.projectId } : {}),
-			}),
-		}),
-	} as unknown as Parameters<typeof POST>[0]);
-	const body = (await response.json()) as { conversationId?: string };
-	const id = objectId(body.conversationId);
-	if (!id) throw new Error("The new chat could not be made.");
+	const created = await createConversation(locals, {
+		model: input.model,
+		...(input.projectId ? { projectId: input.projectId } : {}),
+	});
+	const id = new ObjectId(created.conversationId);
 	await collections.conversations.updateOne({ _id: id }, { $set: { title: input.title } });
+	ringChats(locals);
 	return id;
 }
 
@@ -225,7 +233,7 @@ registerExecutor({
 			if (!target.model && conv?.model) target.model = conv.model;
 			if (!target.projectId && conv?.projectId) target.projectId = conv.projectId.toString();
 			if (!target.model) return { ok: false, error: "Choose a model for the new chats." };
-			const owner = { userId };
+			const owner = await conversationOwnerFilter({ userId });
 			if (
 				!(await isSelectableModel(target.model, owner, (id) =>
 					isSelectableCatalogueId(
@@ -319,19 +327,22 @@ registerExecutor({
 	async afterDelete(schedule) {
 		// The grant is the person's, not the schedule's: it goes with their last chat schedule.
 		const remaining = await collections.schedules.countDocuments({
-			userId: schedule.userId,
+			userId: await ownerFilterValue(schedule.userId),
 			kind: "chat",
 		});
 		// The grant also keeps their sessions signed in: only schedules stop using it.
-		if (remaining === 0) await stopScheduleUse(schedule.userId);
+		const userId = await userIdOfOwner(schedule.userId);
+		if (remaining === 0 && userId) await stopScheduleUse(userId);
 	},
 
-	async run({ schedule, now, previousRun }): Promise<ExecutorOutcome> {
+	async run({ schedule, now, previousRun, trigger, note }): Promise<ExecutorOutcome> {
 		const target = parseChatTarget(schedule.target);
 		if (!target) return { status: "failed", detail: "The schedule's target is not valid." };
 
-		const user = await collections.users.findOne({ _id: schedule.userId });
-		if (!user) {
+		const userId = await userIdOfOwner(schedule.userId);
+		const account = userId ? await collections.users.findOne({ _id: userId }) : null;
+		const user = account && (await withUsableFormerIds(account));
+		if (!userId || !user) {
 			return {
 				status: "failed",
 				detail: "The account no longer exists.",
@@ -340,7 +351,7 @@ registerExecutor({
 		}
 
 		// The person's own access token, from their background grant.
-		const access = await backgroundToken(schedule.userId);
+		const access = await backgroundToken(userId);
 		if (!access.ok) {
 			// Not the schedule's fault and the user fixes it by signing in: skip, stay enabled.
 			if (access.reason === "missing") return { status: "skipped-no-access", detail: NEEDS_GRANT };
@@ -357,7 +368,7 @@ registerExecutor({
 		let parentMessageId: string | undefined;
 		let conversationTitle = target.labels.conversation ?? "chat";
 		if (target.mode === "continue") {
-			const conv = await ownedConversation(schedule.userId, target.conversationId);
+			const conv = await ownedConversation(userId, target.conversationId);
 			if (!conv) {
 				return {
 					status: "failed",
@@ -371,7 +382,7 @@ registerExecutor({
 			parentMessageId = conv.messages.at(-1)?.id;
 		} else if (target.mode === "dedicated") {
 			// Gone (or no longer theirs): made again below; that is not a reason to switch off.
-			const conv = await ownedConversation(schedule.userId, target.dedicatedConversationId);
+			const conv = await ownedConversation(userId, target.dedicatedConversationId);
 			if (conv) {
 				conversationId = conv._id;
 				conversationTitle = conv.title;
@@ -399,7 +410,7 @@ registerExecutor({
 			if (!target.model) return { status: "failed", detail: "The schedule's target is not valid." };
 			if (target.projectId) {
 				// Access is the person's as of now, not as of when the schedule was made.
-				const still = await projectLabel(schedule.userId, target.projectId, token);
+				const still = await projectLabel(userId, target.projectId, token);
 				if (still === null) {
 					const lost =
 						"You no longer have access to this schedule's project, so it was switched off.";
@@ -455,7 +466,9 @@ registerExecutor({
 			timezone: schedule.timezone,
 			previousRunAt: previousRun?.firedAt,
 			now,
-		})}\n\n${schedule.prompt}`;
+			python: executionBackend().supportsUnattended,
+			extra: trigger === "again",
+		})}\n\n${schedule.prompt}${note ? `\n\n${noteLine(note, "assistant")}` : ""}`;
 
 		if (!takeTurnSlot()) {
 			return {
@@ -464,9 +477,9 @@ registerExecutor({
 				result,
 			};
 		}
-		let response: Response;
+		let started: Awaited<ReturnType<typeof driveTurn>>;
 		try {
-			response = await driveTurn({
+			started = await driveTurn({
 				user,
 				token,
 				sessionId: `schedule:${schedule._id.toString()}`,
@@ -476,10 +489,14 @@ registerExecutor({
 				timezone: schedule.timezone,
 				// Never looser than the person's policy as it is now, whatever was stored.
 				scheduledRun: {
-					permissionMode: clampPermission(
-						target.permissionMode,
-						await userApprovalPolicy(schedule.userId)
-					),
+					scheduleId: schedule._id.toString(),
+					permissionMode: clampPermission(target.permissionMode, await userApprovalPolicy(userId)),
+					// The message counts as the user's words only when a person wrote the prompt (ADR 0156).
+					// Otherwise the prompt is a model's: the reviewer reads it labelled with its writer.
+					// A note in the text is the previous run's model's, so then neither is it.
+					...(promptIsPersons(schedule) && !note
+						? { turnKind: "schedule" as const }
+						: { promptWriter: promptIsPersons(schedule) ? "chat" : promptWriterOf(schedule) }),
 				},
 			});
 		} catch (err) {
@@ -487,7 +504,7 @@ registerExecutor({
 			return { status: "failed", detail: httpMessage(err).message, result };
 		}
 
-		const turn = readTurn(response).finally(() => {
+		const turn = started.ended.finally(() => {
 			releaseTurnSlot();
 		});
 		const early = await Promise.race([

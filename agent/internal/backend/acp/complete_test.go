@@ -94,44 +94,6 @@ func TestSessionInfoUpdateRetitlesTheSession(t *testing.T) {
 	}
 }
 
-// ---- delete / close
-
-func TestDeleteSessionCallsDeleteWhenAdvertisedAndHidesItWhenNot(t *testing.T) {
-	list := func(fa *fakeAgent, id json.RawMessage, method string, p map[string]any) bool {
-		if method == "session/list" {
-			fa.respond(id, map[string]any{"sessions": []any{map[string]any{"sessionId": "old", "cwd": "/w"}}})
-			return true
-		}
-		return false
-	}
-	// advertised: session/close then session/delete reach the agent
-	b, fa := newBackend(t, func(fa *fakeAgent) {
-		fa.hook = list
-		fa.capsFn = func(c map[string]any) { sessCaps(c)["delete"] = map[string]any{} }
-	})
-	ctx := context.Background()
-	if _, err := b.ListSessions(ctx, "/w"); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.DeleteSession(ctx, "/w", "old"); err != nil {
-		t.Fatal(err)
-	}
-	if len(fa.called("session/delete")) != 1 || len(fa.called("session/close")) != 1 {
-		t.Errorf("delete/close calls = %d/%d", len(fa.called("session/delete")), len(fa.called("session/close")))
-	}
-	// not advertised: no delete call, but the session is not listed again
-	b2, fa2 := newBackend(t, func(fa *fakeAgent) { fa.hook = list })
-	_, _ = b2.ListSessions(ctx, "/w")
-	_ = b2.DeleteSession(ctx, "/w", "old")
-	got, _ := b2.ListSessions(ctx, "/w")
-	if len(got) != 0 {
-		t.Errorf("a deleted session came back: %+v", got)
-	}
-	if len(fa2.called("session/delete")) != 0 {
-		t.Error("session/delete called though not advertised")
-	}
-}
-
 // ---- 2. load / resume
 
 func TestOpeningAListedSessionUsesLoadForHistory(t *testing.T) {
@@ -185,8 +147,14 @@ func TestNeitherLoadNorResumeLeavesTheSessionAlone(t *testing.T) {
 	}
 }
 
-func TestPromptOnAListedSessionResumesItFirst(t *testing.T) {
-	b, fa := newBackend(t)
+// A prompt on a session galopin holds no transcript of opens it with its history: after a
+// resume, which replays nothing, the older messages would be missing for good.
+func TestPromptOnAListedSessionLoadsItsHistoryFirst(t *testing.T) {
+	b, fa := newBackend(t, func(fa *fakeAgent) {
+		fa.replay = []map[string]any{
+			{"sessionUpdate": "user_message_chunk", "messageId": "u1", "content": map[string]any{"type": "text", "text": "hi"}},
+		}
+	})
 	ctx := context.Background()
 	if err := b.Prompt(ctx, "/w", "ext-1", backend.Prompt{Text: "go on"}); err != nil {
 		t.Fatal(err)
@@ -196,12 +164,15 @@ func TestPromptOnAListedSessionResumesItFirst(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no prompt")
 	}
-	calls := fa.called("session/resume")
+	calls := fa.called("session/load")
 	if len(calls) != 1 || getStr(calls[0], "sessionId") != "ext-1" || getStr(calls[0], "cwd") != "/w" {
-		t.Fatalf("resume calls = %v", calls)
+		t.Fatalf("load calls = %v", calls)
 	}
-	if len(fa.called("session/load")) != 0 {
-		t.Error("loaded though resume was advertised")
+	if len(fa.called("session/resume")) != 0 {
+		t.Error("resumed a session whose history is not held")
+	}
+	if got := userIDs(t, b, "ext-1"); len(got) != 2 || got[0] != "u1" {
+		t.Errorf("user messages = %v, want the older one and the new one", got)
 	}
 }
 

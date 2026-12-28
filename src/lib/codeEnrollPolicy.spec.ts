@@ -51,6 +51,7 @@ describe("the dialog's defaults", () => {
 			projectConfig: "denied",
 			backgroundSubagents: "allowed",
 			opencodeBuiltinProviders: false,
+			noVibeSearch: false,
 		});
 	});
 });
@@ -66,10 +67,24 @@ describe("each control emits exactly its flag", () => {
 			["--default-group", "--no-background-subagents"],
 		],
 		["no agent tools", { noAgentTools: true }, ["--default-group", "--no-agent-tools"]],
-		["free models", { allowFreeModels: true }, ["--default-group", "--allow-free-models"]],
 		[
 			"opencode provider",
 			{ allowOpencodeProvider: true },
+			["--default-group", "--allow-opencode-provider"],
+		],
+		[
+			"Vibe's web search off",
+			{ engine: "vibe", allowOpencodeProvider: true, noVibeSearch: true },
+			["--engine", "vibe", "--default-group", "--allow-opencode-provider", "--no-vibe-search"],
+		],
+		[
+			"web search off without Vibe's own providers",
+			{ engine: "vibe", noVibeSearch: true },
+			["--engine", "vibe", "--default-group"],
+		],
+		[
+			"web search off on opencode",
+			{ allowOpencodeProvider: true, noVibeSearch: true },
 			["--default-group", "--allow-opencode-provider"],
 		],
 		["no files", { noFiles: true }, ["--default-group", "--no-files"]],
@@ -145,7 +160,6 @@ describe("each control emits exactly its flag", () => {
 			allowCommandShell: true,
 			allowBackgroundSubagents: true,
 			noAgentTools: true,
-			allowFreeModels: true,
 			allowOpencodeProvider: true,
 			noFiles: true,
 			noDefaultFileDeny: true,
@@ -296,7 +310,6 @@ describe("the promised policy.json", () => {
 				allowCommandShell: true,
 				allowBackgroundSubagents: true,
 				noAgentTools: true,
-				allowFreeModels: true,
 				allowOpencodeProvider: true,
 				workspaceRoots: ["/a b"],
 				noFiles: true,
@@ -307,7 +320,7 @@ describe("the promised policy.json", () => {
 		);
 		expect(promised).toEqual({
 			workspaceRoots: ["/a b"],
-			allowFreeModels: true,
+			allowFreeModels: false,
 			files: "off",
 			// Asked for, but there is nothing to save from with files off.
 			fileWrite: "denied",
@@ -320,6 +333,7 @@ describe("the promised policy.json", () => {
 			projectConfig: "allowed",
 			backgroundSubagents: "allowed",
 			opencodeBuiltinProviders: true,
+			noVibeSearch: false,
 		});
 	});
 });

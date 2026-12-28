@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import DocumentReaderPicker from "#lib/components/knowledge/DocumentReaderPicker.svelte";
 
@@ -48,6 +49,7 @@
 		const previous = saved;
 		saving = true;
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/user/document-reader`, {
 				method: "PUT",
@@ -60,6 +62,7 @@
 				value = previous;
 			} else {
 				saved = choice;
+				saveNote.show();
 			}
 		} catch {
 			failure = m["settings.application.reader.failed"]();
@@ -71,11 +74,11 @@
 </script>
 
 {#if loaded && (models.length > 0 || defaultReader)}
-	<div class="py-3" data-testid="document-reader-setting">
+	<div class="p-4" data-testid="document-reader-setting">
 		<div class="text-sm font-medium text-ink">
 			{m["settings.application.reader.title"]()}
 		</div>
-		<p class="mb-2 text-xs text-ink-faint">
+		<p class="mt-0.5 mb-2 text-xs text-ink-muted">
 			{m["settings.application.reader.description"]()}
 		</p>
 		<div class="max-w-sm">

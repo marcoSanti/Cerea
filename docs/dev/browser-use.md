@@ -1,9 +1,10 @@
 # Browser use (ADR 0144, ADR 0116)
 
 The chat model drives the browser itself. A computer offers Microsoft's Playwright MCP as the managed
-local connector `cerea-playwright` (galopin: `galopin browser setup` / `enable`; the Resources
-connector list shows it as "Browser · on <computer>"), and every call to it passes Cerea's gate
-before it is sent. Off unless `CHAT_BROWSER_ENABLED` is exactly `true` for the setup card and the
+local connector `cerea-playwright` (the desktop app, through galopin's `browser setup` / `enable`, or
+the browser extension; the Resources connector list shows it as "Browser · on <computer>"), and every
+call to it passes Cerea's gate before it is sent. galopin runs no browser of its own. Off unless `CHAT_BROWSER_ENABLED` is exactly `true` for the extension card, its download
+(`/api/v2/browser-extension/download`, `extension/` zipped from the server bundle) and the
 health probe; the engine itself has no deployment switch. User docs in `docs/browser-use.md`.
 
 **Retired (ADR 0144, decision 8):** the `browse` tool, its sub-agent loop (`loop.ts`), the
@@ -34,7 +35,7 @@ the "Retire browse" merge has them. What stays of them, and why:
 
 Playwright MCP allows file access under `--output-dir` **and under its own working directory**, which
 would be galopin's (possibly `$HOME`). galopin therefore starts the child with its working directory set to
-`<state>/browser/playwright-out`: the own-profile entry carries `"cwd"` in `mcp.json`, and `browser mcp-launch`
+`<state>/browser/playwright-out`: the entry carries `"cwd"` in `mcp.json`, and `browser mcp-launch`
 changes directory before it execs (`browser_playwright_test.go` asserts both). The output folder is the only
 root; uploads reach the page only as a staged copy inside it (`stage/<id>/`, `browser.stage`, `browser.stageShared`).
 
@@ -44,22 +45,37 @@ root; uploads reach the page only as a staged copy inside it (`stage/<id>/`, `br
 Playwright server (`machine://` url, `cerea-playwright`) with `browser_tabs {action: "new"}` and then
 `browser_navigate {url}` (a bare host gets `https://`; the deny list is checked first). It takes the computer's
 lease first and refuses with `busyMessage` while a task holds it. `availability.ts` lists the computers whose
-`cerea-playwright` is ready; galopin writes "the browser runs without a window" in the entry's description for
-`enable --headless` (`HEADLESS_MARKER`), and then Open browser answers "This computer's browser runs without a
-window." and opens nothing. Endpoints `/api/v2/browser/{computers,open,default}`, the composer's `OpenBrowserModal`
+`cerea-playwright` is ready. A galopin not yet updated may still run a browser with no window: it writes "the
+browser runs without a window" in the entry's description (`HEADLESS_MARKER`), and Open browser then answers
+"This computer's browser runs without a window." and opens nothing. Endpoints `/api/v2/browser/{computers,open,default}`, the composer's `OpenBrowserModal`
 and the Connectors card; `browserDefault` on the device row picks which computer the list shows first
 (`machineChoice.ts`), `Conversation.browserDeviceId` remembers the chat's last one. The gate learns nothing from
 these calls; its refs are forgotten on the page change as usual.
 
-## Migrating a computer
+## Computers set up by an older galopin
 
-`galopin browser setup` (the desktop app runs it at pairing and at every start that finds the old entry)
-replaces a `cerea-browser` entry in `mcp.json` with `cerea-playwright` (headless or with a window as the old
-one was), deletes the old runtime and its key, and moves the old standalone profile (`browser/profile`, its
-logins) to the new one (`browser/playwright-profile`) when that does not exist yet. On the desktop app's own
-panel the logins are the panel's, kept as they were; a standalone browser's logins are not used there and
-its profile stays on disk. `--engine playwright` is still accepted and does nothing (older desktop apps pass it); any other value fails. A computer whose galopin is older than this keeps the old entry, which Cerea
-no longer uses: its row says to update galopin.
+galopin no longer runs a browser of its own. At start and on every reload of `mcp.json` it removes a
+`cerea-playwright` entry that is not the desktop app's (`mcp-launch --connect-file`) and any
+`cerea-browser` entry, when galopin wrote it (the description says "managed by 'galopin browser'",
+as every release wrote, or its arguments point into `<state>/browser`), then `browser/ms-playwright`,
+`browser/runtime`, the retired runtime's key and `browser.json` (`agent/browser_retire.go`). A server
+the user wrote under one of the two names stays in the file; it is only not offered, with one log line.
+`browser/playwright-mcp` and `playwright.json` are never deleted here: the app's `setup` runs beside
+`galopin run`. `galopin browser disable` removes them when no connect file is recorded. In a cloud
+environment (`GALOPIN_HOSTED`), or where `PLAYWRIGHT_BROWSERS_PATH` points at it, `ms-playwright`
+stays: agents keep browsers there. Every edit of `mcp.json` holds a lock on its directory from read
+to write, and the removal is decided on the bytes being edited. The profiles
+(`browser/playwright-profile`, `browser/profile`) hold sign-ins and are only deleted by
+`galopin browser disable --remove-profile`. A read-only or unparseable file is left as it is, its
+software too, and the hub does not offer the entry (`mcpconn.Config.Hide`). `setup` and `enable`
+need the app's connect file, given or recorded in `playwright.json`, and otherwise say so.
+`--engine playwright` is still accepted and does nothing (older desktop apps pass it); any other value
+fails. A computer whose galopin is older than this keeps its entry: a standalone `cerea-playwright`
+goes on working behind the gate, unsupported, and a `cerea-browser` one is neither a browser nor a
+connector.
+
+The published `/api/v3` keeps `browserReason` (always null). `headless` and the `browser_headless`
+problem code come only from a computer whose galopin is not yet updated (the server is upgraded first).
 
 ## The Playwright gate (ADR 0144)
 
@@ -78,8 +94,26 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   the gate's own `browser_evaluate` on the target, never from the model's `element` text. Its
   `FACTS_FUNCTION` lifts the target to its control, names it by the snapshot's name plus the page's
   own label and text (never a field's value), and a failed read is `metaUnknown` (a commit). These
-  calls are not gated and never reach the transcript. A page that patches its own prototypes can
+  calls are not gated and never reach the transcript. It does not use the page's `Element`,
+  `Document` or `Node` globals (libraries replace them): getters and methods are looked up on the
+  node's own prototype chain. A page that patches its own prototypes can
   lie to them; the machine's `allowedTools` is the only runtime-side limit.
+- **An element that is not there never asks** (ADR 0131, amended). When the fact read is answered with
+  "Ref … not found", a selector that matches nothing or several elements, or an open dialog
+  (`NOT_THERE`), the action would get the same answer, so the call is refused with Cerea's own words
+  (the browser's quote the page) and the assistant takes a new snapshot. A page renumbers its elements
+  when a pop-up hides the rest of it, so old refs are common. Any other failed read still asks.
+- **A key press** that acts (Enter, Space) is judged by the field the page says has the focus
+  (`FOCUS_FACTS_FUNCTION`), when it is a place to type. Anything else (a button, a frame, a custom
+  element) goes by the focus the gate remembers from the last result, whose names come from the
+  snapshot; with neither, it asks.
+- **Clicks that do nothing by themselves** (`clickOnly`) run whatever the name says: the cursor in a
+  native field or an editor, opening a list (`role=combobox` with a popup), a tab in a tab list, and one
+  half of a counter ("Remove adult", a number, "Add adult", nothing else, and only for what a booking
+  counts: `COUNTED`). Not when it submits a form, sits inside another control or holds one, or is a
+  read-only or `onclick` field: its name decides then. Enter on a list that takes no typing asks. Enter on a suggestion the field marks as highlighted
+  (`picksOption`) is judged by the suggestion's name; in a form, or when the suggestion holds a
+  link, it still asks.
 - **Decision.** The call becomes a `BrowserAction` and `classifyAction` and `decide` run unchanged,
   with `browserSettings().rules` and `ceilingOf(policy)`. What has no `BrowserAction` (script, drag,
   dialog, upload by path, closing a tab) goes straight to `decide` with the reasons `script`,
@@ -87,6 +121,47 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
 - **Asking** is `createElicitationApprover` (the card waits in process, like a sub-agent's), with a
   `browser_take_screenshot` of the target. "Allow on this site for this chat" is offered for the
   model's own scripts (`<origin>|script`) and kept in `kept.ts` (a field per conversation on the device row; it lapses after an hour idle and at 8 hours).
+- **Allow again in this task** (ADR 0131, amended). `taskKey` (`siteScope.ts`) gives the key of an ask, or
+  nothing when it is not offered. A click whose reason is `submit`, `verb`, `download` or `new-domain`: the
+  site, role, name, form, where the form and link go, and the **kind of page** (`pageKind`: path and hash
+  route with their queries, numbers, ids and dates replaced, paging, sorting and tracking parameters
+  dropped), the form's field names and types, and the action it carries (`formChoices`: the button's
+  own `name=value`, and the chosen values of selects, checked radios and hidden fields named like an
+  action: `action`, `op`, `do`, `cmd`, `command`, `task`, `mode`, `method`, `_method` and the like;
+  never tokens, ids or typed text; capped), read from the element's own document
+  (`location.href` in `FACTS_FUNCTION`); not offered or honoured when that is unknown, the element is not in
+  the top frame, or its origin is not the page's, or for an element that may submit a form the facts
+  cannot name (a button in a shadow root). A navigation to a new site: the target's full origin. A
+  dialog: the message, read whole (`parseDialog`), else no offer. It isn't offered when the button,
+  question or page looks like it is about money (word lists in en, it, es, fr, de, so never complete:
+  `mentionsMoney` on name, title or hint, form label and message; a checkout, payment or cart word in the host,
+  path, hash or a query value of the page, link, form action or target; a payment provider's host). Those
+  extra money words only withdraw the offer, they make nothing ask. The grants are `BrowserLeaseScope.grants`:
+  in memory, one set per run (a turn and its delegates, or one background task), cleared by `releaseAll`, and
+  keyed by server url so each computer has its own. A reply that pauses (another approval, a question) and
+  resumes is a new run, so it asks again. Without a scope the choice is not offered. `settle()` checks them
+  after `decide`, so a deny list and an unattended run still refuse, and keeps one only on a `task` answer
+  whose recheck passed. The recheck compares the element's document by origin, path and `#/` route
+  (the query may be rewritten under the card, unless an `id` parameter changes), a stated form action and
+  a link also by query, never a plain anchor; a changed `formChoices` is refused too.
+- **Words that ask.** "Post", "Share", "Reply" and "Accept" (and the Italian forms) are commit words:
+  they ask by name anywhere, in a form or not. "Cancel" and "Apply" (and the Italian forms,
+  `SUBMIT_ONLY_WORDS`) are not: they ask when they submit a form, whatever its method (a GET form can
+  act: WordPress's bulk "Apply"). A click asks for them on anything that belongs to a form
+  (inside it or a button of it, a label for one, a custom element, a shadow root inside it, `form=`),
+  except a native field, `type=button` or `type=reset`, and a link to another page. Enter in a field is
+  also judged by the name of the form's default button, unless the field is a real search box
+  (`searchBox`: `type=search` or `role=search`) or the form states `method="get"` (on the form or the
+  submit control's `formmethod`). A GET form with a single text field and no stated method still reads
+  as a search, and its button is judged. "Cancel" with a subscription, account, order, booking,
+  contract, flight, meeting and the like still asks anywhere (`nameMeansCommit`). `browser-runtime/`
+  keeps the old list, where "Cancel" and "Apply" ask anywhere too.
+- **Where a link leads.** A link leaves (`new-domain`) only when it is another site than both the tab's
+  and the element's own document's, and is not a plain `#anchor` of it; those two exceptions hold only
+  when the link opens in place (its `target`, else the `<base target>`, is empty or `_self`). The deny
+  list sees its host either way. A `verb`, `submit` or `download` click whose link goes to another site
+  carries it as `targetHost`: the deny list applies and the card names it, and an allow list must cover
+  both sites.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user
@@ -130,7 +205,8 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   model reads. The folder is not a shared folder: `read_download` is the only tool that reaches it, and
   the connector is present on a computer with that folder even with no shared folders. The model
   also sees `read_download` among `cerea-files`' tools (its description says it is for Cerea).
-- **Context control** (`playwrightTrim.ts`, applied in `runMcpFlow.ts` to every request: `forModel`).
+- **Context control** (`playwrightTrim.ts`; `forModel`, built in `runMcpFlow.ts` and applied to every request by the
+  turn's policy, `agentLoop/turnPolicy.ts`).
   `browser_snapshot` returns the whole tree inline (5k tokens on a form, 54k docs.python.org, 205k a long
   Wikipedia article) and `browser_find` up to 54k; acting calls return ~70-200 tokens. A pure function of
   the messages, so a rebuilt history gives the request the earlier rounds sent: (1) only the latest page
@@ -151,16 +227,20 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   (`runNestedAgent` with no scope; the runner drops the turn's). A second run gets the tool error
   "The browser on <computer> is busy with another task; try again when it finishes."; an expired lease
   is free. Calls of one run, overlapping ones included, share one acquisition.
-- **Panel.** `LocalMachineView.browser` is `ready`, `busy` (a live lease), `offline` or `problem`;
-  `browserRetired` is set for a computer whose galopin still has the retired runtime (its row says "an old version, update galopin"; `browser` is
-  `problem` then, because the chat cannot use it until `galopin browser setup` replaces it). The Resources >
-  Connectors computer section shows the state. The desktop app's own "This computer" tab
+- **Panel.** `LocalMachineView.browser` is `ready`, `busy` (a live lease), `offline` or `problem`. The
+  Resources > Connectors computer section shows the state. The desktop app's own "This computer" tab
   is the desktop worker's.
-- **Both ways Playwright runs.** On its own profile Playwright saves a download into the output
-  folder itself. Attached to the desktop app's panel (`connectOverCDP` with `noDefaults`) it sends no
-  `Browser.setDownloadBehavior`, so the bridge (`cdpBridge.ts`, `defaultDownloadDir`) sets the
-  download folder itself when the connection opens, to exactly `<state>/browser/playwright-out/traces`
-  (`playwrightDefaultDownloadDir`: the artifacts folder Playwright reads `<guid>` files from and copies
-  finished downloads out of into the output folder), created private if missing and checked with
-  `downloadDirOk` and `downloadDirSafe`; it is cleared when the connection ends and any folder the
-  client asks for still goes through the unchanged policy. Not run here: the desktop smoke under Xvfb.
+- **Downloads over the bridge.** Attached to the desktop app's panel (`connectOverCDP` with `noDefaults`)
+  Playwright sends no `Browser.setDownloadBehavior`, so the bridge (`cdpBridge.ts`, `defaultDownloadDir`)
+  sets the download folder itself when the connection opens, to exactly
+  `<state>/browser/playwright-out/traces` (`playwrightDefaultDownloadDir`: the artifacts folder Playwright
+  reads `<guid>` files from and copies finished downloads out of into the output folder), created private
+  if missing and checked with `downloadDirOk` and `downloadDirSafe`; it is cleared when the connection
+  ends and any folder the client asks for still goes through the unchanged policy.
+
+## Install
+
+`galopin browser setup` installs the pinned `@playwright/mcp` with `npm ci` from an embedded lockfile
+carrying every tarball's sha512; no browser is downloaded. The entry runs `galopin browser mcp-launch`, which reads the app's per-start endpoint when the channel
+opens; the endpoint is never written to `mcp.json` or the log. The headless renderer the chat uses for
+`web_fetch` is a different thing: `docs/dev/web-fetch.md`.

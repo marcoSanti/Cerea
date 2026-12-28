@@ -28,13 +28,15 @@ export interface ConversationData {
 	projectDefaults?: { defaultWebSearch?: boolean };
 	plan?: PlanState;
 	prunedArtifactVersions?: string[];
+	archivedSubAgents?: string[];
+	deletedSubAgents?: string[];
 	/** Bases attached to this conversation, resolved to names for the composer. */
 	knowledgeBases?: { id: string; name: string }[];
 	turnState?: TurnStateSnapshot;
 }
 
-// One-shot handoff of the conversation payload embedded in the create
-// response: POST /conversation seeds it, and the very next load of that
+// One-shot handoff of the conversation payload made from the create
+// response: the new-chat page seeds it, and the very next load of that
 // conversation consumes (and deletes) it, skipping the GET that otherwise
 // sits between conversation creation and the first generation request.
 //

@@ -1,144 +1,57 @@
 <!--
-	The model that writes chat titles. Automatic uses TASK_MODEL when the
-	deployment sets one, else a non-reasoning model, else the chat's own.
-	A section of the Assistant tab (`/admin/assistant#titles`).
+	The model that writes chat titles. Only public models are offered; Automatic uses each chat's
+	own model (`/admin/assistant/titles`).
 -->
 <script lang="ts">
-	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
-	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
-	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
-	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
-	import { onMount } from "svelte";
-	import { base } from "#lib/utils/base.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import { SELECT_NATIVE } from "#lib/components/overlay/styles.ts";
+	import TopicBody from "#lib/components/settings/TopicBody.svelte";
+	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
+	import SettingRow from "#lib/components/settings/SettingRow.svelte";
+	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
 
-	type Status = {
-		model: string | null;
-		task_model: string | null;
-		available_models: { id: string; name: string; reasoning: boolean }[];
-		configurable: boolean;
-	};
-
-	let model = $state("");
-	let savedModel = $state("");
-	let available = $state<Status["available_models"]>([]);
-	let taskModel = $state<string | null>(null);
-	let configurable = $state(true);
-	let loading = $state(true);
-	const sk = delayedLoading(() => loading);
-	let busy = $state(false);
-	let failure = $state<string | null>(null);
-	let note = $state<string | null>(null);
-
-	const dirty = $derived(model !== savedModel);
-
-	function apply(data: Status) {
-		available = data.available_models;
-		taskModel = data.task_model;
-		configurable = data.configurable;
-		savedModel = data.model ?? "";
-		model = savedModel;
-	}
-
-	async function problem(response: Response): Promise<Error> {
-		const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-		return new Error(
-			parsed?.message ?? m["admin.common.error_status"]({ status: response.status })
-		);
-	}
-
-	async function load() {
-		try {
-			const response = await fetch(`${base}/api/v2/admin/title-model`);
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
-		} finally {
-			loading = false;
-		}
-	}
-
-	async function save() {
-		busy = true;
-		failure = null;
-		note = null;
-		try {
-			const response = await fetch(`${base}/api/v2/admin/title-model`, {
-				method: "PUT",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ model: model || null }),
-			});
-			if (!response.ok) throw await problem(response);
-			apply(await response.json());
-			note = m["admin.titles.saved"]();
-		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.save_failed"]();
-		} finally {
-			busy = false;
-		}
-	}
-
-	onMount(load);
+	const setting = adminSettings().titleModel;
 </script>
 
-<section id="titles" class="flex scroll-mt-4 flex-col gap-5 rounded-lg border border-line p-5">
-	<div class="flex flex-col gap-1">
-		<h2 class="font-medium">{m["admin.titles.title"]()}</h2>
-		<p class="text-xs text-ink-faint">{m["admin.titles.description"]()}</p>
-	</div>
-
-	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
-			{failure}
-		</p>
-	{/if}
-
-	{#if sk.visible}
-		<SkeletonBusy label={m["admin.common.loading"]()}>
-			<SkeletonFormRow count={3} />
-		</SkeletonBusy>
-	{:else if loading}
-		<!-- inside the delay: nothing yet -->
-	{:else}
-		<div class="flex flex-col gap-2">
-			<label class="flex flex-col gap-1">
-				<span class="text-sm font-medium">{m["admin.titles.label"]()}</span>
+<TopicBody {setting} intro={m["admin.titles.description"]()} envName="TITLE_MODEL">
+	{#snippet children(data)}
+		<SettingsCard>
+			<SettingRow
+				label={m["admin.titles.label"]()}
+				for="title-model"
+				description={m["admin.titles.hint"]()}
+			>
+				<!-- A saved model that does not apply keeps its own entry, so choosing Automatic is a
+				     change, and clears it. -->
 				<select
-					class={SELECT_NATIVE}
-					bind:value={model}
-					disabled={busy || !configurable}
+					id="title-model"
+					class="{SELECT_NATIVE} sm:w-full"
+					value={data.model ?? data.unused_model ?? ""}
+					onchange={(event) => {
+						const model = event.currentTarget.value || null;
+						void setting.save({ model }, { shown: { model, unused_model: null } });
+					}}
+					disabled={!data.configurable}
 					data-testid="title-model"
 				>
 					<option value="">{m["admin.titles.automatic"]()}</option>
-					{#each available as option (option.id)}
+					{#each data.available_models as option (option.id)}
 						<option value={option.id}>
 							{option.name}{option.reasoning ? ` (${m["admin.titles.reasoning"]()})` : ""}
 						</option>
 					{/each}
+					{#if data.unused_model}
+						<option value={data.unused_model} disabled>{data.unused_model}</option>
+					{/if}
 				</select>
-			</label>
-			<p class="text-xs text-ink-faint" data-testid="title-model-hint">
-				{m["admin.titles.hint"]()}
-				{#if taskModel}
-					{m["admin.titles.task_model"]({ model: taskModel })}
-				{/if}
-			</p>
-			{#if !configurable}
-				<p class="text-xs text-ink-faint">{m["admin.titles.env_only"]()}</p>
-			{/if}
-		</div>
-
-		<div class="flex items-center justify-between gap-3">
-			<p class="text-xs text-ink-faint">{note ?? ""}</p>
-			<button
-				onclick={save}
-				disabled={busy || !dirty || !configurable}
-				class="btn min-h-9 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-solid-hover disabled:opacity-50 max-sm:min-h-11"
-				data-testid="save-title-model"
-			>
-				{busy ? m["admin.common.saving"]() : m["admin.common.save"]()}
-			</button>
-		</div>
-	{/if}
-</section>
+				{#snippet after()}
+					{#if data.unused_model}
+						<p class="text-xs text-warn" data-testid="title-model-unused">
+							{m["admin.titles.unused"]({ model: data.unused_model })}
+						</p>
+					{/if}
+				{/snippet}
+			</SettingRow>
+		</SettingsCard>
+	{/snippet}
+</TopicBody>

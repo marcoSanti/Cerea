@@ -40,6 +40,7 @@
 	import { tick, untrack } from "svelte";
 	import { MediaQuery } from "svelte/reactivity";
 	import { DropdownMenu } from "bits-ui";
+	import SendSplitButton from "../chat/SendSplitButton.svelte";
 	import ComposerFileChips from "#lib/components/chat/ComposerFileChips.svelte";
 	import ChatInput from "#lib/components/chat/ChatInput.svelte";
 	import FileDropzone from "#lib/components/chat/FileDropzone.svelte";
@@ -58,7 +59,6 @@
 	import { FileDrag } from "#lib/utils/fileDrag.svelte.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import StopGeneratingBtn from "#lib/components/StopGeneratingBtn.svelte";
-	import IconArrowUp from "~icons/lucide/arrow-up";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideCheck from "~icons/lucide/check";
 	import { composerPillClass } from "#lib/components/composerPill.ts";
@@ -82,6 +82,7 @@
 	import * as s from "#lib/components/overlay/styles.ts";
 	import type { CodeProviderMode, CodeProviderModel } from "#lib/types/CodeAgent.ts";
 	import { resolveActiveModel } from "#lib/utils/activeModel.ts";
+	import { hasCustomAgents, inUnusualMode } from "#lib/utils/engineModes.ts";
 	import ModelEffortPicker from "#lib/components/chat/ModelEffortPicker.svelte";
 	import ModelPickerDialog from "#lib/components/ModelPickerDialog.svelte";
 	import { error as errorToast } from "#lib/stores/errors.ts";
@@ -108,7 +109,15 @@
 	import type { AutoSetup } from "#lib/utils/autoApproval.ts";
 	import IconShield from "~icons/lucide/shield";
 	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
-	import { clearSentComposerDraft, codeDraftKey } from "#lib/utils/composerDraft.ts";
+	import {
+		clearSentComposerDraft,
+		codeDraftKey,
+		holdDraftPasted,
+		readComposerDraft,
+		readDraftPasted,
+		writeDraftPasted,
+	} from "#lib/utils/composerDraft.ts";
+	import { pastesWords, restoresText } from "#lib/utils/pastedText.ts";
 
 	interface Props {
 		deviceId: string;
@@ -147,7 +156,8 @@
 		 * engages the column's follow and raises its pending placeholder. It
 		 * rejects when the send did not land (the view has already said why),
 		 * and the draft is kept. */
-		onsend: (text: string, files: File[]) => Promise<void>;
+		/** `pasted`: whether the text holds pasted or quoted words; absent when not known. */
+		onsend: (text: string, files: File[], pasted?: boolean) => Promise<void>;
 		/** What the picker, paste and chips accept; empty hides the picker. */
 		mimeTypes?: string[];
 		/** The session's model takes images: the picker offers "Add image(s)"
@@ -215,6 +225,8 @@
 		/** Opens the new-agent dialog on this agent's workspace — the view
 		 * owns the workspace object the dialog needs. */
 		onnew?: () => void;
+		/** A narrow column (the chat's side panel): the permission steps are one menu button. */
+		compact?: boolean;
 	}
 
 	let {
@@ -250,6 +262,7 @@
 		onnew,
 
 		effortsSupported = false,
+		compact = false,
 	}: Props = $props();
 
 	let draft = $state("");
@@ -339,12 +352,14 @@
 	 * treats a paste. The mimeTypes prop already says what this session
 	 * accepts; pasted files outside it are dropped by the helper. */
 	function handlePaste(e: ClipboardEvent) {
-		const pasted = pastedAttachments(e.clipboardData, {
+		const added = pastedAttachments(e.clipboardData, {
 			mimeTypes,
 			directPaste: $settings.directPaste,
 		});
-		if (pasted.preventDefault) e.preventDefault();
-		if (pasted.files.length) files = [...files, ...pasted.files];
+		if (added.preventDefault) e.preventDefault();
+		if (added.files.length) files = [...files, ...added.files];
+		// Text that goes into the box itself; a long paste turned into a chip is a file.
+		if (!added.preventDefault && pastesWords(e)) markPasted();
 	}
 
 	// Unsent-text persistence: one draft per device+agent, kept on this
@@ -353,6 +368,39 @@
 	// one keeps it (only the success paths empty the draft below).
 	let draftKey = $derived(codeDraftKey(deviceId, agentId));
 
+	// Whether the draft holds pasted or quoted text, sent with the prompt (ADR 0156): `undefined`
+	// for a draft restored from storage that does not say. Only an emptied box clears it.
+	let pasted = $state<boolean | undefined>(false);
+	let pastedBefore = false;
+	let hadText = false;
+
+	function markPasted() {
+		pasted = true;
+		pastedBefore = true;
+		holdDraftPasted(draftKey, true);
+		writeDraftPasted(draftKey);
+	}
+
+	$effect.pre(() => {
+		const key = draftKey;
+		const stored = readDraftPasted(key);
+		pasted = stored ? true : readComposerDraft(key) !== null ? undefined : false;
+		holdDraftPasted(key, stored);
+	});
+
+	$effect(() => {
+		const has = draft !== "";
+		if (!has && hadText) {
+			pasted = false;
+			untrack(() => holdDraftPasted(draftKey, false));
+		}
+		hadText = has;
+	});
+
+	function handleComposerInput(e: Event) {
+		if (pastedBefore && e.target instanceof HTMLTextAreaElement && restoresText(e)) markPasted();
+	}
+
 	// "Ask about this" (the change review, the file viewer) leaves a quoted block
 	// for this composer: it lands in the draft, never sent by itself.
 	$effect(() => {
@@ -360,7 +408,10 @@
 		if (!composerQuotes.has(key)) return;
 		untrack(() => {
 			const quote = composerQuotes.take(key);
-			if (quote) draft = appendQuote(draft, quote);
+			if (quote) {
+				draft = appendQuote(draft, quote);
+				markPasted();
+			}
 		});
 	});
 
@@ -401,7 +452,7 @@
 		busy = true;
 		const sentKey = draftKey;
 		try {
-			await onsend(message, files);
+			await onsend(message, files, pasted);
 			// The send landed, so its text is not a draft any more, wherever the
 			// composer is by now: it may have been unmounted or moved to another
 			// agent while the send was in flight, leaving the text in storage
@@ -437,8 +488,9 @@
 		busy = true;
 		const sentKey = draftKey;
 		try {
+			const wasPasted = pasted;
 			if ((await onstop?.()) === false) return;
-			await onsend(message, files);
+			await onsend(message, files, wasPasted);
 			clearSentComposerDraft(sentKey, message);
 			if (sentKey === draftKey && draft.trim() === message) {
 				draft = "";
@@ -498,18 +550,19 @@
 			(full.origin === "project" || full.shell === true) &&
 			confirmedHash(full) !== (full.templateHash ?? "")
 		) {
-			confirming = { command: full, args };
+			confirming = { command: full, args, pasted };
 			return false;
 		}
-		await executeBackendCommand(full, args);
+		await executeBackendCommand(full, args, pasted);
 		return true;
 	}
 
-	async function executeBackendCommand(full: CodeCommand, args: string) {
+	async function executeBackendCommand(full: CodeCommand, args: string, wasPasted?: boolean) {
 		try {
 			await runAgentCommand(deviceId, agentId, {
 				name: full.name,
 				arguments: args,
+				...(wasPasted === undefined ? {} : { pasted: wasPasted }),
 				...(full.templateHash ? { templateHash: full.templateHash } : {}),
 			});
 			// The template a refused run described may have changed since the
@@ -530,7 +583,7 @@
 		const pending = confirming;
 		if (!pending) return;
 		rememberConfirmation(pending.command);
-		await executeBackendCommand(pending.command, pending.args);
+		await executeBackendCommand(pending.command, pending.args, pending.pasted);
 		confirming = null;
 	}
 
@@ -558,7 +611,7 @@
 					await compactAgent(deviceId, agentId);
 					onchanged();
 				} catch (err) {
-					if (err instanceof CodeApiError && err.status === 404) {
+					if (err instanceof CodeApiError && err.code === "not_supported_by_computer") {
 						errorToast.set(m["code.composer.cannot_compact"]());
 					} else {
 						errorToast.set(
@@ -652,6 +705,7 @@
 			revert: revertSupported,
 			unrevert: unrevertSupported,
 			efforts: effortsSupported,
+			mode: !modesHidden,
 		});
 	});
 
@@ -694,6 +748,7 @@
 			revert: revertSupported,
 			unrevert: unrevertSupported,
 			efforts: effortsSupported,
+			mode: !modesHidden,
 		});
 		const panelNames = new Set(panel.concat(panelCommands).map((c) => c.name.toLowerCase()));
 		const backend = backendCommands.map((command) => {
@@ -720,7 +775,7 @@
 	/** The command the confirmation sheet is open for: a project-origin or
 	 * shell-expanding command whose (name, templateHash) this device has
 	 * not confirmed yet. Everything else runs straight away. */
-	let confirming = $state<{ command: CodeCommand; args: string } | null>(null);
+	let confirming = $state<{ command: CodeCommand; args: string; pasted?: boolean } | null>(null);
 	const CONFIRMED_KEY = "code:command-confirmations:";
 
 	function confirmedHash(command: CodeCommand): string | undefined {
@@ -837,6 +892,9 @@
 			title: m["code.composer.allow_title"],
 		},
 	];
+	const permissionStepLabel = $derived(
+		PERMISSION_SEGMENTS.find((x) => x.mode === permissionMode)?.label() ?? ""
+	);
 	/** The third step's setup: this machine's opt-out and the deployment's reviewer. */
 	let autoSetup = $derived<AutoSetup | null>(
 		autoApproval
@@ -880,9 +938,18 @@
 			? (modes ?? []).filter((x) => !SELECTOR_AGENTS.includes(x.id))
 			: (modes ?? [])
 	);
-	/** The mode pill stays only when there is a custom agent to pick. */
+	/** Another engine's session, driven by the selector: its modes are not offered while it sits
+	 * in the usual one. */
+	let modesHidden = $derived(
+		showPermissionSelector &&
+			!isSubagent &&
+			!hasCustomAgents(agent?.provider) &&
+			!inUnusualMode(agent?.provider ?? "", agent?.modeId, modes ?? [])
+	);
+	/** The mode pill stays only when there is a custom agent to pick, or a mode to leave. */
 	let showModePill = $derived(
-		!(showPermissionSelector && !isSubagent) || listedModes.length > 0 || modes === null
+		!modesHidden &&
+			(!(showPermissionSelector && !isSubagent) || listedModes.length > 0 || modes === null)
 	);
 
 	let modeLabel = $derived.by(() => {
@@ -973,7 +1040,7 @@
 	// rather than wraps.
 	const segmentClass = (selected: boolean) =>
 		[
-			"flex h-full flex-none items-center gap-1 rounded-md px-2.5 text-sm font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-hidden disabled:cursor-default max-sm:px-2",
+			"flex h-full flex-none items-center gap-1 rounded-md px-2.5 text-sm font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-hidden disabled:cursor-default max-sm:px-1.5",
 			selected ? "bg-surface text-ink shadow-sm dark:bg-raised" : "text-ink-muted hover:text-ink",
 		].join(" ");
 	const chevronClass = "size-3 opacity-70";
@@ -986,7 +1053,6 @@
 			? `${modelsFailure.slice(0, MODELS_REASON_MAX - 1)}…`
 			: modelsFailure
 	);
-	const menuContentClass = "z-50 rounded-lg border border-line bg-raised p-1 text-ink shadow-md";
 	const menuItemClass =
 		"flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-ink-muted select-none focus-visible:outline-hidden data-highlighted:bg-gray-100 sm:h-8 dark:data-highlighted:bg-white/10";
 	const menuNoteClass =
@@ -1011,6 +1077,7 @@
 
 <form
 	tabindex="-1"
+	oninput={handleComposerInput}
 	onsubmit={(e) => {
 		e.preventDefault();
 		void submit();
@@ -1090,7 +1157,7 @@
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Portal>
 									<DropdownMenu.Content
-										class={menuContentClass}
+										class={s.MENU_CONTENT}
 										side="top"
 										align="start"
 										sideOffset={8}
@@ -1137,37 +1204,90 @@
 					     subagent it is disabled. What it means, and what the machine
 					     still holds back, is in the shield's sheet. -->
 						{#if showPermissionSelector}
-							<div
-								role="radiogroup"
-								aria-label={m["code.composer.permission_label"]()}
-								aria-busy={applying === "permission"}
-								data-testid="permission-mode"
-								data-mode={permissionMode}
-								title={isSubagent
-									? m["code.composer.permission_subagent"]()
-									: m["code.composer.permission_title"]()}
-								class="flex h-7 flex-none items-center rounded-lg bg-hover p-0.5 max-sm:h-8"
-							>
-								{#each PERMISSION_SEGMENTS as segment (segment.mode)}
-									<button
-										type="button"
-										role="radio"
-										aria-checked={permissionMode === segment.mode}
+							{#if compact}
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger
+										class={pillClass}
 										disabled={isSubagent || applying !== null}
-										title={segment.title()}
-										data-testid="permission-mode-{segment.mode}"
-										onclick={() => void applyPermissionMode(segment.mode)}
-										class={[
-											segmentClass(permissionMode === segment.mode),
-											(isSubagent || applying !== null) && permissionMode !== segment.mode
-												? "opacity-60"
-												: "",
-										]}
+										aria-label="{m['code.composer.permission_label']()}: {permissionStepLabel}"
+										title={isSubagent
+											? m["code.composer.permission_subagent"]()
+											: m["code.composer.permission_title"]()}
+										data-testid="permission-mode"
+										data-mode={permissionMode}
 									>
-										<span>{segment.label()}</span>
-									</button>
-								{/each}
-							</div>
+										<span>{permissionStepLabel}</span>
+										<LucideChevronDown class={chevronClass} />
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Portal>
+										<DropdownMenu.Content
+											class={s.MENU_CONTENT}
+											side="top"
+											align="start"
+											sideOffset={8}
+											trapFocus={false}
+											onCloseAutoFocus={(e) => e.preventDefault()}
+											interactOutsideBehavior="defer-otherwise-close"
+										>
+											<DropdownMenu.RadioGroup
+												value={permissionMode ?? ""}
+												onValueChange={(value) =>
+													void applyPermissionMode(
+														value as (typeof PERMISSION_SEGMENTS)[number]["mode"]
+													)}
+											>
+												{#each PERMISSION_SEGMENTS as segment (segment.mode)}
+													<DropdownMenu.RadioItem
+														value={segment.mode}
+														class={menuItemClass}
+														title={segment.title()}
+														data-testid="permission-mode-{segment.mode}"
+													>
+														{#snippet children({ checked })}
+															<LucideCheck
+																class="size-3.5 shrink-0 {checked ? 'opacity-100' : 'opacity-0'}"
+															/>
+															<span class="whitespace-nowrap">{segment.label()}</span>
+														{/snippet}
+													</DropdownMenu.RadioItem>
+												{/each}
+											</DropdownMenu.RadioGroup>
+										</DropdownMenu.Content>
+									</DropdownMenu.Portal>
+								</DropdownMenu.Root>
+							{:else}
+								<div
+									role="radiogroup"
+									aria-label={m["code.composer.permission_label"]()}
+									aria-busy={applying === "permission"}
+									data-testid="permission-mode"
+									data-mode={permissionMode}
+									title={isSubagent
+										? m["code.composer.permission_subagent"]()
+										: m["code.composer.permission_title"]()}
+									class="flex h-7 flex-none items-center rounded-lg bg-hover p-0.5 max-sm:h-8"
+								>
+									{#each PERMISSION_SEGMENTS as segment (segment.mode)}
+										<button
+											type="button"
+											role="radio"
+											aria-checked={permissionMode === segment.mode}
+											disabled={isSubagent || applying !== null}
+											title={segment.title()}
+											data-testid="permission-mode-{segment.mode}"
+											onclick={() => void applyPermissionMode(segment.mode)}
+											class={[
+												segmentClass(permissionMode === segment.mode),
+												(isSubagent || applying !== null) && permissionMode !== segment.mode
+													? "opacity-60"
+													: "",
+											]}
+										>
+											<span>{segment.label()}</span>
+										</button>
+									{/each}
+								</div>
+							{/if}
 							{#if showPermissionSelector && !isSubagent}
 								<!-- The session's permission details, one click beside the
 						     selector: the dialog reads this session's rules itself.
@@ -1178,7 +1298,7 @@
 									type="button"
 									class={composerPillClass({ compact: true })}
 									aria-label={m["code.composer.details_label"]({
-										step: PERMISSION_SEGMENTS.find((x) => x.mode === permissionMode)?.label() ?? "",
+										step: permissionStepLabel,
 									})}
 									title={m["code.composer.details_title"]()}
 									data-testid="permission-details"
@@ -1501,50 +1621,15 @@
 			/>
 		{/if}
 		{#if !running || steerSupported}
-			<span class="flex items-end">
-				<button
-					class="btn size-8 self-end transition-colors focus-visible:shadow-focus {running
-						? 'rounded-l-full rounded-r-none'
-						: 'rounded-full'} {!draft
-						? 'bg-sunken text-ink-faint'
-						: 'bg-accent-solid text-white enabled:hover:bg-accent-solid-hover'}"
-					disabled={!draft.trim() || busy || enrollmentExpired || offline}
-					type="submit"
-					aria-label={m["code.composer.send"]()}
-					title={running ? m["code.composer.send_running"]() : undefined}
-					name="submit"
-				>
-					<IconArrowUp />
-				</button>
-				{#if running}
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger
-							class="btn h-8 w-5 flex-none self-end rounded-l-none rounded-r-full px-0 transition-colors focus-visible:shadow-focus {!draft
-								? 'bg-sunken text-ink-faint'
-								: 'bg-accent-solid text-white enabled:hover:bg-accent-solid-hover'}"
-							disabled={!draft.trim() || busy || enrollmentExpired || offline}
-							aria-label={m["code.composer.more_send"]()}
-						>
-							<LucideChevronDown class="size-3" />
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
-							<DropdownMenu.Content
-								class={menuContentClass}
-								side="top"
-								align="end"
-								sideOffset={8}
-								trapFocus={false}
-								onCloseAutoFocus={(e) => e.preventDefault()}
-								interactOutsideBehavior="defer-otherwise-close"
-							>
-								<DropdownMenu.Item class={menuItemClass} onSelect={() => void stopAndSend()}>
-									<span class="whitespace-nowrap">{m["code.composer.stop_and_send"]()}</span>
-								</DropdownMenu.Item>
-							</DropdownMenu.Content>
-						</DropdownMenu.Portal>
-					</DropdownMenu.Root>
-				{/if}
-			</span>
+			<SendSplitButton
+				disabled={!draft.trim() || busy || enrollmentExpired || offline}
+				muted={!draft}
+				label={m["code.composer.send"]()}
+				title={running ? m["code.composer.send_running"]() : undefined}
+				moreLabel={m["code.composer.more_send"]()}
+				stopAndSendLabel={m["code.composer.stop_and_send"]()}
+				onstopandsend={running ? () => void stopAndSend() : undefined}
+			/>
 		{/if}
 	</span>
 {/snippet}

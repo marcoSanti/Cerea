@@ -47,12 +47,16 @@ describe("code mode's limits and exclusions (ADR 0141, owner 2026-12-16)", () =>
 		expect(MAX_REQUEST_BYTES).toBe(1_000_000);
 	});
 
-	it("exclude exactly execute_code, agent_start, agent_send and browse", () => {
+	it("exclude exactly execute_code, agent_start, agent_send, agent_stop, agent_delete, helpers, browse and this_schedule", () => {
 		expect([...NESTED_EXCLUDED_TOOLS].sort()).toEqual([
+			"agent_delete",
 			"agent_send",
 			"agent_start",
+			"agent_stop",
 			"browse",
 			"execute_code",
+			"helpers",
+			"this_schedule",
 		]);
 	});
 });

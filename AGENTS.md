@@ -97,7 +97,8 @@ Two things about running the suites in a container:
   works on such a machine. To use a real MongoDB instead, and run the files
   serially because they then share that database and their clean-up helpers
   would wipe each other's collections, set `TEST_MONGODB_URL` (not
-  `MONGODB_URL`, which the setup ignores):
+  `MONGODB_URL`, which the setup ignores). Each file starts by emptying every
+  database named `*-test` on that server:
 
   ```bash
   TEST_MONGODB_URL=mongodb://127.0.0.1:27017/ npx vitest run --project=server --project=ssr --no-file-parallelism
@@ -302,11 +303,19 @@ src/
 4. Calls LLM endpoint via OpenAI client
 5. Streams response back, stores in MongoDB
 
+Never write a conversation's `messages` array back from an earlier read: see
+[docs/dev/message-writes.md](docs/dev/message-writes.md).
+
 ### Database Collections
 
 - `conversations` - Chat sessions with nested messages
 - `projects` - Groups of conversations sharing standing context
 - `users` - User accounts (OIDC-backed)
+- `agentSessionChats` - Which chat owns or last prompted each coding-agent session. A row with an owner (`startedIn`) lives as long as the chat; only a row without one expires (`expiresAt`) ([docs/dev/sidebar.md](docs/dev/sidebar.md))
+- `agentSessionRemovals` - Sessions of deleted chats still to be deleted on their computers, retried until the computer confirms (given up after 24 hours of failures with it online); owner-keyed (`code/sessionRemovals.ts`)
+- `messageSendClaims` - Sends over `/api/v3` by the reply id the client chose, so that a repeat is safe; TTL 30 days ([docs/dev/public-api-send.md](docs/dev/public-api-send.md))
+- `waitingMessages` - Messages sent while a chat's reply runs, sent when it ends as whoever wrote them (ADR 0172, [docs/dev/public-api-send.md](docs/dev/public-api-send.md#messages-sent-while-a-reply-runs)); content goes once sent or withdrawn (10 minutes later for a withdrawal that can be repeated), the id stays 30 days
+- `appSignIns`, `appSignInRequests` - Native apps signed in as a user, and their one-time consent forms and codes; hashes only, TTL (ADR 0169)
 - `sessions` - Session data
 - `sharedArtifacts`, `shareSettings` - Public share links to an artifact or file (`src/lib/server/sharing/`, served at `/s/<token>`; user docs in [docs/artifacts.md](docs/artifacts.md))
 - Retired, never dropped: `assistants`, `reports`, `sharedConversations` (the old conversation share links). No type or index; read by raw name only so erasure, merge and conversation delete still reach old rows (`RETIRED_COLLECTIONS`, `legacyShares.ts`)
@@ -315,10 +324,13 @@ src/
 - `connectorSwitches` - One row per person: the connectors they switched off (default-on) or on (default-off); owner-keyed (ADR 0104)
 - `customModels` - A person's own custom models: a base model plus a system prompt. Owner-keyed like `settings`
 - `cloudEnvironments`, `cloudEnvTokens` - A user's hosted agent environment (one per user: machine id, hashes of the one-time code and the credential, never the secrets) and the short-lived access tokens handed to it, by hash, TTL (ADR 0130)
+- `cloudRemovals` - Cloud machines still to be removed, of erased or merged accounts, failed creates and unconfirmed deletes (environment id
+  and the manager's owner string only); retried until gone, never erased with an account
 - `codeDevices` - Paired coding-agent machines. Pairing records
   only: name, the machine's own `machineId`, its OIDC `sub`/`iss`, one owner,
-  the backends/policy/credential health it last reported. Nothing
-  capability-bearing; a revoked machine stays as a tombstone. No agent state
+  the backends/policy/credential health it last reported. One secret: its
+  last access token, sealed, kept only so that removal can ask for its sign-in to be ended
+  (`code/endSignIn.ts`); a revoked machine stays as a tombstone. No agent state
 
 ## Environment Setup
 
@@ -376,9 +388,17 @@ add a second path. Connectors load on demand through `load_tools`, appending to
 the request so prompt caching holds. Tool output from outside is data
 (`textGeneration/untrusted.ts`): a new built-in that returns outside content must
 be added to `EXTERNAL_BUILTIN_TOOLS`. Approvals are unchanged. A connector tool's string argument may be `{"$file": "<name>"}` (optionally `"encoding": "base64"`): `textGeneration/mcp/fileReferences.ts` resolves it from the conversation's own files just before the call (also on resume), so the stored call keeps the reference; never resolve earlier. Raw bytes go to the connector unredacted by decision (ADR 0113): withheld files never resolve, nothing else is filtered; a policy check belongs in `resolveFileReferences` only. Resources → Agents holds the one connector list, with an
-"apps on my computers" switch for local MCP clients ([docs/code-panel.md](docs/code-panel.md)).
+"apps on my computers" switch for local MCP clients ([docs/agents-panel.md](docs/agents-panel.md)).
 
 Full reference: [docs/dev/mcp-connectors.md](docs/dev/mcp-connectors.md).
+
+### Long chats
+
+The chat mounts only its newest turns and draws older ones as the reader goes up,
+so a message's component may not exist. Don't depend on it for anything that must
+happen unseen.
+
+Full reference: [docs/dev/long-chats.md](docs/dev/long-chats.md).
 
 ### Sidebar and signing out
 
@@ -488,7 +508,7 @@ userinfo; the registry is in-process. The browser never reaches a machine
 directly: every call goes through Cerea, and the SSE bridge is cursored on the
 machine's own `epoch`/`seq`. Tool-output images are references, never bytes on the
 stream. The chat drives agent sessions through the same machinery (ADR 0106).
-Agents reach sessions on the user's other computers through Cerea (ADR 0121, `code/relay/`): every use is a card, the ticket Cerea mints in the reply route is the only proof of approval, and a relay card renders from Cerea's own record, never from the asking computer's metadata. galopin lives in `agent/` (see `agent/README.md`): one instance per machine
+Agents reach sessions on the user's other computers through Cerea (ADR 0121, `code/relay/`): Cerea decides from the calling session's step and the user's agents row whether a use runs, is reviewed or is a card (`code/relay/policy.ts`, from Cerea's own record, never the computer's), the one-shot ticket Cerea mints is what lets a call happen, and a relay card renders from Cerea's own record, never from the asking computer's metadata. galopin lives in `agent/` (see `agent/README.md`): one instance per machine
 An agent cleans up what it started with `session_cleanup` (ADR 0129, `agent/agenttools_cleanup.go`): stop a running turn, then delete, for a session in the caller's own spawn tree and what that started, leaves first, irreversible (the engines have no archive). No card inside the tree (the delegate rule of the one decision function, transitive); Plan and a local `--deny agents` refuse it; anything outside the tree is refused with no card that could approve it. The relay carries no cancel or delete, so sessions started on another computer are named in the answer (`remoteKids`), never deleted from here. It is not grantable (not in `CoordinationKeys`) and raises no approval card, so Cerea's card code never sees it; the transcript line is `coordinationCall` (`src/lib/utils/codeSessionLinks.ts`).
 (`instance_lock.go`), `galopin service` to run it as a service, a multi-arch
 image, and file ops (`files.upload.*`, `files.download`, `files.zip.*`) over the
@@ -517,7 +537,7 @@ one-time code and then an environment credential, never an IdP token, password o
 handed-out access token is accepted on the machine link only for its own machine id and user.
 `CLOUD_ENVIRONMENTS` = off|local|remote with `CLOUD_MANAGER_URL`/`_TOKEN` (operator, env only; ADR 0134, `src/lib/server/sandbox/cloudConfig.ts`) is the outer switch and the chat's own manager config: cloud code never reads `sandboxSettings()`, and one manager serves either class or both (the manager's `SANDBOX_EXEC_ENABLED` and `SANDBOX_MACHINES_ENABLED`); `SANDBOX_MACHINES_ENABLED` is the manager's own switch and the chat does not read it (set without `CLOUD_ENVIRONMENTS` it only warns). The administrator's saved
 `CLOUD_ENVIRONMENTS_ENABLED=false` can turn it off. The three container calls (`/api/v2/code/cloud/{enrol,token,revoke}`)
-are sessionless and listed in the login wall's exemptions. The image's Chromium and Playwright are for the coding agents only; the entrypoint switches the chat's `cerea-browser` connector off (`browse` waits for the live view, #214). User docs: [docs/sandboxes.md](docs/sandboxes.md).
+are sessionless and listed in the login wall's exemptions. The image's Chromium and Playwright are for the coding agents only; the entrypoint switches the chat's `cerea-browser` connector off (`browse` waits for the live view, #214). User docs: [docs/cloud-environments.md](docs/cloud-environments.md).
 
 Full reference: [docs/dev/code-panel.md](docs/dev/code-panel.md).
 
@@ -525,7 +545,7 @@ Full reference: [docs/dev/code-panel.md](docs/dev/code-panel.md).
 
 A kind-agnostic core (`src/lib/server/schedules/`) with one executor per kind
 (`chat`, agent). The executor contract is the header of `executors.ts`. A chat run
-is the conversation route's own turn, unattended, authenticated through the
+is a chat message's own turn (`generation/startTurn.ts`, `runTurn.ts`), unattended, authenticated through the
 user's background OIDC grant (`schedules/grants.ts`); permission mode is Ask or
 Allow, never looser than the user's setting. The `schedule` tool only proposes;
 a click on the approval card creates. Coordination between agents is the session's word and the Agents row; there are no coordination switches or grants.
@@ -600,12 +620,28 @@ client elsewhere: `blobs/seam.spec.ts` fails the build.
 Full reference: [docs/dev/file-storage.md](docs/dev/file-storage.md).
 Content-addressed blobs, the file registry and the transfer tickets (ADR 0152): the last section of the same page.
 
+### A chat's files and their ids
+
+A file is one name in one chat: its attachments and stored results. Ids are computed, not stored
+(`files/fileIds.ts`), so changing how they are made changes ids clients hold.
+
+Full reference: [docs/dev/conversation-files.md](docs/dev/conversation-files.md).
+
 ### Office previews
 
 Optional (kit `office` profile, `CHAT_GOTENBERG_URL`). Bump `CONVERTER_VERSION`
 when the Gotenberg image or its options change.
 
 Full reference: [docs/dev/office-previews.md](docs/dev/office-previews.md).
+
+### PDF viewer
+
+pdf.js's own viewer components, scoped and lazy-loaded; it never changes a
+file. Its traps are real (a global it reads on import, a stylesheet written for
+a whole page, links that must not carry an `href`): read the page before you
+touch it.
+
+Full reference: [docs/dev/pdf-viewer.md](docs/dev/pdf-viewer.md).
 
 ### Push notifications
 
@@ -617,7 +653,8 @@ Full reference: [docs/dev/push-notifications.md](docs/dev/push-notifications.md)
 ### Browser use (ADR 0144, ADR 0116)
 
 The chat model drives a computer's browser itself: a computer offers Microsoft's Playwright MCP as the
-managed local connector `cerea-playwright` (`galopin browser setup` and `enable`; it shows as
+managed local connector `cerea-playwright` (the desktop app's panel, through `galopin browser setup` and
+`enable`, or the browser extension; galopin runs no browser of its own; it shows as
 "Browser · on <computer>"), and every call it makes passes Cerea's gate (`playwrightGate.ts`) before it
 is sent. The gate classifies the call (`classifier.ts`), applies the rules (`policy.ts`: reads and typing
 run, commits ask, the site lists, "allow on this site for this chat" in `kept.ts`) and asks through
@@ -646,6 +683,17 @@ approval prompt without persisting its loop. The two replace-by-uuid copies for
 
 Full reference: [docs/dev/plan-and-subagents.md](docs/dev/plan-and-subagents.md).
 
+### The reviewer's context (ADR 0156)
+
+The decision model reads the user's own words (only messages whose stamped `origin` is `typed` or a person's
+`schedule`), the run's earlier calls by source label (never tool output) and a server-computed list of where
+the reviewed call's outbound targets came from. `Message.origin` and `Schedule.promptWrittenBy` are stamped by
+the writing code from an explicit kind, never from a request body and never inferred later; a new place that
+writes a user message or a schedule prompt must stamp them. Without a context the frame is byte-identical to
+before.
+
+Full reference: [docs/dev/reviewer-context.md](docs/dev/reviewer-context.md).
+
 ### UI screenshots
 
 Screenshot the real app with a throwaway Playwright spec (never committed), at 1440
@@ -672,11 +720,13 @@ Full reference: [docs/dev/energy.md](docs/dev/energy.md).
 
 ### The person key (ADR 0161)
 
-Per-user rows will be keyed on the gateway person id (a string), by one resumable migration with its
-own progress record, not on Cerea's `users._id`; until the retype, owner fields stay `ObjectId`. **The migration is built and switched off**
-(`PERSON_KEY_MIGRATION_ENABLED` is false in `identity/personKey.ts`) until the application's own
-queries move to the person key. A new per-user collection needs an entry in `identity/personKeyPlan.ts`
-as well as in `userKeyedCollections.ts`; a spec fails without it.
+Per-user rows are keyed on the gateway person id (a string), not on Cerea's `users._id`. One
+resumable migration with its own progress record rewrites what is stored at the first boot
+(`PERSON_KEY_MIGRATION_ENABLED` in `identity/personKey.ts`); it is forward only, and until its record
+says `done` reads match both keys. Read an owner with `ownerFilterValue` and write it with
+`writeOwnerKey` or `ownedRow.ts`, never by building an `ObjectId` from it. A new per-user collection
+needs an entry in `identity/personKeyPlan.ts` as well as in `userKeyedCollections.ts`; a spec fails
+without it. Without a gateway nothing is re-keyed.
 
 Full reference: [docs/dev/person-key.md](docs/dev/person-key.md).
 
@@ -685,6 +735,39 @@ Full reference: [docs/dev/person-key.md](docs/dev/person-key.md).
 Cross-process signals are doorbells over Valkey (`src/lib/server/bus/`, ADR 0160): "look now", never a payload of record. Mongo stays the record and replay source, every reader keeps a safety poll, and with `CHAT_VALKEY_URL` unset or Valkey down everything polls as before. Ring after the write (`ringTurn`, `ringLive`, the stop route), never before it.
 
 Full reference: [docs/dev/event-bus.md](docs/dev/event-bus.md).
+
+### Sign-in for native apps (ADR 0169)
+
+Cerea issues its own tokens to apps (`src/lib/server/appSignIn/`): consent at `/app-sign-in`, PKCE, rotating refresh tokens. A bearer request exists only under `/api/v3/`, is never an administrator and never falls back to the cookie. Anything long-lived opened by an app closes on `onAppSignInEnded`.
+
+Full reference: [docs/dev/app-sign-in.md](docs/dev/app-sign-in.md).
+
+### The public API (ADR 0169)
+
+`/api/v3`: one entry per endpoint in `src/lib/api/v3/`, routes wrapped in `apiRoute`, errors as
+problem documents, and a committed OpenAPI file (`npm run api-schema`). Changes to it must stay
+compatible; CI compares it with the last release's.
+
+Full reference: [docs/dev/public-api.md](docs/dev/public-api.md). Uploads for users (tus, then
+`takeUploads` at send): [docs/dev/uploads.md](docs/dev/uploads.md).
+
+### Compaction of long chats (ADR 0171)
+
+Near the model's context window the oldest messages are replaced, for the model only, by a summary
+the same model writes (`src/lib/server/textGeneration/compaction/`). The stored history is never
+rewritten: `Message.compaction` marks the boundary and `prepareMessagesWithFiles` applies it, so
+anything that reads the history for the model goes through it. Only the percentage is a setting.
+
+Full reference: [docs/dev/chat-compaction.md](docs/dev/chat-compaction.md).
+
+### Links the chat never saw
+
+When a turn ends, links of the answer whose address nothing in the chat accounts for are stored on the
+message (`unseenLinks`) and marked on the page. A new way for text to reach the model (or a new tool
+whose results are a model's words, or that show the model a picture) must be taken into account in
+`server/linkCheck/`.
+
+Full reference: [docs/dev/link-check.md](docs/dev/link-check.md).
 
 ### Configuration
 

@@ -40,7 +40,11 @@ import { isExternalTool, markUntrustedResult } from "../untrusted";
 import { openDurableElicitation, type ElicitationSink } from "#lib/server/mcp/elicitation.ts";
 import { turnAwaitingInput } from "#lib/server/generation/turnState.ts";
 import { attachFileRefsToArgs, type FileRefResolver } from "./fileRefs";
-import { resolveFileReferences, withFileRefNotes } from "./fileReferences";
+import { withFileRefNotes } from "./fileReferences";
+import {
+	prepareSharedFolderCall,
+	recordSharedFolderCall,
+} from "#lib/server/mcp/sharedFolderFiles.ts";
 import type { ToolCallGuard } from "./toolGuard";
 import type { Client } from "@modelcontextprotocol/client";
 import type { ObjectId } from "mongodb";
@@ -56,6 +60,7 @@ import type { QueuedApprovalCall } from "#lib/types/McpElicitation.ts";
 import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { clampSchedulePermission, decide, type RunKind } from "#lib/server/approval/decide.ts";
 import { settleReview } from "#lib/server/approval/settle.ts";
+import type { FreshToken } from "../utils/freshAuth";
 import {
 	enterPlaywright,
 	isPlaywrightConfig,
@@ -109,6 +114,11 @@ export interface ExecuteToolCallsParams {
 	roundContent?: string;
 	/** Omit and elicitation requests raised by these calls are declined. */
 	elicitation?: { conversationId: ObjectId; generationId?: string; messageId?: string };
+	/**
+	 * The conversation that keeps the revisions of shared-folder files, for a run that has one but no
+	 * `elicitation` (a sub-agent). Files still cannot be referenced without `elicitation`.
+	 */
+	folderConversationId?: ObjectId;
 	/** Identity the turn runs as, for a builtin that has to be resumable later. */
 	owner?: { userId?: ObjectId; sessionId?: string };
 	/**
@@ -118,6 +128,8 @@ export interface ExecuteToolCallsParams {
 	browserLeases?: BrowserLeaseScope;
 	/** The user's gateway token, for a downloaded document the privacy pipelines read. */
 	gatewayToken?: string;
+	/** A current token for the builtins and the reviewer, when this run can outlast the turn's. */
+	freshToken?: FreshToken;
 	/** Locally-executed tools, dispatched before the MCP mapping lookup. */
 	builtinTools?: BuiltinTool[];
 	/** Policy gate consulted around every MCP dispatch (not builtins) — see toolGuard.ts. */
@@ -139,6 +151,8 @@ export interface ExecuteToolCallsParams {
 		 * round is trusted for the rest of it, exactly as it already was.
 		 */
 		webFetchAllowedUrls: Set<string>;
+		/** The set `web_fetch` reads and grows too: pictures listed by pages this conversation read. */
+		webFetchListedPictures?: ReadonlySet<string>;
 		/**
 		 * A run nobody is watching (a scheduled chat): a call that would open an approval card is
 		 * refused instead, in the words a sub-agent's refusal uses, and the turn never parks. (What
@@ -146,6 +160,11 @@ export interface ExecuteToolCallsParams {
 		 * mode is given manual and none, see `approvalStateFor`.)
 		 */
 		unattended?: boolean;
+		/**
+		 * The person did not send this turn (a resumed scheduled or woken turn): `schedule` opens the
+		 * approval card whatever the policy, so that such a turn makes nothing on its own.
+		 */
+		startedByNobody?: boolean;
 		/**
 		 * The administrator's "Ask before generating images" switch: `generate_image` opens the
 		 * approval card whatever the person's own policy is (a grant "for the conversation" still
@@ -253,9 +272,14 @@ type ApprovalTarget = {
 	/** Grant key: server-qualified (`"server:tool"`) for MCP, else `"web_fetch"`. */
 	qualifiedName: string;
 	mcp?: { server: string; toolName: string };
-	/** Asks whatever the policy says, and a standing grant never covers it (`schedule`). */
+	/** Asks whatever the policy says, and a standing grant never covers it. */
 	alwaysConfirm?: boolean;
-	/** The arguments the card shows and the resume re-issues, when they differ from the call's (a clamped schedule mode). */
+	/** Follows the policy and reviewer, but a grant for the conversation never covers it (`schedule`). */
+	noStandingGrant?: true;
+	/**
+	 * The arguments the card shows, the resume re-issues and a call that runs without a card is made
+	 * with, when they differ from the call's (a clamped schedule mode).
+	 */
 	args?: Record<string, unknown>;
 };
 
@@ -331,9 +355,11 @@ export async function* executeToolCalls({
 	roundReasoning,
 	roundContent,
 	elicitation,
+	folderConversationId = elicitation?.conversationId,
 	owner,
 	browserLeases,
 	gatewayToken,
+	freshToken,
 	builtinTools,
 	guard,
 	clientKind,
@@ -405,6 +431,10 @@ export async function* executeToolCalls({
 				subtype: MessageToolUpdateType.Call,
 				uuid: p.uuid,
 				call: { name: p.call.name, parameters: p.paramsClean },
+				// Dispatch checks built-ins first, so the name decides which one runs.
+				...(builtinTools?.some((tool) => tool.name === p.call.name)
+					? { builtin: true as const }
+					: {}),
 				...(ranAsReadOnly(p) ? { readOnlyNoAsk: true } : {}),
 				...(nested ? { parentUuid: nested.parentUuid } : {}),
 				...(p.call.id?.trim() ? { originalId: p.call.id } : {}),
@@ -545,9 +575,11 @@ export async function* executeToolCalls({
 							unknownToolNotes,
 							toolTimeoutMs,
 							elicitation,
+							...(folderConversationId ? { folderConversationId } : {}),
 							owner,
 							browserLeases,
 							gatewayToken,
+							...(freshToken ? { freshToken } : {}),
 							builtinTools: (builtinTools ?? []).filter((b) => canNest(b.name)),
 							guard,
 							clientKind,
@@ -580,10 +612,37 @@ export async function* executeToolCalls({
 	// Decided once, before the round's calls start failing under each other, so
 	// a call is refused or run the same way whatever the tasks' timing.
 	const refusedByBlocker = new Map<(typeof prepared)[number], string>();
+	const refusedTarget = new Map<(typeof prepared)[number], string>();
 	for (const p of prepared) {
 		if (toolBlocker?.blocked(p.call.name)) {
 			refusedByBlocker.set(p, toolBlocker.message(p.call.name));
 		}
+	}
+
+	// A name for what a call acts on becomes the thing itself before the gate judges it, or the call
+	// is refused: what is approved is what runs. See `BuiltinTool.pinTarget`.
+	const pinnedArgs = new Map<(typeof prepared)[number], Record<string, unknown>>();
+	if (toolApproval) {
+		await Promise.all(
+			prepared.map(async (p) => {
+				const pin = builtinByName.get(p.call.name)?.pinTarget;
+				if (!pin || p.argsObj === null || refusedByBlocker.has(p)) return;
+				const pinned = await pin(p.argsObj, {
+					userId: owner?.userId,
+					sessionId: owner?.sessionId,
+				}).catch((err) => {
+					logger.warn(
+						{ tool: p.call.name, err: String(err) },
+						"[mcp] could not settle a call's target"
+					);
+					return {
+						error: "What this call acts on could not be checked, so nothing was run. Try again.",
+					};
+				});
+				if ("error" in pinned) refusedTarget.set(p, pinned.error);
+				else pinnedArgs.set(p, pinned.args);
+			})
+		);
 	}
 
 	/**
@@ -598,7 +657,7 @@ export async function* executeToolCalls({
 	 * unrelated refusal above.
 	 */
 	function approvalTargetFor(p: (typeof prepared)[number]): ApprovalTarget | null {
-		if (p.argsObj === null || refusedByBlocker.has(p)) return null;
+		if (p.argsObj === null || refusedByBlocker.has(p) || refusedTarget.has(p)) return null;
 		const mappingEntry = mapping[p.call.name];
 		// The managed Playwright server has its own gate (ADR 0144): an allowed read never opens the
 		// generic MCP card, and a commit opens the browser's card, from the dispatch below.
@@ -613,7 +672,11 @@ export async function* executeToolCalls({
 			p.call.name === WEB_FETCH_TOOL_NAME &&
 			builtinByName.has(WEB_FETCH_TOOL_NAME) &&
 			toolApproval &&
-			webFetchNeedsApproval(p.argsObj, toolApproval.webFetchAllowedUrls)
+			webFetchNeedsApproval(
+				p.argsObj,
+				toolApproval.webFetchAllowedUrls,
+				toolApproval.webFetchListedPictures
+			)
 		) {
 			return { qualifiedName: WEB_FETCH_TOOL_NAME };
 		}
@@ -639,22 +702,26 @@ export async function* executeToolCalls({
 		// Starting or prompting a coding session on the person's machine acts for them: the approval
 		// policy gates it like any acting tool (ADR 0106). Reads (`agent_sessions`, `agent_read`) do not.
 		if (AGENT_ACTING_TOOLS.has(p.call.name) && builtinByName.has(p.call.name)) {
-			return { qualifiedName: p.call.name };
+			const args = pinnedArgs.get(p);
+			return { qualifiedName: p.call.name, ...(args ? { args } : {}) };
 		}
-		// A schedule is only ever made by the person's click on the card: proposals the
-		// tool would refuse never open one, and no grant ("for this conversation") skips it.
+		// Creating a schedule follows the person's policy like any acting tool (Ask: a card; Allow: run;
+		// Auto: the reviewer), but no grant ("for this conversation") covers it. In a turn nobody started
+		// it always asks. Proposals the tool would refuse open no card.
 		if (
 			p.call.name === SCHEDULE_TOOL_NAME &&
 			builtinByName.has(SCHEDULE_TOOL_NAME) &&
 			parseScheduleToolArgs(p.argsObj, {}).ok
 		) {
-			// The mode is never looser than this conversation's own policy: what the card shows is what is made.
+			// The mode is never looser than this turn's gate: what the card shows, the reviewer reads and
+			// `execute` is given is what is made.
 			const proposed = (p.argsObj as { permissionMode?: unknown }).permissionMode;
 			return {
 				qualifiedName: SCHEDULE_TOOL_NAME,
-				alwaysConfirm: true,
+				noStandingGrant: true,
+				...(toolApproval?.startedByNobody ? { alwaysConfirm: true } : {}),
 				args: {
-					...p.argsObj,
+					...(builtinByName.get(SCHEDULE_TOOL_NAME)?.completeArgs?.(p.argsObj) ?? p.argsObj),
 					permissionMode: clampSchedulePermission(
 						proposed === "allow" ? "allow" : "ask",
 						toolApproval?.policy ?? "manual"
@@ -681,6 +748,11 @@ export async function* executeToolCalls({
 			: "interactive";
 	const refusedUnattended = new Map<(typeof prepared)[number], string>();
 	const approvalQueue: Array<{ p: (typeof prepared)[number]; target: ApprovalTarget }> = [];
+	/** The calls the gate has let run, and how: what a builtin is told in `ctx.cleared`. */
+	const cleared = new Map<
+		(typeof prepared)[number],
+		{ how: "policy" | "person"; target: ApprovalTarget }
+	>();
 	if (toolApproval) {
 		const gate = toolApproval;
 		const decided = await Promise.all(
@@ -693,6 +765,7 @@ export async function* executeToolCalls({
 					{
 						tool: target.qualifiedName,
 						...(target.alwaysConfirm ? { alwaysConfirm: true } : {}),
+						...(target.noStandingGrant ? { noStandingGrant: true as const } : {}),
 						// A connector's read-only tool runs without a card (ADR 0075); see `ranAsReadOnly`.
 						...(entry && runsWithoutAsking(entry, serverLookup.get(entry.server))
 							? { readOnly: true }
@@ -703,7 +776,11 @@ export async function* executeToolCalls({
 				);
 				const settled = await settleReview(
 					decision,
-					{ tool: target.qualifiedName, args: target.args ?? p.argsObj ?? {} },
+					{
+						tool: target.qualifiedName,
+						args: target.args ?? p.argsObj ?? {},
+						...(freshToken ? { freshToken } : {}),
+					},
 					gate.reviewer,
 					{
 						signal: abortSignal,
@@ -724,7 +801,7 @@ export async function* executeToolCalls({
 				approvalQueue.push({ p: entry.p, target: entry.target });
 			else if (entry.settled.outcome === "refuse") {
 				refusedUnattended.set(entry.p, entry.settled.message);
-			}
+			} else cleared.set(entry.p, { how: "policy", target: entry.target });
 		}
 	}
 
@@ -767,14 +844,14 @@ export async function* executeToolCalls({
 			return;
 		}
 
-		const unattendedRefusal = refusedUnattended.get(p);
-		if (unattendedRefusal !== undefined) {
-			results.push({ index, error: unattendedRefusal, uuid: p.uuid, paramsClean: p.paramsClean });
+		const refusal = refusedTarget.get(p) ?? refusedUnattended.get(p);
+		if (refusal !== undefined) {
+			results.push({ index, error: refusal, uuid: p.uuid, paramsClean: p.paramsClean });
 			updatesQueue.push({
 				type: MessageUpdateType.Tool,
 				subtype: MessageToolUpdateType.Error,
 				uuid: p.uuid,
-				message: unattendedRefusal,
+				message: refusal,
 			});
 			return;
 		}
@@ -829,6 +906,7 @@ export async function* executeToolCalls({
 				});
 				return;
 			}
+			cleared.set(p, { how: "person", target });
 		} else if (approvalIndex === 0) {
 			const { target } = approvalQueue[0];
 			const queue: QueuedApprovalCall[] = approvalQueue
@@ -853,6 +931,7 @@ export async function* executeToolCalls({
 						queue,
 						userId: owner?.userId,
 						sessionId: owner?.sessionId,
+						signal: abortSignal,
 					})
 				: { opened: false as const, reason: "no chat to ask" };
 
@@ -901,7 +980,9 @@ export async function* executeToolCalls({
 			}
 
 			try {
-				const outcome = await builtin.execute(argsObj, {
+				const gateCleared = cleared.get(p);
+				const outcome = await builtin.execute(gateCleared?.target.args ?? argsObj, {
+					...(gateCleared ? { cleared: gateCleared.how } : {}),
 					uuid: p.uuid,
 					toolCallId: p.call.id,
 					conversationId: elicitation?.conversationId,
@@ -912,6 +993,7 @@ export async function* executeToolCalls({
 					elicitationSink,
 					abortSignal,
 					...(nestedTools ? { nestedTools } : {}),
+					...(freshToken ? { freshToken } : {}),
 				});
 
 				if ("awaitingInput" in outcome) {
@@ -1027,8 +1109,9 @@ export async function* executeToolCalls({
 				playwrightKey({ serverCfg, conversationId: elicitation?.conversationId?.toString() })
 			);
 			let refusal: string | undefined;
+			let deps: Awaited<ReturnType<typeof playwrightDepsFor>> | undefined;
 			try {
-				const deps = await playwrightDepsFor({
+				deps = await playwrightDepsFor({
 					serverCfg,
 					client,
 					signal: abortSignal,
@@ -1040,6 +1123,7 @@ export async function* executeToolCalls({
 					policy: toolApproval?.policy,
 					unattended: toolApproval?.unattended,
 					rules: browserSettings().rules,
+					taskGrants: browserLeases?.grants,
 				});
 				const verdict = await judgePlaywrightCall(state, deps, mappingEntry.tool, argsObj);
 				if (!verdict.allow) refusal = verdict.message;
@@ -1057,6 +1141,8 @@ export async function* executeToolCalls({
 				refusal = abortSignal?.aborted
 					? "Aborted by user"
 					: "REFUSED. Cerea could not check this browser action, so it was not run. Try again, or stop.";
+			} finally {
+				deps?.done?.();
 			}
 			if (refusal !== undefined) {
 				results.push({ index, error: refusal, uuid: p.uuid, paramsClean: p.paramsClean });
@@ -1074,12 +1160,16 @@ export async function* executeToolCalls({
 		// `{"$file": ...}` references become the file's content only here, after approval and
 		// just before the call: the card, the guard, the stored message and the logs all keep the
 		// reference. A refusal (unknown, withheld, too big) is an ordinary tool error and nothing
-		// was dispatched or booked.
-		const fileRefs = await resolveFileReferences(
+		// was dispatched or booked. A save into a shared folder gets its encoding and the
+		// revision to replace here too (`sharedFolderFiles.ts`).
+		const fileRefs = await prepareSharedFolderCall(
+			serverCfg,
+			mappingEntry.tool,
 			gatedArgs,
 			elicitation?.conversationId
 				? { conversationId: elicitation.conversationId, messageId: elicitation.messageId }
-				: undefined
+				: undefined,
+			folderConversationId
 		);
 		if (!fileRefs.ok) {
 			results.push({ index, error: fileRefs.error, uuid: p.uuid, paramsClean: p.paramsClean });
@@ -1153,6 +1243,9 @@ export async function* executeToolCalls({
 					},
 				}
 			);
+			if (!rawResponse.isError && !rawResponse.inputRequired) {
+				await recordSharedFolderCall(serverCfg, rawResponse.meta, folderConversationId);
+			}
 			// Files the tool returned are stored once as conversation files and leave the result as notes:
 			// the model, the guard and the stored message never carry their bytes.
 			const resultFiles = rawResponse.inputRequired
@@ -1270,6 +1363,12 @@ export async function* executeToolCalls({
 			}
 
 			if (toolResponse.isError) {
+				if (playwright) {
+					observePlaywrightResult(playwright, mappingEntry.tool, argsObj, {
+						text: toolResponse.text ?? "",
+						isError: true,
+					});
+				}
 				const message = annotated.trim() || "The tool reported an error with no message.";
 				logger.warn(
 					{ server: mappingEntry.server, tool: mappingEntry.tool, err: message },
@@ -1363,6 +1462,13 @@ export async function* executeToolCalls({
 				});
 			}
 		} catch (err) {
+			// The call may have changed what is open: the gate forgets the dialog it knew of.
+			if (playwright) {
+				observePlaywrightResult(playwright, mappingEntry.tool, argsObj, {
+					text: "",
+					isError: true,
+				});
+			}
 			if (guardTicket !== undefined) {
 				// Whether the server acted is unknown from here — the guard decides
 				// what that means for its books.

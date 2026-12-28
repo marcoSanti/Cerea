@@ -1,5 +1,6 @@
 import AgentReviewSection from "./AgentReviewSection.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen, savedNote } from "#lib/components/__tests__/settingsScreen.ts";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -19,7 +20,8 @@ function stub(v: { enabled: boolean; killSwitchOn: boolean }) {
 		})
 	);
 }
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -27,7 +29,7 @@ afterEach(() => {
 describe("Administration -> Agents -> Auto-approval (the switch only, ADR 0109)", () => {
 	it("shows the one switch and none of the per-user settings", async () => {
 		stub({ enabled: false, killSwitchOn: false });
-		await renderWithApp(AgentReviewSection, {});
+		await renderScreen(AgentReviewSection);
 		await expect.element(page.getByTestId("auto-enabled")).toBeVisible();
 		for (const gone of [
 			"auto-frame-top",
@@ -43,21 +45,19 @@ describe("Administration -> Agents -> Auto-approval (the switch only, ADR 0109)"
 		expect(document.querySelectorAll("select, textarea, input[type=number]")).toHaveLength(0);
 	});
 
-	it("saves only { enabled }", async () => {
+	it("saves only { enabled }, at once", async () => {
 		stub({ enabled: false, killSwitchOn: false });
-		await renderWithApp(AgentReviewSection, {});
-		await expect.element(page.getByTestId("auto-save")).toBeDisabled();
+		await renderScreen(AgentReviewSection);
 		await page.getByTestId("auto-enabled").click();
-		await page.getByTestId("auto-save").click();
 		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
 		const put = calls.find((c) => c.init?.method === "PUT");
 		expect(JSON.parse(String(put?.init?.body))).toEqual({ enabled: true });
-		await expect.element(page.getByText("Saved.")).toBeVisible();
+		await expect.element(savedNote()).toBeVisible();
 	});
 
 	it("says when the deployment kill switch is off", async () => {
 		stub({ enabled: true, killSwitchOn: true });
-		await renderWithApp(AgentReviewSection, {});
+		await renderScreen(AgentReviewSection);
 		await expect
 			.element(page.getByTestId("auto-killswitch"))
 			.toMatchTextContent("CHAT_AUTO_PERMISSIONS");
@@ -65,7 +65,7 @@ describe("Administration -> Agents -> Auto-approval (the switch only, ADR 0109)"
 
 	it("links to the review log page instead of showing the log", async () => {
 		stub({ enabled: true, killSwitchOn: false });
-		await renderWithApp(AgentReviewSection, {});
+		await renderScreen(AgentReviewSection);
 		await expect
 			.element(page.getByTestId("auto-log-link"))
 			.toHaveAttribute("href", "/admin/agents/review-log");

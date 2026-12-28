@@ -89,21 +89,20 @@ export type ArtifactSegment =
 // Some models double the opening bracket of tags they were taught
 // (`<<artifact …>`, `<<old_str>`), so every opening matcher tolerates a run of
 // `<` and consumes it whole — otherwise the extra bracket leaks into the prose
-// and, worse, `<old_str>…<new_str>` adjacency silently stops matching.
-const OPEN_TAG_REGEX = /<+artifact\b([^>]*)>/i;
-const CLOSE_TAG_REGEX = /<+\/artifact>/i;
+// and, worse, `<old_str>…<new_str>` adjacency silently stops matching. The
+// lookbehinds start a run of `<` once, so that a long run is read once.
+export const OPEN_TAG_REGEX = /(?<!<)<+artifact\b([^>]*)>/i;
+export const CLOSE_TAG_REGEX = /(?<!<)<+\/artifact>/i;
 // Accept either closer for each half: models under token pressure routinely swap
 // them (`<old_str>A</new_str>` or `<new_str>B</old_str>`), which a strict
 // `</old_str>`-then-`</new_str>` matcher silently drops. Observed live with both
-// GLM-5.2 and Kimi-K2.6. Capture groups/positions are unchanged, so downstream
-// (applyArtifactUpdate/findMatch) is unaffected; the lazy quantifier still stops
-// at the first closer, so well-formed pairs parse identically.
-const UPDATE_PAIR_REGEX =
-	/<+old_str>([\s\S]*?)<+\/(?:old|new)_str>\s*<+new_str>([\s\S]*?)<+\/(?:new|old)_str>/g;
+// GLM-5.2 and Kimi-K2.6.
+const UPDATE_TAG_REGEX = /(?<!<)<+(\/?)(old|new)_str>/g;
 
-function parseAttributes(raw: string): Record<string, string> {
+export function parseAttributes(raw: string): Record<string, string> {
 	const attrs: Record<string, string> = {};
-	const attrRegex = /([\w-]+)\s*=\s*"([^"]*)"/g;
+	// A name starts where a word does: trying every letter of a long word is quadratic.
+	const attrRegex = /(?<![\w-])([\w-]+)\s*=\s*"([^"]*)"/g;
 	let match: RegExpExecArray | null;
 	while ((match = attrRegex.exec(raw)) !== null) {
 		attrs[match[1].toLowerCase()] = match[2];
@@ -133,17 +132,114 @@ function trimPartialCloseTag(content: string): string {
 	return idx === -1 ? content : content.slice(0, idx);
 }
 
-function parseUpdatePairs(inner: string): ArtifactUpdatePair[] {
+/**
+ * The pairs `<old_str>A</old_str><new_str>B</new_str>` of an update block, either closer for each
+ * half. One pass over the tags, not one pattern over the block: a lazy match from every opening
+ * tag to the end takes quadratic time when the closers are missing.
+ */
+export function parseUpdatePairs(inner: string): ArtifactUpdatePair[] {
+	const tags = [...inner.matchAll(UPDATE_TAG_REGEX)].map((match) => ({
+		start: match.index,
+		end: match.index + match[0].length,
+		closes: match[1] === "/",
+		half: match[2],
+	}));
 	const pairs: ArtifactUpdatePair[] = [];
-	UPDATE_PAIR_REGEX.lastIndex = 0;
-	let match: RegExpExecArray | null;
-	while ((match = UPDATE_PAIR_REGEX.exec(inner)) !== null) {
-		pairs.push({ old: match[1], new: match[2] });
+	for (let at = 0; at < tags.length; at++) {
+		const open = tags[at];
+		if (open.closes || open.half !== "old") continue;
+		let middle = at + 1;
+		while (middle < tags.length) {
+			const [close, next] = [tags[middle], tags[middle + 1]];
+			if (
+				close.closes &&
+				next &&
+				!next.closes &&
+				next.half === "new" &&
+				!/\S/.test(inner.slice(close.end, next.start))
+			) {
+				break;
+			}
+			middle++;
+		}
+		let last = middle + 2;
+		while (last < tags.length && !tags[last].closes) last++;
+		// Nothing after a later opening tag can do what nothing after this one did.
+		if (last >= tags.length) break;
+		pairs.push({
+			old: inner.slice(open.end, tags[middle].start),
+			new: inner.slice(tags[middle + 1].end, tags[last].start),
+		});
+		at = last;
 	}
 	return pairs;
 }
 
-function buildOperation(attrs: Record<string, string>, inner: string, closed: boolean) {
+const PAIR_TAGS = ["old_str>", "new_str>", "/old_str>", "/new_str>"];
+
+/**
+ * `parseUpdatePairs` for a block still arriving: each call takes the next piece and gives the pairs
+ * it completed. A character is read once, and only the pair in progress is kept.
+ */
+export function updatePairReader(): (piece: string) => ArtifactUpdatePair[] {
+	/** The text from `from`, a position in the whole block. */
+	let text = "";
+	let from = 0;
+	let at = 0;
+	/** The last character that is not blank. */
+	let solid = -1;
+	let tag: { start: number; word: string; solidBefore: number } | undefined;
+	/** The end of the pair's opening tag, the tag before the one being read, and the halves. */
+	let openEnd: number | undefined;
+	let previous: { start: number; end: number; closes: boolean } | undefined;
+	let halves: { old: string; newStart: number } | undefined;
+	const slice = (start: number, end: number) => text.slice(start - from, end - from);
+	return (piece) => {
+		const done: ArtifactUpdatePair[] = [];
+		text += piece;
+		for (const char of piece) {
+			if (char === "<") {
+				if (!tag || tag.word) tag = { start: at, word: "", solidBefore: solid };
+			} else if (tag) {
+				const word = tag.word + char;
+				if (!PAIR_TAGS.some((known) => known.startsWith(word))) {
+					tag = undefined;
+				} else if (PAIR_TAGS.includes(word)) {
+					const { start, solidBefore } = tag;
+					const end = at + 1;
+					const closes = word.startsWith("/");
+					tag = undefined;
+					if (openEnd === undefined) {
+						if (word === "old_str>") {
+							openEnd = end;
+							previous = undefined;
+						}
+					} else if (halves) {
+						if (closes) {
+							done.push({ old: halves.old, new: slice(halves.newStart, start) });
+							openEnd = halves = undefined;
+						}
+					} else if (word === "new_str>" && previous?.closes && solidBefore < previous.end) {
+						halves = { old: slice(openEnd, previous.start), newStart: end };
+					} else {
+						previous = { start, end, closes };
+					}
+				} else {
+					tag.word = word;
+				}
+			}
+			if (!/\s/.test(char)) solid = at;
+			// In UTF-16, as the slices are.
+			at += char.length;
+		}
+		const keep = openEnd ?? at;
+		text = text.slice(keep - from);
+		from = keep;
+		return done;
+	};
+}
+
+export function buildOperation(attrs: Record<string, string>, inner: string, closed: boolean) {
 	const identifier = attrs.identifier || attrs.id || "untitled-artifact";
 	const rawType = (attrs.type ?? "").trim().toLowerCase();
 	if (rawType === "update") {
@@ -191,7 +287,7 @@ export function splitArtifactSegments(text: string): ArtifactSegment[] {
 		const openMatch = OPEN_TAG_REGEX.exec(remaining);
 		if (!openMatch) {
 			// Hide a trailing partially-streamed opening tag (e.g. "<artifact iden…")
-			const partialAttr = remaining.search(/<+artifact\b[^>]*$/i);
+			const partialAttr = remaining.search(/(?<!<)<+artifact\b[^>]*$/i);
 			if (partialAttr !== -1) {
 				pushText(remaining.slice(0, partialAttr));
 			} else {
@@ -325,6 +421,8 @@ export interface ArtifactVersion {
 	/** 1-based version number within the artifact */
 	version: number;
 	messageId: Message["id"];
+	/** A hand edit that counts only on a branch containing this message (`ArtifactEdit.branchId`). */
+	branchId?: Message["id"];
 	/** For updates: number of find/replace pairs that did not match */
 	failedPairs?: number;
 	/** Who made it: absent is the assistant. A `user` version is a hand edit in the editor. */
@@ -345,13 +443,13 @@ export interface ArtifactVersion {
 	 * "version" is the file itself, read from the computer: how it stands now.
 	 * `gone`: no longer on the computer; `changed`: not the revision the agent
 	 * showed (the card and panel show the current file); `error`: could not be
-	 * read. `notLoaded`: files a page names that were not bundled into it
+	 * read; `offline`: never read, and the computer is offline now. `notLoaded`: files a page names that were not bundled into it
 	 * (ADR 0150 item 2: outside its folder, absolute, refused, past the bounds).
 	 * `content` is always the file as it is (Code tab, Copy, Download, diff).
 	 */
 	presented?: {
 		path: string;
-		state?: "gone" | "changed" | "error";
+		state?: "gone" | "changed" | "error" | "offline";
 		notLoaded?: string[];
 		/** No copy of the file is kept in Cerea (past a cap): it opens from the computer. */
 		notKept?: true;
@@ -434,9 +532,11 @@ export function artifactEditKey(messageId: Message["id"], editId: string): strin
 function applyArtifactEdits(
 	artifacts: Map<string, Artifact>,
 	message: Partial<Pick<Message, "artifactEdits">> & Pick<Message, "id">,
+	onPath: () => ReadonlySet<string>,
 	pruned?: ReadonlySet<string>
 ): void {
 	for (const edit of message.artifactEdits ?? []) {
+		if (edit.branchId && !onPath().has(edit.branchId)) continue;
 		const artifact = artifacts.get(edit.identifier);
 		const base = artifact?.versions.at(-1);
 		if (!artifact || !base) continue;
@@ -453,6 +553,7 @@ function applyArtifactEdits(
 			version: artifact.versions.length + 1,
 			messageId: message.id,
 			author: "user",
+			...(edit.branchId ? { branchId: edit.branchId } : {}),
 			...(edit.beforeAssistant ? { beforeAssistant: true as const } : {}),
 			opKey: key,
 			opKeys: [key],
@@ -462,8 +563,21 @@ function applyArtifactEdits(
 }
 
 /**
+ * The artifact operations a message writes, in order (`opIndex` numbering). Think reasoning is
+ * dropped before parsing: models rehearse artifact tags in there, which must not become phantom
+ * versions. Mirrors ChatMessage, which splits think blocks out before expanding artifact cards,
+ * keeping opIndex numbering consistent between the two.
+ */
+export function artifactOpsOf(content: string): ArtifactOperation[] {
+	if (!content.includes("<artifact")) return [];
+	return splitArtifactSegments(content.replace(thinkBlockPattern("gi"), "")).flatMap((segment) =>
+		segment.type === "artifact" ? [segment.op] : []
+	);
+}
+
+/**
  * Walk the active conversation path and fold artifact operations into
- * versioned artifacts. Updates apply onto the latest version of the same
+ * versioned artifacts. `messages` is the whole path, not only its answers (see `ArtifactEdit.branchId`). Updates apply onto the latest version of the same
  * identifier; re-emitting a known identifier counts as a rewrite.
  *
  * `liveMessageId` is the message currently receiving tokens, if any. An
@@ -483,24 +597,15 @@ export function collectArtifacts(
 	const artifacts = new Map<string, Artifact>();
 	const byMessageOp = new Map<string, ArtifactCardRef>();
 	let streaming: ArtifactCardRef | undefined;
+	// The ids of the whole path, questions too: a hand edit can count from any of them.
+	let ids: Set<string> | undefined;
+	const onPath = () => (ids ??= new Set(messages.map((m) => m.id)));
 
 	for (const message of messages) {
 		if (message.from !== "assistant") continue;
-		if (!message.content.includes("<artifact")) {
-			applyArtifactEdits(artifacts, message, pruned);
-			continue;
-		}
-
-		// Drop think reasoning before parsing: models rehearse artifact tags in
-		// there, which must not become phantom versions. Mirrors ChatMessage,
-		// which splits think blocks out before expanding artifact cards, keeping
-		// opIndex numbering consistent between the two.
-		const visibleContent = message.content.replace(thinkBlockPattern("gi"), "");
 
 		let opIndex = 0;
-		for (const segment of splitArtifactSegments(visibleContent)) {
-			if (segment.type !== "artifact") continue;
-			const op = segment.op;
+		for (const op of artifactOpsOf(message.content)) {
 			const key = artifactOpKey(message.id, opIndex);
 			opIndex += 1;
 
@@ -619,7 +724,7 @@ export function collectArtifacts(
 				streaming = { identifier: artifact.identifier, version: version.version };
 			}
 		}
-		applyArtifactEdits(artifacts, message, pruned);
+		applyArtifactEdits(artifacts, message, onPath, pruned);
 	}
 
 	return { artifacts, byMessageOp, streaming };

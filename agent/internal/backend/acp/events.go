@@ -74,13 +74,14 @@ func (b *Backend) handleRequest(id json.RawMessage, method string, params json.R
 	p.ToolCall = b.enrichAsk(st, p.ToolCall)
 
 	localID := fmt.Sprintf("%s:perm:%s", p.SessionID, getStr(p.ToolCall, "toolCallId"))
+	meta := askMetadata(p.ToolCall)
 	req := backend.PermissionRequest{
 		ID:        localID,
 		SessionID: p.SessionID,
-		Tool:      toolName(p.ToolCall),
+		Tool:      askToolName(p.ToolCall, meta),
 		Title:     getStr(p.ToolCall, "title"),
 		CallID:    getStr(p.ToolCall, "toolCallId"),
-		Metadata:  askMetadata(p.ToolCall),
+		Metadata:  meta,
 	}
 
 	if b.isOwnAskUser(st, p.ToolCall) {
@@ -123,6 +124,16 @@ func (b *Backend) handleNotify(method string, params json.RawMessage) {
 		st = b.reg.getOrCreate(p.SessionID, "")
 	}
 
+	st.mu.Lock()
+	if st.naming != nil { // a replay asked for its message ids only (rewind.go learnEntryIDs)
+		if kind == "user_message_chunk" {
+			*st.naming = addReplayedUser(*st.naming, upd)
+		}
+		st.mu.Unlock()
+		return
+	}
+	st.mu.Unlock()
+
 	switch kind {
 	case "agent_message_chunk":
 		b.handleTextChunk(st, "assistant", upd, false)
@@ -147,7 +158,7 @@ func (b *Backend) handleNotify(method string, params json.RawMessage) {
 	case "config_option_update":
 		b.applyConfig(st.workspaceDir, st, parseSessionConfig(upd, b.cfg.ModelProvider))
 		st.mu.Lock()
-		sess := st.toSession(b.ID())
+		sess := b.toSession(st)
 		workspaceDir := st.workspaceDir
 		st.mu.Unlock()
 		b.emit(workspaceDir, st.id, backend.Event{Kind: backend.EventSession, Session: &sess})
@@ -215,7 +226,7 @@ func (b *Backend) handleTextChunk(st *sessionState, role string, upd map[string]
 		st.mu.Lock()
 		if !st.replaying && st.busy && st.userMsgID != "" && !st.echoSeen && st.userText == "" {
 			st.echoSeen = true
-			if id := getStr(upd, "messageId", "messageID"); id != "" {
+			if id := getStr(upd, "messageId", "messageID"); id != "" && !st.lateReplay {
 				st.entryIDs[st.userMsgID] = id
 			}
 		}
@@ -230,12 +241,13 @@ func (b *Backend) handleTextChunk(st *sessionState, role string, upd map[string]
 	st.mu.Lock()
 	replaying := st.replaying
 	if role == "user" && !replaying && st.busy && st.userMsgID != "" && !reasoning && !st.echoSeen && echoMatches(text, st.userText) {
-		// An agent that echoes the person's prompt while the turn runs (Vibe): the message is
+		// An agent that echoes the person's prompt while the turn runs (Vibe 3.1.3; 3.2.9 does not
+		// for galopin, see rewind.go learnEntryIDs): the message is
 		// already in the transcript, galopin wrote it; only the agent's own id for the first
 		// echo of the turn, and only when its text is the prompt's, is kept (rewind and fork
 		// name it). Any other user chunk is shown as the message it is.
 		st.echoSeen = true
-		if acpMsgID != "" {
+		if acpMsgID != "" && !st.lateReplay {
 			st.entryIDs[st.userMsgID] = acpMsgID
 		}
 		st.mu.Unlock()
@@ -437,7 +449,7 @@ func (b *Backend) handleModeUpdate(st *sessionState, upd map[string]any) {
 	st.modeGen++
 	gen := st.modeGen
 	st.updatedAt = time.Now()
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	workspaceDir := st.workspaceDir
 	st.mu.Unlock()
 	b.emit(workspaceDir, st.id, backend.Event{Kind: backend.EventSession, Session: &sess})
@@ -470,7 +482,7 @@ func (b *Backend) handleModeUpdate(st *sessionState, upd map[string]any) {
 				return
 			}
 			st.modeID = now
-			sess := st.toSession(b.ID())
+			sess := b.toSession(st)
 			st.mu.Unlock()
 			b.emit(workspaceDir, st.id, backend.Event{Kind: backend.EventSession, Session: &sess})
 		}()
@@ -511,6 +523,23 @@ func (b *Backend) Compact(ctx context.Context, workspaceDir, sessionID string) e
 // (stable tool-call names), then the title. "" when the update carries none of
 // them (an update that only moves the status).
 func toolName(call map[string]any) string {
+	// the engine's mark, unless the call names what makes it something else; the query
+	// may still be on its way, so an ask's name is askToolName's
+	if m, _ := askMetadata(call)["acp"].(map[string]any); isWebSearch(call) && m["command"] == nil && m["paths"] == nil {
+		return "websearch"
+	}
+	return plainToolName(call)
+}
+
+// askToolName is toolName for an ask: websearch only when it was decided as one.
+func askToolName(call, metadata map[string]any) string {
+	if m, _ := metadata["acp"].(map[string]any); m["kind"] == "websearch" {
+		return "websearch"
+	}
+	return plainToolName(call)
+}
+
+func plainToolName(call map[string]any) string {
 	kind := getStr(call, "kind")
 	if kind != "" && kind != "other" {
 		return kind
@@ -563,7 +592,7 @@ func (b *Backend) handleSessionInfo(st *sessionState, upd map[string]any) {
 		st.updatedAt = t
 		changed = true
 	}
-	sess := st.toSession(b.ID())
+	sess := b.toSession(st)
 	workspaceDir := st.workspaceDir
 	st.mu.Unlock()
 	if changed {

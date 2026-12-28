@@ -1,16 +1,18 @@
 /**
- * The Resources panel: the three managers as tabs of one page.
+ * The Resources panel: a list, and one screen per topic.
  *
- * The tab and the item are the address — `?tab=models|mcp|kb`, an `?id=`
- * opening one item's own view — so these checks pin what each address renders
- * and that the tab bar offers the three addresses. The managers themselves
+ * The screen and the item are the address (`?tab=models|mcp|kb`, an `?id=`
+ * opening one item's own view), so these checks pin what each address renders
+ * and which rows the list offers. The managers themselves
  * have their own cover; here it is the addressing that is under test.
  */
 import WorkspacePanel from "#lib/components/workspace/WorkspacePanel.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { appNavigation, renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { page } from "vitest/browser";
 import { describe, expect, it, afterEach, vi } from "vitest";
 import { writable } from "svelte/store";
 import { connectors } from "#lib/stores/mcpConnectors.ts";
+import { connectorListing, LIST_URL } from "./connectorListing";
 
 // The client setup mocks `$app/*` but not `$env/dynamic/*`: the MCP store the
 // tab's manager reads pulls a deployment name off the environment at module
@@ -67,20 +69,26 @@ afterEach(() => {
 });
 
 describe("the Resources panel", () => {
-	it("defaults to the Models tab on a bare /resources", async () => {
+	it("a bare /resources is the list, and opens its first screen where there is room for both", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		const screen = await mountWorkspace("");
+		const { goto } = appNavigation();
+		goto.mockClear();
+		await page.viewport(390, 844);
+		const phone = await mountWorkspace("");
+		await expect.element(phone.getByRole("heading", { name: "Resources" })).toBeVisible();
+		expect(phone.baseElement.textContent).not.toContain("Every model available to you.");
+		expect(goto).not.toHaveBeenCalled();
+		phone.unmount();
+		document.getElementById("app")?.remove();
 
-		expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
-		expect(screen.baseElement.textContent).toContain("Every model available to you.");
-		// The other two managers are not mounted beside it.
-		expect(screen.baseElement.textContent).not.toContain(
-			"Connect Cerea to other apps and services"
+		await page.viewport(1440, 900);
+		await mountWorkspace("");
+		await vi.waitFor(() =>
+			expect(goto).toHaveBeenCalledWith("/resources?tab=models", { replaceState: true })
 		);
-		expect(screen.baseElement.textContent).not.toContain("Documents an assistant can search");
 	});
 
 	it("renders the MCP and Knowledge managers on their tab param", async () => {
@@ -94,13 +102,13 @@ describe("the Resources panel", () => {
 		document.getElementById("app")?.remove();
 
 		const kb = await mountWorkspace("?tab=kb");
-		expect(kb.getByRole("heading", { name: "Knowledge bases" })).toBeInTheDocument();
+		expect(kb.getByRole("heading", { name: "Knowledge", exact: true })).toBeInTheDocument();
 	});
 
 	it("draws the On your machines section under Connectors only when LOCAL_CONNECTORS_ENABLED is on (ADR 0102)", async () => {
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async () => Response.json({ machines: [], data: [] }))
+			vi.fn(async () => Response.json({ items: [], nextCursor: null, data: [] }))
 		);
 		const off = await mountWorkspace("?tab=mcp", { localConnectorsEnabled: false });
 		expect(off.baseElement.textContent).not.toContain("On your computers");
@@ -136,7 +144,7 @@ describe("the Resources panel", () => {
 		}
 	});
 
-	it("offers the Agents tab (the user's own auto-approval, ADR 0109) only for a signed-in user where coding agents exist", async () => {
+	it("offers the agents' screens (the user's own auto-approval, ADR 0109) only for a signed-in user where coding agents exist", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () =>
@@ -159,14 +167,19 @@ describe("the Resources panel", () => {
 			user: { id: "u" },
 			codeAgentsEnabled: false,
 		});
-		expect(off.baseElement.textContent).not.toContain("Auto-approval");
+		expect(off.baseElement.querySelector('nav a[href*="tab=agents"]')).toBeNull();
 		expect(off.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 		off.unmount();
 		document.getElementById("app")?.remove();
 
 		const on = await mountWorkspace("?tab=agents", { user: { id: "u" }, codeAgentsEnabled: true });
-		expect(on.baseElement.querySelector('nav a[href$="/resources?tab=agents"]')).not.toBeNull();
-		await expect.element(on.getByRole("heading", { name: "Auto-approval" })).toBeInTheDocument();
+		// The bare address of the old tab is what Auto may do.
+		await expect.element(on.getByTestId("agents-rules")).toBeInTheDocument();
+		expect(
+			on.baseElement
+				.querySelector('nav a[href$="/resources?tab=agents&topic=rules"]')
+				?.getAttribute("aria-current")
+		).toBe("page");
 	});
 
 	it("a mistyped tab param falls back to Models", async () => {
@@ -207,7 +220,7 @@ describe("the Resources panel", () => {
 		expect(screen.baseElement.querySelector('a[href="/resources?tab=custom"]')).toBeNull();
 	});
 
-	it("has six tabs at most: Models, Memory, Knowledge, Skills, Connectors and Agents", async () => {
+	it("lists every screen, in order", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
@@ -226,11 +239,16 @@ describe("the Resources panel", () => {
 			"/resources?tab=kb",
 			"/resources?tab=skills",
 			"/resources?tab=mcp",
-			"/resources?tab=agents",
+			"/resources?tab=agents&topic=sessions",
+			"/resources?tab=agents&topic=rules",
+			"/resources?tab=agents&topic=reviewer",
+			"/resources?tab=agents&topic=policy",
+			"/resources?tab=agents&topic=computers",
+			"/resources?tab=agents&topic=connectors",
 		]);
 	});
 
-	it("the tab bar links the three addresses, marking the active one", async () => {
+	it("the list links the addresses, marking the active one", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
@@ -248,7 +266,7 @@ describe("the Resources panel", () => {
 		).toBeNull();
 	});
 
-	it("the MCP tab labels the per-connector switch", async () => {
+	it("the MCP tab names each switch after its connector", async () => {
 		// The connectors store is module state shared with the cases above,
 		// which all stub an empty list: serve one connected connector here so
 		// its card (and label) renders, then put the empty list back.
@@ -257,24 +275,22 @@ describe("the Resources panel", () => {
 			"fetch",
 			vi.fn(async (input: RequestInfo | URL) => {
 				const url = String(input);
-				if (url.includes("/api/v2/mcp/connectors")) {
-					return Response.json({
-						data: [
-							{
-								id: "conn-a",
-								key: "connector:conn-a",
-								enabled: true,
-								name: "Notion",
-								url: "https://mcp.notion.com/mcp",
-								auth: "none",
-								scope: "user",
-								manageable: false,
-								connected: true,
-								canAuthorize: false,
-								updatedAt: new Date().toISOString(),
-							},
-						],
-					});
+				if (url.includes(LIST_URL)) {
+					return connectorListing([
+						{
+							id: "conn-a",
+							key: "connector:conn-a",
+							enabled: true,
+							name: "Notion",
+							url: "https://mcp.notion.com/mcp",
+							auth: "none",
+							scope: "user",
+							manageable: false,
+							connected: true,
+							canAuthorize: false,
+							updatedAt: new Date().toISOString(),
+						},
+					]);
 				}
 				if (url.includes("/api/mcp/servers")) return Response.json([]);
 				return Response.json({ data: [] });
@@ -282,7 +298,7 @@ describe("the Resources panel", () => {
 		);
 		const screen = await mountWorkspace("?tab=mcp");
 
-		await expect.element(screen.getByText("Use in my chats", { exact: true })).toBeInTheDocument();
+		await expect.element(screen.getByRole("switch", { name: "Notion" })).toBeInTheDocument();
 		screen.unmount();
 		document.getElementById("app")?.remove();
 		connectors.set([]);

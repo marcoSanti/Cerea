@@ -14,6 +14,7 @@
 	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import Switch from "#lib/components/Switch.svelte";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { formatDateTime } from "#lib/i18n/format.ts";
@@ -87,11 +88,14 @@
 		}
 		const body = (await response.json()) as { data: State & { publicKey: string | null } };
 		view = body.data;
+		kept = { ...body.data.events };
 		publicKey = body.data.publicKey;
 		loadError = null;
 	}
 
 	let publicKey: string | null = null;
+	/** What the server has, to put a switch back to: two quick taps must not end on the other's guess. */
+	let kept: Partial<Record<PushEvent, boolean>> = {};
 
 	async function readThisBrowser() {
 		support = pushSupport();
@@ -158,17 +162,24 @@
 
 	async function setEvent(event: PushEvent, on: boolean) {
 		if (!view) return;
-		const before = view.events[event];
 		view.events[event] = on;
+		notice = null;
+		saveNote.clear();
+		// No answer at all is a change that was not saved, like a refusal.
 		const response = await fetch(`${base}/api/v2/push`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ events: { [event]: on } }),
-		});
-		if (!response.ok) {
-			view.events[event] = before;
-			notice = { kind: "error", text: m["settings.notifications.notice.save_failed"]() };
+		}).catch(() => null);
+		if (response?.ok) {
+			kept[event] = on;
+			saveNote.show();
+			return;
 		}
+		view.events[event] = kept[event] ?? !on;
+		// Also beside the title: on a phone the sentence under the last card can be out of sight.
+		saveNote.fail();
+		notice = { kind: "error", text: m["settings.notifications.notice.save_failed"]() };
 	}
 
 	const sendTest = () =>
@@ -192,9 +203,9 @@
 
 {#snippet code(text: string)}<code>{text}</code>{/snippet}
 
-<div class="flex w-full flex-col gap-4" data-testid="notification-settings">
+<div class="flex w-full max-w-3xl flex-col gap-6" data-testid="notification-settings">
 	{#if loadError}
-		<p class="rounded-lg border border-line bg-surface px-3 py-3 text-sm text-ink-faint">
+		<p class="rounded-lg border border-line bg-surface px-3 py-3 text-sm text-ink-muted">
 			{loadError}
 		</p>
 	{:else if sk.visible}
@@ -211,7 +222,7 @@
 			<h2 class="text-sm font-medium text-ink">
 				{m["settings.notifications.not_set_up.title"]()}
 			</h2>
-			<p class="mt-1 text-xs text-ink-faint">
+			<p class="mt-1 text-xs text-ink-muted">
 				<Rich
 					parts={m["settings.notifications.not_set_up.description"].parts({})}
 					tags={{ configure: code, compose: code }}
@@ -219,13 +230,13 @@
 			</p>
 		</div>
 	{:else}
-		<div class="rounded-lg border border-line bg-surface px-3">
+		<div class="rounded-lg border border-line bg-surface px-4">
 			<div class="flex items-start justify-between gap-3 py-3">
 				<div>
 					<h2 class="text-sm font-medium text-ink">
 						{m["settings.notifications.this_device.title"]()}
 					</h2>
-					<p class="text-xs text-ink-faint" data-testid="device-status">
+					<p class="text-xs text-ink-muted" data-testid="device-status">
 						{#if !support.ok}
 							{support.message}
 						{:else if thisDevice}
@@ -254,11 +265,11 @@
 			</div>
 		</div>
 
-		<div class="rounded-lg border border-line bg-surface px-3">
+		<div class="rounded-lg border border-line bg-surface px-4">
 			<h2 class="pt-3 text-sm font-medium text-ink">
 				{m["settings.notifications.tell_me_when.title"]()}
 			</h2>
-			<p class="text-xs text-ink-faint">
+			<p class="text-xs text-ink-muted">
 				{m["settings.notifications.tell_me_when.description"]()}
 			</p>
 			<div class="divide-y divide-line">
@@ -268,7 +279,7 @@
 							<div class="text-sm font-medium text-ink">
 								{EVENT_LABELS[event].label()}
 							</div>
-							<p class="text-xs text-ink-faint">
+							<p class="text-xs text-ink-muted">
 								{EVENT_LABELS[event].description()}
 							</p>
 						</div>
@@ -281,7 +292,7 @@
 			</div>
 		</div>
 
-		<div class="rounded-lg border border-line bg-surface px-3">
+		<div class="rounded-lg border border-line bg-surface px-4">
 			<div class="flex items-center justify-between gap-3 py-3">
 				<h2 class="text-sm font-medium text-ink">
 					{m["settings.notifications.devices.title"]()}
@@ -294,7 +305,7 @@
 				>
 			</div>
 			{#if view.devices.length === 0}
-				<p class="pb-3 text-xs text-ink-faint">
+				<p class="pb-3 text-xs text-ink-muted">
 					{m["settings.notifications.devices.none"]()}
 				</p>
 			{:else}
@@ -310,7 +321,7 @@
 										>
 									{/if}
 								</div>
-								<p class="text-xs text-ink-faint">
+								<p class="text-xs text-ink-muted">
 									{m["settings.notifications.devices.added"]({
 										added: when(device.createdAt),
 										notified: when(device.lastPushAt),

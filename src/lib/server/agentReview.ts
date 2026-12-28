@@ -8,7 +8,7 @@
  * administrator's switch is on and the user turned theirs on with a decision model.
  * Off: no reviewer runs and Auto's cards come to the user.
  */
-import { storedPolicy } from "#lib/server/review/policyText.ts";
+import { FENCE_MARKERS, storedPolicy } from "#lib/server/review/policyText.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import {
@@ -36,6 +36,8 @@ import {
 	type PermissionStep,
 } from "#lib/types/machineProtocol.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { ownerFilterValue, writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { findOwnedRow, writeOwnedRow } from "#lib/server/identity/ownedRow.ts";
 
 export const REVIEW_LOG_TTL_SECONDS = 90 * 24 * 60 * 60;
 
@@ -44,7 +46,7 @@ export function autoPermissionsEnabled(): boolean {
 }
 
 /** The fixed frame's markers: refused inside the editable text so it cannot close or reopen the frame. */
-export const FENCE_MARKERS = ["<<<", ">>>", "```", "</", "[[", "]]", "BEGIN ", "END "];
+export { FENCE_MARKERS };
 
 export class SettingsInvalid extends Error {}
 
@@ -153,15 +155,16 @@ function seedFromDeployment(dep: AgentReviewSettings): AgentReviewSettings {
  * returned and nothing is stored until the user saves.
  */
 export async function getUserReviewSettings(userId: ObjectId): Promise<AgentReviewSettings> {
-	const row = await collections.agentReviewUserSettings.findOne({ userId });
+	const row = await findOwnedRow(collections.agentReviewUserSettings, userId);
 	if (row) return normalize(row);
 	const dep = await getDeploymentDoc();
 	const seed = seedFromDeployment(dep);
 	if (dep.decisionModelId === null) return seed;
 	try {
+		const owner = await writeOwnerKey(userId);
 		await collections.agentReviewUserSettings.updateOne(
-			{ userId },
-			{ $setOnInsert: { ...seed, userId, updatedAt: new Date() } },
+			{ userId: owner },
+			{ $setOnInsert: { ...seed, userId: owner, updatedAt: new Date() } },
 			{ upsert: true }
 		);
 	} catch (err) {
@@ -186,7 +189,7 @@ export async function saveUserReviewSettings(
 	// the stored ones.
 	const stored =
 		input.sessionStartStep === undefined || input.sessionStartModel === undefined
-			? await collections.agentReviewUserSettings.findOne({ userId })
+			? await findOwnedRow(collections.agentReviewUserSettings, userId)
 			: null;
 	const keptStep =
 		input.sessionStartStep === undefined
@@ -236,10 +239,12 @@ export async function saveUserReviewSettings(
 	}
 	next.instructions = storedPolicy(text);
 	next.updatedAt = new Date();
-	await collections.agentReviewUserSettings.updateOne(
-		{ userId },
-		{ $set: { ...next, userId } },
-		{ upsert: true }
+	await writeOwnedRow(collections.agentReviewUserSettings, userId, {}, (filter, set) =>
+		collections.agentReviewUserSettings.updateOne(
+			filter,
+			{ $set: { ...next, userId, ...set } },
+			{ upsert: true }
+		)
 	);
 	return next;
 }
@@ -287,6 +292,7 @@ export async function appendReviewLog(
 ): Promise<void> {
 	await collections.agentReviewLog.insertOne({
 		...entry,
+		userId: await writeOwnerKey(entry.userId),
 		summary: entry.summary.slice(0, SUMMARY_MAX),
 		reason: entry.reason.slice(0, 500),
 		time: entry.time ?? new Date(),
@@ -301,6 +307,9 @@ export interface ReviewLogFilters {
 	userId?: ObjectId;
 	/** Entries older than this (the `time` of the last row of the previous page). */
 	before?: Date;
+	/** Entries after this one in the list's order, the last row of a page: none is skipped when
+	 * several share a time. */
+	after?: { time: Date; id: ObjectId };
 	limit?: number;
 }
 
@@ -315,8 +324,12 @@ export async function listReviewLog(
 	if (filters.deviceId) q.deviceId = filters.deviceId;
 	if (filters.outcome) q.outcome = filters.outcome;
 	if (filters.class) q.class = filters.class;
-	if (filters.userId) q.userId = filters.userId;
+	if (filters.userId) q.userId = await ownerFilterValue(filters.userId);
 	if (filters.before) q.time = { $lt: filters.before };
+	if (filters.after) {
+		const { time, id } = filters.after;
+		q.$and = [{ $or: [{ time: { $lt: time } }, { time, _id: { $lt: id } }] }];
+	}
 	const rows = await collections.agentReviewLog
 		.find(q)
 		.sort({ time: -1, _id: -1 })
@@ -330,7 +343,7 @@ export async function listReviewLog(
 export async function deviceOptedOut(userId: ObjectId, deviceId: string): Promise<boolean> {
 	if (!ObjectId.isValid(deviceId)) return false;
 	const d = await collections.codeDevices.findOne(
-		{ _id: new ObjectId(deviceId), userId },
+		{ _id: new ObjectId(deviceId), userId: await ownerFilterValue(userId) },
 		{ projection: { neverReview: 1 } }
 	);
 	return d?.neverReview === true;

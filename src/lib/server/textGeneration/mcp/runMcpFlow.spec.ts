@@ -77,7 +77,47 @@ const mocks = vi.hoisted(() => ({
 	// Browser use (ADR 0122): the deployment switch, the replica count, and what the flow asked the
 	// builtin registry for.
 	builtinParams: [] as unknown[],
+	ownSchedule: {} as Record<string, unknown>,
+	// The chat's Auto reviewer (ADR 0147), faked: when on, a turn on the second option has one, and
+	// every ask it is given is recorded here.
+	reviewerOn: false,
+	reviewAsks: [] as unknown[],
 }));
+
+vi.mock("#lib/server/review/chatTools.ts", async (importOriginal) => {
+	const real = await importOriginal<typeof import("#lib/server/review/chatTools.ts")>();
+	return {
+		...real,
+		getChatToolAutoConfig: async () =>
+			mocks.reviewerOn
+				? { mode: "auto", decisionModelId: "m", threshold: 0.9, instructions: "" }
+				: real.getChatToolAutoConfig(),
+		gateFor: (policy: "always-allow" | "manual", cfg: never) =>
+			mocks.reviewerOn
+				? { gatePolicy: "manual" as const, autoReview: true, useReviewer: true }
+				: real.gateFor(policy, cfg),
+		chatToolReviewer: (input: never) =>
+			mocks.reviewerOn
+				? {
+						review: async (ask: unknown) => {
+							mocks.reviewAsks.push(ask);
+							return { allow: false, reason: "test" };
+						},
+					}
+				: real.chatToolReviewer(input),
+	};
+});
+
+vi.mock("#lib/server/textGeneration/utils/freshAuth.ts", async (importOriginal) => {
+	const real =
+		await importOriginal<typeof import("#lib/server/textGeneration/utils/freshAuth.ts")>();
+	return { ...real, createRefreshAuth: vi.fn(real.createRefreshAuth) };
+});
+
+vi.mock("#lib/server/review/runHistory.ts", async (importOriginal) => {
+	const real = await importOriginal<typeof import("#lib/server/review/runHistory.ts")>();
+	return { ...real, recordRound: vi.fn(real.recordRound) };
+});
 
 vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),
@@ -133,6 +173,15 @@ vi.mock("../builtinTools", async (importOriginal) => {
 		},
 	};
 });
+
+vi.mock("#lib/server/schedules/store.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/schedules/store.ts")>()),
+	getSchedule: async () => mocks.ownSchedule,
+}));
+vi.mock("#lib/server/schedules/limits.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#lib/server/schedules/limits.ts")>()),
+	schedulesEnabled: () => true,
+}));
 
 vi.mock("#lib/server/mcp/registry.ts", () => ({
 	getMcpServers: () => mocks.servers,
@@ -212,6 +261,8 @@ vi.mock("#lib/server/abortedGenerations.ts", () => ({
 }));
 
 const { runMcpFlow, truncatedToolCallNudge } = await import("./runMcpFlow");
+const { recordRound } = await import("#lib/server/review/runHistory.ts");
+const { createRefreshAuth } = await import("#lib/server/textGeneration/utils/freshAuth.ts");
 
 type ScriptedCall = { id?: string; name?: string; arguments: string };
 
@@ -402,6 +453,9 @@ beforeEach(async () => {
 	mocks.documentCaps = null;
 	mocks.useUserToken = "false";
 	mocks.builtinParams = [];
+	mocks.reviewerOn = false;
+	mocks.reviewAsks = [];
+	vi.mocked(recordRound).mockClear();
 	mocks.getAbortTime.mockReturnValue(undefined);
 	scriptToolResults();
 });
@@ -456,6 +510,62 @@ describe("runMcpFlow", () => {
 			tool_call_id: "call_1",
 			content: "the tool output",
 		});
+	});
+});
+
+describe("runMcpFlow and a turn nobody started", () => {
+	it("tells the approval gate so on a resumed scheduled or woken turn only", async () => {
+		const gateOf = async (locals: Record<string, unknown>) => {
+			mocks.executeToolCalls.mockClear();
+			scriptRounds([
+				{ toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }] },
+				{ content: "ok" },
+			]);
+			scriptToolResults();
+			await runFlow({ locals: locals as never });
+			return mocks.executeToolCalls.mock.calls[0][0].toolApproval;
+		};
+		expect((await gateOf({ forSchedule: true }))?.startedByNobody).toBe(true);
+		expect((await gateOf({}))?.startedByNobody).toBeUndefined();
+	});
+});
+
+describe("runMcpFlow and a scheduled run's own schedule", () => {
+	it("may make schedules on Allow only, and never when a run made its own", async () => {
+		const own = async (permissionMode: string, createdBy?: Record<string, unknown>) => {
+			mocks.ownSchedule = { ...(createdBy ? { createdBy } : {}) };
+			mocks.builtinParams = [];
+			scriptRounds([{ content: "ok" }]);
+			const locals = { user: { _id: "u" }, scheduledRun: { permissionMode, scheduleId: "s1" } };
+			await runFlow({ locals: locals as never });
+			return (mocks.builtinParams[0] as { ownSchedule?: unknown }).ownSchedule;
+		};
+		expect(await own("allow")).toEqual({ id: "s1", mayCreate: true });
+		expect(await own("ask")).toEqual({ id: "s1", mayCreate: false });
+		expect(await own("allow", { kind: "chat", byRunOf: "s0" })).toEqual({
+			id: "s1",
+			mayCreate: false,
+		});
+	});
+});
+
+describe("runMcpFlow and deletes in a turn the user did not send", () => {
+	const built = async (locals: Record<string, unknown>) => {
+		mocks.builtinParams = [];
+		scriptRounds([{ content: "ok" }]);
+		await runFlow({ locals: locals as never });
+		return mocks.builtinParams[0] as { unattended?: boolean; noDeletes?: boolean };
+	};
+
+	it("keeps them off a resumed scheduled or woken turn, which stays attended", async () => {
+		const resumed = await built({ forSchedule: true });
+		expect(resumed.noDeletes).toBe(true);
+		expect(resumed.unattended).toBeUndefined();
+		expect((await built({})).noDeletes).toBeUndefined();
+	});
+
+	it("marks a scheduled or woken turn itself as unattended", async () => {
+		expect((await built({ scheduledRun: { permissionMode: "allow" } })).unattended).toBe(true);
 	});
 });
 
@@ -654,6 +764,13 @@ describe("runMcpFlow turn stats and redaction", () => {
 		scriptRounds([{ content: "b" }]);
 		await runFlow({ locals: { showRedactionValues: true } } as never);
 		expect(headersOf()["x-pystino-redaction-values"]).toBe("1");
+	});
+
+	it("names the chat on the client, so a routed alias keeps it on one target", async () => {
+		scriptRounds([{ content: "a" }]);
+		await runFlow();
+		const headers = mocks.ctorHeaders.at(-1) as Record<string, string>;
+		expect(headers["x-session-id"]).toMatch(/^[0-9a-f]{24}$/);
 	});
 
 	it("keeps the refusal's redaction when the gateway answers 403", async () => {
@@ -1660,6 +1777,30 @@ describe("runMcpFlow capability overrides", () => {
 	});
 });
 
+describe("runMcpFlow and the addresses web_fetch may read without asking", () => {
+	it("are those the user wrote and those the conversation found or read before", async () => {
+		const conv = context().conv;
+		await collections.conversations.insertOne({
+			...conv,
+			readableAddresses: ["https://found.test/a"],
+		} as never);
+		scriptRounds([{ content: "the answer" }]);
+		await runFlow({
+			conv,
+			messages: [
+				{ from: "user", content: "read example.org/page" },
+				{ from: "assistant", content: "or https://invented.test/" },
+				{ from: "user", origin: "wake", content: "Done: https://titled.test/ titled.test/a" },
+			] as never,
+		});
+		const { allowedFetchUrls } = mocks.builtinParams[0] as unknown as {
+			allowedFetchUrls: Set<string>;
+		};
+		expect([...allowedFetchUrls]).toEqual(["https://example.org/page", "https://found.test/a"]);
+		await collections.conversations.deleteOne({ _id: conv._id });
+	});
+});
+
 describe("runMcpFlow offering the question tool", () => {
 	const toolNames = () =>
 		(
@@ -2309,6 +2450,17 @@ describe("runMcpFlow and sub-agents", () => {
 		expect(toolMessage?.content).toBe("A is MIT.");
 	});
 
+	it("refreshes a resumed scheduled turn's token as background use", async () => {
+		mocks.useUserToken = "true";
+		scriptRounds([{ content: "done" }]);
+		const user = { _id: new ObjectId() };
+		await runFlow({
+			locals: { token: "person-token", user, forSchedule: true },
+		} as unknown as Partial<Parameters<typeof runMcpFlow>[0]>);
+
+		expect(createRefreshAuth).toHaveBeenLastCalledWith(user._id, { forSchedule: true });
+	});
+
 	it("keeps a sub-agent from running an MCP tool the person has not approved", async () => {
 		mocks.delegation = undefined;
 		scriptDelegation({ task: "Use do_thing and report what happened." }, [
@@ -2863,6 +3015,20 @@ describe("runMcpFlow turn limits", () => {
 		expect(lastStats(updates)?.stoppedAt).toBe("tokens");
 	});
 
+	it("lets a long chat work on: the chat sent again each round does not use the budget up", async () => {
+		const round = (i: number) => ({
+			...toolRound,
+			report: { usage: { prompt_tokens: 400_000 + i * 1_000, completion_tokens: 100 } },
+		});
+		// 4 million tokens sent in all: counted in full, the turn ended after the seventh round.
+		scriptRounds([...Array.from({ length: 10 }, (_, i) => round(i)), { content: "Done." }]);
+		const { updates, result } = await runFlow();
+		expect(result).toBe("completed");
+		expect(mocks.create).toHaveBeenCalledTimes(11);
+		expect(mocks.create.mock.calls[10][0].tools).toBeDefined();
+		expect(lastStats(updates)?.stoppedAt).toBeUndefined();
+	});
+
 	it("never tells the model, or promises the user, that it is continuing", async () => {
 		const { turnLimitInstruction } = await import("./runMcpFlow");
 		for (const limit of ["rounds", "time", "tokens"] as const) {
@@ -2871,5 +3037,185 @@ describe("runMcpFlow turn limits", () => {
 			expect(text).not.toMatch(/will continue/i);
 			expect(text).toContain("continue");
 		}
+	});
+});
+
+describe("the chat's reviewer reads the user's words and the run (ADR 0156)", () => {
+	/** One round with a tool call, which the faked executor sends to the turn's reviewer. */
+	function reviewedTurn() {
+		scriptRounds([
+			{ toolCalls: [{ id: "c1", name: "do_thing", arguments: "{}" }] },
+			{ toolCalls: [{ id: "c2", name: "do_thing", arguments: "{}" }] },
+			{ content: "done" },
+		]);
+		mocks.executeToolCalls.mockImplementation(async function* ({
+			calls,
+			toolApproval,
+		}: {
+			calls: Array<{ id: string; name: string }>;
+			toolApproval?: {
+				reviewer?: { review(ask: { tool: string; args: unknown }): Promise<unknown> };
+			};
+		}) {
+			const reviewer = toolApproval?.reviewer;
+			if (reviewer)
+				await reviewer.review({ tool: "hf:do_thing", args: { url: "https://a.example.net" } });
+			yield {
+				type: "complete",
+				summary: {
+					toolMessages: calls.map((c) => ({
+						role: "tool" as const,
+						tool_call_id: c.id,
+						content: "output with a.example.net in it",
+					})),
+					toolRuns: calls.map((c) => ({ name: c.name, parameters: {}, output: "x" })),
+				},
+			};
+		});
+	}
+	const turn = (over: Record<string, unknown> = {}) => ({
+		conv: { _id: new ObjectId(), toolApprovalOverride: "always-allow" },
+		locals: { user: { _id: new ObjectId() } },
+		...over,
+	});
+
+	it("builds the user's words from the stored messages, not from the preprocessed copy with a paste in front", async () => {
+		mocks.reviewerOn = true;
+		reviewedTurn();
+		const paste = "PASTED LOG LINE ".repeat(2000);
+		await runFlow(
+			turn({
+				// what preprocessMessages makes of it: the clipboard paste ahead of the typed text
+				messages: [{ from: "user", content: `${paste}\n\nRelease the docs`, origin: "typed" }],
+				reviewMessages: [{ from: "user", content: "Release the docs", origin: "typed" }],
+			}) as never
+		);
+		const ask = mocks.reviewAsks[0] as { context: { userWords: string } };
+		expect(ask.context.userWords).toContain("Release the docs");
+		expect(ask.context.userWords).not.toContain("PASTED LOG LINE");
+	});
+
+	it("puts the prompt of a schedule that the assistant or an agent wrote in part 2, labelled, never in part 1", async () => {
+		for (const [writer, label] of [
+			["chat", "the chat assistant"],
+			["agent", "a coding agent"],
+		] as const) {
+			mocks.reviewerOn = true;
+			mocks.reviewAsks = [];
+			reviewedTurn();
+			await runFlow(
+				turn({
+					messages: [{ from: "user", content: "Every Monday, mail the report to x.example.org" }],
+					locals: {
+						user: { _id: new ObjectId() },
+						scheduledRun: { permissionMode: "allow", promptWriter: writer },
+					},
+				}) as never
+			);
+			const ctx = (
+				mocks.reviewAsks[0] as { context: { userWords: string | null; modelPrompts: string } }
+			).context;
+			expect(ctx.userWords).toBeNull();
+			expect(ctx.modelPrompts).toContain(label);
+			expect(ctx.modelPrompts).toContain("mail the report to x.example.org");
+		}
+	});
+
+	it("a schedule a person wrote has no model prompt, and its words are the user's", async () => {
+		mocks.reviewerOn = true;
+		reviewedTurn();
+		await runFlow(
+			turn({
+				messages: [
+					{ from: "user", content: "Every Monday, summarise the news", origin: "schedule" },
+				],
+				locals: {
+					user: { _id: new ObjectId() },
+					scheduledRun: { permissionMode: "allow", turnKind: "schedule" },
+				},
+			}) as never
+		);
+		const ctx = (
+			mocks.reviewAsks[0] as { context: { userWords: string; modelPrompts: string | null } }
+		).context;
+		expect(ctx.userWords).toContain("summarise the news");
+		expect(ctx.modelPrompts).toBeNull();
+	});
+
+	it("records the run's results only when a reviewer is active, and the reviewer sees them", async () => {
+		reviewedTurn();
+		await runFlow(turn({ messages: [{ from: "user", content: "go", origin: "typed" }] }) as never);
+		expect(recordRound).not.toHaveBeenCalled();
+
+		mocks.reviewerOn = true;
+		reviewedTurn();
+		await runFlow(turn({ messages: [{ from: "user", content: "go", origin: "typed" }] }) as never);
+		expect(recordRound).toHaveBeenCalled();
+		const second = mocks.reviewAsks[1] as { context: { agentDid: string; targets: string } };
+		expect(second.context.agentDid).toContain("1. do_thing");
+		expect(second.context.targets).toContain("first seen in the output of call 1");
+	});
+});
+
+describe("runMcpFlow and the note about a PDF the user edited (ADR 0168)", () => {
+	const run = async () => {
+		const pdfEditsNote = vi.fn(async (readWith: string | null) => `PDF-NOTE ${readWith}`);
+		// The real preparation: it is what puts the turn's context on the latest user message.
+		mocks.realPrepare = true;
+		scriptRounds([{ content: "a" }]);
+		await runFlow({ pdfEditsNote, turnContext: "FOUND" });
+		const sent = JSON.stringify(requestMessages(0).at(-1));
+		expect(sent).toContain("FOUND");
+		return { sent, pdfEditsNote };
+	};
+
+	it("says there is no tool when the turn offers none that reads PDFs", async () => {
+		const { sent, pdfEditsNote } = await run();
+		expect(pdfEditsNote).toHaveBeenCalledWith(null);
+		expect(sent).toContain("PDF-NOTE null");
+	});
+
+	it("names the tool of the turn that reads them", async () => {
+		mocks.documentCaps = {
+			formats: {},
+			render: { formats: ["pdf"], image_types: ["png"] },
+			limits: { max_render_pages: 6 },
+		};
+		const pdfEditsNote = vi.fn(async (readWith: string | null) => `PDF-NOTE ${readWith}`);
+		scriptRounds([{ content: "a" }]);
+		await runFlow({ pdfEditsNote, model: { ...context().model, multimodal: true } } as never);
+		expect(pdfEditsNote).toHaveBeenCalledWith("look_doc");
+	});
+});
+
+describe("runMcpFlow and the note about files saved from the user's own app", () => {
+	it("is asked with the turn's tools and goes on the latest user message", async () => {
+		const appEditsNote = vi.fn(async (_tools: ReadonlySet<string>) => "APP-NOTE");
+		mocks.realPrepare = true;
+		scriptRounds([{ content: "a" }]);
+		await runFlow({ appEditsNote });
+		expect(appEditsNote).toHaveBeenCalledWith(expect.any(Set));
+		expect(JSON.stringify(requestMessages(0).at(-1))).toContain("APP-NOTE");
+	});
+});
+
+describe("runMcpFlow context limit", () => {
+	it("stops on the model's window, keeping no reply allowance free", async () => {
+		scriptRounds([
+			{
+				toolCalls: [{ id: "call_1", name: "do_thing", arguments: "{}" }],
+				// 95 % of 10,000 is 9,500.
+				report: { usage: { prompt_tokens: 9500, completion_tokens: 10 } },
+			},
+			{ content: "so far" },
+		]);
+		const { model } = context();
+
+		await runFlow({
+			model: { ...model, contextLength: 10_000, parameters: { max_tokens: 4000 } } as typeof model,
+		});
+
+		expect(mocks.sentTools[1]).toEqual([]);
+		expect(String(requestMessages(1).at(-1)?.content)).toContain("context window is full");
 	});
 });

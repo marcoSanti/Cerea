@@ -48,16 +48,27 @@ import {
 	busyReason,
 	checkOwnedTarget,
 	createOrReuseSession,
+	planHeld,
 	ownedDevice,
 	sendPrompt,
 	workspaceNameOn,
 } from "#lib/server/code/agentSessions.ts";
-import { runStamp, scheduledRunHeader } from "#lib/server/schedules/runHeader.ts";
+import { promptIsPersons, promptWriterOf } from "#lib/server/schedules/promptAuthor.ts";
+import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
+import { noteLine, runStamp, scheduledRunHeader } from "#lib/server/schedules/runHeader.ts";
 import { registerExecutor, type ExecutorOutcome } from "#lib/server/schedules/executors.ts";
 import { OpError, type Session } from "#lib/types/machineProtocol.ts";
 import type { Schedule } from "#lib/types/Schedule.ts";
+import { isListingIncomplete } from "#lib/server/code/sessionRemoval.ts";
+import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
+import { hasCustomAgents } from "#lib/utils/engineModes.ts";
 
-const label = z.string().trim().max(160);
+/** Cut, not refused: these are names of chats and folders, and a long one must not stop a schedule. */
+const label = z
+	.string()
+	.trim()
+	.transform((name) => [...name].slice(0, 160).join(""));
 
 const targetSchema = z
 	.object({
@@ -112,7 +123,7 @@ export function parseTarget(target: unknown): AgentTarget | null {
 export { runStamp };
 
 function sessionTitle(schedule: Schedule, at: Date): string {
-	return `${schedule.name} · ${runStamp(at, schedule.timezone)}`.slice(0, 120);
+	return safeSlice(`${schedule.name} · ${runStamp(at, schedule.timezone)}`, 0, 120);
 }
 
 function failedFrom(err: unknown, what: string): ExecutorOutcome {
@@ -191,11 +202,26 @@ registerExecutor({
 		].join(" › ");
 	},
 
-	async run({ schedule, now, previousRun }) {
+	async run({ schedule, now, previousRun, trigger, note }) {
 		const target = parseTarget(schedule.target);
 		if (!target) return { status: "failed", detail: "The schedule's target is not valid." };
 
-		const device = await ownedDevice(schedule.userId, target.deviceId);
+		const userId = await userIdOfOwner(schedule.userId);
+		if (!userId) {
+			return {
+				status: "failed",
+				detail: "The account no longer exists.",
+				disable: "The account no longer exists, so the schedule was switched off.",
+			};
+		}
+		const device = await ownedDevice(userId, target.deviceId);
+		if (device?.status === "paired" && device.agentsOffAt) {
+			return {
+				status: "failed",
+				detail: "The computer is no longer used for agents.",
+				disable: AGENTS_OFF_SCHEDULE_REASON,
+			};
+		}
 		if (!device || device.status !== "paired" || isConnectorsDevice(device)) {
 			return {
 				status: "failed",
@@ -247,13 +273,18 @@ registerExecutor({
 					};
 				}
 			} catch (err) {
-				if (err instanceof OpError && err.code === "not_found") {
+				const unchecked = isListingIncomplete(err);
+				if (unchecked || (err instanceof OpError && err.code === "not_found")) {
 					// A pinned session that is gone is the person's to fix; a previous
-					// run's session that is gone just means there is nothing to wait for.
+					// run's session that is gone, or that the computer cannot look up (it
+					// is not tracked, so it is not running), leaves nothing to wait for.
 					if (target.sessionMode === "existing") {
+						const name = `The session "${target.labels.session ?? candidateId}"`;
 						return {
 							status: "failed",
-							detail: `The session "${target.labels.session ?? candidateId}" no longer exists.`,
+							detail: unchecked
+								? `${name} could not be checked: the computer could not list all its sessions.`
+								: `${name} no longer exists.`,
 						};
 					}
 				} else {
@@ -262,13 +293,18 @@ registerExecutor({
 			}
 		}
 
+		// Only opencode has a plan agent to default to. Elsewhere a schedule with no stored mode
+		// runs on its step: the editor offered no mode and said nothing about reading only.
+		const engineDefault = !hasCustomAgents(device.backends?.[0]?.id);
 		let session: Session;
 		try {
 			session = await createOrReuseSession(link, {
+				owner: { userId, deviceId: target.deviceId },
 				workspaceId: target.workspaceId,
 				title: sessionTitle(schedule, now),
 				modeId: target.modeId,
 				modelId: target.modelId,
+				engineDefault,
 				...(target.sessionMode === "existing" && existing ? { existing } : {}),
 			});
 		} catch (err) {
@@ -280,41 +316,68 @@ registerExecutor({
 			ids: { deviceId: target.deviceId, workspaceId: target.workspaceId, sessionId: session.id },
 			label: session.title,
 		};
+		// A new opencode session with no stored mode starts on Plan; a reused one keeps its own.
+		const asked = target.modeId ?? (existing || engineDefault ? undefined : "plan");
+		const permissionMode = planHeld(session, asked) ? "deny" : target.permissionMode;
 		try {
 			// A schedule's "allow" keeps meaning Auto (ADR 0109): an unattended run is still routed to
 			// the owner's reviewer or to them, never silently hands off.
 			await applyPermissionWord(
 				link,
 				session,
-				target.permissionMode === "allow" ? "auto" : target.permissionMode,
-				target.permissionMode === "allow" ? await autoClassesFor(schedule.userId) : undefined
+				permissionMode === "allow" ? "auto" : permissionMode,
+				permissionMode === "allow" ? await autoClassesFor(userId) : undefined
 			);
 		} catch (err) {
 			return { ...failedFrom(err, "setting the permission mode"), result };
+		}
+		// Cerea's evidence that the user put this session on this step (`code/relay/policy.ts`). Not
+		// for a step or a prompt someone else wrote into the schedule: the user did not choose that run.
+		if (schedule.permissionWrittenBy === "person" && promptIsPersons(schedule)) {
+			await recordCodeAuditRow(userId, {
+				action: "permission.mode",
+				deviceId: target.deviceId,
+				sessionId: session.id,
+				mode: permissionMode === "allow" ? "auto" : permissionMode,
+				scheduleId: schedule._id.toString(),
+				outcome: "sent",
+			});
 		}
 		try {
 			await sendPrompt(
 				link,
 				session.id,
-				// One header line, then the person's prompt untouched.
+				// One header line, the prompt untouched, then the previous run's note: a reviewer is
+				// shown only the start of a long text, and that must be what was asked.
 				`${scheduledRunHeader({
 					name: schedule.name,
 					recurrence: schedule.recurrence,
 					timezone: schedule.timezone,
 					previousRunAt: previousRun?.firedAt,
 					now,
-				})}\n\n${schedule.prompt}`
+					extra: trigger === "again",
+					// An older galopin has no tool for it.
+					canCheckAgain: device.backends?.some((b) => b.capabilities.scheduleAgain) ?? false,
+				})}\n\n${schedule.prompt}${note ? `\n\n${noteLine(note, "agent")}` : ""}`,
+				{
+					userId,
+					deviceId: target.deviceId,
+					// The user's own words only when a person wrote the schedule's current prompt (ADR 0156).
+					// A note in the text is an agent's, so then the text is not the user's words either.
+					source:
+						promptIsPersons(schedule) && !note
+							? { origin: "schedule" }
+							: {
+									origin: "schedule-model",
+									writer: promptIsPersons(schedule) ? "agent" : promptWriterOf(schedule),
+								},
+				}
 			);
 		} catch (err) {
 			const outcome = failedFrom(err, "sending the prompt");
 			return { ...outcome, result };
 		}
-		const word =
-			target.permissionMode === "ask"
-				? "Ask"
-				: target.permissionMode === "allow"
-					? "Allow"
-					: "Deny";
+		const word = permissionMode === "ask" ? "Ask" : permissionMode === "allow" ? "Allow" : "Plan";
 		return {
 			status: "sent",
 			result,
@@ -323,24 +386,35 @@ registerExecutor({
 	},
 });
 
+/** Why a schedule of a computer switched off for agents (`agentUse.ts`) is off. */
+export const AGENTS_OFF_SCHEDULE_REASON =
+	"This computer is no longer used for agents, so the schedule was switched off.";
+
 /**
  * A machine was revoked: switch off every schedule that points at it now,
  * rather than at the next run. The run-time check stays as the backstop.
  */
 export async function disableSchedulesForDevice(
 	userId: ObjectId | undefined,
-	deviceId: string
+	deviceId: string,
+	reason = "This machine was revoked, so the schedule was switched off."
 ): Promise<number> {
 	if (!userId) return 0;
 	const { modifiedCount } = await collections.schedules.updateMany(
-		{ userId, kind: "agent", enabled: true, "target.deviceId": deviceId },
+		{
+			userId: await ownerFilterValue(userId),
+			kind: "agent",
+			enabled: true,
+			"target.deviceId": deviceId,
+		},
 		{
 			$set: {
 				enabled: false,
 				nextRunAt: null,
-				disabledReason: "This machine was revoked, so the schedule was switched off.",
+				disabledReason: reason,
 				updatedAt: new Date(),
 			},
+			$unset: { again: "" },
 		}
 	);
 	return modifiedCount;

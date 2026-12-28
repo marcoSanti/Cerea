@@ -165,6 +165,11 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		if err != nil {
 			return err
 		}
+		if opts.stateDir == "" {
+			if err := refuseBesideApp(path); err != nil {
+				return err
+			}
+		}
 		credsPath = path
 	}
 	// A machine revoked earlier also had its tokens cleared from the
@@ -229,7 +234,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 	cereaOrigin = strings.TrimSuffix(cereaOrigin, "/")
 
-	pol, err := policy.Load(filepath.Join(stateDir, policyFileName))
+	pol, err := loadMachinePolicy(stateDir, creds)
 	if err != nil {
 		return err
 	}
@@ -392,7 +397,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// Model pins outside Pystino in opencode's global config (modelpins.go):
 	// logged, audited and filed in status.json at every start (and carried
 	// on every hello by buildHello). The files are the user's, never edited.
-	reportModelPins(scanModelPins(pol.AllowFreeModels), auditLog, sh)
+	reportModelPins(scanModelPins(pol), auditLog, sh)
 	go watchPolicy(ctx, filepath.Join(stateDir, policyFileName), live, policyPollEvery, func(ch policy.Change) {
 		logf("permissions: policy tightened (local deny or safe dirs: %v)", ch.Tightened)
 		mc.policyTightened(ctx, ch)
@@ -556,7 +561,8 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 			return nil, fmt.Errorf("--acp-command must not be empty")
 		}
 		acpBackend := backendacp.New(backendacp.Config{
-			Command: cmd,
+			PlanPath: filepath.Join(stateDir, planSessionsFile),
+			Command:  cmd,
 			// galopin's coordination tools, offered over MCP when the agent can
 			// use an HTTP MCP server (PROTOCOL.md §6).
 			Tools:   pol.AgentToolsAllowed(),
@@ -609,11 +615,11 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 			"diff": caps.Diff, "children": caps.Children, "usage": caps.Usage,
 			"compact": caps.Compact, "images": caps.Images, "files": caps.Files,
 			"worktrees": caps.Worktrees, "unrevert": caps.Unrevert, "fork": caps.Fork,
-			"questions": caps.Questions, "revert": caps.Revert, "revertFiles": caps.RevertFiles,
+			"questions": caps.Questions, "revert": caps.Revert, "revertFiles": caps.RevertFiles, "revertPreview": caps.RevertPreview,
 			"efforts": caps.Efforts, "commands": caps.Commands, "toolImages": caps.ToolImages,
 			"agentTools": caps.AgentTools, "steer": caps.Steer, "queue": caps.Queue,
 			"permissions": caps.Permissions, "coordinationGrant": caps.CoordinationGrant,
-			"scheduleTools": caps.ScheduleTools, "showUser": caps.ShowUser, "gatewayTools": caps.GatewayTools, "historyPaging": caps.HistoryPaging,
+			"scheduleTools": caps.ScheduleTools, "scheduleAgain": caps.ScheduleAgain, "showUser": caps.ShowUser, "gatewayTools": caps.GatewayTools, "historyPaging": caps.HistoryPaging,
 		},
 	}}
 	h.Machine = link.MachineInfo{Mode: "agent", Capabilities: map[string]bool{
@@ -627,15 +633,24 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		// coord.* machine calls and answers the coord.* requests. Whether the
 		// owner allows it is the policy's relayedCoordination, reported apart.
 		"relayedCoordination": caps.AgentTools,
+		// The rule's reply to a relayed call's card, and the envelope that says the
+		// user or their permissions allowed the message (PROTOCOL.md §11).
+		"relayedByRule": caps.AgentTools,
 		// Local MCP connectors (§10.2, §10.8): always true, since the built-in cerea-files
 		// can appear at any time and Cerea lists connectors only for machines that say so.
 		"mcp": true,
+		// cerea-files' write_file saves any file, as base64 (§10.8): Cerea sends a binary
+		// file only where this is true.
+		"sharedFileSave": true,
 		// session.changes (PROTOCOL.md §6): what the agent changed in a turn.
 		"sessionChanges": true,
 		// Secret rules (PROTOCOL.md §6, C175): this build reads the word "rules" for
 		// the outside class of an Auto map. An older galopin reads any unknown word
 		// as "ask", so Cerea sends "rules" only where this is true.
 		"secretRules": true,
+		// Run tools (PROTOCOL.md §5, ADR 0166): this build calls a session's Cerea
+		// connectors on the run's MCP endpoint with a tools.token bearer.
+		"runTools": true,
 	}}
 	return h
 }
@@ -665,7 +680,7 @@ func buildHelloBase(pol policy.Policy) link.Hello {
 			AutoAccept:          autoAcceptRetired,
 			Permission:          permissionInfo(pol),
 			WorkspaceRoots:      roots,
-			AllowFreeModels:     pol.AllowFreeModels,
+			AllowFreeModels:     pol.OutsideModelsAllowed(), // own providers count too
 			Files:               filesPolicyWord(pol),
 			FileDeny:            orEmptyStrings(pol.EffectiveFileDeny()),
 			FileWrite:           fileWritePolicyWord(pol),
@@ -688,7 +703,7 @@ func buildHelloBase(pol policy.Policy) link.Hello {
 // stays silent.
 func modelPinWarnings(pol policy.Policy) []string {
 	var out []string
-	for _, p := range scanModelPins(pol.AllowFreeModels) {
+	for _, p := range scanModelPins(pol) {
 		out = append(out, p.Warning())
 	}
 	return out
@@ -1000,13 +1015,13 @@ func connectorsHello(pol policy.Policy, agentUnavailable string) link.Hello {
 
 // buildConnectorsHello is the hello of a connectors-only machine
 // (PROTOCOL.md §10.2): no backend, mode "connectors", every capability false
-// but mcp and browserStage, and a policy that offers nothing of a coding machine.
+// but mcp, browserStage and sharedFileSave, and a policy that offers nothing of a coding machine.
 func buildConnectorsHello(pol policy.Policy) link.Hello {
 	h := buildHelloBase(pol)
 	h.Backends = []link.BackendInfo{}
 	h.Machine = link.MachineInfo{Mode: "connectors", Capabilities: map[string]bool{
 		"files": false, "fileSearch": false, "fileWatch": false, "fileWrite": false, "git": false,
-		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true,
+		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true, "sharedFileSave": true,
 	}}
 	h.Policy.Files = policy.FilesOff
 	h.Policy.FileWrite = policy.FileWriteDenied
@@ -1049,15 +1064,20 @@ func sessionTagFunc(mat *sessions.Materializer) func(string) string {
 
 // diffProtect is the predicate galopin's own diffs use to avoid reading a path
 // into a diff: galopin's own state, the credential stores, and the files a
-// read of which is already sensitive (.env).
+// read of which is already sensitive (.env). A rollback asks it too before it
+// writes a path, so what may be read but not changed is protected as well.
 func diffProtect(pr decide.Protected) filediff.Protect {
 	return func(workspace, path string) bool {
 		rq := decide.Request{Key: "read", Patterns: []string{path}, Workspace: workspace}
-		if _, hit := pr.SecretHit(rq); hit {
-			return true
-		}
-		if _, hit := pr.OwnHit(rq); hit {
-			return true
+		edit := rq
+		edit.Key = "edit"
+		for _, q := range []decide.Request{rq, edit} {
+			if _, hit := pr.SecretHit(q); hit {
+				return true
+			}
+			if _, hit := pr.OwnHit(q); hit {
+				return true
+			}
 		}
 		_, sensitive := decide.Classify(decide.Policy{Protected: pr}, rq)
 		return sensitive

@@ -6,6 +6,7 @@ import { DOC_EXTRACT_TOOL_NAME } from "./docExtractTool";
 import { EXECUTE_CODE_TOOL_NAME } from "./executeCodeTool";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 import { GENERATE_IMAGE_TOOL_NAME } from "./generateImageTool";
+import { HELPERS_TOOL_NAME } from "./helpersTool";
 import { WEB_SEARCH_TOOL_NAME } from "./gatewaySearchTool";
 import {
 	LIST_KNOWLEDGE_FILES_TOOL_NAME,
@@ -20,6 +21,7 @@ import {
 } from "./memoryTool";
 import { PLAN_TOOL_NAME } from "./planTool";
 import { SCHEDULE_TOOL_NAME } from "./scheduleTool";
+import { THIS_SCHEDULE_TOOL_NAME } from "./thisScheduleTool";
 import { SEARCH_KNOWLEDGE_TOOL_NAME, SEARCH_PAST_CHATS_TOOL_NAME } from "./searchToolDefinitions";
 import {
 	ADD_KNOWLEDGE_FILE_TOOL_NAME,
@@ -46,6 +48,7 @@ export const KNOWN_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
 	CONVERT_DOCUMENT_TOOL_NAME,
 	DELEGATE_TOOL_NAME,
 	RESEARCH_TOOL_NAME,
+	HELPERS_TOOL_NAME,
 	DOC_EXTRACT_TOOL_NAME,
 	EXECUTE_CODE_TOOL_NAME,
 	WEB_FETCH_TOOL_NAME,
@@ -62,6 +65,7 @@ export const KNOWN_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
 	FORGET_FOR_PROJECT_TOOL_NAME,
 	PLAN_TOOL_NAME,
 	SCHEDULE_TOOL_NAME,
+	THIS_SCHEDULE_TOOL_NAME,
 	SEARCH_PAST_CHATS_TOOL_NAME,
 	SEARCH_KNOWLEDGE_TOOL_NAME,
 	DOC_READ_TOOL_NAME,

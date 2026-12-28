@@ -1,6 +1,7 @@
 /**
- * The `schedule` tool: what a proposal must look like, and that only the person's click on the
- * approval card makes a schedule (through the real resume path), as them, with their own token.
+ * The `schedule` tool: what a proposal must look like, that a card's click makes a schedule
+ * (through the real resume path), as the person, with their own token, and that a call the approval
+ * gate lets run (through the real `executeToolCalls`) makes one without a card.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
@@ -8,6 +9,17 @@ import { collections, ready } from "#lib/server/database.ts";
 import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 
 const gateway = vi.hoisted(() => ({ on: true }));
+const sandbox = vi.hoisted(() => ({ server: false }));
+vi.mock("#lib/server/codeExecution/backend.ts", async (original) => {
+	const real = await original<typeof import("#lib/server/codeExecution/backend.ts")>();
+	return {
+		...real,
+		executionBackend: () =>
+			sandbox.server
+				? { ...real.executionBackend(), supportsUnattended: true }
+				: real.executionBackend(),
+	};
+});
 vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
 	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
 	isGatewayPreset: () => gateway.on,
@@ -25,15 +37,22 @@ vi.mock("#lib/server/models.ts", () => ({
 
 import "#lib/server/schedules/chatScheduleExecutor.ts";
 import {
-	createScheduleFromApproval,
+	createScheduleFromChat,
 	createScheduleTool,
 	parseScheduleToolArgs,
 	MAX_ACTIVE_PER_CONVERSATION,
 	MAX_ASSISTANT_SCHEDULES_PER_HOUR,
 	SCHEDULE_TOOL_NAME,
 } from "./scheduleTool";
+import { createThisScheduleTool } from "./thisScheduleTool";
 import { saveGrant } from "#lib/server/schedules/grants.ts";
 import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import { executeToolCalls, type ExecuteToolCallsParams } from "../mcp/toolInvocation.ts";
+import { parseToolArguments } from "../mcp/toolArgs.ts";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import type { ToolReviewer } from "#lib/types/ChatToolReview.ts";
+import type { FreshToken } from "../utils/freshAuth.ts";
 
 await ready;
 
@@ -43,6 +62,24 @@ const proposal = {
 	recurrence: { type: "weekly", day: 5, at: "16:00" },
 	timezone: "Europe/Rome",
 };
+
+describe("the tool's description", () => {
+	const description = () => createScheduleTool({}).definition.function.description ?? "";
+
+	it("says an unattended run has no Python sandbox where code runs in the browser", () => {
+		expect(description()).toContain("but no Python sandbox, and any tool that needs approval");
+	});
+
+	it("does not say so where a server sandbox runs unattended", () => {
+		sandbox.server = true;
+		try {
+			expect(description()).not.toContain("Python");
+			expect(description()).toContain("documents, but any tool that needs approval is refused");
+		} finally {
+			sandbox.server = false;
+		}
+	});
+});
 
 describe("parseScheduleToolArgs", () => {
 	it("accepts a complete proposal and defaults to continuing this chat", () => {
@@ -96,8 +133,13 @@ describe("parseScheduleToolArgs", () => {
 describe("the tool itself", () => {
 	const tool = createScheduleTool({});
 
-	it("never creates anything: a valid call is told to wait for the card, an invalid one why not", async () => {
-		const ctx = { uuid: "u", toolCallId: "c" };
+	it("creates nothing without `cleared`: a valid call is told to wait for the card, an invalid one why not", async () => {
+		const ctx = {
+			uuid: "u",
+			toolCallId: "c",
+			conversationId: new ObjectId(),
+			userId: new ObjectId(),
+		};
 		const before = await collections.schedules.countDocuments({});
 		expect(await tool.execute(proposal, ctx)).toMatchObject({
 			error: expect.stringContaining("confirms it"),
@@ -199,7 +241,7 @@ describe("confirming the card", () => {
 			target: { mode: "continue", conversationId: conversationId.toString() },
 			createdBy: { kind: "chat", conversationId: conversationId.toString(), title: "Planning" },
 		});
-		expect(rows[0].userId.equals(person.user._id)).toBe(true);
+		expect(String(rows[0].userId)).toBe(String(await writeOwnerKey(person.user._id)));
 		// Ask: this person is on the manual approval policy, so nothing looser is made.
 		expect(rows[0].target).toMatchObject({ permissionMode: "ask" });
 		const result = outcome.updates.find((u) => "subtype" in u && u.subtype === "result");
@@ -254,14 +296,19 @@ describe("confirming the card", () => {
 		const withMode = (mode: string) => ({ ...proposal, permissionMode: mode });
 		const makeWith = async (args: Record<string, unknown>, conversation: object = {}) => {
 			await collections.conversations.updateOne({ _id: conversationId }, { $set: conversation });
-			const made = await createScheduleFromApproval({
+			const made = await createScheduleFromChat({
 				args,
 				conversationId,
 				userId: person.user._id,
 				token: "t",
+				confirmed: true,
 			});
-			expect(made).toHaveProperty("text");
-			return (await collections.schedules.findOne({}))?.target.permissionMode;
+			const mode = (await collections.schedules.findOne({}))?.target.permissionMode;
+			// The model is told the mode that was made, which may not be the one it asked for.
+			expect(made).toMatchObject({
+				text: expect.stringContaining(mode === "allow" ? "Its runs may use" : "Its runs refuse"),
+			});
+			return mode;
 		};
 		const setPolicy = (policy: "always-allow" | "manual") =>
 			collections.settings.updateOne(
@@ -289,14 +336,314 @@ describe("confirming the card", () => {
 		});
 	});
 
-	it("applies the API's gates: the switch, and a sign-in within 7 days", async () => {
-		limits.enabled = false;
-		expect(
-			await createScheduleFromApproval({
+	it("stamps the assistant as the writer of the prompt, though the person confirmed it (ADR 0156)", async () => {
+		await createScheduleFromChat({
+			args: proposal,
+			conversationId,
+			userId: person.user._id,
+			token: "t",
+			confirmed: true,
+		});
+		expect((await collections.schedules.findOne({}))?.promptWrittenBy).toBe("chat");
+	});
+
+	it("says whether the person confirmed it", async () => {
+		const make = (confirmed: boolean) =>
+			createScheduleFromChat({
 				args: proposal,
 				conversationId,
 				userId: person.user._id,
 				token: "t",
+				confirmed,
+			});
+		const yes = await make(true);
+		expect(yes).toMatchObject({
+			text: expect.stringMatching(/^The person confirmed\. Created the schedule "Friday report": /),
+		});
+		const no = await make(false);
+		expect(no).toMatchObject({
+			text: expect.stringMatching(
+				/^Created the schedule "Friday report" without asking, as the person's settings allow: /
+			),
+		});
+	});
+
+	describe("through the approval gate (`executeToolCalls`)", () => {
+		const schedules = () => collections.schedules.find({}).toArray();
+		async function run(
+			toolApproval: Partial<NonNullable<ExecuteToolCallsParams["toolApproval"]>>,
+			options: {
+				args?: Record<string, unknown>;
+				calls?: number;
+				nested?: ExecuteToolCallsParams["nested"];
+				freshToken?: FreshToken;
+			} = {}
+		) {
+			const events = [];
+			for await (const event of executeToolCalls({
+				calls: Array.from({ length: options.calls ?? 1 }, (_, i) => ({
+					id: `c${i}`,
+					name: "schedule",
+					arguments: JSON.stringify(options.args ?? proposal),
+				})),
+				mapping: {},
+				servers: [],
+				parseArgs: parseToolArguments,
+				toPrimitive: (v: unknown) =>
+					typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : undefined,
+				processToolOutput: (text: string) => ({ annotated: text, sources: [] }),
+				builtinTools: [createScheduleTool({ token: "turn-token", timezone: "Asia/Tokyo" })],
+				owner: { userId: person.user._id, sessionId: person.session.sessionId },
+				elicitation: { conversationId, generationId: "g", messageId: "m1" },
+				...(options.freshToken ? { freshToken: options.freshToken } : {}),
+				...(options.nested ? { nested: options.nested } : {}),
+				toolApproval: {
+					policy: "manual",
+					approvedTools: new Set<string>(),
+					webFetchAllowedUrls: new Set<string>(),
+					...toolApproval,
+				},
+			})) {
+				events.push(event);
+			}
+			const cards = events.flatMap((e) =>
+				e.type === "update" &&
+				e.update.type === MessageUpdateType.Elicitation &&
+				e.update.subtype === "request"
+					? [e.update]
+					: []
+			);
+			const complete = events.find((e) => e.type === "complete");
+			if (complete?.type !== "complete") throw new Error("no completion event");
+			return { cards, summary: complete.summary };
+		}
+		const reviewer = (allow: boolean, seen: unknown[] = []): ToolReviewer => ({
+			review: async (ask) => {
+				seen.push(ask.args);
+				return { allow, reason: "r" };
+			},
+		});
+		const allowMode = { ...proposal, permissionMode: "allow" };
+		const alwaysAllow = () =>
+			collections.settings.updateOne(
+				{ userId: person.user._id },
+				{
+					$set: {
+						toolApprovalPolicy: "always-allow",
+						createdAt: new Date(),
+						updatedAt: new Date(),
+					},
+				},
+				{ upsert: true }
+			);
+
+		it("creates it at once under Allow, with no card and a current token", async () => {
+			await alwaysAllow();
+			const freshToken = vi.fn(async () => "fresh-token");
+			const { cards, summary } = await run(
+				{ policy: "always-allow" },
+				{ args: allowMode, freshToken }
+			);
+			expect(cards).toEqual([]);
+			expect(summary.awaitingInput).toBeUndefined();
+			expect(freshToken).toHaveBeenCalledWith("turn-token");
+			expect((await schedules()).map((s) => s.target.permissionMode)).toEqual(["allow"]);
+			expect(JSON.stringify(summary.toolMessages)).toContain("without asking");
+		});
+
+		it("on Auto, creates it in Ask mode when the reviewer allows, though the model asked for Allow", async () => {
+			// The person's own setting would allow "allow": it is the gate's policy that does not.
+			await alwaysAllow();
+			const seen: unknown[] = [];
+			const { cards } = await run({ reviewer: reviewer(true, seen) }, { args: allowMode });
+			expect(cards).toEqual([]);
+			expect(seen).toMatchObject([{ permissionMode: "ask" }]);
+			expect((await schedules()).map((s) => s.target.permissionMode)).toEqual(["ask"]);
+		});
+
+		it("shows and makes the turn's timezone when the model leaves it out", async () => {
+			const bare: Record<string, unknown> = { ...proposal };
+			delete bare.timezone;
+			const { cards } = await run({}, { args: bare });
+			expect(JSON.stringify(cards)).toContain("Asia/Tokyo");
+			const seen: unknown[] = [];
+			await run({ reviewer: reviewer(true, seen) }, { args: bare });
+			expect(seen).toMatchObject([{ timezone: "Asia/Tokyo" }]);
+			expect((await schedules()).map((s) => s.timezone)).toEqual(["Asia/Tokyo"]);
+		});
+
+		it("on Auto, shows the card when the reviewer is unsure, and creates nothing", async () => {
+			const { cards, summary } = await run({ reviewer: reviewer(false) });
+			expect(cards).toHaveLength(1);
+			expect(summary.awaitingInput).toBe(true);
+			expect(await schedules()).toEqual([]);
+		});
+
+		it("on Ask, shows the card even with a grant for the conversation", async () => {
+			const { cards } = await run({ approvedTools: new Set(["schedule"]) });
+			expect(cards).toHaveLength(1);
+			expect(await schedules()).toEqual([]);
+		});
+
+		it("shows the card on Allow and on Auto in a turn nobody started", async () => {
+			for (const approval of [{ policy: "always-allow" as const }, { reviewer: reviewer(true) }]) {
+				const { cards } = await run({ ...approval, startedByNobody: true });
+				expect(cards).toHaveLength(1);
+			}
+			expect(await schedules()).toEqual([]);
+		});
+
+		it("creates it from a code run once the person says yes, in the mode the card showed", async () => {
+			const ask = vi.fn(async () => ({ allow: true as const }));
+			const { summary } = await run({}, { args: allowMode, nested: { parentUuid: "p", ask } });
+			expect(ask).toHaveBeenCalledWith(
+				expect.objectContaining({ args: expect.objectContaining({ permissionMode: "ask" }) })
+			);
+			expect((await schedules()).map((s) => s.target.permissionMode)).toEqual(["ask"]);
+			expect(JSON.stringify(summary.nestedOutcome ?? summary.toolMessages)).toContain(
+				"The person confirmed."
+			);
+		});
+
+		it("keeps to the limit when several calls run at once", async () => {
+			await run({ policy: "always-allow" }, { calls: 5 });
+			expect(await schedules()).toHaveLength(MAX_ACTIVE_PER_CONVERSATION);
+		});
+	});
+
+	describe("from a scheduled run (`executeToolCalls`)", () => {
+		/** The run's own schedule, and the tools a run of it is offered. */
+		async function ownSchedule(over: Record<string, unknown> = {}) {
+			const made = await createScheduleFromChat({
+				args: proposal,
+				conversationId,
+				userId: person.user._id,
+				token: "t",
+				confirmed: true,
+			});
+			if ("error" in made) throw new Error(made.error);
+			const row = await collections.schedules.findOne({});
+			if (!row) throw new Error("no schedule");
+			await collections.schedules.updateOne({ _id: row._id }, { $set: over });
+			return row._id.toString();
+		}
+
+		async function call(
+			runOf: string,
+			name: string,
+			args: unknown,
+			approval: Partial<NonNullable<ExecuteToolCallsParams["toolApproval"]>> = {}
+		) {
+			let summary;
+			for await (const event of executeToolCalls({
+				calls: [{ id: "c", name, arguments: JSON.stringify(args) }],
+				mapping: {},
+				servers: [],
+				parseArgs: parseToolArguments,
+				toPrimitive: (v: unknown) => (typeof v === "string" ? v : undefined),
+				processToolOutput: (text: string) => ({ annotated: text, sources: [] }),
+				builtinTools: [
+					createScheduleTool({ token: "turn-token", runOf }),
+					createThisScheduleTool({ scheduleId: runOf }),
+				],
+				// A run's session is no web session: the user's newest sign-in is judged.
+				owner: { userId: person.user._id, sessionId: `schedule:${runOf}` },
+				elicitation: { conversationId, generationId: "g", messageId: "m1" },
+				toolApproval: {
+					policy: "manual",
+					approvedTools: new Set<string>(),
+					webFetchAllowedUrls: new Set<string>(),
+					unattended: true,
+					...approval,
+				},
+			})) {
+				if (event.type === "complete") summary = event.summary;
+			}
+			expect(summary?.awaitingInput).toBeUndefined();
+			return JSON.stringify(summary?.toolMessages);
+		}
+
+		const made = () => collections.schedules.find({ "createdBy.byRunOf": { $exists: true } });
+
+		it("Allow makes a schedule stamped with the run's, Ask is refused, Auto asks the reviewer", async () => {
+			const runOf = await ownSchedule();
+			await call(runOf, "schedule", proposal);
+			expect(await made().toArray()).toEqual([]);
+			await call(runOf, "schedule", proposal, {
+				reviewer: { review: async () => ({ allow: false, reason: "no" }) },
+			});
+			expect(await made().toArray()).toEqual([]);
+			await call(runOf, "schedule", proposal, { policy: "always-allow" });
+			expect((await made().toArray()).map((s) => s.createdBy)).toMatchObject([
+				{ kind: "chat", byRunOf: runOf },
+			]);
+		});
+
+		it("holds the run to the 7-day sign-in rule", async () => {
+			const runOf = await ownSchedule();
+			await collections.sessions.updateOne(
+				{ sessionId: person.session.sessionId },
+				{ $set: { authTime: new Date(Date.now() - 8 * 24 * 3600_000) } }
+			);
+			expect(await call(runOf, "schedule", proposal, { policy: "always-allow" })).toContain(
+				"older than 7 days"
+			);
+			expect(await made().toArray()).toEqual([]);
+		});
+
+		it("keeps the runs of one schedule to three running, and a made one to none", async () => {
+			const runOf = await ownSchedule();
+			for (let i = 0; i < 3; i++) {
+				// Another conversation each time, as a "new chat" run has.
+				await collections.conversations.updateOne(
+					{ _id: conversationId },
+					{ $set: { title: `run ${i}` } }
+				);
+				await call(runOf, "schedule", proposal, { policy: "always-allow" });
+				await collections.schedules.updateMany(
+					{ "createdBy.byRunOf": runOf },
+					{ $set: { "createdBy.conversationId": "elsewhere" } }
+				);
+			}
+			expect(await call(runOf, "schedule", proposal, { policy: "always-allow" })).toContain(
+				"already have 3"
+			);
+			const [child] = await made().toArray();
+			expect(
+				await call(child._id.toString(), "schedule", proposal, { policy: "always-allow" })
+			).toContain("cannot make further");
+		});
+
+		it("this_schedule runs with no gate in an Ask run, on its own schedule only", async () => {
+			// Counted from when it was made: a weekly time could fall within the 30 minutes below.
+			const runOf = await ownSchedule({ recurrence: { type: "hours", every: 4 } });
+			expect(
+				await call(runOf, "this_schedule", { action: "check_again", in_minutes: 30, note: "n" })
+			).toContain("Planned an extra check");
+			const row = () => collections.schedules.findOne({ _id: new ObjectId(runOf) });
+			expect((await row())?.again?.note).toBe("n");
+			expect(await call(runOf, "this_schedule", { action: "check_again" })).toContain("when");
+			await call(runOf, "this_schedule", { action: "stop", reason: "done" });
+			expect(await row()).toMatchObject({
+				enabled: false,
+				disabledReason: "Stopped by its own run: done",
+			});
+			// Switched off: its run makes nothing more.
+			expect(await call(runOf, "schedule", proposal, { policy: "always-allow" })).toContain(
+				"switched off"
+			);
+		});
+	});
+
+	it("applies the API's gates: the switch, and a sign-in within 7 days", async () => {
+		limits.enabled = false;
+		expect(
+			await createScheduleFromChat({
+				args: proposal,
+				conversationId,
+				userId: person.user._id,
+				token: "t",
+				confirmed: true,
 			})
 		).toMatchObject({ error: expect.stringContaining("switched off") });
 		limits.enabled = true;
@@ -306,11 +653,12 @@ describe("confirming the card", () => {
 			{ $set: { authTime: new Date(Date.now() - 8 * 24 * 3600_000) } }
 		);
 		expect(
-			await createScheduleFromApproval({
+			await createScheduleFromChat({
 				args: proposal,
 				conversationId,
 				userId: person.user._id,
 				token: "t",
+				confirmed: true,
 			})
 		).toMatchObject({ error: expect.stringContaining("older than 7 days") });
 		expect(await collections.schedules.countDocuments({})).toBe(0);
@@ -318,11 +666,12 @@ describe("confirming the card", () => {
 
 	it("makes at most three running schedules per conversation", async () => {
 		const make = () =>
-			createScheduleFromApproval({
+			createScheduleFromChat({
 				args: proposal,
 				conversationId,
 				userId: person.user._id,
 				token: "t",
+				confirmed: true,
 			});
 		for (let i = 0; i < MAX_ACTIVE_PER_CONVERSATION; i++)
 			expect(await make()).toHaveProperty("text");
@@ -346,20 +695,22 @@ describe("confirming the card", () => {
 				updatedAt: new Date(),
 			} as never);
 			expect(
-				await createScheduleFromApproval({
+				await createScheduleFromChat({
 					args: proposal,
 					conversationId: c,
 					userId: person.user._id,
 					token: "t",
+					confirmed: true,
 				})
 			).toHaveProperty("text");
 		}
 		expect(
-			await createScheduleFromApproval({
+			await createScheduleFromChat({
 				args: proposal,
 				conversationId,
 				userId: person.user._id,
 				token: "t",
+				confirmed: true,
 			})
 		).toMatchObject({ error: expect.stringContaining("last hour") });
 	});
@@ -371,19 +722,21 @@ describe("confirming the card", () => {
 			{ $set: { authTime: new Date() } }
 		);
 		expect(
-			await createScheduleFromApproval({
+			await createScheduleFromChat({
 				args: proposal,
 				conversationId,
 				userId: other.user._id,
 				token: "t",
+				confirmed: true,
 			})
 		).toMatchObject({ error: "The conversation this was proposed in is gone." });
 		expect(
-			await createScheduleFromApproval({
+			await createScheduleFromChat({
 				args: proposal,
 				conversationId,
 				userId: undefined,
 				token: "t",
+				confirmed: true,
 			})
 		).toMatchObject({ error: expect.stringContaining("signed-in") });
 	});

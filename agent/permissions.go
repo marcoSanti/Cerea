@@ -61,12 +61,34 @@ func (mc *machine) rootState(rh backend.RuleHost, sessionID string) decide.State
 	return st
 }
 
+// relayedByRule says whether Cerea's rule may answer the card of a relayed call
+// (ADR 0121): this computer's own state has to agree that the calling root runs
+// it, on Allow or on Auto with its agents class running.
+func (mc *machine) relayedByRule(sessionID string, req backend.PermissionRequest) bool {
+	if relayed, _ := req.Metadata["relay"].(bool); !relayed || !strings.HasPrefix(req.ID, "gp_") {
+		return false
+	}
+	rh, ok := mc.ruleHost()
+	if !ok || !mc.pol.RelayedCoordinationAllowed() || mc.decidePolicy(rh).Deny[decide.ClassAgents] {
+		return false
+	}
+	st := mc.rootState(rh, sessionID)
+	if st.Mode == permrules.Deny {
+		return false
+	}
+	if st.Auto {
+		return st.AutoRun[decide.ClassAgents]
+	}
+	return st.Mode == permrules.Allow
+}
+
 // decideAsk is the one decision for an ask the backend raised (ADR 0097).
 // galopin's own gp_ asks were already decided before they were raised, so
 // they are a card unless the root is on Plan, or on Allow, which never asks. The
 // one exception is a relayed call to another computer (metadata.relay): Cerea
-// mints the ticket that proves a person approved it only from a reply to its card
-// (ADR 0121), so an automatic answer would only make the call fail.
+// holds the ticket the call needs and answers the card itself where the user's
+// permissions allow it (ADR 0121), so an answer from here would only make the
+// call fail.
 func (mc *machine) decideAsk(rh backend.RuleHost, dir string, req backend.PermissionRequest) decide.Result {
 	st := mc.rootState(rh, req.SessionID)
 	if strings.HasPrefix(req.ID, "gp_") {
@@ -99,6 +121,9 @@ func (mc *machine) askRequest(dir string, req backend.PermissionRequest) decide.
 		key, patterns = n.NormalizeAsk(req)
 	}
 	dr := decide.Request{Key: key, Patterns: patterns, Workspace: dir}
+	if m, _ := req.Metadata["acp"].(map[string]any); m != nil && key == "edit" {
+		dr.Removes = m["kind"] == "delete" || m["kind"] == "move"
+	}
 	if key == "bash" {
 		dr.Command = askCommand(req.Metadata)
 		dr.Workdir = askWorkdir(req.Metadata)
@@ -137,6 +162,19 @@ func askWorkdir(meta map[string]any) string {
 	return ""
 }
 
+// cardFinding is the class a card is stamped with and the secret found in its
+// call. On a root on Secret rules they are what Decide found: its outgoing check
+// counts a credential store on an outbound line, reads a computed word narrowly,
+// and a credential store that is only read is no secrets ask. Otherwise they are
+// ClassOf and the value guard.
+func (mc *machine) cardFinding(rh backend.RuleHost, req backend.PermissionRequest, pol decide.Policy, dr decide.Request) (decide.Class, *decide.SecretLeak) {
+	if st := mc.rootState(rh, req.SessionID); st.SecretRules {
+		res := decide.Decide(pol, st, dr)
+		return res.Class, res.Leak
+	}
+	return decide.ClassOf(pol, dr), pol.Protected.SecretValueLeak(dr)
+}
+
 // askClass is the permission class a card carries (PROTOCOL.md §7): galopin's
 // own gp_ asks are the agents class; any other is classified by the one
 // function.
@@ -155,20 +193,26 @@ func (mc *machine) askClass(dir string, req backend.PermissionRequest) (string, 
 	}
 	dr := mc.askRequest(dir, req)
 	pol := mc.decidePolicy(rh)
-	// a call that carries a secret's value is never a plain read
-	if pol.Protected.SecretValueLeak(dr) != nil {
-		return string(decide.ClassOf(pol, dr)), false
+	class, leak := mc.cardFinding(rh, req, pol, dr)
+	// a call in which a secret was found is never a plain read
+	if leak != nil {
+		return string(class), false
 	}
-	return string(decide.ClassOf(pol, dr)), askReadOnly(pol, dr, req.Metadata)
+	// the read-only mark (ADR 0107 amendment), computed from the command text and folder
+	return string(class), pol.ReadOnlyCommand(dr)
 }
 
-// askLeak is the key and file of the local secret whose value an ask's call
-// carries, "" when it carries none (C73). Names only.
+// askLeak is the key and file of the local secret the secret check found in an
+// ask's call (C73), "" when it found none. Names only.
 func (mc *machine) askLeak(dir string, req backend.PermissionRequest) (string, string) {
 	if strings.HasPrefix(req.ID, "gp_") {
 		return req.SecretKey, req.SecretFile // set where galopin raised it
 	}
-	if leak := mc.protected.SecretValueLeak(mc.askRequest(dir, req)); leak != nil {
+	rh, ok := mc.ruleHost()
+	if !ok {
+		return "", ""
+	}
+	if _, leak := mc.cardFinding(rh, req, mc.decidePolicy(rh), mc.askRequest(dir, req)); leak != nil {
 		return leak.Key, leak.File
 	}
 	return "", ""
@@ -202,20 +246,6 @@ func metadataText(meta map[string]any) string {
 	}
 	walk(meta, 0)
 	return b.String()
-}
-
-// askReadOnly is the machine's read-only mark (ADR 0107 amendment): computed
-// from the command text only. The one use of the agent's metadata is to
-// narrow: a command that names another working directory is never read-only.
-func askReadOnly(pol decide.Policy, dr decide.Request, meta map[string]any) bool {
-	for _, k := range []string{"workdir", "cwd", "workingDirectory"} {
-		if v, ok := meta[k]; ok {
-			if s, _ := v.(string); s != "" && filepath.Clean(s) != filepath.Clean(dr.Workspace) {
-				return false
-			}
-		}
-	}
-	return pol.ReadOnlyCommand(dr)
 }
 
 // installPermissions wires what runs on its own: every permission ask is
@@ -577,15 +607,42 @@ func newExceptionID() string {
 // checked the ceiling does not cap the key.
 func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir, sessionID string, asked *backend.PermissionRequest, overAsk bool) (stored bool, note string, err error) {
 	key, askPatterns := asked.Tool, asked.Patterns
-	if n, ok := mc.back.(backend.AskNormalizer); ok {
+	n, normalized := mc.back.(backend.AskNormalizer)
+	if normalized {
 		key, askPatterns = n.NormalizeAsk(*asked)
 	}
 	patterns, note := alwaysPatterns(dir, key, askPatterns, asked)
+	if normalized && len(patterns) > 0 {
+		switch {
+		case key == "edit" || key == "read":
+			// The next ask carries the same absolute paths, which a workspace-relative
+			// pattern would not match.
+			patterns = append([]string(nil), askPatterns...)
+		case strings.HasPrefix(key, "acp_"):
+			// One key for every tool of an unknown kind: an exception would cover them all.
+			patterns, note = nil, noAlwaysScope
+		case key == "bash" && askCommand(asked.Metadata) == "":
+			// Only paths: they would be stored as commands that may run.
+			patterns, note = nil, noAlwaysScope
+		}
+	}
+	if len(patterns) > 0 {
+		// Nothing is stored that would not answer the same ask again.
+		pol, dr := mc.decidePolicy(rh), mc.askRequest(dir, *asked)
+		e := permrules.Exception{Permission: key, Patterns: patterns}
+		switch {
+		case dr.Removes:
+			patterns, note = nil, noAlwaysRemoval
+		case pol.Unexceptable(dr), (key == "bash" || normalized && key == "edit") && !pol.Covers(e, dr):
+			patterns, note = nil, noAlwaysScope
+		}
+	}
 	if len(patterns) == 0 {
 		return false, note, nil
 	}
 	_, err = rh.AddException(ctx, dir, mc.mat.RootOf(sessionID), permrules.Exception{
-		ID: newExceptionID(), Permission: asked.Tool, Patterns: patterns,
+		// The key the decision function matches, not the engine's name for the tool.
+		ID: newExceptionID(), Permission: key, Patterns: patterns,
 		GrantedAt: time.Now().UTC().Format(time.RFC3339), OverAsk: overAsk,
 	})
 	return err == nil, "", err
@@ -594,13 +651,16 @@ func (mc *machine) grantException(ctx context.Context, rh backend.RuleHost, dir,
 // noAlwaysScope is the audit note when an "always" could not be scoped.
 const noAlwaysScope = "always-not-stored: no concrete scope"
 
+// noAlwaysRemoval is the audit note for an "always" on a delete or a move.
+const noAlwaysRemoval = "always-not-stored: a delete or move asks every time"
+
 // alwaysPatterns is what an "always" on this ask may cover. opencode proposes
 // its own (`*` for an edit), which is never trusted as it stands:
 //   - edit and read (a .env): the concrete file(s) of the ask, exactly (the
 //     ask's metadata filepath / files, else its own patterns), workspace-relative;
 //     none usable -> nothing is stored.
 //   - external_directory: the directory (an absolute pattern naming one).
-//   - bash: the exact command(s) of the ask (none if one holds a `*` or `?`);
+//   - bash: the exact full line of the ask, else its commands (none with a `*`);
 //     opencode's proposed prefix (`git *`) is not used (audit L4).
 //   - webfetch, websearch, codesearch: the same, falling back to the exact ask.
 //   - everything else (agents, MCP tools): opencode's own, else the ask's, else
@@ -651,12 +711,16 @@ func alwaysPatterns(dir, key string, askPatterns []string, asked *backend.Permis
 		}
 		return nil, noAlwaysScope
 	case "bash":
-		// The exact commands of the ask, never opencode's prefix (`git *` would
-		// cover `git push --force`): "always" on a command is that command.
-		// A pattern that holds a `*` cannot be stored exactly: nothing is.
+		// The exact command of the ask, never opencode's prefix (`git *` would
+		// cover `git push --force`): the full line when the ask carries it (the
+		// patterns leave out `cd` and split a compound line), else the patterns.
+		// A text that holds a `*` cannot be stored exactly: nothing is.
+		if line := strings.TrimSpace(askCommand(asked.Metadata)); line != "" {
+			askPatterns = []string{line}
+		}
 		var exact []string
 		for _, p := range askPatterns {
-			if p == "" || strings.ContainsAny(p, "*?") {
+			if p == "" || strings.Contains(p, "*") {
 				return nil, noAlwaysScope
 			}
 			exact = append(exact, p)

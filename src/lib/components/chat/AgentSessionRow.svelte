@@ -10,7 +10,7 @@
 	  "Computer removed" and no link.
 -->
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { m } from "#lib/paraglide/messages.js";
@@ -20,8 +20,14 @@
 	import { markAgentSessionRemoved } from "#lib/stores/agentSessionRemovals.svelte.ts";
 	import RowMenu from "#lib/components/nav/RowMenu.svelte";
 	import CodeConfirmDialog from "#lib/components/code/CodeConfirmDialog.svelte";
+	import LucideArchive from "~icons/lucide/archive";
 	import LucideTrash2 from "~icons/lucide/trash-2";
+	import LucideUnlink from "~icons/lucide/unlink";
+	import { ownerOfChain } from "#lib/stores/codeSessionChats.svelte.ts";
+	import { keepAsOwnSession } from "#lib/stores/keepSession.ts";
+	import { spawnChain } from "#lib/utils/sessionMark.ts";
 	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeAsks, isAskOf } from "#lib/stores/codeAsks.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
 		codeTreeCache,
@@ -39,12 +45,26 @@
 	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideExternalLink from "~icons/lucide/external-link";
+	import LucidePanelRight from "~icons/lucide/panel-right";
+	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+	import { getAgentSessionChat } from "#lib/utils/agentSessionChat.ts";
 
-	let { session }: { session: ChatAgentSession } = $props();
+	interface Props {
+		session: ChatAgentSession;
+		/** The Archive or Delete question opened or closed. */
+		onasking?: (open: boolean) => void;
+	}
+	let { session, onasking }: Props = $props();
 
 	let live = $derived(page.data.codeAgentsEnabled === true && !codeReauth.required);
+	/** Set in the chat that holds the sessions: only there can one be followed beside it. */
+	const chat = getAgentSessionChat();
 	let device = $derived(codeDeviceList.devices.find((d) => d.id === session.deviceId));
 	let tree = $derived(codeTreeCache.trees[session.deviceId]);
+	/** It belongs to a chat, by its own link or through what started it. */
+	let owned = $derived(
+		ownerOfChain(spawnChain(session.deviceId, session.sessionId, tree?.agents ?? [])) !== undefined
+	);
 	/** The list has been read and this computer is not in it: removed or revoked. */
 	let removed = $derived(!device && !codeDeviceList.loading && codeDeviceList.fetchedAt > 0);
 	/** Only a list read after this row appeared can say the session is gone. */
@@ -61,6 +81,13 @@
 	let liveState = $derived<AgentSessionState>(
 		(() => {
 			const state = agentSessionState(device, tree, session.sessionId, codeDeviceList.loading);
+			// A question arrives before the computer's list says that the session waits.
+			if (
+				(state === "idle" || state === "working") &&
+				codeAsks.items.some((ask) => isAskOf(ask, session.deviceId, session.sessionId))
+			) {
+				return "needs-you";
+			}
 			// Absent from a list that may predate the row: not yet known to be gone.
 			return state === "missing" && !gone ? "checking" : state;
 		})()
@@ -102,6 +129,13 @@
 	/** The same two removals as the /code session menu, confirmed the same way; a refusal (an
 	 * offline computer, say) stays in the dialog in the computer's own words. */
 	let confirming = $state<"archive" | "delete" | null>(null);
+	function confirm(kind: "archive" | "delete" | null) {
+		confirming = kind;
+		onasking?.(kind !== null);
+	}
+	onDestroy(() => {
+		if (confirming) onasking?.(false);
+	});
 	async function remove(kind: "archive" | "delete") {
 		if (kind === "archive") await archiveAgent(session.deviceId, session.sessionId);
 		else await deleteAgent(session.deviceId, session.sessionId);
@@ -175,30 +209,62 @@
 		</span>
 	</span>
 	{#if live && !removed}
+		{#if chat && device}
+			<button
+				type="button"
+				class="flex min-h-8 shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-accent-subtle"
+				aria-label={m["chat.agent_session.follow_label"]({ title: session.title })}
+				data-testid="agent-session-row-follow"
+				onclick={() =>
+					sidePane.openAgentSession({
+						deviceId: session.deviceId,
+						workspaceId: session.workspaceId,
+						sessionId: session.sessionId,
+						title: session.title,
+					})}
+			>
+				<LucidePanelRight class="size-3.5" />
+				{m["chat.agent_session.follow"]()}
+			</button>
+		{/if}
 		<a
 			{href}
-			class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-accent-subtle"
+			class="flex size-8 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink"
 			aria-label={m["chat.agent_session.open_label"]({ title: session.title })}
 			title={m["chat.agent_session.open_label"]({ title: session.title })}
 		>
 			<LucideExternalLink class="size-3.5" />
-			{m["chat.agent_session.open"]()}
 		</a>
 	{/if}
 	{#if live && !removed}
 		<RowMenu label={session.title}>
 			{#snippet children(close)}
+				{#if owned}
+					<button
+						type="button"
+						role="menuitem"
+						data-testid="agent-session-row-keep"
+						onclick={() => {
+							close();
+							void keepAsOwnSession(session.deviceId, session.sessionId);
+						}}
+						class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-ink-muted hover:bg-hover"
+					>
+						<LucideUnlink class="size-3.5 shrink-0" />
+						{m["code.nav.keep_own"]()}
+					</button>
+				{/if}
 				<button
 					type="button"
 					role="menuitem"
 					data-testid="agent-session-row-archive"
 					onclick={() => {
 						close();
-						confirming = "archive";
+						confirm("archive");
 					}}
 					class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-ink-muted hover:bg-hover"
 				>
-					<LucideTrash2 class="size-3.5" />
+					<LucideArchive class="size-3.5 shrink-0" />
 					{m["code.nav.archive"]()}
 				</button>
 				<button
@@ -207,11 +273,11 @@
 					data-testid="agent-session-row-delete"
 					onclick={() => {
 						close();
-						confirming = "delete";
+						confirm("delete");
 					}}
 					class="flex h-8 w-full items-center gap-2 px-3 text-left text-sm whitespace-nowrap text-danger hover:bg-hover"
 				>
-					<LucideTrash2 class="size-3.5" />
+					<LucideTrash2 class="size-3.5 shrink-0" />
 					{m["code.nav.delete"]()}
 				</button>
 			{/snippet}
@@ -232,6 +298,6 @@
 			: m["code.nav.delete_session"]()}
 		busyLabel={kind === "archive" ? m["code.nav.archiving"]() : m["code.nav.deleting"]()}
 		onconfirm={() => remove(kind)}
-		onclose={() => (confirming = null)}
+		onclose={() => confirm(null)}
 	/>
 {/if}

@@ -11,6 +11,10 @@
 	import SkeletonFormRow from "#lib/components/skeleton/SkeletonFormRow.svelte";
 	import { onMount } from "svelte";
 	import { base } from "#lib/utils/base.ts";
+	import { apiV3, ApiV3Error } from "#lib/utils/apiV3.ts";
+	import type { reviewLogEntrySchema } from "#lib/api/v3/agentSettings.ts";
+	import type { z } from "zod";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
@@ -33,14 +37,12 @@
 		modelId: string;
 	}
 
+	type ReviewLogItem = z.infer<typeof reviewLogEntrySchema>;
+
 	interface Props {
 		scope?: "admin" | "own";
 	}
 	let { scope = "admin" }: Props = $props();
-	const endpoint = $derived(
-		scope === "own" ? `${base}/api/v2/code/review-log` : `${base}/api/v2/admin/agent-review/log`
-	);
-
 	let entries = $state<Entry[]>([]);
 	let next = $state<string | null>(null);
 	let machine = $state("");
@@ -57,22 +59,58 @@
 		)}`
 	);
 
-	async function fetchPage(
-		before: string | null
-	): Promise<{ entries: Entry[]; next: string | null }> {
+	interface Page {
+		entries: Entry[];
+		next: string | null;
+	}
+
+	function refusedSignIn(): Error {
+		signInAgain = true;
+		return new Error(m["admin.auto.log.reauth"]());
+	}
+
+	/** The user's own log, over the public API: `next` is its page cursor. */
+	async function fetchOwnPage(cursor: string | null): Promise<Page> {
+		const q = new URLSearchParams();
+		if (machine) q.set("onComputerId", machine);
+		if (outcome) q.set("outcome", outcome);
+		if (cls) q.set("class", cls);
+		if (cursor) q.set("cursor", cursor);
+		try {
+			const page = await apiV3<{ items: ReviewLogItem[]; nextCursor: string | null }>(
+				`/agents/review-log?${q}`
+			);
+			return {
+				entries: page.items.map(({ computerId, computerName, agentId, ...entry }) => ({
+					...entry,
+					deviceId: computerId,
+					machine: computerName,
+					sessionId: agentId,
+				})),
+				next: page.nextCursor,
+			};
+		} catch (err) {
+			if (!(err instanceof ApiV3Error)) throw err;
+			if (err.status === 401) throw refusedSignIn();
+			throw new Error(m["admin.common.error_status"]({ status: err.status }));
+		}
+	}
+
+	/** Every computer's log, for an administrator. */
+	async function fetchAdminPage(before: string | null): Promise<Page> {
 		const q = new URLSearchParams();
 		if (machine) q.set("machine", machine);
 		if (outcome) q.set("outcome", outcome);
 		if (cls) q.set("class", cls);
 		if (before) q.set("before", before);
-		const response = await fetch(`${endpoint}?${q}`);
-		if (response.status === 401) {
-			signInAgain = true;
-			throw new Error(m["admin.auto.log.reauth"]());
-		}
+		const response = await fetch(`${base}/api/v2/admin/agent-review/log?${q}`);
+		if (response.status === 401) throw refusedSignIn();
 		if (!response.ok) throw new Error(m["admin.common.error_status"]({ status: response.status }));
 		return response.json();
 	}
+
+	const fetchPage = (from: string | null) =>
+		scope === "own" ? fetchOwnPage(from) : fetchAdminPage(from);
 
 	async function reload() {
 		loading = true;
@@ -83,7 +121,7 @@
 			entries = page.entries;
 			next = page.next;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
+			failure = thrownSentence(err, m["admin.common.read_failed"]());
 		} finally {
 			loading = false;
 		}
@@ -97,7 +135,7 @@
 			entries = [...entries, ...page.entries.filter((e) => !have.has(e.id))];
 			next = page.next;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.common.read_failed"]();
+			failure = thrownSentence(err, m["admin.common.read_failed"]());
 		}
 	}
 	onMount(reload);
@@ -124,15 +162,15 @@
 		})[o]();
 </script>
 
-<section aria-labelledby="auto-log-title" class="flex flex-col gap-3" data-testid="auto-log">
-	<div>
-		<h2 id="auto-log-title" class="text-lg font-semibold" data-scope={scope}>
-			{m["admin.auto.log.title"]()}
-		</h2>
-		<p class="mt-1 text-sm text-ink-muted">
-			{scope === "own" ? m["admin.auto.log.intro_own"]() : m["admin.auto.log.intro"]()}
-		</p>
-	</div>
+<section
+	aria-label={m["admin.auto.log.title"]()}
+	class="flex flex-col gap-3"
+	data-testid="auto-log"
+	data-scope={scope}
+>
+	<p class="text-sm text-ink-muted">
+		{scope === "own" ? m["admin.auto.log.intro_own"]() : m["admin.auto.log.intro"]()}
+	</p>
 	<div class="flex flex-wrap gap-2">
 		<select
 			bind:value={machine}

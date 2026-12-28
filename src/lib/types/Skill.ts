@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /**
  * One bundled file under a skill's `scripts/`, `references/` or `assets/`
@@ -14,6 +14,9 @@ import type { User } from "./User";
  * to the model as text, and the model is the one that decides what to do
  * with it, client-side, through the sandbox.
  */
+/** The longest a whole SKILL.md may be. */
+export const SKILL_CONTENT_MAX_CHARS = 100_000;
+
 export interface SkillFile {
 	/** Relative path within the skill folder, always under `scripts/`, `references/` or `assets/`. */
 	path: string;
@@ -46,7 +49,7 @@ export interface SkillFile {
 export interface Skill extends Timestamps {
 	_id: ObjectId;
 	/** Whose skill this is. Owner-only: no sharing, no publish flow (Phase 1). */
-	userId: User["_id"];
+	userId: OwnerKey;
 	/**
 	 * Whose skill this is.
 	 *

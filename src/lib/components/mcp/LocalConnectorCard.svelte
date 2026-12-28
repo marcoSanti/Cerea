@@ -1,33 +1,34 @@
 <!--
-	One connector that runs on one of the user's computers (ADR 0102): its switch, its state, a
-	sign-in for an http one that asks. Drawn under its computer in Resources > Connectors; the
-	computer's name is the section above, so the card does not repeat it.
+	One connector that runs on one of the user's computers (ADR 0102): a row under its computer in
+	Resources > Connectors, which is why the row does not name the computer, and its own screen with
+	its state and a sign-in for an http one that asks.
 
 	Nothing here is added or edited: the computer's own `mcp.json` defines the connector. The
 	sign-in tokens stay on the computer.
 -->
 <script lang="ts">
-	import * as s from "#lib/components/overlay/styles.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { page } from "$app/state";
 	import Switch from "#lib/components/Switch.svelte";
 	import Rich from "#lib/i18n/Rich.svelte";
-	import ServerCardFrame from "./ServerCardFrame.svelte";
-	import ConnectorDetailSheet from "./ConnectorDetailSheet.svelte";
+	import ConnectorItem from "./ConnectorItem.svelte";
+	import ConnectorDetails from "./ConnectorDetails.svelte";
+	import { localConnectorText } from "#lib/localConnectorText.ts";
 	import { startLocalSignIn } from "#lib/localConnectorsApi.ts";
 	import { setConnectorEnabled } from "#lib/stores/mcpConnectors.ts";
 	import type { McpConnectorView, McpLocalView } from "#lib/types/McpConnector.ts";
-	import LucideCircleCheck from "~icons/lucide/circle-check";
-	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideLogIn from "~icons/lucide/log-in";
 
 	interface Props {
 		connector: McpConnectorView;
 		local: McpLocalView;
+		/** Draw its own screen instead of its row. */
+		screen?: boolean;
 	}
-	let { connector, local }: Props = $props();
+	let { connector, local, screen = false }: Props = $props();
 
-	let detail = $state(false);
+	const text = $derived(localConnectorText(local));
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
 
@@ -35,7 +36,7 @@
 		if (connector.enabled === on) return;
 		failure = null;
 		setConnectorEnabled(connector.key, on).catch((err: unknown) => {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.switch_failed"]();
+			failure = thrownSentence(err, m["mcp.connectors.switch_failed"]());
 		});
 	}
 
@@ -48,7 +49,7 @@
 			for (const key of ["mcp", "mcpDetail", "mcpConnector"]) back.searchParams.delete(key);
 			window.location.href = await startLocalSignIn(connector.id, `${back.pathname}${back.search}`);
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.sign_in_start"]();
+			failure = thrownSentence(err, m["mcp.connectors.error.sign_in_start"]());
 			busy = false;
 		}
 	}
@@ -56,66 +57,39 @@
 
 {#snippet code(text: string)}<code class="font-mono">{text}</code>{/snippet}
 
-{#if detail}
-	<ConnectorDetailSheet {connector} onclose={() => (detail = false)} />
-{/if}
-
-<ServerCardFrame
-	name={local.server}
-	description={local.description ??
+<ConnectorItem
+	id={connector.id}
+	{screen}
+	name={text.name}
+	description={text.description ??
 		m["mcp.connectors.server_description"]({ transport: local.transport })}
 	toggleLabel={connector.connected
 		? m["mcp.card.toggle_label"]()
 		: m["mcp.connectors.unavailable"]()}
-	toggleLabelShort={connector.connected
-		? m["mcp.card.toggle_label_short"]()
-		: m["mcp.connectors.unavailable"]()}
+	problem={local.state === "needs-login"
+		? { label: m["mcp.detail.state.needs_login"](), tone: "warn" }
+		: local.state === "invalid"
+			? { label: m["mcp.detail.state.invalid"](), tone: "bad" }
+			: null}
+	facts={[
+		local.state === "offline" && m["mcp.detail.state.offline"](),
+		local.state === "disabled" && m["mcp.detail.state.disabled"](),
+		local.allowedTools && m["mcp.connectors.tools_allowed"]({ count: local.allowedTools.length }),
+	]}
 	toggleTitle={connector.connected
 		? m["mcp.connectors.on_for_new"]()
 		: m["mcp.connectors.unavailable_title"]()}
+	error={failure}
 	testid="local-connector"
-	onopen={() => (detail = true)}
 >
-	{#snippet pills()}
-		{#if local.state === "ready"}
-			<span data-testid="local-pill" class="{s.PILL} {s.PILL_TONES.good}">
-				<LucideCircleCheck class="size-3" />
-				{m["mcp.connectors.ready"]()}
-			</span>
-		{:else}
-			<span data-testid="local-pill" class="{s.PILL} {s.PILL_TONES.neutral}">
-				<LucideTriangleAlert class="size-3" />
-				{local.state === "offline"
-					? m["mcp.detail.state.offline"]()
-					: local.state === "needs-login"
-						? m["mcp.detail.state.needs_login"]()
-						: local.state === "disabled"
-							? m["mcp.detail.state.disabled"]()
-							: m["mcp.detail.state.invalid"]()}
-			</span>
-		{/if}
-		<span class="text-xs text-ink-muted">{local.transport}</span>
-		{#if local.allowedTools}
-			<span
-				class="text-xs text-ink-faint"
-				title={m["mcp.connectors.allowed_only"]({ tools: local.allowedTools.join(", ") })}
-			>
-				{m["mcp.connectors.tools_allowed"]({ count: local.allowedTools.length })}
-			</span>
-		{/if}
-	{/snippet}
 	{#snippet toggle()}
 		<Switch
 			name={`use-connector-${connector.id}`}
+			label={text.name}
 			disabled={!connector.connected}
 			bind:checked={() => connector.enabled && connector.connected, (on) => setOn(on)}
 		/>
 	{/snippet}
-
-	<!-- An offline computer says so once, in its own header: not once per connector. -->
-	{#if failure}
-		<p class="mb-2 text-xs text-danger" role="alert">{failure}</p>
-	{/if}
 
 	{#if local.state === "needs-login" && local.transport === "http"}
 		<p class="mb-2 rounded-sm bg-sunken px-2 py-1 text-xs wrap-break-word text-ink-muted">
@@ -128,12 +102,6 @@
 					tags={{ code }}
 				/>
 			</span>
-		</p>
-	{:else if local.state !== "ready" && local.state !== "offline" && local.detail}
-		<p
-			class="mb-2 line-clamp-3 rounded-sm bg-sunken px-2 py-1 text-xs wrap-break-word text-ink-muted"
-		>
-			{local.detail}
 		</p>
 	{/if}
 
@@ -150,4 +118,9 @@
 			</button>
 		</div>
 	{/if}
-</ServerCardFrame>
+
+	<p class="mt-4 mb-2 text-sm text-ink-muted">
+		{m["mcp.detail.on_machine"]({ machine: local.machineName })}
+	</p>
+	<div><ConnectorDetails {connector} /></div>
+</ConnectorItem>

@@ -12,20 +12,17 @@
  * revoked later degrades exactly as before.
  */
 
+import { isKeyOfUser } from "#lib/server/identity/personKey.ts";
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
-import { collections } from "#lib/server/database.ts";
-import { KnowledgeError, validateEmbeddingChoice } from "#lib/server/knowledge/service.ts";
-import { rejectMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
+import { KnowledgeError } from "#lib/server/knowledge/service.ts";
+import { createProject } from "#lib/server/projectManage.ts";
 import {
-	assertOwnerCanReadLinks,
 	knowledgeBaseId,
 	listProjects,
 	projectView,
 	viewerPrincipals,
 } from "#lib/server/projects.ts";
-import type { Project } from "#lib/types/Project.ts";
-import { ObjectId } from "mongodb";
 
 const create = z.object({
 	name: z.string().trim().min(1).max(128),
@@ -54,7 +51,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const projects = await listProjects(user._id, principals);
 	const views = await Promise.all(
 		projects.map((project) =>
-			projectView({ project, owned: project.userId.equals(user._id) }, user._id)
+			projectView({ project, owned: isKeyOfUser(project.userId, user) }, user._id)
 		)
 	);
 	return json({ data: views });
@@ -66,38 +63,12 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	if (!parsed.success) {
 		error(400, parsed.error.issues[0]?.message ?? "That project is not valid.");
 	}
-	await rejectMemoryBases(parsed.data.knowledgeBaseIds);
-	await assertOwnerCanReadLinks(parsed.data.knowledgeBaseIds, locals);
-	let pastChatsEmbeddingModel = "";
-	if (parsed.data.indexPastChats && parsed.data.pastChatsEmbeddingModel) {
-		try {
-			pastChatsEmbeddingModel = await validateEmbeddingChoice(
-				parsed.data.pastChatsEmbeddingModel,
-				locals.token
-			);
-		} catch (err) {
-			if (err instanceof KnowledgeError) error(err.status, err.message);
-			throw err;
-		}
+	let project;
+	try {
+		project = await createProject(locals, user._id, parsed.data);
+	} catch (err) {
+		if (err instanceof KnowledgeError) error(err.status, err.message);
+		throw err;
 	}
-	const now = new Date();
-	const project: Project = {
-		_id: new ObjectId(),
-		userId: user._id,
-		name: parsed.data.name,
-		description: parsed.data.description,
-		instructions: parsed.data.instructions,
-		knowledgeBaseIds: parsed.data.knowledgeBaseIds,
-		indexPastChats: parsed.data.indexPastChats,
-		...(pastChatsEmbeddingModel ? { pastChatsEmbeddingModel } : {}),
-		retrievalLimit: parsed.data.retrievalLimit,
-		...(parsed.data.defaultWebSearch !== undefined
-			? { defaultWebSearch: parsed.data.defaultWebSearch }
-			: {}),
-		shares: [],
-		createdAt: now,
-		updatedAt: now,
-	};
-	await collections.projects.insertOne(project);
 	return json(await projectView({ project, owned: true }, user._id), { status: 201 });
 };

@@ -1,3 +1,4 @@
+import { rememberReadableAddresses } from "#lib/server/readableAddresses.ts";
 import type { ObjectId } from "mongodb";
 import type { Conversation } from "#lib/types/Conversation.ts";
 import { artifactsModeForTurn, type ArtifactsMode } from "../artifacts";
@@ -7,10 +8,12 @@ import { createGatewaySearchBuiltins, WEB_SEARCH_TOOL_NAME } from "./gatewaySear
 import { createPlanTool } from "./planTool";
 import { createDelegateTools, type DelegateModel } from "./delegateTool";
 import { createBackgroundTaskTools } from "./backgroundTaskTools";
+import { createHelpersTool } from "./helpersTool";
 import { createWebFetchBuiltin } from "./webFetchTool";
 import { createExecuteCodeBuiltin, EXECUTE_CODE_TOOL_NAME } from "./executeCodeTool";
 import { executionBackend } from "#lib/server/codeExecution/backend.ts";
 import { createScheduleTool } from "./scheduleTool";
+import { createThisScheduleTool } from "./thisScheduleTool";
 import { createAgentSessionBuiltins } from "./agentSessionTools";
 import { createConvertDocumentBuiltin } from "./convertDocumentTool";
 import { createDocumentBuiltins, type DocumentTurnState } from "./documentTools";
@@ -64,6 +67,7 @@ export { TRANSCRIBE_TOOL_NAME } from "./transcribeTool";
 export { VIEW_IMAGE_TOOL_NAME } from "./viewImageTool";
 export { GENERATE_IMAGE_TOOL_NAME } from "./generateImageTool";
 export { SCHEDULE_TOOL_NAME } from "./scheduleTool";
+export { THIS_SCHEDULE_TOOL_NAME } from "./thisScheduleTool";
 export { BROWSE_TOOL_NAME } from "./toolNames";
 export {
 	AGENT_SESSIONS_TOOL_NAME,
@@ -105,6 +109,10 @@ export function getEnabledBuiltinTools(params: {
 	webFetchCache?: { userId?: ObjectId };
 	/** URLs from user messages; search results join this set during the run. */
 	allowedFetchUrls?: Set<string>;
+	/** Pictures listed by pages this conversation read: `web_fetch` gets those without asking. */
+	listedPictures?: Set<string>;
+	/** Those that gave something else, in this turn or an earlier one. */
+	notPictures?: Set<string>;
 	/** The global tool-approval policy (ADR 0075). Absent means `manual`. */
 	toolApprovalPolicy?: "always-allow" | "manual";
 	/**
@@ -255,14 +263,26 @@ export function getEnabledBuiltinTools(params: {
 	imageGeneration?: { model: string; askFirst: boolean; billHeaders?: Record<string, string> };
 	/**
 	 * A scheduled run, with nobody watching: tools that park the turn for a person
-	 * (the browser sandbox, questions) and the `schedule` tool are left out.
+	 * (the browser sandbox, questions) are left out, and `schedule` unless `ownSchedule` allows it.
 	 */
 	unattended?: boolean;
+	/**
+	 * The user did not send this turn: nothing is deleted (`helpers`, `agent_delete`). Also set
+	 * on a resumed scheduled or woken turn, which is not `unattended`. `unattended` implies it.
+	 */
+	noDeletes?: boolean;
+	/** What the client that asked can run; absent means unknown (`runsPython`). */
+	clientAbilities?: readonly string[];
 	/**
 	 * Who the `schedule` tool may create schedules for: present only for a signed-in
 	 * person on a deployment with scheduled chats on; absent means no tool.
 	 */
 	scheduling?: { timezone?: string };
+	/**
+	 * The schedule this turn is a run of: offers `this_schedule`. `mayCreate` is false in Ask
+	 * mode, and for a schedule a run itself made, whose runs make no more.
+	 */
+	ownSchedule?: { id: string; mayCreate: boolean };
 	/**
 	 * The chat drives coding-agent sessions (`agent_*`, ADR 0106): present only when the caller
 	 * resolved that /code is on for the deployment, the person holds `code_agents` and has a paired
@@ -274,6 +294,7 @@ export function getEnabledBuiltinTools(params: {
 	};
 }): BuiltinTool[] {
 	const tools: BuiltinTool[] = [];
+	const noDeletes = params.unattended || params.noDeletes;
 
 	const artifactsMode = artifactsModeForTurn({
 		artifactsOverride: params.artifactsOverride,
@@ -308,6 +329,7 @@ export function getEnabledBuiltinTools(params: {
 		...createExecuteCodeBuiltin({
 			unattended: params.unattended,
 			viewImageOffered: params.modelSeesImages === true,
+			clientAbilities: params.clientAbilities,
 		})
 	);
 
@@ -383,6 +405,7 @@ export function getEnabledBuiltinTools(params: {
 				backend: params.searchBackend,
 				searchBackends: params.searchBackends,
 				allowedFetchUrls: params.allowedFetchUrls,
+				rememberAddresses: (addresses) => rememberReadableAddresses(params.conv._id, addresses),
 			})
 		);
 	}
@@ -400,6 +423,9 @@ export function getEnabledBuiltinTools(params: {
 				allowedUrls: params.allowedFetchUrls,
 				toolApprovalPolicy: params.toolApprovalPolicy,
 				approvedTools: params.approvedTools,
+				autoReview: params.autoReview,
+				listedPictures: params.listedPictures,
+				notPictures: params.notPictures,
 				token: params.token,
 				renderAvailable: rendererConfigured() && params.playwrightReachable === true,
 				persist: params.webFetchCache
@@ -470,6 +496,7 @@ export function getEnabledBuiltinTools(params: {
 			createWebFetchStructuredBuiltin({
 				toolApprovalPolicy: params.toolApprovalPolicy,
 				approvedTools: params.approvedTools,
+				autoReview: params.autoReview,
 			})
 		);
 	}
@@ -491,14 +518,45 @@ export function getEnabledBuiltinTools(params: {
 		tools.push(...createBackgroundTaskTools({ models: params.delegation.models }));
 	}
 
-	// The assistant may propose a schedule; it exists only once the person confirms it on the
-	// approval card (`scheduleTool.ts`). Never in a run nobody is watching.
-	if (params.scheduling && params.toolsEnabled && !params.unattended) {
-		tools.push(createScheduleTool({ timezone: params.scheduling.timezone }));
+	// The chat's sub-agents and background tasks, to tidy them on the user's request.
+	if (params.toolsEnabled && params.delegation) {
+		tools.push(
+			createHelpersTool({
+				tasks: params.backgroundTasks === true,
+				unattended: noDeletes,
+			})
+		);
+	}
+
+	// The assistant may make a schedule; the approval gate decides whether the person confirms it
+	// first (`scheduleTool.ts`). In a run nobody is watching, only where `ownSchedule` says so.
+	if (
+		params.scheduling &&
+		params.toolsEnabled &&
+		(params.ownSchedule ? params.ownSchedule.mayCreate : !params.unattended)
+	) {
+		tools.push(
+			createScheduleTool({
+				timezone: params.scheduling.timezone,
+				token: params.token,
+				...(params.ownSchedule ? { runOf: params.ownSchedule.id } : {}),
+			})
+		);
+	}
+
+	// A scheduled run may plan another check of its own schedule, or stop it. No gate: it reaches
+	// nothing else.
+	if (params.ownSchedule && params.toolsEnabled) {
+		tools.push(createThisScheduleTool({ scheduleId: params.ownSchedule.id }));
 	}
 
 	if (params.agentSessions && params.toolsEnabled) {
-		tools.push(...createAgentSessionBuiltins({ access: params.agentSessions.access }));
+		tools.push(
+			...createAgentSessionBuiltins({
+				access: params.agentSessions.access,
+				unattended: noDeletes,
+			})
+		);
 	}
 
 	// External tools carry the guard sentence in their description (untrusted.ts).
@@ -515,7 +573,7 @@ export function getEnabledBuiltinTools(params: {
 	// `execute_code` is held to the backend's answer rather than to `mayPark`: a
 	// browser sandbox needs somebody's open page, so it is withheld here, while a
 	// backend that runs without one (a server sandbox) would keep the tool.
-	const unattendedCode = executionBackend().supportsUnattended;
+	const unattendedCode = executionBackend(params.clientAbilities).supportsUnattended;
 	return params.unattended
 		? tools.filter((tool) =>
 				tool.name === EXECUTE_CODE_TOOL_NAME ? unattendedCode : !tool.mayPark

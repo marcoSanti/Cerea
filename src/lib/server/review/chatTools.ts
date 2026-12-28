@@ -26,14 +26,11 @@ import {
 	THRESHOLD_MAX,
 	THRESHOLD_MIN,
 } from "#lib/types/AgentReview.ts";
-import type {
-	ChatToolAutoConfig,
-	ToolReview,
-	ToolReviewAsk,
-	ToolReviewer,
-} from "#lib/types/ChatToolReview.ts";
+import type { ChatToolAutoConfig, ToolReview, ToolReviewer } from "#lib/types/ChatToolReview.ts";
 import { askDecisionModel } from "./call";
-import { tooLong, type AskFields } from "./frame";
+import { askFieldsFor, ARGS_SHOWN_MAX } from "./askFields";
+import { chatDecisionBody, tooLong } from "./frame";
+import { bodyBytes, trimChatContext } from "./narrow";
 import { mayCall, noteCallFailed, noteCallOk } from "./health";
 import { storedChatPolicy } from "./policyText";
 
@@ -146,26 +143,7 @@ function underCap(userId: string, cap: number, now: number): boolean {
 	return true;
 }
 
-const ARGS_SHOWN_MAX = 3500;
-
-/** The call as the reviewer reads it: the tool, a title, and its arguments as JSON. */
-export function askFieldsFor(ask: ToolReviewAsk, conversationTitle: string): AskFields {
-	let args = "";
-	try {
-		args = JSON.stringify(ask.args) ?? "";
-	} catch {
-		args = "";
-	}
-	return {
-		class: "tools",
-		scope: "write",
-		tool: ask.tool,
-		title: `Tool call: ${ask.tool}`,
-		command: args.length > ARGS_SHOWN_MAX ? args.slice(0, ARGS_SHOWN_MAX * 2) : args,
-		sessionTitle: conversationTitle.slice(0, 200),
-		workspace: "chat",
-	};
-}
+export { askFieldsFor, ARGS_SHOWN_MAX };
 
 export interface ChatReviewDeps {
 	call: typeof askDecisionModel;
@@ -242,18 +220,31 @@ export function chatToolReviewer(
 			if (!underCap(input.userId.toString(), MAX_PER_HOUR_DEFAULT, now)) {
 				return escalate("The hourly limit of reviews was reached.");
 			}
-			const token = await deps.token(input.userId, input.turnToken);
+			const held = await deps.token(input.userId, input.turnToken);
+			const token = held && ask.freshToken ? await ask.freshToken(held) : held;
 			if (!token) return escalate("There is no sign-in to ask the reviewer with.", "error");
-			const result = await deps.call({
-				token,
-				modelId: cfg.decisionModelId,
-				instructions: cfg.instructions,
-				fields,
-				frame: "chat",
-			});
+			const modelId = cfg.decisionModelId;
+			const call = (context: typeof ask.context) =>
+				deps.call({
+					token,
+					modelId,
+					instructions: cfg.instructions,
+					fields,
+					...(context ? { context } : {}),
+					frame: "chat",
+				});
+			let result = await call(ask.context);
+			// Too large for the model: asked once more with less of the run.
+			if (!result.ok && result.kind === "too-large" && ask.context) {
+				const trimmed = trimChatContext(ask.context, (context) =>
+					bodyBytes(chatDecisionBody(modelId, cfg.instructions, fields, context))
+				);
+				if (trimmed) result = await call(trimmed);
+			}
 			if (!result.ok) {
+				// Too large is the request's fault: it says nothing about the route either way.
 				if (result.kind === "unreachable") noteCallFailed();
-				else noteCallOk();
+				else if (result.kind !== "too-large") noteCallOk();
 				return escalate(`The reviewer could not decide (${result.detail}).`, "error");
 			}
 			noteCallOk();

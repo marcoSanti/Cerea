@@ -42,9 +42,10 @@ export interface AgentConsumeContext {
 	onAbort: () => void;
 	/** A turn-state frame arrived; the view drops its pending placeholder. */
 	onTurnEvent: () => void;
-	/** The machine's epoch changed (`reset`): the transcript was just
-	 * discarded and rebuilt, and the side channel's tracked usage/compaction
-	 * are stale the same way — the caller clears them here. */
+	/** A `reset`: the transcript is about to be discarded and rebuilt from the
+	 * history that follows. Called while it is still whole; the side channel's
+	 * tracked usage/compaction are stale the same way — the caller clears them
+	 * here. */
 	onReset?: () => void;
 	/** A `usage` side-channel frame arrived. Never touches turn structure —
 	 * the latest value simply replaces whatever the view is holding. */
@@ -52,6 +53,8 @@ export interface AgentConsumeContext {
 	/** A `queued` side-channel frame arrived: the whole list of follow-ups the machine
 	 * is holding for the running turn (empty: none). Same discipline as `onUsage`. */
 	onQueued?: (queued: AgentQueuedUpdate["queued"]) => void;
+	/** The transcript shows a message sent from here, by the id it was sent with. */
+	onUserMessage?: (messageId: string) => void;
 	/** A `compaction` side-channel frame arrived. Same discipline as `onUsage`. */
 	onCompaction?: (update: AgentCompactionUpdate) => void;
 	/** A `childActivity` side-channel frame arrived: a subagent of this
@@ -59,6 +62,8 @@ export interface AgentConsumeContext {
 	 * structure — the subagent card re-syncs the child's own timeline on it,
 	 * throttled. */
 	onChildActivity?: (childId: string) => void;
+	/** The session's background command counts changed. */
+	onBackgroundWork?: (counts: { running: number; persistent: number }) => void;
 	/** The bridge's `historyDone` marker: the connection's history replay is
 	 * fully folded and the live tail starts here. The view uses it to swap
 	 * its loading state for the rendered transcript, landed at the bottom.
@@ -70,6 +75,49 @@ export interface AgentConsumeContext {
 	 * behind it, and the cursor they continue from. Fires only when the
 	 * machine trimmed; a whole snapshot yields neither marker nor paging. */
 	onHistoryMeta?: (meta: { hasMore: boolean; before?: string }) => void;
+	/** A `streamNotice`: why the stream is waiting, or nothing once it is back. */
+	onStreamNotice?: (message: string | undefined) => void;
+}
+
+/** The fields a transcript frame owns; `id`, `from` and the rest stay as they were. */
+const FRAME_FIELDS = [
+	"content",
+	"updates",
+	"files",
+	"command",
+	"sentBy",
+	"machineMessageId",
+] as const;
+
+/** The held copy of each update a transcript frame gave, so that one given again stays itself and
+ * what draws it is left alone. */
+const held = new WeakMap<MessageUpdate, MessageUpdate>();
+
+/** Looked for from the end, where a live transcript changes. */
+function upsert(messages: Message[], next: Message, after: string | undefined): void {
+	let at = messages.findLastIndex((message) => message.id === next.id);
+	if (at < 0) {
+		const above =
+			after === undefined ? -1 : messages.findLastIndex((message) => message.id === after);
+		at = above < 0 ? messages.length : above + 1;
+		messages.splice(at, 0, next);
+	} else {
+		// In place, field by field, so only what changed renders again.
+		const message = messages[at] as unknown as Record<string, unknown>;
+		for (const field of FRAME_FIELDS) {
+			const value =
+				field === "updates"
+					? next.updates?.map((update) => held.get(update) ?? update)
+					: next[field];
+			if (value === undefined) delete message[field];
+			else message[field] = value;
+		}
+	}
+	// Read back: in the browser what is held is a proxy of what was given.
+	const stored = messages[at].updates;
+	next.updates?.forEach((update, i) => {
+		if (stored) held.set(update, stored[i]);
+	});
 }
 
 export async function consumeAgentUpdates(
@@ -277,11 +325,25 @@ export async function consumeAgentUpdates(
 		// Only the frame right after a repeated boundary is its echo.
 		if (update.type !== "user" && update.type !== "messageBoundary") repeatedUserId = undefined;
 		switch (update.type) {
+			// Whole messages, already folded (`code/agentTimeline.ts`): each replaces its
+			// copy or takes its place under the one above it.
+			case "transcript": {
+				for (const { message, after, messageId } of update.messages) {
+					upsert(messages, message, after);
+					if (messageId) ctx.onUserMessage?.(messageId);
+				}
+				if (update.turn) ctx.onTurnEvent();
+				break;
+			}
+			case "streamNotice": {
+				ctx.onStreamNotice?.(update.message);
+				break;
+			}
 			case "reset": {
-				// The machine's process restarted (a new epoch): every id
-				// before this point is gone, so the whole transcript is
-				// discarded and rebuilt from what follows — a plain clear,
-				// not a close, since the same iterator keeps yielding.
+				// The whole transcript is discarded and rebuilt from what
+				// follows — a plain clear, not a close, since the same
+				// iterator keeps yielding.
+				ctx.onReset?.();
 				messages.length = 0;
 				current = null;
 				buffer = "";
@@ -295,10 +357,10 @@ export async function consumeAgentUpdates(
 				stampedIds.clear();
 				steered = false;
 				ctx.onTurnEvent();
-				ctx.onReset?.();
 				break;
 			}
 			case "user": {
+				if (update.messageId) ctx.onUserMessage?.(update.messageId);
 				if (repeatedUserId !== undefined) {
 					repeatedUserId = undefined;
 					break;
@@ -416,6 +478,10 @@ export async function consumeAgentUpdates(
 			// output streams live.
 			case "childActivity": {
 				ctx.onChildActivity?.(update.childId);
+				break;
+			}
+			case "backgroundWork": {
+				ctx.onBackgroundWork?.({ running: update.running, persistent: update.persistent });
 				break;
 			}
 			// The bridge's own marker (never from a machine): the history

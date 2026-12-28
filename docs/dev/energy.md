@@ -13,14 +13,29 @@ request when nothing can have changed.
   Prefer an existing stream (SSE) over a poll; keep a poll only as the safety
   net behind it.
 - **Shared polls are ref-counted** (`useCodeDevicePoll`): one interval however
-  many components use it, and it skips hidden tabs.
+  many components use it, and it skips hidden tabs. The coding-agent lists slow to
+  about a minute while the tab's one event stream is healthy, except for a
+  computer with an agent at work ([code-panel.md](code-panel.md)).
+- **The event stream has a standing cost.** Every visible window of a user with
+  coding agents switched on, if it came over HTTP/2 or later, holds one `GET /api/v3/events`, on any page, also when nothing is
+  happening. In the browser that is one open connection, a heartbeat comment
+  after 15 s of quiet, and a reconnect every 10 minutes that reads the lists
+  again. On the server each takes one of the user's 24 stream places, and each
+  process with such a stream reads that user's replies, approvals, tasks and
+  schedule runs every 10 s (2 s while the event bus is down), and their
+  conversations, connectors and computers every 60 s, however many windows they
+  have open there ([public-api-feed.md](public-api-feed.md)). Hidden tabs hold
+  none.
 - **Animations are for something happening.** Loops (`infinite`) only while a
   thing is loading or running; `prefers-reduced-motion` is handled globally in
   `src/styles/tokens.css` and again beside any `animation:` in a component.
 - **galopin**: nothing ticks faster than needed. The link's ping (20 s) and its
   wake detector (5 s) are the protocol's and stay; everything else is
   event-driven or at least 5 s. A terminal held back by flow control waits on a
-  channel (`wakeCh`), not a 20 ms timer.
+  channel (`wakeCh`), not a 20 ms timer. While an agent's background command
+  runs, one timer (45 s) marks the machine as in use, so a cloud environment is
+  not stopped under it; another fires once, when the oldest such command is 6 h
+  old. Neither exists when no command runs.
 
 ## Measuring
 
@@ -57,5 +72,11 @@ Read the biggest numbers first; compare against a run on `main`.
 - Link ping (20 s) and wake detector tick (5 s): the protocol's liveness.
 - The agent stream's server-side 1 s heartbeat check: it only sends after
   `HEARTBEAT_AFTER_MS` of silence, and runs on the server.
+- The Starlight background (Settings → Appearance, off unless the user picks
+  it): an opt-in exception to "Animations are for something happening". Its
+  canvas loop and drifting blobs run while nothing is going on. The canvas loop
+  (`DynamicBackground.svelte`) stops while the tab is hidden, under reduced
+  motion, and while the pattern is off (reduced transparency or more contrast);
+  the blobs are CSS, held still under reduced motion.
 - Terminal drag-scroll timers and the stick-to-bottom animation frame: only
   while the user is dragging or the transcript is scrolling.

@@ -24,11 +24,18 @@
  * streaming during them, so nothing latches.
  */
 
-import { StickToBottomController, type StickToBottomState } from "./stickToBottom";
+import {
+	StickToBottomController,
+	LONG_JUMP_LANDING_PX,
+	LONG_JUMP_PX,
+	type StickToBottomState,
+} from "./stickToBottom";
+import { DESKTOP_MEDIA_QUERY } from "#lib/utils/isDesktop.svelte.ts";
 import {
 	anchorMinHeight,
 	bottomClearance,
 	ANCHOR_TOP_OFFSET_PX,
+	ASK_CLEARANCE_PX,
 	MIN_CLEARANCE_PX,
 } from "./geometry";
 
@@ -80,6 +87,16 @@ export class ChatScroll {
 	showJumpToBottom = $derived(this.buttonsVisible);
 	showJumpToPrevious = $derived(this.buttonsVisible && this.state.scrolledUp);
 
+	/** A waiting card's buttons are on screen: in a phone-wide window the jump buttons would sit
+	 * on them. */
+	askOnScreen = $state(false);
+	/** The column is a narrow pane, whatever the window's width: waiting cards are brought into
+	 * view there as in a phone-wide window. */
+	narrowPane = false;
+	private visibleAsks = new Set<HTMLElement>();
+	/** What watches each of those button rows. */
+	private askWatchers = new Map<HTMLElement, IntersectionObserver>();
+
 	/** Half of the measured scrollbar gutter, for the composer's alignment
 	 * padding (see measureContainer). Bound into a CSS variable by ChatWindow. */
 	gutterHalfPx = $state(0);
@@ -112,6 +129,15 @@ export class ChatScroll {
 	private container: HTMLElement | null = null;
 	private contentEl: (() => HTMLElement | null | undefined) | null = null;
 	private composerHeight: number | undefined;
+	/** The button rows of the cards on screen that wait for an answer, with their card. */
+	private asks = new Map<HTMLElement, HTMLElement>();
+	/** The cards already brought into view, by id: a remounted card is not brought up again. */
+	private revealedAsks = new Set<string>();
+	/** A card appeared while a glide was in flight: it is looked at when the glide lands. */
+	private askWaiting = false;
+	/** Counts what the user did in the transcript (and focus in a card), see `revealAsk`. */
+	private userActs = 0;
+	private noteAct = () => this.userActs++;
 	private gutterPx = -1;
 
 	private lastConversationKey: string | undefined;
@@ -157,8 +183,12 @@ export class ChatScroll {
 		const onViewportResize = () => this.controller?.recompute();
 		visualViewport?.addEventListener("resize", onViewportResize);
 
+		const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+		for (const type of inputs) node.addEventListener(type, this.noteAct, { passive: true });
+
 		return {
 			destroy: () => {
+				for (const type of inputs) node.removeEventListener(type, this.noteAct);
 				visualViewport?.removeEventListener("resize", onViewportResize);
 				this.controller?.destroy();
 				this.controller = null;
@@ -178,6 +208,134 @@ export class ChatScroll {
 		this.composerHeight = height;
 		this.bottomClearancePx = bottomClearance(height);
 		this.controller?.recompute();
+		// What the composer covers changed with it.
+		for (const actions of this.askWatchers.keys()) this.watchAsk(actions);
+	}
+
+	/** Keep `askOnScreen` true to this row of buttons. What the composer covers does not count. */
+	private watchAsk(actions: HTMLElement) {
+		this.askWatchers.get(actions)?.disconnect();
+		const watcher = new IntersectionObserver(
+			(entries) => {
+				if (entries.at(-1)?.isIntersecting) this.visibleAsks.add(actions);
+				else this.visibleAsks.delete(actions);
+				this.askOnScreen = this.visibleAsks.size > 0;
+			},
+			{ root: this.container, rootMargin: `0px 0px -${this.composerHeight ?? 0}px 0px` }
+		);
+		this.askWatchers.set(actions, watcher);
+		watcher.observe(actions);
+	}
+
+	private unwatchAsk(actions: HTMLElement) {
+		this.askWatchers.get(actions)?.disconnect();
+		this.askWatchers.delete(actions);
+		this.visibleAsks.delete(actions);
+		this.askOnScreen = this.visibleAsks.size > 0;
+	}
+
+	// --- cards that wait for an answer ------------------------------------------------
+
+	/**
+	 * A card with buttons for the user appeared (`actions` is its row of buttons, the card the
+	 * closest `[data-ask-card]`, whose value identifies it). In a phone-wide window or a narrow
+	 * pane (`narrowPane`) read mode
+	 * parks the view at the turn's start, so a card further down would wait behind the composer:
+	 * the view moves down until the buttons clear it (see `showAsk`). Once per card, and once
+	 * more if a picture in it loads before the user touched the transcript or the card.
+	 * A wider window has the jump button. Cards outside the transcript (docked in the composer)
+	 * are left alone. Returns the cleanup.
+	 */
+	revealAsk = (actions: HTMLElement) => {
+		const card = actions.closest<HTMLElement>("[data-ask-card]") ?? actions;
+		this.asks.set(actions, card);
+		const acts = this.userActs;
+		// A card drawn again was already brought up: its picture loading again moves nothing.
+		const remounted = this.revealedAsks.has(card.dataset.askCard ?? "");
+		card.addEventListener("focusin", this.noteAct);
+		// A load does not bubble: heard on the way down.
+		const loaded = () => {
+			// A glide in flight is left to finish: the card is looked at when it lands.
+			if (remounted || this.state.gliding) return;
+			if (this.userActs === acts) this.showAsk(actions);
+		};
+		card.addEventListener("load", loaded, true);
+		// Fires once laid out.
+		const observer = new ResizeObserver(() => {
+			observer.disconnect();
+			this.revealNextAsk();
+		});
+		observer.observe(card);
+		this.watchAsk(actions);
+		return () => {
+			observer.disconnect();
+			this.unwatchAsk(actions);
+			card.removeEventListener("focusin", this.noteAct);
+			card.removeEventListener("load", loaded, true);
+			this.asks.delete(actions);
+			// The card to answer is now the next one, once the DOM has settled.
+			queueMicrotask(() => this.revealNextAsk());
+		};
+	};
+
+	/** The jump arrows stay off these buttons while they are on screen; the view does not move. */
+	keepClearOfAsk = (actions: HTMLElement) => {
+		this.watchAsk(actions);
+		return () => this.unwatchAsk(actions);
+	};
+
+	/** The first open card of the transcript, in reading order. */
+	private firstAsk(): [HTMLElement, HTMLElement] | undefined {
+		return [...this.asks]
+			.filter(([, card]) => this.container?.contains(card))
+			.sort(([a], [b]) =>
+				a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+			)[0];
+	}
+
+	private revealNextAsk() {
+		const first = this.firstAsk();
+		if (!first || !this.controller) return;
+		const [actions, card] = first;
+		const id = card.dataset.askCard ?? "";
+		if (this.revealedAsks.has(id)) return;
+		// Where the glide ends is not known yet.
+		this.askWaiting = this.state.gliding;
+		if (this.askWaiting) return;
+		if (this.showAsk(actions)) this.revealedAsks.add(id);
+	}
+
+	/**
+	 * Move down until the buttons clear the composer, but never past the card's top: what is
+	 * being approved matters more than the buttons. Never up; not for a followed view, a reader
+	 * who has scrolled since the last landing, a wide window, a card other than the first open
+	 * one, or while focus is in another open card or a gesture is in progress.
+	 *
+	 * False when the card should be looked at again later (the focus may leave that other card,
+	 * the gesture ends); every other refusal is final, and the jump button stays the way there.
+	 */
+	private showAsk(actions: HTMLElement): boolean {
+		const container = this.container;
+		const controller = this.controller;
+		const card = this.asks.get(actions);
+		if (!container || !controller || !card) return false;
+		if (controller.pinned || controller.readerScrolled) return true;
+		if (controller.gestureActive) {
+			controller.afterGesture(() => this.revealNextAsk());
+			return false;
+		}
+		if (!this.narrowPane && window.matchMedia(DESKTOP_MEDIA_QUERY).matches) return true;
+		if (this.firstAsk()?.[1] !== card) return false;
+		const focused = document.activeElement?.closest<HTMLElement>("[data-ask-card]");
+		if (focused && focused !== card && [...this.asks.values()].includes(focused)) return false;
+		const view = container.getBoundingClientRect();
+		const floor = view.bottom - (this.composerHeight ?? 0) - ASK_CLEARANCE_PX;
+		const delta = Math.min(
+			actions.getBoundingClientRect().bottom - floor,
+			card.getBoundingClientRect().top - view.top
+		);
+		if (delta > 0.5) controller.scrollTo(container.scrollTop + delta);
+		return true;
 	}
 
 	// --- turn structure -------------------------------------------------------------
@@ -232,7 +390,7 @@ export class ChatScroll {
 		this.lastStreamingTurnKey = streamingTurnKey;
 
 		if (streamingTurnKey) {
-			if (streamingTurnKey !== this.anchoredTurnKey) {
+			if (streamingTurnKey !== this.anchoredTurnKey || this.anchoredTurnIndex !== turnCount - 1) {
 				this.setAnchor(streamingTurnKey, turnCount - 1);
 			}
 			if (streamStarted && !resumedStream && this.state.pinned) {
@@ -257,11 +415,15 @@ export class ChatScroll {
 		}
 
 		if (this.anchoredTurnKey === null) return;
-		if (this.anchoredTurnIndex !== null && this.anchoredTurnIndex >= turnCount) {
+		if (lastTurnKey === this.anchoredTurnKey) {
+			// Still the trailing turn. Its position moves when turns above it are
+			// drawn or dropped.
+			this.anchoredTurnIndex = turnCount - 1;
+		} else if (this.anchoredTurnIndex !== null && this.anchoredTurnIndex >= turnCount) {
 			// The anchored position no longer exists (a branch switch onto a
 			// shorter path): nothing to reserve.
 			this.setAnchor(null, null);
-		} else if (lastTurnKey !== this.anchoredTurnKey) {
+		} else {
 			if (wasBranchSwitch) {
 				// Switched to a branch whose trailing turn is a different one:
 				// the reservation does not follow the user across branches.
@@ -312,6 +474,8 @@ export class ChatScroll {
 						ANCHOR_TOP_OFFSET_PX
 				: container.scrollHeight - container.clientHeight;
 		};
+		// The landing is made for them: whatever they read before the send is behind them.
+		controller.setReaderScrolled(false);
 		if (behavior === "animate") controller.animateTo(target);
 		else controller.scrollTo(target());
 	}
@@ -324,6 +488,7 @@ export class ChatScroll {
 	/** Conversation switched: instant bottom, reservation cleared (any adopted
 	 * anchor was already re-set by sync). */
 	private reset() {
+		this.revealedAsks.clear();
 		this.controller?.jumpToBottom();
 	}
 
@@ -363,6 +528,59 @@ export class ChatScroll {
 		this.controller?.scrollTo(top);
 	}
 
+	/** See StickToBottomController.suspendNativeAnchoring. */
+	holdAnchoring(held: boolean) {
+		this.controller?.suspendNativeAnchoring(held);
+	}
+
+	/** A finger or the scrollbar is held, or a scrolling input was just seen. */
+	get gestureActive(): boolean {
+		return this.controller?.gestureActive ?? false;
+	}
+
+	// --- jumps ------------------------------------------------------------------------
+
+	/** Stop following the end, and any glide: the view stays where it is. */
+	detach() {
+		this.controller?.unpin();
+	}
+
+	/**
+	 * Put `element` where "previous message" lands, without following the end
+	 * afterwards. A long glide starts most of the way there, as the one to the
+	 * bottom does. `onLanded` runs once the view is there, and not if the move
+	 * is stopped on its way.
+	 */
+	scrollToElement(element: Element, behavior: "instant" | "animate", onLanded: () => void) {
+		const container = this.container;
+		const controller = this.controller;
+		if (!container || !controller) return;
+		controller.setReaderScrolled(true);
+		// Read every frame: what is above may still be taking its height.
+		let target = container.scrollTop;
+		const resolve = () => {
+			// A node replaced mid-glide keeps the last position it gave.
+			if (element.isConnected) {
+				target =
+					container.scrollTop +
+					element.getBoundingClientRect().top -
+					container.getBoundingClientRect().top -
+					PREVIOUS_TOP_OFFSET_PX;
+			}
+			return target;
+		};
+		if (behavior === "instant") {
+			controller.scrollTo(resolve());
+			onLanded();
+			return;
+		}
+		const distance = resolve() - container.scrollTop;
+		if (Math.abs(distance) > LONG_JUMP_PX) {
+			controller.scrollTo(resolve() - Math.sign(distance) * LONG_JUMP_LANDING_PX);
+		}
+		controller.animateTo(resolve, onLanded);
+	}
+
 	// --- buttons ----------------------------------------------------------------------
 
 	scrollToBottom() {
@@ -382,20 +600,32 @@ export class ChatScroll {
 			this.previousAbove(container, '[data-message-type="user"]', containerTop) ??
 			this.previousAbove(container, "[data-message-id]", containerTop);
 		if (previous === undefined) return;
-		this.controller?.animateTo(container.scrollTop + previous - PREVIOUS_TOP_OFFSET_PX);
+		this.controller?.setReaderScrolled(true);
+		// Read every frame: messages just drawn above are still taking their height.
+		let target = container.scrollTop;
+		this.controller?.animateTo(() => {
+			// A node replaced mid-glide keeps the last position it gave.
+			if (previous.isConnected) {
+				target =
+					container.scrollTop +
+					previous.getBoundingClientRect().top -
+					container.getBoundingClientRect().top -
+					PREVIOUS_TOP_OFFSET_PX;
+			}
+			return target;
+		});
 	}
 
-	/** Viewport-relative top of the last `selector` element above the viewport
-	 * top, or undefined when there is none. */
+	/** The last `selector` element above the viewport top, if any. */
 	private previousAbove(
 		container: HTMLElement,
 		selector: string,
 		containerTop: number
-	): number | undefined {
+	): Element | undefined {
 		const elements = container.querySelectorAll(selector);
 		for (let i = elements.length - 1; i >= 0; i--) {
 			const top = elements[i].getBoundingClientRect().top - containerTop;
-			if (top < -1) return top;
+			if (top < -1) return elements[i];
 		}
 		return undefined;
 	}
@@ -434,6 +664,7 @@ export class ChatScroll {
 
 	private applyState(s: StickToBottomState) {
 		Object.assign(this.state, s);
+		if (this.askWaiting && !s.gliding) queueMicrotask(() => this.revealNextAsk());
 
 		if (s.pinned || s.gliding || s.distanceFromBottom <= BUTTONS_HIDE_PX) {
 			this.buttonsVisible = false;

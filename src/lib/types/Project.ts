@@ -1,6 +1,6 @@
+import type { OwnerKey } from "./OwnerKey.ts";
 import type { ObjectId } from "mongodb";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
 
 /**
  * A group of conversations that share standing context.
@@ -36,11 +36,14 @@ import type { User } from "./User";
  * so. That is what stops a project being a way to publish a document without
  * sharing the document.
  */
+/** The longest a project's instructions may be. */
+export const PROJECT_INSTRUCTIONS_MAX_CHARS = 20_000;
+
 export interface Project extends Timestamps {
 	_id: ObjectId;
 
 	/** The owner. Only they may edit, share or delete it. */
-	userId: User["_id"];
+	userId: OwnerKey;
 
 	name: string;
 	description?: string;

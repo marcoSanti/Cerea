@@ -1,157 +1,200 @@
-# Browser use
+# Letting Cerea use a browser
 
-!!! info "For operators"
+!!! info "For users; administrators, see the last section"
 
-    The browser runs on a user's own computer, set up with `galopin browser setup` (the desktop app
-    does it when it pairs the computer). Turning on browser use is an administrator decision
-    (Administration, Assistant, Browser use): it shows the setup card to users and the health check.
-    The site lists and the file limit below are the operator's settings.
+    How to let the assistant do a task in a real browser, what it asks you first, and what it
+    cannot do.
 
-With browser use, the assistant can do a task in a real browser on one of your own machines, signed in
-as you are: search and filter, fill in forms, page through results, read what a page shows and
-download files. You ask for the outcome in the chat; the assistant drives the browser itself, with the
-whole conversation in view, and **Cerea asks you before anything that commits**.
+With browser use, you ask for an outcome in the chat and the assistant works in a browser: it opens
+pages, searches, filters, fills in forms, pages through results and reads what a page shows, signed
+in as you are. **Cerea asks you before anything that commits**, such as paying, sending or deleting.
 
-This is different from the [headless browser](browser.md), which only reads one page at a given
-address. Browser use _acts_.
+This is not how the chat [reads a web page](browser.md), which only fetches one address. Browser use
+_acts_.
 
-## What users see
+## Which browser
 
-- **The browser is a connector of the computer.** A computer that has its browser set up offers it in
-  the chat as **Browser · on <computer>** (Resources, Connectors lists the computers and whether each
-  browser is ready, in use by a task, or not running). The assistant calls its tools (open a page,
-  read it, click, type, take a screenshot) like any other tool, and each call is a step in the chat.
-  The assistant uses the computer whose browser connector you picked for the chat.
-- **Open browser.** The composer's **+** menu has **Open browser…** (an optional address; a bare `example.com` becomes `https://example.com`), and each computer's card in Connectors has an **Open browser** button beside its browser state. It opens a page for you to sign in or look at, with no task: in the desktop app it shows in the app's browser panel, on a computer with a window it opens that window, and where the browser runs without a window it says **This computer's browser runs without a window.** It is your own action, so there is no approval card; it is refused while a task holds that computer's browser ("busy"). **Use for browsing by default** on a computer's card picks the one the list shows first when you have several.
-- **You are asked before anything that commits.** An approval card appears with a plain sentence
-  ("Click 'Pay €120' on shop.example.com"), the site, why you are asked and a picture of the page.
-  **Allow this action** lets that one action run. **Deny** tells the assistant it was refused; it
-  must choose another path or stop. A script the assistant writes for the page asks too, and offers
-  **Allow scripts in this chat** (on any site, so one card per chat at most; it lapses after an hour without use). A site on the deny list still refuses scripts.
-- **Approvals reach you wherever you are.** An ask also appears in the **Needs you** bar (the same one
-  agent asks use, on every page, on a phone too) and sends the usual push notification ("Permission"
-  events), so you can answer from your phone with the chat closed.
-- **Downloads go into the conversation** as files, like an attachment, stored once, up to the
-  deployment's limit (100 MB unless the administrator changed it; a document or recording over 30 MB
-  is not kept, the attachment limit of chat uploads). Files a privacy rule withholds stay withheld:
-  they are listed, reported as withheld, and no tool can read them.
-- **Uploads send a file to a website, and always ask you.** Name the file (a file of this chat, or one
-  in a folder you share from your computer). The card says which file goes to which site; a file
-  outside the folders you share, or a chat file a privacy rule withheld, is refused without asking.
-  There is no "allow for this site" for an upload, and a scheduled run cannot upload.
-- **One task at a time per computer.** A second chat, or a background task, that needs the same
-  browser is told it is busy and tries again later.
-- **Stop works.** Stopping the turn stops the calls; a long task runs up to the turn's time and token
-  budget (80 rounds, 20 minutes, 2.5 million tokens) and then says where it got to.
+| You want to use                   | Set up                                       | Downloads and uploads |
+| --------------------------------- | -------------------------------------------- | --------------------- |
+| The Chrome or Edge you use now    | [The extension](#your-own-chrome-or-edge)    | No                    |
+| The Cerea desktop app's own panel | [Nothing to set up](#the-desktop-apps-panel) | Yes                   |
 
-### What asks
+The extension uses your existing sign-ins. The desktop app's panel keeps its own, so you sign in to
+sites in it yourself.
 
-Each call is sorted into one of three classes before it runs:
+**A computer without a screen, Firefox and Safari have no browser use.** You need Chrome or Edge with
+the extension, or the desktop app.
 
-| Class      | Examples                                                                                                                                                                                                                                                                   | What happens |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| **Read**   | Scrolling, waiting, taking a screenshot, opening a page on the same site, following a link on the site, submitting a search form that only fetches                                                                                                                         | Runs         |
-| **Input**  | Typing into a field, choosing an option                                                                                                                                                                                                                                    | Runs         |
-| **Commit** | Submitting a form, a button that means pay, buy, order, send, delete, remove, confirm, publish or sign (in English, Italian, Spanish, French and German: "Paga", "Invia", "Elimina", "Conferma", "Acquista"), starting a download, uploading a file, going to another site | **Asks you** |
+Both need browser use turned on by your administrator, and permission to use
+[local connectors](local-connectors.md). Coding agents are not needed.
 
-Every click target's name is checked, whatever its kind (a plain `div` named "Delete" is still
-Delete). A button that is only a symbol (an expand chevron, an arrow, a menu `⋯`) does not ask: it
-only shows or hides what the page already has, unless it submits a form, is titled with a commit
-verb, leads to another site or downloads. Cards are for real effects only: a verb in the name, a form
-submit, a download, an upload, leaving the site, accepting a confirmation, a drag, closing one of
-your own tabs, a script, or an element the browser could not read (an unknown element is a commit).
-Addresses that are not web pages (`file:`, `data:`, `blob:`, `mailto:`) are refused, never asked
-about. Commits ask even when your other tools are set to always allow, and a scheduled run, where
-nobody can answer, refuses them.
+!!! note "galopin no longer runs a browser of its own"
 
-The rules are Cerea's, applied to each call before it is sent to the computer: nothing on the computer
-decides an approval, and the computer's own ceiling (the tools galopin offers: no running arbitrary
-code in galopin, no raw network requests with cookies, no coordinate clicks, no devtools) bounds what a
-compromised browser process could do.
+    Earlier versions could set up a separate browser with `galopin browser setup`. When you update
+    galopin, that browser leaves your connectors; your other connectors stay. Its sign-ins remain in
+    `<config-dir>/galopin/browser/playwright-profile` (or `browser/profile` for the oldest version)
+    until you delete them with `galopin browser disable --remove-profile`. On a computer with the
+    desktop app, `disable` also takes the app's browser away until the app starts again.
 
-## What it needs
+## Set up
 
-- [Local connectors](local-connectors.md) on for the user, and a computer of theirs that is online and
-  has its browser set up (`galopin browser setup`, below). The browser is a managed connector named
-  `cerea-playwright`: it is **not** listed among your own connectors in the composer and cannot be
-  given to a coding agent.
-- Node.js 22.18 or newer on that computer (the macOS desktop app bundles it). Nothing else is installed
-  system-wide: galopin installs a pinned `@playwright/mcp` into its own directory.
+### Your own Chrome or Edge
 
-### Sites that block anonymous browsers, verifications
+In Cerea, open **Resources**, **Connectors**. The **Let the assistant use your browser** card has
+**Download the extension** and the install steps ([Cerea browser extension](browser-extension.md)).
+Load it, then sign in from its side panel. The assistant can use only the tabs in one tab group,
+called **Cerea**.
 
-Some sites refuse an automated browser or show a bot check. The browser shows the page it got; for a
-verification, take over the browser (below) and solve it, then tell the assistant to carry on. The
-browser does not try to evade a check.
+### The desktop app's panel
 
-### In the desktop app
+In the [Cerea desktop app](agent-machines.md) the browser is the app's own panel. It is set up when
+the app pairs your computer, and its **This computer** tab shows **Browser** checked. The panel opens
+when a task starts. **Take over** gives you the page, and **Hand back to Cerea** returns it to the
+assistant.
 
-In the Cerea desktop app the browser is **the app's own browser panel**: the app sets it up when it
-pairs the computer (and replaces the retired older browser at its next start), the panel opens when a
-task starts, and your logins in the panel are the ones the task uses. **Take over** gives you the page
-(the assistant is told "The user has taken over the browser") and **Hand back to Cerea** returns it.
-The **This computer** tab shows **Browser** checked when it is set up. The app does not set up a browser
-without pairing the computer: the chat's browser always runs on a computer.
+## Use it in a chat
 
-## For users without agents
+1. In **Resources**, **Connectors**, check that **Use in my chats** is on for the browser. It is called
+   **Browser · on** followed by the computer or browser name. A newly connected one is on already.
+2. Ask for the task, for example "Find the cheapest train to Milan on Friday on this site".
 
-Browser use needs only [local connectors](local-connectors.md), not coding agents. **On a Mac** the
-[desktop app](agent-machines.md#on-a-mac) does it without a terminal. **With the command line** (on a Mac,
-or on Linux, including a computer with no screen: `galopin browser enable --headless`):
+![Resources, Connectors, with a connected browser listed.](assets/screenshots/connectors-browser.webp){ loading=lazy }
 
-1. Open Resources, Connectors. The **Use the browser on your computer** card shows the commands for this
-   deployment (it appears when browser use is on and local connectors are allowed). Copy them in order:
-   install galopin, enroll it with `--connectors-only`, set up and enable the browser, run galopin.
-2. Sign in to Cerea once in the browser first. The computer appears under **On your computers** by itself; there is nothing to approve.
+Each step the assistant takes shows in the chat. If several browsers are on, it uses the one marked
+**Use for browsing by default** when that one is ready, otherwise another ready one.
 
-```sh
-curl -fsSL 'https://cerea.example.org/galopin/install.sh' | sh
-~/.local/bin/galopin enroll --connectors-only --cerea 'https://cerea.example.org'
-~/.local/bin/galopin browser setup
-~/.local/bin/galopin browser enable
-~/.local/bin/galopin run
-```
+**Open browser** lets you sign in or look at a page yourself, with no task. It is in the composer's
+**+** menu (**Open browser…**, with an optional address) and on the computer's card in Connectors. It
+needs no approval. It is refused while a task holds the browser. A computer whose galopin is not yet
+updated may still have a browser without a window: there it says **This computer's browser runs without
+a window.**
 
-A user who **already has galopin for agents** skips the install and the enrol. See
-[The browser on your computer](browser-runtime.md) for what `setup` and `enable` do.
+## What the assistant can do
 
-## Moving from the old browser
+It can open pages, read them, click, type, choose options, drag, answer a page's questions, work with
+tabs and take screenshots. It can also run a short script in a page, which asks first. It cannot use
+your clipboard, read cookies or stored data, make raw network requests, or open addresses that are not
+web pages (`file:`, `data:`, `blob:`, `mailto:`).
 
-Cerea's own browser (the `browse` tool and the `cerea-browser` runtime) is retired: Playwright is the
-browser. Nothing to do on the desktop app: it replaces the old entry at its next start. On a computer
-set up from the command line, run `galopin browser setup` once (with galopin updated): it replaces the
-entry, keeps your logins (the old profile is moved to the new browser) and deletes the old runtime. A
-computer still on an old galopin keeps an entry Cerea no longer uses; the Connectors page says so.
-Conversations that used the old tool still show their browsing steps.
+## What asks
 
-## Settings (operators)
+| Kind       | Examples                                                                                                      | What happens |
+| ---------- | ------------------------------------------------------------------------------------------------------------- | ------------ |
+| **Read**   | Scroll, wait, screenshot, open or follow a link on the same site, submit a search form that only fetches      | Runs         |
+| **Input**  | Type in a field, choose an option                                                                             | Runs         |
+| **Commit** | Submit a form, a pay or delete button, a download, an upload, going to another site, accepting a confirmation | **Asks you** |
 
-Administration, Assistant, **Browser use**. With `ENABLE_CONFIG_MANAGER` off, set the variables instead
-(a saved value overrides the variable).
+A button asks when its name means pay, buy, order, send, delete, remove, save, confirm, approve,
+accept, post, share, reply, upload, publish or sign, or cancels something you have (a subscription,
+order or booking). This works in English, Italian, Spanish, French and German.
 
-| Setting                       | Variable                   | Default         | Meaning                                                                                |
-| ----------------------------- | -------------------------- | --------------- | -------------------------------------------------------------------------------------- |
-| Allow browser use             | `CHAT_BROWSER_ENABLED`     | off             | Shows users the browser setup card and turns the health check on. Only exactly `true`. |
-| Largest file (MB)             | `CHAT_BROWSER_MAX_FILE_MB` | 100 (1 to 1024) | The largest file the browser may download into a chat.                                 |
-| Sites that need no approval   | `CHAT_BROWSER_SITES_ALLOW` | none            | Hosts where commit actions run without asking. One per line or comma-separated.        |
-| Sites the browser may not use | `CHAT_BROWSER_SITES_DENY`  | none            | Hosts the browser refuses to open or act on.                                           |
+- **Cancel** and **Apply** (and the Italian forms) ask only when they could submit a form, so **Apply
+  filters** in a form asks too.
+- Pressing Enter in a field asks when the button it would press would ask, except in a search box or a
+  form that only fetches.
+- Clicking a text field, opening a list, changing tab, or the minus of a passenger or guest counter
+  ("Remove adult") does not ask, even when its name has one of those words.
+- Enter on a suggestion highlighted in a list picks it. It asks when the suggestion has one of those
+  words or holds a link, or when the field is in a form that submits.
+- If the page changed and the element is gone, nothing is asked: the assistant looks at the page again.
+- A button that is only a symbol (an arrow, a chevron, a `⋯` menu) does not ask unless it submits a
+  form, downloads, leads to another site or is titled with one of those words.
+- Dragging, closing one of your own tabs, a script, and anything the browser cannot identify also ask.
 
-Site entries are a host (`shop.example.com`), a wildcard (`*.example.com`) or a bare domain
-(`example.com`, which covers its subdomains). A public suffix such as `com` or `co.uk` is refused, because
-it would cover unrelated sites. Sites are told apart by the public suffix list, so two users' pages on a
-shared host such as `github.io` are different sites; an IP address matches only itself. The deny list wins
-over the allow list. An allow-listed site covers commits on it, not a commit that leaves for another site.
+![An approval card for a click, with a picture of the button and Allow again in this task.](assets/screenshots/browser-approval.webp){ loading=lazy }
 
-`CHAT_BROWSER_MODEL`, `CHAT_BROWSER_MAX_STEPS`, `CHAT_BROWSER_MAX_TOKENS` and `CHAT_BROWSER_MAX_SECONDS`
-belonged to the retired browsing agent and are ignored: the chat's own model drives the browser, inside
-the chat's turn budget.
+The card says what will happen (for example "Click 'Pay €120' on shop.example.com"), why you are
+asked, and shows a picture of the page. **Allow this action** runs that one action. **Deny** tells the
+assistant it was refused. A card also appears in **Needs you** on every page, including on a phone, and
+sends your **An agent needs you** [notification](notifications.md).
 
-### Cost and safety
+These cards appear even if you let other tools run without asking. A [scheduled
+chat](schedules.md) has nobody to ask, so anything that commits is refused, except on a site your
+administrator listed as needing no approval.
 
-The chat model reads the page itself, so a browsing task costs more tokens than the old browsing agent
-did (page snapshots are trimmed: the latest three are kept in full). Browsing acts on users' accounts:
-keep the site lists tight, and remember that a user's logins are in the browser profile on their computer.
+A script card also offers **Allow scripts in this chat**: scripts on any site then run without a card
+until an hour passes without one, or 8 hours at most.
 
-## For developers
+## Allow again in this task
 
-See `docs/dev/browser-use.md` (the gate, the migration, what was retired) and ADR 0144.
+Some cards offer **Allow again in this task**. The same kind of action then runs without a card until
+the task ends. A task is one reply of the assistant (its helpers included), or one background task, on
+one computer. If a reply pauses for another approval or a question, you are asked again.
+
+It is offered for:
+
+- a button or link that submits a form, has one of the words above, downloads or leads to another
+  site: the same button on the same kind of page, even for another item (`/entries/12/edit` and
+  `/entries/13/edit` are the same kind). It asks again if the form now does something else or has
+  other fields;
+- opening another site: that site, from the site you were on;
+- accepting a page's question: the same question on the same site.
+
+It is **never** offered for anything that looks like money (a name, form or question such as "Pay",
+"Order", "Book", "Subscribe" or an amount, or a checkout or payment page), for uploads, drags, key
+presses, typing followed by Enter, a button with no name, a button inside a frame, your own tabs, or
+something the browser could not read. Nothing is remembered after the task.
+
+## Downloads and uploads
+
+Only with the desktop app (not with the [extension](browser-extension.md)):
+
+- **Downloads** become files of the chat, up to 100 MB unless your administrator changed it. A
+  document or recording over 30 MB is not kept, and at most 5 files are taken from one action. A file
+  a privacy rule withholds is listed as withheld and no tool can read it.
+- **Uploads** send a chat file, or a file in a folder you share from your computer, to a website. You
+  are **always asked**, and the card names the file and the site. Files outside your shared folders and
+  withheld files are refused. A scheduled chat cannot upload.
+
+## Stop, and one task at a time
+
+**Stop** in the chat stops the browser calls. A long task also ends by itself at the reply's limits
+(80 tool rounds, 20 minutes, the [token limit](chat.md#how-long-one-message-can-work) or a full
+context window). The assistant then says where it got to, and you can write "continue".
+
+Each browser does **one task at a time**. A second chat or background task is told it is busy.
+
+## Sites that refuse automated browsers
+
+Some sites show a bot check or refuse an automated browser, and Cerea does not try to get around it.
+Solve it yourself (**Take over** in the desktop app, or in the browser window), then tell the assistant
+to carry on.
+
+## If something is off
+
+| You see                             | What to do                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| **Browser: set up but not running** | Open the desktop app, or Chrome or Edge with the extension.                       |
+| **Browser: not responding**         | Restart the desktop app. For the extension, see [its page](browser-extension.md). |
+| No browser on a computer            | galopin runs none of its own: use the extension or the desktop app.               |
+
+## For administrators
+
+Browser use is off by default. Turn it on in **Administration**, **Assistant**, **Browser use**, or
+set the variables below (with `ENABLE_CONFIG_MANAGER` off; a value saved on the page wins). It also
+needs local connectors (`LOCAL_CONNECTORS_ENABLED`), the users' `local_connectors` permission and
+`CHAT_SECRET_KEY`. **Services** in Administration shows its status.
+
+| Setting                       | Variable                   | Default | Effect                                              |
+| ----------------------------- | -------------------------- | ------- | --------------------------------------------------- |
+| Allow browser use             | `CHAT_BROWSER_ENABLED`     | off     | Offers setup to users. Only the exact value `true`. |
+| Largest file (MB)             | `CHAT_BROWSER_MAX_FILE_MB` | 100     | Largest download into a chat, 1 to 1024.            |
+| Sites that need no approval   | `CHAT_BROWSER_SITES_ALLOW` | none    | Commits on these sites run without asking.          |
+| Sites the browser may not use | `CHAT_BROWSER_SITES_DENY`  | none    | The browser refuses to open or act on them.         |
+
+Write one site per line or separate them with commas: a host (`shop.example.com`), a wildcard
+(`*.example.com`) or a domain (`example.com`, which covers its subdomains). A public suffix such as
+`com` or `co.uk` is refused. Hosts on a shared domain such as `github.io` count as different sites, and
+an IP address matches only itself.
+
+- The deny list wins.
+- On an allowed site, commits run without asking in scheduled chats too, with nobody watching.
+- An allowed site does not cover uploads, closing a user's own tab, or a commit that leaves for another
+  site. A download, or a button or link that commits and leads elsewhere, needs both sites allowed.
+
+Browsing acts on users' accounts, and their sign-ins stay in the browser on their computer:
+keep the lists tight. A browsing task also uses more tokens than a plain reply, because the chat's model
+reads the pages.
+
+The extension has server requirements of its own: see [the extension](browser-extension.md). The
+computer's own limits on which browser tools exist cannot be loosened from Cerea.

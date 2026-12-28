@@ -21,21 +21,57 @@
  *   every turn, so they apply from the next message and history is untouched.
  */
 
+import { keysOfUser, ownerMatch } from "#lib/server/identity/personKey.ts";
+import { isKeyOfUser } from "#lib/server/identity/personKey.ts";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { ringChatsOfRow } from "#lib/server/bus/channels.ts";
 import { deleteDerived } from "#lib/server/knowledge/deleteDerived.ts";
 import { indexConversation, requireProjectAccess } from "#lib/server/projects.ts";
-import { convertLegacyConversation } from "#lib/utils/tree/convertLegacyConversation.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
+import type { Project } from "#lib/types/Project.ts";
+import type { User } from "#lib/types/User.ts";
 
 /** Clear `projectId` and drop the transcript from the project's memory. */
 export async function detachConversation(conversationId: Conversation["_id"]): Promise<void> {
+	const row = await collections.conversations.findOne(
+		{ _id: conversationId },
+		{ projection: { userId: 1, sessionId: 1 } }
+	);
 	await collections.conversations.updateOne({ _id: conversationId }, { $unset: { projectId: "" } });
+	if (row) ringChatsOfRow(row);
 	await deleteDerived({ conversationId }).catch((err) =>
 		logger.warn({ err, conversationId }, "project_detach_transcript_cleanup_failed")
 	);
+}
+
+/** The user's own chats in a project. Archived chats are in no project; one moved in by hand stays out of sight. */
+export function ownProjectChats(projectId: ObjectId, user: User) {
+	return { projectId, userId: ownerMatch(keysOfUser(user)), archivedAt: null };
+}
+
+/**
+ * "Remove from project": the chat's author, or the project's owner, who may tidy a shared
+ * workspace. The caller has checked that the user can see the project.
+ */
+export async function removeFromProject(
+	{ project, owned, user }: { project: Project; owned: boolean; user: User },
+	conversationId: string | undefined
+): Promise<void> {
+	if (!conversationId || !ObjectId.isValid(conversationId)) {
+		error(404, "No such conversation in this project.");
+	}
+	const conversation = await collections.conversations.findOne(
+		{ _id: new ObjectId(conversationId), projectId: project._id },
+		{ projection: { userId: 1 } }
+	);
+	if (!conversation) error(404, "No such conversation in this project.");
+	if (!isKeyOfUser(conversation.userId, user) && !owned) {
+		error(403, "Only the person who started a chat, or the project's owner, can remove it.");
+	}
+	await detachConversation(conversation._id);
 }
 
 export interface MoveResult {
@@ -61,14 +97,14 @@ export async function moveConversationToProject(options: {
 		_id: new ObjectId(conversationId),
 	});
 	if (!conversation) error(404, "Conversation not found");
-	const theirs = conversation.userId?.equals(locals.user._id) === true;
+	const theirs = isKeyOfUser(conversation.userId, locals.user);
 	const current = conversation.projectId;
 
 	if (projectId === null) {
 		if (!current) return { projectId: null, projectName: null };
 		if (!theirs) {
 			const owned = await collections.projects.countDocuments(
-				{ _id: current, userId: locals.user._id },
+				{ _id: current, userId: ownerMatch(keysOfUser(locals.user)) },
 				{ limit: 1 }
 			);
 			if (owned === 0) error(404, "Conversation not found");
@@ -89,6 +125,7 @@ export async function moveConversationToProject(options: {
 		{ _id: conversation._id },
 		{ $set: { projectId: project._id }, $unset: { archivedAt: "" } }
 	);
+	ringChatsOfRow(conversation);
 	if (current) {
 		await deleteDerived({ conversationId: conversation._id }).catch((err) =>
 			logger.warn(
@@ -97,15 +134,10 @@ export async function moveConversationToProject(options: {
 			)
 		);
 	}
-	const moved = {
-		...conversation,
-		...convertLegacyConversation(conversation),
-		projectId: project._id,
-	};
+	const moved = { ...conversation, projectId: project._id };
 	void indexConversation({
 		project,
 		conversation: moved,
-		messages: moved.messages,
 		token: locals.token,
 		locals,
 	}).catch((err) => logger.warn({ err }, "project_memory_index_failed: unexpected rejection"));

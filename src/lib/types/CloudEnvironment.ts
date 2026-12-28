@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /**
  * A hosted agent environment ("cloud environment", ADR 0130): one galopin with opencode in a
@@ -12,13 +13,13 @@ import type { ObjectId } from "mongodb";
 export interface CloudEnvironment {
 	_id: ObjectId;
 	/** A user may have several (up to the operator's limit). */
-	userId: ObjectId;
+	userId: OwnerKey;
 	/** 1, 2, 3, …: the lowest place of this user's not taken; unique per user, so two creates cannot both take the last one. */
 	slot?: number;
 	/** The machine id galopin dials the link with; Cerea names it at mint time. */
 	machineId: string;
 	name: string;
-	/** What Cerea last asked of the manager; the live state is the manager's and the link's. */
+	/** What Cerea last asked of the manager (`creating` while a create or a start is in flight); the live state is the manager's and the link's. */
 	status: "creating" | "running" | "stopped" | "failed";
 	enrolment?: {
 		/** sha256 of the code. */
@@ -49,7 +50,7 @@ export interface CloudEnvironment {
 export interface CloudEnvToken {
 	_id: ObjectId;
 	tokenHash: string;
-	userId: ObjectId;
+	userId: OwnerKey;
 	environmentId: ObjectId;
 	machineId: string;
 	machineName: string;
@@ -57,6 +58,22 @@ export interface CloudEnvToken {
 	/** Seconds since epoch. */
 	exp: number;
 	expireAt: Date;
+}
+
+/**
+ * A machine the manager still has to remove after its account was erased or merged, or its create failed
+ * (`server/code/cloud/removals.ts`). Deliberately not tied to the account: erasure keeps it.
+ */
+export interface CloudRemoval {
+	/** The environment's id. */
+	_id: ObjectId;
+	/** The owner string the manager was given. */
+	owner: string;
+	createdAt: Date;
+	attempts: number;
+	lastTriedAt?: Date;
+	/** When it is due, and while being tried, until when it is one instance's. */
+	nextTryAt: Date;
 }
 
 /** What a new environment is called when the user gives no name; the server and the panel agree on it. */
@@ -90,13 +107,13 @@ export interface EnvironmentView {
 	state: "starting" | "ready" | "stopped" | "failed";
 	/**
 	 * Being created: Stop and Delete are refused (409 `environment_busy`) until it is ready. Only for
-	 * the first ten minutes of an environment's creation or start, so one that never comes up is
+	 * the first ten minutes after its start, or fifteen while the manager is still making it, so one that never comes up is
 	 * never trapped.
 	 */
 	creating: boolean;
 	/** Why a stopped environment cannot be started now: the administrator turned the feature off, or the operator did. */
 	note: "admin_off" | "not_deployed" | null;
-	/** Who stopped it: the user (Stop), or the idle timer; null while it runs. */
+	/** Who stopped it: the user (Stop), or the idle timer; null while it runs, or when it ended by itself. */
 	stopped: "user" | "idle" | null;
 	deviceId: string | null;
 	machine: {

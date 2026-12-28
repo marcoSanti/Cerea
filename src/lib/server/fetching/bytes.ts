@@ -8,6 +8,8 @@
  * guard, and a document is handed back as bytes for the caller to extract with
  * the same reader an attached file uses (`extractDocument`).
  *
+ * A picture is handed back as bytes too, for the caller to keep as a file.
+ *
  * A document is recognised by its **bytes**, not only by the content type: a
  * PDF served as `application/octet-stream` (common on download endpoints) is
  * still a PDF.
@@ -18,6 +20,7 @@ import { contentFetch, isValidUrl } from "#lib/server/urlSafety.ts";
 import { documentMime, isExtractableDocument } from "#lib/server/files/extractDocument.ts";
 import type { FetchBackend, FetchedPage } from "./index";
 import { FetchStatusError } from "./status";
+import { PermanentFetchError } from "./failure";
 
 export const TIMEOUT_MS = 30_000;
 export const MAX_BYTES = 10 * 1024 * 1024;
@@ -41,7 +44,7 @@ export interface FetchedBytes {
 
 function assertValid(url: string): void {
 	if (!isValidUrl(url, { blockInternalNetworks: true })) {
-		throw new Error("Invalid or unsafe URL (only HTTPS is supported).");
+		throw new PermanentFetchError("Invalid or unsafe URL (only HTTPS is supported).");
 	}
 }
 
@@ -128,6 +131,24 @@ export async function sniffDocument(bytes: ArrayBuffer, url: string): Promise<st
 	return isExtractableDocument(mime) ? mime : null;
 }
 
+/** The picture formats kept as files. SVG is markup, and is read as the text it is. */
+const PICTURE_MIMES = new Set([
+	"image/png",
+	"image/apng",
+	"image/jpeg",
+	"image/gif",
+	"image/webp",
+	"image/avif",
+]);
+
+/** The type and usual extension of a picture, from its bytes alone, or null when they are not one. */
+async function sniffPicture(bytes: ArrayBuffer): Promise<{ mime: string; ext: string } | null> {
+	const sniffed = await fileTypeFromBuffer(new Uint8Array(bytes));
+	if (!sniffed || !PICTURE_MIMES.has(sniffed.mime)) return null;
+	// An animated PNG is a PNG to every reader.
+	return sniffed.mime === "image/apng" ? { mime: "image/png", ext: "png" } : sniffed;
+}
+
 function decodeText(bytes: ArrayBuffer, contentType: string): string {
 	const charset = /charset=["']?([\w-]+)/i.exec(contentType)?.[1] ?? "utf-8";
 	try {
@@ -143,7 +164,7 @@ function titleOf(html: string): string | null {
 	return match ? match[1].trim().replace(/\s+/g, " ") || null : null;
 }
 
-/** A fetched body as a `FetchedPage`: a document carries its bytes, anything else is decoded as text. */
+/** A fetched body as a `FetchedPage`: a document or a picture carries its bytes, anything else is decoded as text. */
 export async function pageFromBytes(
 	fetched: FetchedBytes,
 	backend: FetchBackend
@@ -151,7 +172,7 @@ export async function pageFromBytes(
 	const mime = await sniffDocument(fetched.bytes, fetched.url);
 	if (mime) {
 		if (fetched.cut) {
-			throw new Error(
+			throw new PermanentFetchError(
 				`That document is larger than ${MAX_BYTES / (1024 * 1024)} MB, which is more than can be read.`
 			);
 		}
@@ -164,6 +185,23 @@ export async function pageFromBytes(
 			backend,
 			extracted: false,
 			document: { bytes: fetched.bytes, mime, filename },
+		};
+	}
+	const picture = await sniffPicture(fetched.bytes);
+	if (picture) {
+		if (fetched.cut) {
+			throw new PermanentFetchError(
+				`That picture is larger than ${MAX_BYTES / (1024 * 1024)} MB, which is more than can be fetched.`
+			);
+		}
+		return {
+			url: fetched.url,
+			title: null,
+			content: "",
+			contentType: picture.mime,
+			backend,
+			extracted: false,
+			picture: { bytes: fetched.bytes, ...picture },
 		};
 	}
 	const content = decodeText(fetched.bytes, fetched.contentType);

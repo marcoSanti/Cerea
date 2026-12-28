@@ -31,8 +31,7 @@ XDG autostart entry). Not in v1: the embedded terminal (see "Not in v1"). The me
 **The Mac connector (`galopin-tray`) is retired** (owner, 2026-11-29; ADR 0124). The desktop app is
 the only desktop runtime: pairing, browser, connectors, keep-running and start-at-login are all in
 it. Pairing and the browser connector entry are galopin's own state, so a Mac that had the
-connector keeps its pairing; run `galopin browser setup --connect-file ...` once if the browser was
-set up through the connector.
+connector keeps its pairing; the app registers its browser again at start if the entry is not its own.
 
 ### First run: choose the server
 
@@ -86,6 +85,15 @@ TOOL` (not `--desktop`) takes no `--creds`: its shims follow the default pairing
   start that profile's galopin. Only the active profile's galopin runs, and the bridge only ever
   targets the active profile's panel: a command with an old session id gets "No session" from the
   new bridge (unit test and smoke step).
+- **goose and Vibe are installed by the app** (`galopin engine install`), beside its galopin in
+  `<userData>/bin`: before the enrolment in Pair and Add coding agents (a failure enrols nothing
+  and leaves the running galopin), and in `Galopin.start` before `galopin run` (in the
+  background; a failure still starts an older copy). An install can take minutes and sits in the
+  queue of profile operations, so Stop, a profile switch, removing the active profile and quit
+  end it before they queue (`operations.ts`, `Galopin.interrupt`), with no dialog. Meanwhile the
+  card says what is being installed and offers Stop, one pairing or install runs at a time (a
+  second is refused, not queued), and the card does not wait for `files:list`, which is queued
+  behind it. galopin gives up a goose download after 60 s without data.
 - **No galopin service.** On a desktop galopin runs only inside the app (see "Tray-only mode"
   below), so switching profiles never installs or removes a service. **Start at login** is the app's, not a
   profile's: it opens the app on the profile that was active.
@@ -107,7 +115,7 @@ A profile that was just added pairs its computer once, when the user is first se
 the app: no second sign-in in the system browser and no Approve step in the web app. The CLI's
 `galopin enroll` keeps the second sign-in (the device code). Only a `--connectors-only` enrolment has no
 Approve step (such a machine pairs itself at its first hello, below, so there is no connectors Confirm
-left for the app to skip); a coding-agent enrolment keeps its Confirm in Agents.
+left for the app to skip); a coding-agent enrolment keeps its Confirm under Computers.
 
 1. The profile carries `pairDue` (set by `profile:add`, never for a profile that existed before,
    cleared the moment the pairing is tried, whatever the outcome: "once"). On a page load of the
@@ -125,7 +133,7 @@ left for the app to skip); a coding-agent enrolment keeps its Confirm in Agents.
    one expectation for (this session's user, this machine id), valid ten minutes. It no longer decides
    anything: a connectors-only machine arrives `paired` at its first hello whether or not the app asked
    (the hello only uses the record up so it does not linger), and a coding-agent computer keeps its
-   explicit Confirm in Agents. The call needs the sign-in to be younger than 7 days only where it
+   explicit Confirm under Computers. The call needs the sign-in to be younger than 7 days only where it
    pairs a row that connected first and is still `pending` (from before this change; recorded `approve`);
    otherwise it answers 200 whatever the sign-in's age, but records the expectation (or upgrades a row
    that paired itself to `app`) only on a fresh sign-in; a removed
@@ -144,7 +152,7 @@ schedule or a relayed request (`deviceMode.ts`), and a hello that later says age
 The last gap is the two connectors that are on by default for a computer of the user's own, its shared
 folders (`cerea-files`) and the Playwright browser: on a phished connectors computer they would put tools in
 front of the model with no click. So the row records how it was paired (`pairedVia`: `hello` for a hello-time
-pairing, `app` when this app's expectation was consumed, `approve` for a click, `cloud` for a cloud
+pairing, `extension` for a browser connected with the Cerea extension, which starts on, `app` when this app's expectation was consumed, `approve` for a click, `cloud` for a cloud
 environment; no field means paired by a human before this existed) and a `hello` row starts with those two
 off, until the user turns them on with the usual switch (`deploymentModes.ts`, `isDefaultOn`). A computer
 paired from the command line therefore starts with its shared folders and browser connectors off in the chat,
@@ -289,15 +297,19 @@ give**, each with a check or a cross and its one action, from facts the main pro
   `enroll --yes` for the same profile with agents on, start). Whether the account may use agents is
   the per-user `codeAgentsEnabled` of `/api/v2/feature-flags`, read with the profile's web session
   (`account.ts`); when false the row reads "Not available on your account" with no button. An agent
-  computer reads "Waiting for confirmation in Agents" while `/api/v2/code/devices` lists a pending
+  computer reads "Waiting for confirmation under Computers in the chat" while `/api/v2/code/devices` lists a pending
   row with this computer's host name (the list has no machine id; the match is by name).
 - **Browser**: the embedded one, set up with pairing (`ensureAppBrowser`: after `galopin:pair`, and
   once per start for a paired profile). A check only when `mcp.json`'s `cerea-playwright` entry has
-  `--connect-file` equal to this profile's endpoint file (`browserOwner`). Any other `cerea-playwright`
-  entry is a standalone browser: shown as not the app's, and replaced only after a dialog naming it (a
-  "no" is remembered until the user presses **Use this app's browser**). The retired `cerea-browser`
-  entry (ADR 0144), the app's own or a standalone one, is replaced at every start with no question
-  (`mcpSummary` reports it `retired`; `galopin browser setup` moves the computer over). The setup is
+  `--connect-file` equal to this profile's endpoint file (`browserOwner`). An entry with another
+  profile's or install's connect file is shown as not this app's, and replaced only after a dialog (a
+  "no" is remembered until the user presses **Use this app's browser**). No entry, and a browser an older
+  galopin ran by itself (its description says `managed by 'galopin browser'`, or its arguments point
+  into `<state>/browser`, the rule of `agent/browser_retire.go`), count as none: the app registers its
+  own with no question (galopin runs no browser of its own and removes such an entry it wrote at
+  start). Any other entry without a connect file is the user's own server, and is replaced only after
+  the same kind of dialog. `setup` also runs
+  again when the entry is the app's but the installed Playwright MCP or `playwright.json` is gone.
   The app needs the galopin it ships (there is no `--engine` flag).
 - **Folders**: `galopin files list --json` / `add` / `remove` / `set`, each with the profile's
   `--creds`, through the validated `files:*` channels. The folder picker is opened by the main
@@ -512,8 +524,8 @@ channel open the launcher reads the per-start endpoint (0600, new at each app st
 pinned `@playwright/mcp` with `PLAYWRIGHT_MCP_CDP_ENDPOINT=ws+unix://<socket>:/cdp/<secret>` in its
 environment (not its arguments, which `ps` shows to other users), `--no-webmcp`, no `--caps`,
 `--output-dir <state>/browser/playwright-out`. The socket is 0600 and the secret per profile; `mcp.json`, galopin's output and the
-app's log never hold it. Without a connect file (CLI, standalone) the engine keeps its own-profile
-launch. The connect file is `--connect-file`, or what the app's own setup recorded. Every bridge rule applies unchanged: the deny-by-default `cdpPolicy`, the Cerea
+app's log never hold it. The connect file is `--connect-file`, or what the app's own
+setup recorded; without one `setup` and `enable` refuse, since galopin runs no browser of its own. Every bridge rule applies unchanged: the deny-by-default `cdpPolicy`, the Cerea
 window unreachable, the navigation guard, one runtime connection at a time (a newcomer is refused
 while a task is active; `setup` and `enable` replace a retired `cerea-browser` entry).
 

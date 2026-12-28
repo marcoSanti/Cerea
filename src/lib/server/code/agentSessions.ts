@@ -13,7 +13,13 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { forgetEarlierSession } from "#lib/server/code/reusedSessionId.ts";
 import { MachineLink } from "#lib/server/code/machines.ts";
+import {
+	recordPromptOrigin,
+	recordSessionCreated,
+	type PromptSource,
+} from "#lib/server/code/messageOrigins.ts";
 import { allowsModel, isGatewayModel } from "#lib/server/code/modelPolicy.ts";
 import { isCustomModelId } from "#lib/utils/customModelId.ts";
 import {
@@ -25,6 +31,8 @@ import {
 } from "#lib/types/machineProtocol.ts";
 import { CONNECTORS_ONLY_REFUSAL, isConnectorsDevice } from "#lib/server/code/deviceMode.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import { hasBackgroundWork } from "#lib/utils/sessionWork.ts";
 
 /** A device of this user's, by its hex id. A malformed id or somebody else's row is `null`. */
 export async function ownedDevice(userId: ObjectId, deviceId: string): Promise<CodeDevice | null> {
@@ -34,7 +42,7 @@ export async function ownedDevice(userId: ObjectId, deviceId: string): Promise<C
 	} catch {
 		return null;
 	}
-	return collections.codeDevices.findOne({ _id, userId });
+	return collections.codeDevices.findOne({ _id, userId: await ownerFilterValue(userId) });
 }
 
 /**
@@ -48,7 +56,7 @@ export type ModelRefusal = "policy" | "not-offered" | "unreachable";
 export function modelRefusalMessage(reason: ModelRefusal, subject = "This computer"): string {
 	switch (reason) {
 		case "policy":
-			return `${subject} was enrolled without --allow-free-models.`;
+			return `${subject} offers only the gateway's models.`;
 		case "not-offered":
 			return `${subject} does not offer that model.`;
 		case "unreachable":
@@ -92,7 +100,7 @@ export async function checkOwnedTarget(
  * Whether this machine may drive a model named by its id. The id must be one the machine
  * itself offers under the gateway provider (galopin stamps it on engines that reach their
  * models only through its proxy: Vibe's bare aliases), or a gateway id, or the machine
- * allows free models. A custom model is never driven. The offer is asked from the machine
+ * allows models outside the gateway. A custom model is never driven. The offer is asked from the machine
  * (with the workspace when one is named, else without, as the model lists do), so an id the
  * machine did not offer is refused. An unreachable machine is refused, and says so.
  */
@@ -137,8 +145,11 @@ export async function workspaceNameOn(
 /** How long a child may be silent before it stops counting as working. */
 const CHILD_STALE_MS = 6 * 3600_000;
 
-/** Why a session cannot take a prompt right now, or `null` when it can. */
-export function busyReason(session: Session): string | null {
+/**
+ * Why a session cannot take a prompt right now, or `null` when it can. `commands: false` leaves its
+ * background commands out: a session whose only work is one is idle and takes a prompt.
+ */
+export function busyReason(session: Session, { commands = true } = {}): string | null {
 	if (visiblePendingPermissions(session) > 0) return "is waiting for an approval";
 	if (session.status === "busy" || session.status === "retry") return "is still working";
 	// opencode 2 subagents run in the background: an idle parent can have children at work
@@ -149,6 +160,9 @@ export function busyReason(session: Session): string | null {
 	if ((session.childSummary?.waiting ?? 0) > 0 && !stale)
 		return "has a subagent waiting for an approval";
 	if ((session.childSummary?.running ?? 0) > 0 && !stale) return "has subagents still working";
+	// No clock here: the computer itself stops waiting for an old command.
+	if (commands && (session.background?.running ?? 0) > 0)
+		return "has background commands still running";
 	return null;
 }
 
@@ -159,7 +173,7 @@ export function sessionState(session: Session, openQuestions = 0): AgentSessionS
 	if (visiblePendingPermissions(session) > 0 || openQuestions > 0) return "needs-you";
 	if (session.status === "busy" || session.status === "retry") return "working";
 	if ((session.childSummary?.waiting ?? 0) > 0) return "needs-you";
-	if ((session.childSummary?.running ?? 0) > 0) return "working";
+	if (hasBackgroundWork(session)) return "working";
 	if (session.status === "error") return "error";
 	return "idle";
 }
@@ -168,7 +182,9 @@ export function sessionState(session: Session, openQuestions = 0): AgentSessionS
 export class AgentStepError extends Error {
 	constructor(
 		readonly step: "create" | "permission" | "prompt",
-		readonly original: unknown
+		readonly original: unknown,
+		/** The session, once it was created: it exists even though a later step failed. */
+		readonly sessionId?: string
 	) {
 		super(original instanceof Error ? original.message : String(original));
 	}
@@ -176,16 +192,21 @@ export class AgentStepError extends Error {
 
 /**
  * A new session on a workspace, or `existing` reused with its mode and model set when they
- * differ. The new session's mode is the panel's own default (`plan`) when none is chosen.
+ * differ. A new session with no mode is on `plan`, the strictest: a caller that sets a step
+ * passes the mode that goes with it.
  */
 export async function createOrReuseSession(
 	link: MachineLink,
 	input: {
+		/** Whose computer it is: a session created here is recorded as Cerea's (ADR 0156). */
+		owner: { userId: ObjectId; deviceId: string };
 		workspaceId: string;
 		title: string;
 		modeId?: string;
 		modelId?: string;
 		existing?: Session;
+		/** No mode means the engine's own, not `plan`. */
+		engineDefault?: boolean;
 	}
 ): Promise<Session> {
 	if (input.existing) {
@@ -200,15 +221,15 @@ export async function createOrReuseSession(
 		}
 		return session;
 	}
-	return (
-		await link.sessionCreate({
-			workspaceId: input.workspaceId,
-			title: input.title,
-			// The panel's own default when none is chosen.
-			modeId: input.modeId ?? "plan",
-			...(input.modelId ? { modelId: input.modelId } : {}),
-		})
-	).session;
+	const { session } = await link.sessionCreate({
+		workspaceId: input.workspaceId,
+		title: input.title,
+		...(input.modeId || !input.engineDefault ? { modeId: input.modeId ?? "plan" } : {}),
+		...(input.modelId ? { modelId: input.modelId } : {}),
+	});
+	await forgetEarlierSession(input.owner.userId, input.owner.deviceId, session.id);
+	await recordSessionCreated({ ...input.owner, sessionId: session.id });
+	return session;
 }
 
 /**
@@ -245,9 +266,47 @@ export async function applyPermissionWord(
 	}
 }
 
-/** Send the prompt (a fresh client message id each time). */
-export async function sendPrompt(link: MachineLink, sessionId: string, text: string) {
-	await link.sessionPrompt({ sessionId, text, clientMessageId: randomUUID() });
+/**
+ * Plan must only read, on every engine. A session that did not take the `plan` mode it was asked
+ * for has no plan agent, so it is held on Deny, whatever step the caller had in mind. A newer
+ * galopin says Deny itself; an older one ignores the word, and Cerea sets it here.
+ */
+export function planHeld(session: Pick<Session, "modeId">, askedMode: string | undefined): boolean {
+	return askedMode === "plan" && session.modeId !== "plan";
+}
+
+/** Holds such a session on Deny. Throws when that cannot be set: then nothing may be sent to it. */
+export async function holdPlan(
+	link: MachineLink,
+	session: Session,
+	askedMode: string | undefined
+): Promise<Session> {
+	if (!planHeld(session, askedMode)) return session;
+	await applyPermissionWord(link, session, "deny");
+	return { ...session, permissionMode: "deny", autoClasses: undefined };
+}
+
+/** Who is sending a prompt, and what kind of sender it is (ADR 0156). */
+export interface PromptSender {
+	userId: ObjectId;
+	deviceId: string;
+	source: PromptSource;
+}
+
+/** Send the prompt (a fresh client message id each time), recording its origin first. */
+export async function sendPrompt(
+	link: MachineLink,
+	sessionId: string,
+	text: string,
+	sender: PromptSender
+) {
+	const clientMessageId = randomUUID();
+	await recordPromptOrigin(
+		{ userId: sender.userId, deviceId: sender.deviceId, sessionId },
+		clientMessageId,
+		sender.source
+	);
+	await link.sessionPrompt({ sessionId, text, clientMessageId });
 }
 
 /**
@@ -265,20 +324,27 @@ export async function startAgentSession(
 		/** The user's map, when `permissionMode` is "auto". */
 		autoClasses?: AutoClasses;
 		prompt: string;
+		/** Who is sending it: recorded with the prompt's message id (ADR 0156). */
+		sender: PromptSender;
 		/** Runs once the session exists and before the prompt goes (the project's connector default). */
 		afterCreate?: (session: Session) => Promise<void>;
 	}
 ): Promise<Session> {
 	let session: Session;
 	try {
-		session = await createOrReuseSession(link, input);
+		session = await createOrReuseSession(link, {
+			...input,
+			owner: { userId: input.sender.userId, deviceId: input.sender.deviceId },
+		});
 	} catch (err) {
 		throw new AgentStepError("create", err);
 	}
 	try {
-		await applyPermissionWord(link, session, input.permissionMode, input.autoClasses);
+		// No mode means Plan here, as in `createOrReuseSession`.
+		const step = planHeld(session, input.modeId ?? "plan") ? "deny" : input.permissionMode;
+		await applyPermissionWord(link, session, step, input.autoClasses);
 	} catch (err) {
-		throw new AgentStepError("permission", err);
+		throw new AgentStepError("permission", err, session.id);
 	}
 	try {
 		await input.afterCreate?.(session);
@@ -287,9 +353,9 @@ export async function startAgentSession(
 		logger.warn({ err: String(err) }, "agent start: afterCreate failed");
 	}
 	try {
-		await sendPrompt(link, session.id, input.prompt);
+		await sendPrompt(link, session.id, input.prompt, input.sender);
 	} catch (err) {
-		throw new AgentStepError("prompt", err);
+		throw new AgentStepError("prompt", err, session.id);
 	}
 	return session;
 }

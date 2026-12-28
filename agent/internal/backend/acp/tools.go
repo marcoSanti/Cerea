@@ -71,12 +71,16 @@ func (b *Backend) mcpServers() ([]any, backend.MCPEndpoint) {
 		return []any{}, nil
 	}
 	ep := issuer.Mint()
+	return mcpEntry(ep), ep
+}
+
+func mcpEntry(ep backend.MCPEndpoint) []any {
 	return []any{map[string]any{
 		"type":    "http",
 		"name":    "galopin",
 		"url":     ep.URL(),
 		"headers": []any{map[string]any{"name": "Authorization", "value": "Bearer " + ep.Token()}},
-	}}, ep
+	}}
 }
 
 // adoptMCP binds a minted endpoint to the session it was made for, and keeps
@@ -196,6 +200,22 @@ func (b *Backend) replyGalopinAsk(workspaceDir, sessionID, requestID string, dec
 	pa.answer <- askAnswer{decision: decision, message: message}
 	b.emit(workspaceDir, sessionID, backend.Event{Kind: backend.EventPermissionReplied, RequestID: requestID, Decision: decision, By: "user"})
 	return nil
+}
+
+// dismissAsks refuses every ask of galopin's own held for a session (its turn was stopped), so a
+// late answer cannot run a call of the stopped turn, whether or not the engine aborts that call.
+func (b *Backend) dismissAsks(workspaceDir, sessionID string) {
+	b.tools.mu.Lock()
+	var ids []string
+	for id, pa := range b.tools.asks {
+		if pa.sessionID == sessionID {
+			ids = append(ids, id)
+		}
+	}
+	b.tools.mu.Unlock()
+	for _, id := range ids {
+		_ = b.replyGalopinAsk(workspaceDir, sessionID, id, backend.DecisionReject, "the turn was stopped")
+	}
 }
 
 func isGalopinAsk(id string) bool { return strings.HasPrefix(id, galopinAskPrefix) }

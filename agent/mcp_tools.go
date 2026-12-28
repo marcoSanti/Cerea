@@ -26,7 +26,7 @@ var mcpTools = []mcpserve.Tool{
 		Name: "session_read",
 		Description: "Read another session's recent text (by id from session_list): its last user and assistant messages, oldest first, with role and time; no tool output or reasoning. " +
 			"A session you spawned is readable with no card; any other asks the person unless this machine's rules allow it. Not for yourself. You do not need it to collect a spawned session's result: that is reported to you.",
-		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The session id to read, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person)."},` +
+		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The session id to read, from session_list; <computerId>:<sessionId> for a session on another computer (the person's permissions decide whether they are asked)."},` +
 			`"last":{"type":"number","description":"How many recent messages: 1 to 50 (0 for the default, 10)."}},"required":["target"]}`),
 	},
 	{
@@ -40,7 +40,7 @@ var mcpTools = []mcpserve.Tool{
 			`"mode":{"type":"string","description":"The new session's mode: \"plan\", \"build\", or \"inherit\" for your own."},` +
 			`"profile":{"type":"string","description":"A delegate profile name from session_profiles; \"\" for the machine's default profile (or your own model when it has none)."},` +
 			`"report":{"type":"boolean","description":"Default true: its result is delivered to you. false for fire-and-forget."},` +
-			`"computer":{"type":"string","description":"A computerId from session_list (computers:true) to start the session on the person's OTHER computer, in workspaceId; omit for this one. It always asks the person, starts on Ask, does not report back and uses that computer's own default model."},` +
+			`"computer":{"type":"string","description":"A computerId from session_list (computers:true) to start the session on the person's OTHER computer, in workspaceId; omit for this one. The person's permissions decide whether they are asked; it starts on Ask, does not report back and uses that computer's own default model."},` +
 			`"workspaceId":{"type":"string","description":"With computer: the workspace id on that computer (from session_list, computers:true)."}},"required":["title","prompt"]}`),
 	},
 	{
@@ -61,8 +61,9 @@ var mcpTools = []mcpserve.Tool{
 	{
 		Name: "session_send",
 		Description: "Send a message to ANOTHER session (by id from session_list); it arrives as a prompt marked as coming from you, folded into its running turn if it is busy. " +
+			"The answer comes back by itself, as a message to you, when the target's turn ends: do not poll or ask it to send the answer (not from a session on another computer). " +
 			"Between you and a session you spawned (either way) it needs no card; any other session asks the person unless this machine's rules allow it. Not for your own subagents or yourself. Limits apply (hops, rate).",
-		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (always asks the person; the text arrives marked as a peer's)."},` +
+		Schema: json.RawMessage(`{"type":"object","properties":{"target":{"type":"string","description":"The target session id, from session_list; <computerId>:<sessionId> for a session on another computer (the person's permissions decide whether they are asked; the text arrives marked as a peer's)."},` +
 			`"text":{"type":"string","description":"The message."}},"required":["target","text"]}`),
 	},
 	{
@@ -121,13 +122,13 @@ var mcpTools = []mcpserve.Tool{
 	},
 	{
 		Name:        "schedule_list",
-		Description: "List this machine's scheduled actions (the person's schedules that run a prompt in a session here): id, name, timetable, timezone, paused, status, next and last run, workspace, session, mode, coordination grant, who created it, and self (true when you are a run of that schedule). Read-only; asks nothing. Use it before creating one, so you update an existing schedule instead of duplicating it.",
+		Description: "List this machine's scheduled actions (the person's schedules that run a prompt in a session here): id, name, timetable, timezone, paused, status, next and last run, workspace, session, mode, coordination grant, who created it, self (true when you are a run of that schedule) and again (an extra check already planned). Read-only; asks nothing. Use it before creating one, so you update an existing schedule instead of duplicating it.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"note":{"type":"string","description":"Anything, e.g. why you are listing. Ignored."}}}`),
 	},
 	{
 		Name: "schedule_create",
 		Description: "Create a scheduled action: a prompt Cerea runs on this machine on a timetable, long after this session ends. " +
-			"It follows this session's Deny / Ask / Allow like other tools (Ask shows the person a card with the whole schedule, prompt included; Deny refuses); when you are yourself a scheduled run, every create asks the person. " +
+			"It follows this session's Deny / Ask / Allow like other tools (Ask shows the person a card with the whole schedule, prompt included; Deny refuses); from a scheduled run whose schedule was itself made by a run, it asks the person. " +
 			"The schedule's mode can be no looser than yours, its coordination no wider than yours; at most 5 active agent-created schedules per machine, runs at least 15 minutes apart. Name it clearly: the person will see it in their Schedules list. " +
 			"Pass \"\" for a string you want defaulted and [] for no coordination.",
 		Schema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string","description":"Short, clear name: what it does and why (it outlives you)."},` +
@@ -156,5 +157,12 @@ var mcpTools = []mcpserve.Tool{
 		Name:        "schedule_delete",
 		Description: "Delete one of this machine's schedules (id from schedule_list). Deleting a schedule you are a run of (self:true) goes through without a card, whatever this session's mode; deleting any other asks the person (and this session's Deny refuses it).",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"The schedule id, from schedule_list."}},"required":["id"]}`),
+	},
+	{
+		Name:        "schedule_again",
+		Description: "Plan ONE extra run of the schedule you are a run of, when what it checks is not finished yet (a build, a release, a reply still pending). Only in a scheduled run; asks nothing, in any mode. Choose the longest wait that makes sense, at least 15 minutes and at most 30 days, and say in note what to look at. Planning again replaces the check you planned before; at most 20 extra checks in a row, then tell the person. It changes nothing else about the schedule: do not create a new schedule for this, and pause or delete your own schedule when the job is done.",
+		Schema: json.RawMessage(`{"type":"object","properties":{"in_minutes":{"type":"number","description":"Minutes from now, 15 to 43200; 0 when you give at."},` +
+			`"at":{"type":"string","description":"Or the exact time, ISO 8601 with its offset or Z, such as 2026-01-31T09:00:00+01:00; \"\" when you give in_minutes."},` +
+			`"note":{"type":"string","description":"What that run should look at (at most 1000 characters); \"\" for none."}}}`),
 	},
 }

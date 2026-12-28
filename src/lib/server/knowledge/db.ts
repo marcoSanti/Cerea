@@ -42,7 +42,7 @@ function connectionString(): string {
 
 /** The pool, created on first use. Tests inject their own via `withClient`. */
 export function knowledgePool(): Pool {
-	pool ??= new Pool({ connectionString: connectionString(), max: 4 });
+	pool ??= new Pool({ connectionString: connectionString(), max: 4, allowExitOnIdle: true });
 	return pool;
 }
 
@@ -111,6 +111,10 @@ export async function ensureSchema(): Promise<void> {
 			// and the partial halfvec indexes below partition on it. A fixed
 			// width would make choosing a different embedding model a schema
 			// change; an untyped column makes it a reindex.
+			// A past-chat search names the documents it reads, and deletes go by document.
+			await client.query(
+				"CREATE INDEX IF NOT EXISTS ix_knowledge_chunks_document ON knowledge_chunks (document_id)"
+			);
 			for (const dims of INDEXED_DIMENSIONS) {
 				await client.query(`
 					CREATE INDEX IF NOT EXISTS ix_knowledge_chunks_hnsw_${dims}

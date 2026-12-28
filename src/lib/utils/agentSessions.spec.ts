@@ -1,3 +1,4 @@
+import { agentSessionsOf } from "./agentSessionsOf";
 import { describe, it, expect } from "vitest";
 import { collectAgentSessions } from "./agentSessions";
 import { MessageUpdateType, type MessageUpdate } from "#lib/types/MessageUpdate.ts";
@@ -55,5 +56,25 @@ describe("collectAgentSessions", () => {
 			{ updates: [card({ action: "ended" })], createdAt: new Date("2026-12-05T10:00:00Z") },
 		]);
 		expect(rows[0].at).toBe("2026-12-01T10:00:00.000Z");
+	});
+
+	it("tells a session the chat started from one it only sent a message to, for good", () => {
+		const rows = collectAgentSessions([
+			{ updates: [card(), card({ action: "prompted", sessionId: "s2" })] },
+			{ updates: [card({ action: "prompted" }), card({ action: "ended", sessionId: "s2" })] },
+		]);
+		expect(rows.map((r) => [r.sessionId, r.started])).toEqual([
+			["s1", true],
+			["s2", false],
+		]);
+	});
+
+	it("has no row for a session the chat deleted", () => {
+		const messages = [
+			{ updates: [card()], createdAt: new Date("2026-12-01T10:00:00Z") },
+			{ updates: [card({ action: "deleted" })], createdAt: new Date("2026-12-05T10:00:00Z") },
+		];
+		expect(collectAgentSessions(messages)).toEqual([]);
+		expect(agentSessionsOf(messages as never)).toEqual([]);
 	});
 });

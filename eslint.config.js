@@ -12,6 +12,8 @@ export default tseslint.config(
 			"src/lib/paraglide/",
 			"node_modules",
 			"build",
+			// The pinned @playwright/mcp installed for dev and tests.
+			"pwmcp",
 			".svelte-kit",
 			"package",
 			".env",
@@ -24,8 +26,13 @@ export default tseslint.config(
 			"site",
 			// The (retired) browser runtime is linted by its own `npm run lint` (prettier and tsc).
 			"browser-runtime",
+			// pdf.js data files copied from the package (scripts/sync_pdfjs.mjs).
+			"static/pdfjs",
 			// The desktop app is linted by its own `npm run lint` (prettier and tsc), like the browser runtime.
 			"desktop",
+			// What the browser extension's tests install.
+			"extension/test/.pwmcp",
+			"extension/test/results",
 		],
 	},
 	js.configs.recommended,
@@ -44,6 +51,11 @@ export default tseslint.config(
 			globals: { ...globals.browser, ...globals.node, ...globals.es2020 },
 			parserOptions: { extraFileExtensions: [".svelte"] },
 		},
+	},
+	{
+		// The browser extension (ADR 0149): its service worker and panel have the `chrome` global.
+		files: ["extension/**"],
+		languageOptions: { globals: { ...globals.webextensions } },
 	},
 	{
 		files: ["**/*.svelte", "**/*.svelte.ts", "**/*.svelte.js"],

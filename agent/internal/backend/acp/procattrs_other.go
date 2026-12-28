@@ -22,3 +22,6 @@ func signalGroup(cmd *exec.Cmd, sig syscall.Signal) {
 
 func signalGroupTerm(cmd *exec.Cmd) { signalGroup(cmd, syscall.SIGTERM) }
 func signalGroupKill(cmd *exec.Cmd) { signalGroup(cmd, syscall.SIGKILL) }
+
+// groupAlive: there is no process group to ask about here.
+func groupAlive(*exec.Cmd) bool { return false }

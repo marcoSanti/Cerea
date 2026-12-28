@@ -1,3 +1,4 @@
+import type { CodeRunToken } from "#lib/server/runTools/runToken.ts";
 import {
 	CONVERSATION_TEXT_INDEX_KEYS,
 	CONVERSATION_TEXT_INDEX_OPTIONS,
@@ -35,6 +36,7 @@ import type { McpElicitation } from "#lib/types/McpElicitation.ts";
 import type { ParkedCall } from "#lib/types/ParkedCall.ts";
 import type { NestedAgentCall } from "#lib/types/NestedAgentCall.ts";
 import type { SubAgentRun } from "#lib/types/SubAgentRun.ts";
+import type { SubAgentTranscript } from "#lib/types/SubAgentTranscript.ts";
 import type { Settings } from "#lib/types/Settings.ts";
 import type { User } from "#lib/types/User.ts";
 import type { MessageEvent } from "#lib/types/MessageEvent.ts";
@@ -74,6 +76,9 @@ import type { CustomModel } from "#lib/types/CustomModel.ts";
 import type { ProjectMemory } from "#lib/types/ProjectMemory.ts";
 import type { CodeSessionConnectorsRow } from "#lib/types/CodeSessionConnectors.ts";
 import type { CodeReviewMarkRow } from "#lib/types/CodeReviewMark.ts";
+import type { CodeMessageOriginRow } from "#lib/types/CodeMessageOrigin.ts";
+import type { AgentSessionRemoval } from "#lib/types/AgentSessionRemoval.ts";
+import type { CodeApprovalRow } from "#lib/types/CodeApproval.ts";
 import type { AgentSessionChat, ChatWake } from "#lib/types/AgentWake.ts";
 import type {
 	FileScopeUsage,
@@ -86,7 +91,10 @@ import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
 import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
 import type { CodeAuditEntry, CodeDevice } from "#lib/types/CodeAgent.ts";
 import type { CodeAppPairing } from "#lib/server/code/appPairing.ts";
-import type { CloudEnvironment, CloudEnvToken } from "#lib/types/CloudEnvironment.ts";
+import type { AppSignIn, AppSignInRequest } from "#lib/types/AppSignIn.ts";
+import type { MessageSendClaim } from "#lib/types/MessageSendClaim.ts";
+import type { WaitingMessage } from "#lib/types/WaitingMessage.ts";
+import type { CloudEnvironment, CloudEnvToken, CloudRemoval } from "#lib/types/CloudEnvironment.ts";
 import type { CodeRelayEvent, CodeRelayLedgerRow, CodeRelayTicket } from "#lib/types/CodeRelay.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
@@ -117,6 +125,28 @@ export async function replaceTtlIndex<T extends Document>(
 		await collection.createIndex({ createdAt: 1 });
 	} catch (e) {
 		logger.error(e, `Error replacing the createdAt TTL index for ${label}`);
+	}
+}
+
+/**
+ * Give an existing TTL index another delay. `createIndex` refuses to change one, so it is dropped
+ * first; two pods doing this at once only make one of them log a harmless error.
+ */
+export async function retimeTtlIndex<T extends Document>(
+	collection: Collection<T>,
+	key: Record<string, 1>,
+	seconds: number
+): Promise<void> {
+	try {
+		const indexes = await collection.indexes().catch(() => []);
+		const old = indexes.find(
+			(index) =>
+				JSON.stringify(index.key) === JSON.stringify(key) && index.expireAfterSeconds !== seconds
+		);
+		if (old?.name) await collection.dropIndex(old.name);
+		await collection.createIndex(key, { expireAfterSeconds: seconds });
+	} catch (e) {
+		logger.error(e, `Error setting the TTL index for ${collection.collectionName}`);
 	}
 }
 
@@ -251,6 +281,9 @@ export class Database {
 		const parkedCalls = db.collection<ParkedCall>("parkedCalls");
 		const nestedAgentCalls = db.collection<NestedAgentCall>("nestedAgentCalls");
 		const subAgentRuns = db.collection<SubAgentRun>("subAgentRuns");
+		const subAgentTranscripts = db.collection<SubAgentTranscript>("subAgentTranscripts");
+		const messageSendClaims = db.collection<MessageSendClaim>("messageSendClaims");
+		const waitingMessages = db.collection<WaitingMessage>("waitingMessages");
 		const semaphores = db.collection<Semaphore>("semaphores");
 		const configCollection = db.collection<ConfigKey>("config");
 		const migrationResults = db.collection<MigrationResult>("migrationResults");
@@ -316,6 +349,8 @@ export class Database {
 		// pick-ups for when it ends (ADR 0106 amendment).
 		const agentSessionChats = db.collection<AgentSessionChat>("agentSessionChats");
 		const chatWakes = db.collection<ChatWake>("chatWakes");
+		// Sessions of deleted chats still to be deleted on their computers.
+		const agentSessionRemovals = db.collection<AgentSessionRemoval>("agentSessionRemovals");
 		// The file registry (ADR 0152): one row per owner, scope and path, naming content-addressed
 		// blobs; and the transfer tickets and staged chunks that move bytes in and out of it.
 		const fileRegistry = db.collection<RegisteredFile>("fileRegistry");
@@ -353,6 +388,10 @@ export class Database {
 		// Hosted agent environments (ADR 0130): several per user, and the access tokens handed to them.
 		const cloudEnvironments = db.collection<CloudEnvironment>("cloudEnvironments");
 		const cloudEnvTokens = db.collection<CloudEnvToken>("cloudEnvTokens");
+		// Machines still to be removed for erased or merged accounts; no TTL, never erased with one.
+		const cloudRemovals = db.collection<CloudRemoval>("cloudRemovals");
+		const appSignIns = db.collection<AppSignIn>("appSignIns");
+		const appSignInRequests = db.collection<AppSignInRequest>("appSignInRequests");
 		// What people did through /code's machine powers (ADR 0090): the
 		// explorer's raw reads and refusals, later terminals and writes.
 		// Never content. Kept 90 days.
@@ -365,8 +404,16 @@ export class Database {
 		const codeRelayEvents = db.collection<CodeRelayEvent>("codeRelayEvents");
 		// Which connectors a coding-agent session may use (ADR 0108); default none.
 		const codeSessionConnectors = db.collection<CodeSessionConnectorsRow>("codeSessionConnectors");
+		// The bearer tokens of agent sessions' run tool endpoint (ADR 0166 step 4), by hash, TTL.
+		const codeRunTokens = db.collection<CodeRunToken>("codeRunTokens");
 		// Keep and Revert marks of the change review, per user (server/code/reviewMarks.ts).
 		const codeReviewMarks = db.collection<CodeReviewMarkRow>("codeReviewMarks");
+		// Which kind of sender wrote each prompt sent to a coding-agent session, by `clientMessageId`;
+		// never the text (ADR 0156, server/code/messageOrigins.ts).
+		const codeMessageOrigins = db.collection<CodeMessageOriginRow>("codeMessageOrigins");
+		// Fingerprints of the commands a user allowed on a session's cards, for its reviewer (ADR 0156,
+		// server/code/approvalRecords.ts).
+		const codeApprovals = db.collection<CodeApprovalRow>("codeApprovals");
 		// Scheduled actions (`server/schedules/`): the timetable a person set, and
 		// one row per occurrence considered — fired or not — which is the record.
 		const schedules = db.collection<Schedule>("schedules");
@@ -421,6 +468,7 @@ export class Database {
 			projectDocuments,
 			toolRuns,
 			agentSessionChats,
+			agentSessionRemovals,
 			chatWakes,
 			fileRegistry,
 			fileScopeUsage,
@@ -451,12 +499,18 @@ export class Database {
 			codeAppPairings,
 			cloudEnvironments,
 			cloudEnvTokens,
+			cloudRemovals,
+			appSignIns,
+			appSignInRequests,
 			codeAudit,
 			codeRelayTickets,
 			codeRelayLedger,
 			codeRelayEvents,
 			codeSessionConnectors,
+			codeRunTokens,
 			codeReviewMarks,
+			codeMessageOrigins,
+			codeApprovals,
 			schedules,
 			scheduleRuns,
 			scheduleCounts,
@@ -471,6 +525,9 @@ export class Database {
 			parkedCalls,
 			nestedAgentCalls,
 			subAgentRuns,
+			subAgentTranscripts,
+			messageSendClaims,
+			waitingMessages,
 			settings,
 			users,
 			sessions,
@@ -506,6 +563,7 @@ export class Database {
 			projectDocuments,
 			toolRuns,
 			agentSessionChats,
+			agentSessionRemovals,
 			chatWakes,
 			fileRegistry,
 			fileScopeUsage,
@@ -525,12 +583,17 @@ export class Database {
 			codeAppPairings,
 			cloudEnvironments,
 			cloudEnvTokens,
+			appSignIns,
+			appSignInRequests,
 			codeAudit,
 			codeRelayTickets,
 			codeRelayLedger,
 			codeRelayEvents,
 			codeSessionConnectors,
+			codeRunTokens,
 			codeReviewMarks,
+			codeMessageOrigins,
+			codeApprovals,
 			agentReviewLog,
 			agentReviewUserSettings,
 			schedules,
@@ -546,6 +609,9 @@ export class Database {
 			parkedCalls,
 			nestedAgentCalls,
 			subAgentRuns,
+			subAgentTranscripts,
+			messageSendClaims,
+			waitingMessages,
 			settings,
 			users,
 			sessions,
@@ -626,6 +692,20 @@ export class Database {
 				{ partialFilterExpression: { archivedAt: { $type: "date" } } }
 			)
 			.catch((e) => logger.error(e, "Error creating index for conversations by archivedAt"));
+		// The event stream of `/api/v3` reads the ids, titles, projects and archived dates of all of
+		// a user's conversations: this covers it, so no document, messages and all, is fetched. It
+		// replaces the one without `projectId`, dropped only once this one is built.
+		conversations
+			.createIndex(
+				{ userId: 1, sessionId: 1, archivedAt: 1, title: 1, projectId: 1, _id: 1 },
+				{ partialFilterExpression: { userId: { $exists: true } } }
+			)
+			.then(() =>
+				conversations
+					.dropIndex("userId_1_sessionId_1_archivedAt_1_title_1__id_1")
+					.catch(() => undefined)
+			)
+			.catch((e) => logger.error(e, "Error creating the covering index for conversation lists"));
 		// Message-content search on /chats (`$text`). Built once at startup, in
 		// the background (MongoDB 4.2+ builds without blocking reads and writes):
 		// minutes on a large install, and until it finishes the search answers
@@ -678,6 +758,10 @@ export class Database {
 		mcpTokens
 			.createIndex({ connectorId: 1, userId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for mcpTokens"));
+		// Everything one user holds, which the event feed reads at each look.
+		mcpTokens
+			.createIndex({ userId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for mcpTokens by userId"));
 		mcpOauthPending
 			.createIndex({ state: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for mcpOauthPending by state"));
@@ -696,9 +780,9 @@ export class Database {
 		localConnectorOauth
 			.createIndex({ state: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for localConnectorOauth by state"));
-		localConnectorOauth
-			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
-			.catch((e) => logger.error(e, "Error creating TTL index for localConnectorOauth"));
+		// Kept a day past `expiresAt`, which alone says whether the flow may still finish: until
+		// then a late callback can tell whose page it belongs on.
+		void retimeTtlIndex(localConnectorOauth, { expiresAt: 1 }, 24 * 60 * 60);
 		projects
 			.createIndex({ userId: 1, updatedAt: -1 })
 			.catch((e) => logger.error(e, "Error creating index for projects by userId"));
@@ -767,13 +851,27 @@ export class Database {
 		toolRuns
 			.createIndex({ userId: 1, tool: 1, _id: -1 })
 			.catch((e) => logger.error(e, "Error creating index for toolRuns by user"));
-		// One row per (user, machine, session); expires 30 days after the last prompt.
+		// One row per (user, machine, session). A row with an owning chat lives as long as it; one
+		// without expires (`expiresAt`, 30 days after the last prompt).
+		//
+		// Awaited: the old TTL on `updatedAt` would take owned rows too, so it goes first. Codes 26
+		// and 27: a new database, and an index already gone.
+		await agentSessionChats.dropIndex("updatedAt_1").catch((e) => {
+			const code = (e as { code?: number }).code;
+			if (code !== 26 && code !== 27) throw e;
+		});
 		agentSessionChats
 			.createIndex({ userId: 1, deviceId: 1, sessionId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for agentSessionChats"));
 		agentSessionChats
-			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 			.catch((e) => logger.error(e, "Error creating TTL index for agentSessionChats"));
+		agentSessionRemovals
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for agentSessionRemovals"));
+		agentSessionRemovals
+			.createIndex({ deviceId: 1, nextTryAt: 1 })
+			.catch((e) => logger.error(e, "Error creating index for agentSessionRemovals by due"));
 		// At most one queued pick-up per chat (a second session ending joins it); the runner's sweep
 		// and the hourly cap read the rest.
 		chatWakes
@@ -1004,6 +1102,41 @@ export class Database {
 			)
 			.catch((e) => logger.error(e, "Error creating index for turnStates by sessionId"));
 
+		// One claim per reply a client sends: the unique key is what makes a repeat safe.
+		messageSendClaims
+			.createIndex({ conversationId: 1, replyId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating unique index for messageSendClaims"));
+		messageSendClaims
+			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for messageSendClaims"));
+
+		// Messages waiting for a reply to end (ADR 0172). The client's id makes a repeat safe, and the
+		// one `leader` row per chat makes sure only one batch is being sent.
+		waitingMessages
+			.createIndex({ conversationId: 1, id: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating unique index for waitingMessages"));
+		waitingMessages
+			.createIndex(
+				{ conversationId: 1 },
+				{ unique: true, partialFilterExpression: { leader: true } }
+			)
+			.catch((e) => logger.error(e, "Error creating leader index for waitingMessages"));
+		waitingMessages
+			.createIndex({ state: 1, leaseUntil: 1 })
+			.catch((e) => logger.error(e, "Error creating index for waitingMessages by state"));
+		waitingMessages
+			.createIndex({ userId: 1 }, { partialFilterExpression: { userId: { $exists: true } } })
+			.catch((e) => logger.error(e, "Error creating index for waitingMessages by userId"));
+		waitingMessages
+			.createIndex({ sessionId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for waitingMessages by sessionId"));
+		waitingMessages
+			.createIndex({ doneAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for waitingMessages"));
+		waitingMessages
+			.createIndex({ keptUntil: 1 }, { partialFilterExpression: { keptUntil: { $exists: true } } })
+			.catch((e) => logger.error(e, "Error creating index for waitingMessages by keptUntil"));
+
 		parkedCalls
 			.createIndex({ parkedCallId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for parkedCalls by parkedCallId"));
@@ -1032,6 +1165,11 @@ export class Database {
 			.createIndex({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for subAgentRuns by createdAt"));
 
+		// A sub-agent's transcript: one per call, kept as long as the conversation.
+		subAgentTranscripts
+			.createIndex({ conversationId: 1, uuid: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for subAgentTranscripts"));
+
 		mcpElicitations
 			.createIndex({ elicitationId: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for mcpElicitations by elicitationId"));
@@ -1040,6 +1178,17 @@ export class Database {
 		mcpElicitations
 			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for mcpElicitations by expiresAt"));
+
+		// What is waiting in one user's conversations (`GET /api/v3/approvals` and its feed).
+		mcpElicitations
+			.createIndex({ conversationId: 1, status: 1 })
+			.catch((e) => logger.error(e, "Error creating index for mcpElicitations by conversationId"));
+
+		// Answers nothing has queued, newest first (`backfillApprovalResumes`): looked for across all
+		// conversations on every approval sweep.
+		mcpElicitations
+			.createIndex({ status: 1, resolvedAt: -1 })
+			.catch((e) => logger.error(e, "Error creating index for mcpElicitations by resolvedAt"));
 
 		// The Needs-you inbox's browse asks (ADR 0116): one user's pending rows, sparse because
 		// only the browse approver stores a `userId`.
@@ -1124,6 +1273,11 @@ export class Database {
 		users
 			.createIndex({ emailNormalized: 1 }, { sparse: true })
 			.catch((e) => logger.error(e, "Error creating index for users by emailNormalized"));
+		// The ids a user carried before (ADR 0161): looked up when an owner key matches no current one,
+		// and to see that no other account claims it.
+		users
+			.createIndex({ personKeyFormer: 1 }, { sparse: true })
+			.catch((e) => logger.error(e, "Error creating index for users by personKeyFormer"));
 		messageEvents
 			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 1 })
 			.catch((e) => logger.error(e, "Error creating index for messageEvents by expiresAt"));
@@ -1335,15 +1489,44 @@ export class Database {
 		codeSessionConnectors
 			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 365 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeSessionConnectors"));
+		codeRunTokens
+			.createIndex({ tokenHash: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeRunTokens by hash"));
+		codeRunTokens
+			.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeRunTokens"));
+		codeRunTokens
+			.createIndex({ userId: 1, deviceId: 1, rootSessionId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for codeRunTokens by session"));
 		codeReviewMarks
 			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, turn: 1, path: 1 }, { unique: true })
 			.catch((e) => logger.error(e, "Error creating index for codeReviewMarks"));
 		codeReviewMarks
 			.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 365 * 24 * 60 * 60 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeReviewMarks"));
+		// One row per prompt sent; the reviewer reads a session's rows, and they expire after 90 days.
+		codeMessageOrigins
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, clientMessageId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeMessageOrigins"));
+		codeMessageOrigins
+			.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeMessageOrigins"));
+		codeApprovals
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, requestId: 1 }, { unique: true })
+			.catch((e) => logger.error(e, "Error creating index for codeApprovals"));
+		codeApprovals
+			.createIndex({ userId: 1, deviceId: 1, rootId: 1 })
+			.catch((e) => logger.error(e, "Error creating root index for codeApprovals"));
+		codeApprovals
+			.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codeApprovals"));
 		codeAudit
 			.createIndex({ userId: 1, at: -1 })
 			.catch((e) => logger.error(e, "Error creating index for codeAudit by userId"));
+		// The newest step the user put one session on (`code/relay/policy.ts`).
+		codeAudit
+			.createIndex({ userId: 1, deviceId: 1, sessionId: 1, at: -1 })
+			.catch((e) => logger.error(e, "Error creating index for codeAudit by session"));
 
 		// Relayed coordination (ADR 0121). One ticket per galopin card; the TTL is the expiry
 		// (the code also checks `expiresAt`: Mongo's TTL monitor runs once a minute).
@@ -1425,6 +1608,24 @@ export class Database {
 
 		// Several cloud environments per user, each in its own slot (unique per user, so the per-user
 		// limit holds under a race); the one-time code and the credential are found by hash.
+		// App sign-ins (ADR 0169). Unique and sparse: the lookups are by hash.
+		for (const key of ["accessHash", "familyHash"]) {
+			appSignIns
+				.createIndex({ [key]: 1 }, { unique: true, sparse: true })
+				.catch((e) => logger.error(e, `Error creating index for appSignIns by ${key}`));
+		}
+		appSignIns
+			.createIndex({ userId: 1, lastUsedAt: -1 })
+			.catch((e) => logger.error(e, "Error creating index for appSignIns by userId"));
+		appSignIns
+			.createIndex({ deleteAt: 1 }, { expireAfterSeconds: 0 })
+			.catch((e) => logger.error(e, "Error creating TTL index for appSignIns"));
+		appSignInRequests
+			.createIndex({ userId: 1 })
+			.catch((e) => logger.error(e, "Error creating index for appSignInRequests by userId"));
+		appSignInRequests
+			.createIndex({ deleteAt: 1 }, { expireAfterSeconds: 0 })
+			.catch((e) => logger.error(e, "Error creating TTL index for appSignInRequests"));
 		cloudEnvironments
 			.createIndex({ userId: 1, createdAt: 1 })
 			.catch((e) => logger.error(e, "Error creating index for cloudEnvironments by userId"));
@@ -1462,6 +1663,13 @@ export const ready = (async () => {
 		collections = {} as unknown as ReturnType<typeof Database.prototype.getCollections>;
 	}
 })();
+
+// A spec file may end before the connection is up, and then has its server stopped under it:
+// the test set-up waits for every start listed here first.
+if (import.meta.env.MODE === "test") {
+	const starting = globalThis as { cereaDatabaseStarts?: Promise<void>[] };
+	(starting.cereaDatabaseStarts ??= []).push(ready);
+}
 
 export async function getCollectionsEarly(): Promise<
 	ReturnType<typeof Database.prototype.getCollections>

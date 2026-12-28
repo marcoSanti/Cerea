@@ -82,6 +82,11 @@ func (ps *protoSchema) resolved(t *testing.T, id string) *jsonschema.Resolved {
 	return rs
 }
 
+// callShapes: the machine calls whose args and result have a named shape.
+var callShapes = map[string]struct{ args, result string }{
+	"tools.token": {"ToolsTokenArgs", "ToolsTokenResult"},
+}
+
 // frameShapes: the schema shape of each frame type, and the directions it travels.
 var frameShapes = map[string]struct {
 	def        string
@@ -99,6 +104,12 @@ var frameShapes = map[string]struct {
 	"call":       {"CallFrame", []string{"M→C"}},
 	"callres":    {"CallResFrame", []string{"C→M"}},
 	"mcp":        {"McpFrame", []string{"M→C", "C→M"}},
+	// The browser extension's own frames (§10.9): not galopin's (see extensionOnlyFixtures).
+	"connect":   {"ConnectFrame", []string{"M→C"}},
+	"connected": {"ConnectedFrame", []string{"C→M"}},
+	"browser":   {"BrowserFrame", []string{"M→C", "C→M"}},
+	"ping":      {"PingFrame", []string{"M→C"}},
+	"pong":      {"PongFrame", []string{"C→M"}},
 }
 
 func decodeAny(t *testing.T, raw []byte) any {
@@ -139,6 +150,15 @@ func TestProtocolFixturesValidateAgainstTheSchema(t *testing.T) {
 			t.Errorf("%s: a %q frame travels %v, the fixture says %q", f.File, h.Type, shape.directions, f.Meta.Direction)
 		}
 		check(t, f, shape.def, f.Frame)
+		// A call frame carries its op, a callres only in the fixture's _meta.
+		if shape, ok := callShapes[f.Meta.Op]; ok && (h.Type == "call" || h.Type == "callres") {
+			switch {
+			case h.Type == "call":
+				check(t, f, shape.args, protofix.Field(f.Frame, "args"))
+			case h.OK != nil && *h.OK:
+				check(t, f, shape.result, protofix.Field(f.Frame, "result"))
+			}
+		}
 		switch {
 		case h.Type == "req":
 			check(t, f, "op."+h.Op+".req", protofix.Field(f.Frame, "args"))
@@ -341,6 +361,7 @@ func registeredShapes() []goShape {
 		shapeOf[link.BackendInfo]("link.BackendInfo", "Backend"),
 		shapeOf[link.PolicyInfo]("link.PolicyInfo", "Policy"),
 		shapeOf[link.MachineInfo]("link.MachineInfo", "Machine"),
+		shapeOf[runToken]("runToken", "ToolsTokenResult"),
 		shapeOf[workspaceView]("workspaceView", "Workspace"),
 		shapeOf[workspaces.Directory]("workspaces.Directory", "Directory"),
 		shapeOf[backend.Session]("backend.Session", "Session"),
@@ -487,6 +508,10 @@ var protoSchemaAllowed = func() map[string]string {
 				"SessionChangesResult.running required-go",
 				"SessionChangesResult.since required-go",
 			},
+		},
+		{
+			"the Cerea browser extension's capability (§10.9): galopin is not an extension.",
+			[]string{"Machine.capabilities.browserPipe ts-only"},
 		},
 	} {
 		for _, k := range g.keys {

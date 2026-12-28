@@ -18,6 +18,7 @@
  */
 
 import { LOOP_STOPPED_REASON } from "#lib/utils/generationState.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 import { THINK_CLOSE, THINK_OPEN } from "#lib/utils/thinkTags.ts";
 import {
 	MessageElicitationUpdateType,
@@ -203,6 +204,15 @@ function usageToUpdate(usage: Usage): AgentUsageUpdate {
 	};
 }
 
+/** The text of the first `<tag>` element. Not a lazy regex, which is quadratic on unclosed tags. */
+function inside(text: string, tag: string): string | undefined {
+	const open = text.indexOf(`<${tag}>`);
+	if (open < 0) return undefined;
+	const from = open + tag.length + 2;
+	const end = text.indexOf(`</${tag}>`, from);
+	return end < 0 ? undefined : text.slice(from, end);
+}
+
 /**
  * opencode's background-task envelope (1.18.32 task tool, behind
  * OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS): `<task id state>` with a
@@ -221,7 +231,8 @@ export interface BackgroundTaskXml {
 }
 
 export function parseBackgroundTaskXml(text: string | undefined): BackgroundTaskXml | null {
-	if (!text) return null;
+	// A command's output is its own: a `<task>` it printed is no task.
+	if (!text || text.startsWith(SHELL_RESULT_OPEN)) return null;
 	const open = text.match(/<task\s+id="([^"]+)"\s+state="([^"]+)">/);
 	if (!open) return null;
 	const state = open[2];
@@ -230,15 +241,61 @@ export function parseBackgroundTaskXml(text: string | undefined): BackgroundTask
 		open[0].length,
 		text.lastIndexOf("</task>") >= 0 ? text.lastIndexOf("</task>") : undefined
 	);
-	const summary = body.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim() || undefined;
-	const result =
-		body.match(/<task_result>([\s\S]*?)<\/task_result>/)?.[1] ??
-		body.match(/<task_error>([\s\S]*?)<\/task_error>/)?.[1];
+	const summary = inside(body, "summary")?.trim() || undefined;
+	const result = inside(body, "task_result") ?? inside(body, "task_error");
 	return {
 		id: open[1],
 		state,
 		...(summary ? { summary } : {}),
 		...(result !== undefined ? { text: result.trim() || undefined } : {}),
+	};
+}
+
+const SHELL_RESULT_OPEN = '<background-result kind="shell" ';
+const SHELL_RESULT_CLOSE = "\n</background-result>";
+const SHELL_RESULT_HEAD =
+	/^<background-result kind="shell" id="([^"\n]+)" state="(completed|error|cancelled)" command="/;
+/** Output shown behind "Show result": the end of it, which says how the command went. */
+const MAX_SHELL_OUTPUT = 4000;
+const MAX_SHELL_COMMAND = 500;
+
+export interface ShellResult {
+	id: string;
+	state: "completed" | "error" | "cancelled";
+	command: string;
+	text?: string;
+}
+
+/**
+ * The message opencode adds when a background command ends:
+ * `<background-result kind="shell" id state command>` and its output. Nothing in it is escaped, so
+ * the command ends at the first `">` that closes a line. A command that exits non-zero is still
+ * `completed`: opencode says so only in the last line. Null when the whole text is not that shape.
+ */
+export function parseShellResult(text: string | undefined): ShellResult | null {
+	// Not one regex over the whole text: that takes quadratic time on text that does not close.
+	if (!text?.startsWith(SHELL_RESULT_OPEN) || !text.endsWith(SHELL_RESULT_CLOSE)) return null;
+	const head = SHELL_RESULT_HEAD.exec(text);
+	if (!head) return null;
+	const [opening, id, reported] = head;
+	const end = text.indexOf('">\n', opening.length);
+	const close = text.length - SHELL_RESULT_CLOSE.length;
+	if (end < 0 || end + 3 > close) return null;
+	const command = text.slice(opening.length, end);
+	const body = text.slice(end + 3, close);
+	const output = body.trim();
+	// Untrimmed: opencode's own last line has no newline after it, a printed one does.
+	const exited = /(?:^|\n\n)(?:Command timed out[^\n]*\n)?Exit code: [^\n]+$/.test(body);
+	const state = reported === "completed" && exited ? "error" : (reported as ShellResult["state"]);
+	const cut = output.length > MAX_SHELL_OUTPUT;
+	return {
+		id,
+		state,
+		command:
+			command.length > MAX_SHELL_COMMAND ? `${safeSlice(command, 0, MAX_SHELL_COMMAND)}…` : command,
+		...(output
+			? { text: cut ? `…${safeSlice(output, output.length - MAX_SHELL_OUTPUT)}` : output }
+			: {}),
 	};
 }
 
@@ -262,6 +319,7 @@ function backgroundTaskUpdate(
 		text?: string;
 		followUp?: boolean;
 		automatic?: boolean;
+		command?: string;
 	}
 ): MessageBackgroundTaskUpdate {
 	return {
@@ -273,6 +331,7 @@ function backgroundTaskUpdate(
 		...(options?.text ? { text: options.text } : {}),
 		...(options?.followUp ? { followUp: true } : {}),
 		...(options?.automatic ? { automatic: true } : {}),
+		...(options?.command ? { command: options.command } : {}),
 	};
 }
 
@@ -309,6 +368,10 @@ export interface ThinkingState {
 	routed: Map<string, string>;
 	/** The part whose think block is open on the client, if any. */
 	openPart: string | null;
+	/** That part's message. */
+	openMessage?: string;
+	/** For the published messages: only the text's own order ends a block (`apart`). */
+	published?: boolean;
 	/** The last todo list this stream sent, per session (content, status,
 	 * priority): opencode re-publishes `todo.updated` with an unchanged list,
 	 * and a repeat must not make a new card. Per stream, never per server:
@@ -317,8 +380,15 @@ export interface ThinkingState {
 	todos?: Map<string, string>;
 }
 
-export function newThinkingState(): ThinkingState {
-	return { kinds: new Map(), held: new Map(), routed: new Map(), openPart: null, todos: new Map() };
+export function newThinkingState(published = false): ThinkingState {
+	return {
+		kinds: new Map(),
+		held: new Map(),
+		routed: new Map(),
+		openPart: null,
+		todos: new Map(),
+		published,
+	};
 }
 
 const streamToken = (token: string, partId?: string): AgentStreamUpdate => ({
@@ -373,6 +443,21 @@ const isSideChannel = (update: AgentStreamUpdate) =>
 	update.type === "queued";
 
 /**
+ * Whether a frame arrives apart from the text: at a time of its own, saying nothing of where the
+ * thinking ends. The panel's stream closes its block for these, a published part goes on, as it
+ * does in the message once loaded.
+ */
+const apart = (state: ThinkingState, update: AgentStreamUpdate) =>
+	isSideChannel(update) ||
+	update.type === MessageUpdateType.Elicitation ||
+	update.type === MessageUpdateType.Plan ||
+	update.type === MessageUpdateType.BackgroundTask ||
+	update.type === "user" ||
+	(update.type === MessageUpdateType.TurnState && update.state === "running") ||
+	(update.type === "messageBoundary" &&
+		(update.role === "user" || update.messageId === state.openMessage));
+
+/**
  * Whether a live `part` event replaces text the client already holds rather
  * than extending it. galopin turns a growing text part into deltas, so a
  * `part` event for a part already routed only arrives when its text is not an
@@ -409,27 +494,31 @@ function applyThinking(
 		const part = event.part;
 		const kind = part.type === "reasoning" ? "reasoning" : "text";
 		// The text contract (PROTOCOL.md §7): a part's first event carries its
-		// text so far and growth after that arrives as deltas, so a part already
-		// seen adds nothing here.
-		const known = state.kinds.has(part.id);
+		// text so far and growth after that arrives as deltas, so a part whose
+		// text the client has adds nothing here.
 		state.kinds.set(part.id, kind);
-		const out = routeText(state, part.id, kind, known ? "" : part.text);
+		const out = routeText(state, part.id, kind, state.routed.has(part.id) ? "" : part.text);
 		const waiting = state.held.get(part.id);
 		if (waiting !== undefined) {
 			state.held.delete(part.id);
 			out.push(...routeText(state, part.id, kind, waiting));
 		}
+		if (state.openPart === part.id) state.openMessage = part.messageId;
 		return out;
 	}
 	if (event.kind === "delta") {
 		if (event.field !== "text") return [];
 		const kind = state.kinds.get(event.partId);
-		if (kind) return routeText(state, event.partId, kind, event.delta);
+		if (kind) {
+			const out = routeText(state, event.partId, kind, event.delta);
+			if (state.openPart === event.partId) state.openMessage = event.messageId;
+			return out;
+		}
 		state.held.set(event.partId, (state.held.get(event.partId) ?? "") + event.delta);
 		return [];
 	}
 	const out = frames();
-	if (out.every(isSideChannel)) return out;
+	if (out.every(state.published ? (update) => apart(state, update) : isSideChannel)) return out;
 	// The turn moved on (a tool, a boundary, a status): thinking is over, and
 	// what never found its part is the answer after all.
 	return [...closeThinking(state), ...releaseHeld(state), ...out];
@@ -456,6 +545,16 @@ function partToUpdates(
 			// half of a visible parent marker (parsed strictly, never shown
 			// as prose). Anything else synthetic stays dropped.
 			if (part.synthetic) {
+				const shell = parseShellResult(part.text);
+				if (shell) {
+					return [
+						backgroundTaskUpdate(shell.id, shell.state, {
+							command: shell.command,
+							text: shell.text,
+							automatic: true,
+						}),
+					];
+				}
 				const parsed = parseBackgroundTaskXml(part.text);
 				if (!parsed) return [];
 				return [
@@ -707,27 +806,34 @@ export function providerRefusalReason(
 	return `The model's provider refused the request: ${message}${hint}`;
 }
 
-/** One live `error` event's reason. A code that reads as an HTTP status marks
- * a provider refusal; anything else (a command that would not run, an ACP
- * failure) already says what happened and shows as it is. */
+/** A stored message's error as the failed turn shows it: framed as a provider refusal unless
+ * the machine says it is not one. */
+function messageErrorReason(message: { error?: string; errorVerbatim?: boolean }) {
+	return message.errorVerbatim ? message.error : providerRefusalReason(message.error);
+}
+
 /** galopin's `error` code for a loop it stopped (the loop class's limit is `stop`): the turn was cancelled on
  * purpose, so it is read as finished, with this reason for the view's plain line. */
 const LOOP_STOPPED_CODE = "loop_stopped";
+/** A turn cut short by the end of the agent process: the `idle` that follows must not end it as done. */
+const PROCESS_RESTARTED_CODE = "process_restarted";
 
+/** One live `error` event's reason. A code that reads as an HTTP status marks
+ * a provider refusal; anything else (a command that would not run, an ACP
+ * failure) already says what happened and shows as it is. */
 function errorEventReason(message: string | undefined, code?: string): string | undefined {
 	if (!message) return undefined;
 	if (isHttpStatus(code)) return providerRefusalReason(message, code);
 	return message;
 }
 
-/** The reason a provider-refusal `error` event leaves in the caller's tracked
- * `lastAssistantError`, so the `idle` that follows the error event ends the
- * turn on the same framed text the event itself emitted (undefined: nothing
- * to upgrade — other failures stay with whatever the transcript carries). */
+/** The reason an `error` event leaves in the caller's tracked `lastAssistantError`, so the `idle`
+ * that follows ends the turn on the text the event itself showed, not as done. A later assistant
+ * message without an error (a failure the turn went past), or the next `busy`, forgets it. */
 export function trackedErrorReason(event: { message: string; code?: string }): string | undefined {
 	if (event.code === LOOP_STOPPED_CODE) return LOOP_STOPPED_REASON;
-	if (!isHttpStatus(event.code) || !event.message) return undefined;
-	return providerRefusalReason(event.message, event.code);
+	if (event.code === PROCESS_RESTARTED_CODE) return event.message;
+	return errorEventReason(event.message, event.code);
 }
 
 /** `status` → turn state (spec §8): `busy`/`retry` are running, `idle` is
@@ -785,6 +891,10 @@ export function eventToUpdates(
 	sessionId?: string,
 	thinking: ThinkingState = newThinkingState()
 ): AgentStreamUpdate[] {
+	// Not part of the turn: it leaves an open thinking block open.
+	if (!child && event.kind === "background") {
+		return [{ type: "backgroundWork", running: event.running, persistent: event.persistent }];
+	}
 	if (child) {
 		switch (event.kind) {
 			case "permission.asked":
@@ -864,6 +974,8 @@ function liveFrames(
 			return []; // routed by part type in `applyThinking`, never here
 		case "part.removed":
 			return [];
+		case "background":
+			return []; // routed by `eventToUpdates`, never here
 		case "status":
 			return [statusToTurnState(event.status, lastAssistantError, event.detail, event.retry)];
 		case "permission.asked":
@@ -974,30 +1086,119 @@ function answeredQuestionFromPart(part: Part): AgentStreamUpdate[] {
 	];
 }
 
-/** The reasoning part a running turn is still writing: the last part of the
- * last message, when the session is busy. Its block is open on any client
- * that has seen it. */
-function trailingReasoning(transcript: Transcript): string | null {
+/** The reasoning part a snapshot leaves open: the last part of the last
+ * message, when the session is busy, so the deltas that follow continue its
+ * block. */
+function trailingReasoning(transcript: Transcript, published = false): string | null {
 	if (transcript.status !== "busy" && transcript.status !== "retry") return null;
-	const last = (transcript.messages ?? []).at(-1);
-	const part = (last?.parts ?? []).at(-1);
+	const messages = transcript.messages ?? [];
+	// Published, the block goes on over what live does not end it for: a user's message after it,
+	// and a part that has no text yet.
+	const last = published
+		? messages.findLast(({ message }) => message.role === "assistant")
+		: messages.at(-1);
+	const parts = last?.parts ?? [];
+	// Unless it had ended when that message came: then it is a new turn's prompt, not a steer.
+	if (published && last?.message.completedAt && last !== messages.at(-1)) return null;
+	const part = published ? parts.findLast((p) => !("text" in p) || p.text) : parts.at(-1);
 	return part?.type === "reasoning" && part.text ? part.id : null;
 }
 
-/** Seed live part routing from a transcript: each part's type, so a delta
- * for a part announced before it still routes, and the open block of a
- * reasoning part still being written (the caller leaves it open too). The
- * SSE bridge also calls it alone when a reconnect resumes from a cursor and
- * no snapshot is replayed. */
-export function seedThinking(transcript: Transcript, state: ThinkingState): void {
-	for (const { parts } of transcript.messages ?? []) {
+/** Seed live part routing from a transcript the client holds: each part's type,
+ * so a delta for a part announced before it still routes, its text, so a later
+ * replacement is seen as one, and the reasoning part whose block is open on the
+ * client, if any. */
+export function seedThinking(
+	transcript: Transcript,
+	state: ThinkingState,
+	openPart: string | null
+): void {
+	for (const { message, parts } of transcript.messages ?? []) {
 		for (const part of parts ?? []) {
 			if (part.role === "user") continue;
-			if (part.type === "reasoning") state.kinds.set(part.id, "reasoning");
-			else if (part.type === "text" && !part.synthetic) state.kinds.set(part.id, "text");
+			if (part.id === openPart) state.openMessage = message.id;
+			if (part.type !== "reasoning" && !(part.type === "text" && !part.synthetic)) continue;
+			state.kinds.set(part.id, part.type);
+			if (part.text) state.routed.set(part.id, part.text);
 		}
 	}
-	state.openPart = trailingReasoning(transcript);
+	state.openPart = openPart;
+}
+
+/**
+ * The session as a resuming client holds it, from the session as it is now and
+ * every event between the client's cursor and it; null unless replaying those on
+ * top is certain to show what a fresh load would (PROTOCOL.md §8). That is so
+ * only for answer text and thinking, after what the client has: anything else
+ * in the gap (a user's prompt, a tool or other part, a message announced again,
+ * text that replaces text) takes a reset. `last` is the newest message the
+ * client has and `open` the reasoning part whose block is open on it (empty:
+ * none), both URI-encoded as its cursor carries them; the latter comes back as
+ * `openPart`, and an unknown one takes a reset.
+ */
+export function transcriptAtCursor(
+	current: Transcript,
+	gap: NormalizedEvent[],
+	last: string,
+	open: string
+): { transcript: Transcript; openPart: string | null } | null {
+	const messages = current.messages ?? [];
+	const count = messages.findIndex((m) => encodeURIComponent(m.message.id) === last) + 1;
+	// Not on the newest page: more was missed than it holds, or it was removed.
+	if (last ? count === 0 : current.hasMore) return null;
+	const held = messages.slice(0, count);
+	const has = new Set(held.map((m) => m.message.id));
+	let openPart: string | null = null;
+	if (open) {
+		const part = held
+			.flatMap(({ parts }) => parts ?? [])
+			.find((p) => p.type === "reasoning" && encodeURIComponent(p.id) === open);
+		if (!part) return null;
+		openPart = part.id;
+	}
+	// Only the newest of them can still take more.
+	const closed = new Set(held.slice(0, -1).map((m) => m.message.id));
+	const arrived = new Set<string>();
+	const announced = new Set<string>();
+	const appended = new Map<string, string>();
+	for (const event of gap) {
+		if (event.kind === "message") {
+			if (event.message.role === "user" || has.has(event.message.id)) return null;
+			arrived.add(event.message.id);
+		} else if (event.kind === "part") {
+			const part = event.part;
+			if (part.role === "user" || closed.has(part.messageId)) return null;
+			if (part.type !== "reasoning" && !(part.type === "text" && !part.synthetic)) return null;
+			// Text in a part's event is its first, or replaces what was there.
+			if (part.text && (announced.has(part.id) || has.has(part.messageId))) return null;
+			announced.add(part.id);
+			arrived.add(part.messageId);
+		} else if (event.kind === "delta") {
+			if (event.role === "user" || closed.has(event.messageId)) return null;
+			arrived.add(event.messageId);
+			if (event.field === "text" && !announced.has(event.partId)) {
+				appended.set(event.partId, (appended.get(event.partId) ?? "") + event.delta);
+			}
+		} else if (event.kind === "todo" || event.kind === "part.removed") {
+			return null;
+		}
+	}
+	if (messages.slice(count).some((m) => !arrived.has(m.message.id))) return null;
+	// A delta for a part the client has: what it holds is the text without it.
+	let found = 0;
+	const atCursor = held.map(({ message, parts }) => ({
+		message,
+		parts: (parts ?? [])
+			.filter((part) => !announced.has(part.id))
+			.map((part) => {
+				const tail = appended.get(part.id);
+				if (tail === undefined || !("text" in part) || !part.text.endsWith(tail)) return part;
+				found++;
+				return { ...part, text: part.text.slice(0, part.text.length - tail.length) };
+			}),
+	}));
+	if (found !== appended.size) return null;
+	return { transcript: { ...current, messages: atCursor }, openPart };
 }
 
 /** A transcript's messages → the panel's message frames, in order — the one
@@ -1050,10 +1251,35 @@ export function transcriptMessagesToUpdates(
 		// reload). The provider's HTTP code is not stored with the message, so
 		// the credit hint stays live-only.
 		if (message.role === "assistant" && message.error && message.id !== skipFailedFor) {
-			updates.push(turnStateUpdate("failed", providerRefusalReason(message.error)));
+			updates.push(turnStateUpdate("failed", messageErrorReason(message)));
 		}
 	}
 	return updates;
+}
+
+/** A block of thinking closed and reopened with nothing between, made one. */
+export function joinedThinking(updates: AgentStreamUpdate[]): AgentStreamUpdate[] {
+	const out: AgentStreamUpdate[] = [];
+	/** Where the block that just closed is, while only side-channel frames follow. */
+	let closed: number | undefined;
+	for (const update of updates) {
+		const whole =
+			update.type === MessageUpdateType.Stream && update.partId === undefined
+				? update.token
+				: undefined;
+		const before = closed === undefined ? undefined : out[closed];
+		if (whole?.startsWith(THINK_OPEN) && before?.type === MessageUpdateType.Stream) {
+			const joined =
+				before.token.slice(0, -THINK_CLOSE.length) + "\n\n" + whole.slice(THINK_OPEN.length);
+			out[closed as number] = streamToken(joined);
+			if (!joined.endsWith(THINK_CLOSE)) closed = undefined;
+			continue;
+		}
+		if (whole?.startsWith(THINK_OPEN) && whole.endsWith(THINK_CLOSE)) closed = out.length;
+		else if (!isSideChannel(update)) closed = undefined;
+		out.push(update);
+	}
+	return out;
 }
 
 /** A whole snapshot (`session.sync`'s `Transcript`, or an offline read) →
@@ -1067,23 +1293,17 @@ export function snapshotToUpdates(
 	transcript: Transcript,
 	imageUrl?: ToolImageUrl,
 	sessionId?: string,
-	thinking?: ThinkingState
+	thinking?: ThinkingState,
+	/** Thinking parts that follow one another are one block, as they are live. */
+	joinThinking = false
 ): AgentStreamUpdate[] {
 	const updates: AgentStreamUpdate[] = [];
 	let lastAssistantError: string | undefined;
 	if (thinking) {
-		seedThinking(transcript, thinking);
 		// What the snapshot below sends is every part's whole text, so that is
 		// what the client holds for it.
 		thinking.routed.clear();
-		for (const { parts } of transcript.messages ?? []) {
-			for (const part of parts ?? []) {
-				if (part.role === "user") continue;
-				if (part.type === "reasoning" || (part.type === "text" && !part.synthetic)) {
-					if (part.text) thinking.routed.set(part.id, part.text);
-				}
-			}
-		}
+		seedThinking(transcript, thinking, trailingReasoning(transcript, thinking.published));
 	}
 	const openPart = thinking?.openPart ?? null;
 	// The task plan goes where it last changed: right after the message that
@@ -1111,14 +1331,19 @@ export function snapshotToUpdates(
 	for (const { message } of transcript.messages ?? []) {
 		if (message.role === "assistant") {
 			lastAssistantId = message.id;
-			lastAssistantError = providerRefusalReason(message.error);
+			lastAssistantError = messageErrorReason(message);
 		}
 	}
 	// The last assistant's ending is the snapshot's final frame below (it
 	// follows the live status); every earlier failed turn closes in place.
-	updates.push(
-		...transcriptMessagesToUpdates(transcript, imageUrl, openPart, planAfter, lastAssistantId)
+	const history = transcriptMessagesToUpdates(
+		transcript,
+		imageUrl,
+		openPart,
+		planAfter,
+		lastAssistantId
 	);
+	updates.push(...(joinThinking ? joinedThinking(history) : history));
 	// The follow-ups the machine holds for the running turn, always, empty included: every
 	// snapshot (a first connect, a reconnect, a reload) replaces what a client shows, so a
 	// stale waiting entry never survives it. Part of the snapshot, so before historyDone.
@@ -1151,8 +1376,11 @@ export function snapshotToUpdates(
  * same shape the fold's own tracking carries. */
 export function lastAssistantErrorOf(transcript: Transcript): string | undefined {
 	let lastAssistantError: string | undefined;
+	const running = transcript.status === "busy" || transcript.status === "retry";
 	for (const { message } of transcript.messages ?? []) {
-		if (message.role === "assistant") lastAssistantError = providerRefusalReason(message.error);
+		if (message.role === "assistant") lastAssistantError = messageErrorReason(message);
+		// A prompt under a running turn: the failure above it was an earlier turn's.
+		else if (running) lastAssistantError = undefined;
 	}
 	return lastAssistantError;
 }
@@ -1220,7 +1448,7 @@ export function foldEnvelopeEvents(
 		const child = childOf?.(sessionId);
 		if (!child && event.kind === "message") {
 			if (event.message.role === "assistant") {
-				lastAssistantError = providerRefusalReason(event.message.error);
+				lastAssistantError = messageErrorReason(event.message);
 			} else if (event.message.clientMessageId) {
 				userMessageIds.set(event.message.id, event.message.clientMessageId);
 			}
@@ -1228,11 +1456,15 @@ export function foldEnvelopeEvents(
 				commandMarkers.set(event.message.id, event.message.command);
 			}
 		}
-		// A provider refusal says so with an HTTP status (PROTOCOL.md §7):
-		// remembering its framed reason here is what keeps the hint on the
-		// failed turn through the `idle` that follows the error event.
+		// A new turn forgets the last one's failure.
+		if (!child && event.kind === "status" && event.status === "busy") {
+			lastAssistantError = undefined;
+		}
+		// A failed turn's reason stays through the `idle` that follows the error event. When the
+		// message already recorded it, its own framing is kept.
 		if (!child && event.kind === "error") {
-			lastAssistantError = trackedErrorReason(event) ?? lastAssistantError;
+			const reason = trackedErrorReason(event);
+			if (reason && !lastAssistantError?.includes(reason)) lastAssistantError = reason;
 		}
 		updates.push(
 			...eventToUpdates(

@@ -19,3 +19,12 @@ export function getMcpServerFaviconUrl(serverUrl: string, size: number = 64): st
 		return `https://www.google.com/s2/favicons?sz=${size}&domain_url=${encodeURIComponent(serverUrl)}`;
 	}
 }
+
+/** The host of a server's address, for a line that has no room for the address. */
+export function hostOf(serverUrl: string): string {
+	try {
+		return new URL(serverUrl).host;
+	} catch {
+		return serverUrl;
+	}
+}

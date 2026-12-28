@@ -45,6 +45,7 @@ const GENERATED = join(SRC, "lib", "paraglide");
  * A directory entry covers everything below it.
  */
 export const CONVERTED = [
+	"src/routes/app-sign-in",
 	"src/lib/components/CodeBlock.svelte",
 	"src/lib/components/CopyToClipBoardBtn.svelte",
 	"src/lib/components/DeleteAllConversationsModal.svelte",
@@ -237,6 +238,7 @@ const SAME_AS_ENGLISH = new Set(
 		"Mistral Vibe",
 		"OK",
 		"Email",
+		"Password",
 		"Web",
 		"Console",
 		"Auto",
@@ -333,10 +335,12 @@ const SAME_AS_ENGLISH = new Set(
 		"embedding",
 		"Browser",
 		"Audio",
+		"WAV",
 		"Prompt: {prompt}",
 		"File, {type}",
 		"Link",
 		"Gateway",
+		"Desktop app",
 	].map((value) => value.toLowerCase())
 );
 
@@ -393,7 +397,8 @@ export async function usedKeys(files) {
 	const bracket = /\bm\[\s*"([^"]+)"\s*\]/g;
 	// `m.something(` — a key with no dots. The call parenthesis keeps it apart
 	// from a lambda parameter named `m`.
-	const dotted = /\bm\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+	// Not the flag of a regular expression (`/x/m.exec(text)`).
+	const dotted = /(?<!\/)\bm\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
 	// `m` is a common name for a lambda parameter, so only a file that imported
 	// the catalogue is searched at all.
 	const importsMessages = /from\s+["'][^"']*paraglide\/messages(\.js)?["']/;

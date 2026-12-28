@@ -24,10 +24,12 @@ import {
 	copyAgentFile,
 	listAgentArtifacts,
 	pruneAgentArtifact,
+	saveAgentEdit,
 	type AgentArtifact,
 	type NotKeptReason,
 } from "#lib/utils/agentArtifactsApi.ts";
 import { callIdsOf, copyClassOf, isPageKind } from "#lib/utils/agentCopy.ts";
+import { AgentEditRefused } from "#lib/utils/agentEdit.ts";
 import {
 	artifactKindOfPresented,
 	PRESENTED_TEXT_MAX,
@@ -80,6 +82,8 @@ export class PresentedFilesStore {
 	/** What Cerea kept of the shown files, by path (ADR 0150 item 3), and the computer's name. */
 	copies = $state<Record<string, AgentArtifact | undefined>>({});
 	machine = $state("");
+	/** The list of copies was read, or could not be: a file with none has none. */
+	copiesRead = $state(false);
 	/** A copy's text (and a page's preview) once read back from Cerea, by `copyKey`. */
 	texts = $state<Record<string, PresentedCopyText | undefined>>({});
 	/** A shown file the session could not keep, by path: the copy was past a cap. */
@@ -130,6 +134,7 @@ export class PresentedFilesStore {
 			},
 			() => undefined
 		);
+		void this.#copiesLoaded.then(() => (this.copiesRead = true));
 		return this.#copiesLoaded;
 	}
 
@@ -190,23 +195,33 @@ export class PresentedFilesStore {
 		const version = artifact?.versions.find((v) => v.sha256 === sha256);
 		if (!artifact || !version) return;
 		const key = copyKey(artifact.id, sha256);
-		if (this.texts[key]) return;
+		// A read that failed is tried again when the file is opened again.
+		if (this.texts[key] && !this.texts[key].failed) return;
 		const pending = this.#reading.get(key);
 		if (pending) return pending;
 		const run = (async () => {
 			try {
 				const buffer = await fetchWithinCap(
-					agentVersionUrl(artifact.id, sha256),
+					agentVersionUrl(artifact.id, version.id),
 					PRESENTED_TEXT_MAX
 				);
-				const text = new TextDecoder("utf-8").decode(buffer);
+				// A text that is not valid UTF-8 is read lossily for the preview, and marked so that it is
+				// never edited and written back (the server refuses it too).
+				let lossy = false;
+				let text: string;
+				try {
+					text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+				} catch {
+					lossy = true;
+					text = new TextDecoder("utf-8").decode(buffer);
+				}
 				const isPage = p.kind === "html" || (p.kind === "slides" && isHtmlDeck(text));
 				if (!isPage) {
-					this.texts[key] = { text };
+					this.texts[key] = { text, ...(lossy ? { lossy } : {}) };
 					return;
 				}
-				this.texts[key] = { text };
-				const kept = new Map((version.files ?? []).map((f) => [f.relPath, f.size]));
+				this.texts[key] = { text, ...(lossy ? { lossy } : {}) };
+				const kept = new Map(version.files.map((f) => [f.path, f.size]));
 				const abort = new AbortController();
 				const timer = setTimeout(() => abort.abort(), PAGE_BUNDLE_MS);
 				try {
@@ -219,7 +234,7 @@ export class PresentedFilesStore {
 							if (size > remaining) throw new PageFileTooLarge();
 							return new Uint8Array(
 								await fetchWithinCap(
-									agentVersionUrl(artifact.id, sha256, path),
+									agentVersionUrl(artifact.id, version.id, path),
 									remaining,
 									abort.signal
 								)
@@ -243,22 +258,63 @@ export class PresentedFilesStore {
 		return run;
 	}
 
+	/**
+	 * The user's edit of a kept file, written back to the computer as a `user` version (ADR 0150
+	 * item 4). It edits the newest copy, so the write is guarded by that copy's revision: a file
+	 * changed on the computer since is a conflict and stays as it is. On success the list of copies
+	 * is the server's, the new version's text is what was saved, and the computer's current file is
+	 * that text at the new revision (so the panel offers no second "current file" after the copies).
+	 * Throws `AgentEditRefused` when the write did not land; the caller keeps the user's changes.
+	 *
+	 * `baseVersionId` is the copy the editing session started from, kept by the caller for every save
+	 * of the session (the one each save answers is the next one's): never the newest copy at the
+	 * time of the save, which would let an edit of an old text overwrite a copy that arrived since.
+	 * Resolves with the version the next save of the session is based on.
+	 */
+	async saveEdit(
+		path: string,
+		content: string,
+		session: string,
+		baseVersionId: string
+	): Promise<string> {
+		const artifact = this.copies[path];
+		if (!artifact) throw new AgentEditRefused("unsupported");
+		const answer = await saveAgentEdit(artifact.id, { baseVersionId, content, session });
+		if (!answer.saved) {
+			if ("unchanged" in answer) return baseVersionId;
+			throw new AgentEditRefused(answer.reason);
+		}
+		this.copies[path] = answer.artifact;
+		const made = answer.artifact.versions.at(-1);
+		if (!made) return baseVersionId;
+		this.texts[copyKey(answer.artifact.id, made.sha256)] = { text: content };
+		if (made.revision) {
+			this.live[path] = { state: "ok", revision: made.revision, text: content };
+			this.#raw.set(path, { revision: made.revision, text: content });
+		}
+		return made.id;
+	}
+
 	/** "Delete older versions": keep the latest, drop the rest, then read the session's copies again. */
 	async deleteOlder(path: string): Promise<{ deleted: number; keptShared: number }> {
 		const artifact = this.copies[path];
 		if (!artifact) return { deleted: 0, keptShared: 0 };
-		const { deleted, keptShared, kept } = await pruneAgentArtifact(artifact.id);
+		const { deleted, keptShared, keptVersionIds } = await pruneAgentArtifact(artifact.id);
 		// Keep exactly what the server kept.
-		const left = artifact.versions.filter((v) => kept.includes(v.sha256));
+		const left = artifact.versions.filter((v) => keptVersionIds.includes(v.id));
 		this.copies[path] = left.length ? { ...artifact, versions: left } : undefined;
-		return { deleted, keptShared: keptShared ?? 0 };
+		return { deleted, keptShared };
 	}
 
 	/** Look up what a transcript names: one stat per distinct path, text for the most recent. */
 	async sync(shown: PresentedFile[]): Promise<void> {
 		void this.loadCopies();
 		const latest = new Map<string, PresentedFile>();
-		for (const p of shown) latest.set(p.path, p);
+		for (const p of shown) {
+			// A file shown again counts as recent.
+			latest.delete(p.path);
+			latest.set(p.path, p);
+		}
 		const paths = [...latest.values()];
 		const ahead = new Set(
 			paths
@@ -269,7 +325,12 @@ export class PresentedFilesStore {
 		await Promise.all(
 			paths.map((p) =>
 				this.#lookup(p, {
-					text: ahead.has(p.path),
+					// A file already read stays read when it is shown again with other content.
+					// One that could not be read is tried again, or the panel would say it is loading.
+					text:
+						ahead.has(p.path) ||
+						this.live[p.path]?.text !== undefined ||
+						this.live[p.path]?.state === "error",
 					// A page that was opened stays bundled when the file changes under it.
 					bundle: this.live[p.path]?.previewHtml !== undefined,
 					force: false,
@@ -529,7 +590,7 @@ export class PresentedFilesStore {
 		const copy = this.copies[path];
 		const latest = copy?.versions.at(-1);
 		const res = await fetch(
-			copy && latest ? agentVersionUrl(copy.id, latest.sha256) : this.#downloadUrl(path)
+			copy && latest ? agentVersionUrl(copy.id, latest.id) : this.#downloadUrl(path)
 		);
 		if (!res.ok) throw new CodeApiError(await res.text(), res.status);
 		return new Uint8Array(await res.arrayBuffer());

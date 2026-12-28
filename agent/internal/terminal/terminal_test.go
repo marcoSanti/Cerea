@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -113,6 +114,7 @@ type fakePty struct {
 	stop      chan struct{}
 	closeOnce sync.Once
 	writes    bytes.Buffer
+	readErr   error  // what a closed data channel reads as, EOF if unset
 	pending   []byte // a chunk larger than the caller's buffer leaves a remainder here, like a real PTY's kernel buffer would
 }
 
@@ -129,7 +131,7 @@ func (f *fakePty) Read(p []byte) (int, error) {
 	select {
 	case chunk, ok := <-f.data:
 		if !ok {
-			return 0, io.EOF
+			return 0, cmp.Or(f.readErr, io.EOF)
 		}
 		n := copy(p, chunk)
 		if n < len(chunk) {
@@ -193,6 +195,7 @@ func newFakeTerminal(onOutput OutputFunc) (*Terminal, *fakePty) {
 	t := newTerminal("fake", "ws1", ".", "/bin/sh", 80, 24, fp, &fakeResizer{}, proc, onOutput, nil)
 	t.starveTimeout = 100 * time.Millisecond
 	t.pollInterval = 5 * time.Millisecond
+	t.start()
 	return t, fp
 }
 
@@ -404,4 +407,139 @@ func TestFlowControlWaitIsEventDriven(t *testing.T) {
 		defer mu.Unlock()
 		return received > before
 	}, 3*time.Second)
+}
+
+// A viewer whose position the ring has dropped by more than the window must
+// get output again as it acknowledges what it was sent, a part or all of it,
+// and never more than a window beyond that.
+func TestViewerOvertakenByRingResumesAfterAck(t *testing.T) {
+	var mu sync.Mutex
+	var sent, end uint64 // bytes received, and the offset after the last one
+	term, fp := newFakeTerminal(func(_, _ string, offset uint64, payload []byte) {
+		mu.Lock()
+		sent += uint64(len(payload))
+		end = offset + uint64(len(payload))
+		mu.Unlock()
+	})
+	defer func() { _ = fp.Close() }()
+
+	produced := 0
+	overrun := func() {
+		chunk := bytes.Repeat([]byte("s"), 8192)
+		for i := 0; i < 400; i++ { // 3.2 MiB, past the ring and the window
+			fp.produce(chunk)
+		}
+		produced += 400 * len(chunk)
+		waitFor(t, func() bool {
+			_, total := term.ring.Bounds()
+			return total == int64(produced)
+		}, 5*time.Second)
+	}
+	// ack acknowledges up to upTo and checks how much has been received by then.
+	ack := func(upTo, want uint64) {
+		t.Helper()
+		if err := term.Ack("v1", upTo); err != nil {
+			t.Fatalf("Ack: %v", err)
+		}
+		waitFor(t, func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return sent >= want
+		}, 2*time.Second)
+		mu.Lock()
+		defer mu.Unlock()
+		if sent != want {
+			t.Fatalf("after Ack(%d): received %d bytes, want %d", upTo, sent, want)
+		}
+	}
+	lastEnd := func() uint64 {
+		mu.Lock()
+		defer mu.Unlock()
+		return end
+	}
+
+	term.Attach("v1", int64Ptr(0))
+	const part = 64 << 10
+	overrun()
+	ack(0, CreditWindow)
+	ack(part, CreditWindow+part)
+	start, _ := term.ring.Bounds()
+	if got := lastEnd(); got != uint64(start)+part {
+		t.Fatalf("output ends at %d, want %d bytes from the ring's start %d", got, part, start)
+	}
+	overrun() // overtaken again, with output unacknowledged on both sides of the first gap
+	ack(CreditWindow, 2*CreditWindow)
+	ack(lastEnd(), 3*CreditWindow)
+}
+
+// One viewer's frames leave in offset order whoever flushes, and neither
+// Detach, Attach nor Close waits for a send that is under way.
+func TestOneViewersFramesLeaveInOrder(t *testing.T) {
+	var mu sync.Mutex
+	var offsets []uint64
+	sending, release := make(chan struct{}), make(chan struct{})
+	term, fp := newFakeTerminal(func(_, _ string, offset uint64, _ []byte) {
+		if offset == 0 {
+			close(sending)
+			<-release
+		}
+		mu.Lock()
+		offsets = append(offsets, offset)
+		mu.Unlock()
+	})
+	defer func() { _ = fp.Close() }()
+
+	term.Attach("v1", int64Ptr(0))
+	go term.ingest([]byte("one"))
+	<-sending
+	second := make(chan struct{})
+	go func() {
+		term.ingest([]byte("two"))
+		close(second)
+	}()
+	select {
+	case <-second:
+		t.Error("the second frame was sent while the first was still on its way")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-second
+	waitFor(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(offsets) == 2
+	}, 2*time.Second)
+	mu.Lock()
+	defer mu.Unlock()
+	if offsets[0] != 0 || offsets[1] != 3 {
+		t.Fatalf("frames left in the order %v, want [0 3]", offsets)
+	}
+}
+
+func TestNothingElseWaitsForASend(t *testing.T) {
+	sending, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	term, fp := newFakeTerminal(func(_, _ string, _ uint64, _ []byte) {
+		once.Do(func() { close(sending) })
+		<-release
+	})
+	defer func() { _ = fp.Close() }()
+
+	term.Attach("v1", int64Ptr(0))
+	go term.ingest([]byte("one"))
+	<-sending
+	done := make(chan struct{})
+	go func() {
+		term.Attach("v1", int64Ptr(0))
+		term.ViewerCount()
+		_ = term.Detach("v1")
+		term.Close(true)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Error("a call waited for the send")
+	}
+	close(release)
 }

@@ -13,9 +13,21 @@ const actions = createRawSnippet(() => ({
 	render: () => `<button type="button">Reload</button>`,
 }));
 
-function mount(props: Record<string, unknown> = {}) {
+/** On a phone the pane slides in: a click on a button that still moves can miss it. */
+async function settled() {
+	const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+	// The slide starts a moment after the render.
+	await frame();
+	await frame();
+	await Promise.all(document.getAnimations().map((animation) => animation.finished));
+	await frame();
+}
+
+async function mount(props: Record<string, unknown> = {}) {
 	sidePane.open = true;
-	return render(SidePane, { label: "Tasks", children, ...props });
+	const screen = await render(SidePane, { label: "Tasks", children, ...props });
+	await settled();
+	return screen;
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -191,6 +203,7 @@ describe("SidePane on a phone", () => {
 		sidePane.openArtifact("report", null);
 		expect(sidePane.depth).toBe(1);
 		const screen = await render(SidePane, { label: "Tasks", children, title: "Report" });
+		await settled();
 		await screen.getByRole("button", { name: "Back" }).click();
 		expect(sidePane.view).toBe("library");
 		expect(sidePane.open).toBe(true);
@@ -279,7 +292,8 @@ describe("SidePane on a phone", () => {
 		useStillOurEntry(restored);
 		await mount({ title: "Files" });
 		await vi.waitFor(() => expect(pushes).toEqual([1]));
-		// The Office phone pane closes with the turn's reply: a load that drops the state closes it.
+		sidePane.view = "files";
+		// The file list is not held through reloads: a load that drops the state closes it.
 		paneHistory.observe(0);
 		expect(sidePane.open).toBe(false);
 		expect(restored).toEqual([]);
@@ -295,6 +309,36 @@ describe("SidePane on a phone", () => {
 		});
 		expect(sidePane.open).toBe(true);
 		expect(restored).toEqual([1]);
+	});
+
+	it("keeps a view that follows work through a reload nobody asked it about", async () => {
+		const restored: number[] = [];
+		useStillOurEntry(restored);
+		await mount({ title: "Files" });
+		await vi.waitFor(() => expect(pushes).toEqual([1]));
+		for (const view of ["subAgent", "backgroundTask", "library"] as const) {
+			sidePane.view = view;
+			paneHistory.observe(0);
+			expect(sidePane.open).toBe(true);
+		}
+		expect(restored).toEqual([1, 1, 1]);
+	});
+
+	it("keeps a file preview and an artifact through a reload, and still takes a real Back", async () => {
+		const restored: number[] = [];
+		useStillOurEntry(restored);
+		sidePane.openPreview({ kind: "pdf", title: "a.pdf", content: "data:application/pdf;base64," });
+		await mount();
+		for (const view of ["preview", "artifact"] as const) {
+			sidePane.view = view;
+			paneHistory.observe(0);
+			expect(sidePane.open).toBe(true);
+		}
+		expect(restored).toEqual([1, 1]);
+		// The user's own Back: the browser is on an entry that is not the pane's.
+		paneHistory.useAdapter({ push: () => {}, go: () => {}, entryStep: () => 0 });
+		paneHistory.observe(0);
+		expect(sidePane.open).toBe(false);
 	});
 
 	it("asks again when the unsaved-edits guard refuses the phone's Back, and keeps its entry", async () => {

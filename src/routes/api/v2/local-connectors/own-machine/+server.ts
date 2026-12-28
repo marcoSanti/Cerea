@@ -17,11 +17,13 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
+import { ringComputers } from "#lib/server/bus/channels.ts";
 import { requireLocalConnectors } from "#lib/server/localConnectors.ts";
 import { notifyDevicePaired } from "#lib/server/code/machines.ts";
 import { sessionAuthFresh } from "#lib/server/code/stepUp.ts";
 import { mintAppPairing, validMachineId } from "#lib/server/code/appPairing.ts";
 import { machineMode } from "#lib/types/machineProtocol.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const { userId } = requireLocalConnectors(locals);
@@ -33,8 +35,12 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	const fresh = async () => !!locals.sessionId && (await sessionAuthFresh(locals.sessionId));
 
-	const existing = await collections.codeDevices.findOne({ userId, machineId });
-	if (existing?.status === "revoked") {
+	// A row under either key (ADR 0161): the one under the person key wins, a removed one counts.
+	const rows = await collections.codeDevices
+		.find({ userId: await ownerFilterValue(userId), machineId })
+		.toArray();
+	const existing = rows.find((row) => typeof row.userId === "string") ?? rows[0];
+	if (rows.some((row) => row.status === "revoked")) {
 		error(409, "This computer was removed. Remove it from the server's list to pair it again.");
 	}
 	if (existing) {
@@ -52,7 +58,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				{ _id: existing._id, status: "pending", "machine.mode": "connectors" },
 				{ $set: { status: "paired", pairedAt: now, pairedVia: "approve", updatedAt: now } }
 			);
-			if (promoted.modifiedCount === 1) notifyDevicePaired(existing._id.toString(), "connectors");
+			if (promoted.modifiedCount === 1) {
+				notifyDevicePaired(existing._id.toString(), "connectors");
+				ringComputers(userId);
+			}
 		} else if (
 			existing.status === "paired" &&
 			existing.pairedVia === "hello" &&

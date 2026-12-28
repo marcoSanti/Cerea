@@ -21,7 +21,7 @@ test("the language picker persists a choice over the header, and can hand contro
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto(`${E2E_APP_BASE}/settings/application`);
+	await page.goto(`${E2E_APP_BASE}/settings/language`);
 	const picker = page.locator("#language-select");
 	await expect(picker).toHaveValue("auto");
 	await expect(picker.locator("option[value=auto]")).toHaveText("Usa la lingua del mio browser");

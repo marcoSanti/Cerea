@@ -3,8 +3,10 @@
  * checkboxes, Archive and Delete act on the ticked ones, and the rows leave.
  */
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import superjson from "superjson";
+import { chatListBody } from "../__tests__/chatList.ts";
 
+import { get } from "svelte/store";
+import { projectsRevision } from "#lib/stores/projectsRevision.ts";
 import ChatsList from "./ChatsList.svelte";
 import { renderWithApp } from "../__tests__/renderWithApp";
 
@@ -37,12 +39,14 @@ describe("ChatsList selection", () => {
 			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 				const url = String(input);
 				const method = init?.method ?? "GET";
-				if (url.includes("/api/v2/projects")) return Response.json({ data: [] });
-				if (/\/api\/v2\/conversations\/[^/]+$/.test(url)) {
+				if (url.includes("/api/v3/projects")) return Response.json({ items: [], nextCursor: null });
+				if (/\/api\/v3\/conversations\/[^/]+$/.test(url)) {
 					seen.push({ method, url, body: init?.body as string | undefined });
-					return new Response(superjson.stringify({ success: true }));
+					return method === "DELETE"
+						? new Response(null, { status: 204 })
+						: Response.json({ leftProject: false });
 				}
-				return new Response(superjson.stringify({ conversations: ROWS, hasMore: false }));
+				return Response.json(chatListBody(ROWS));
 			})
 		);
 	});
@@ -87,11 +91,14 @@ describe("ChatsList selection", () => {
 		const confirm = [...document.body.querySelectorAll("button")]
 			.filter((b) => b.textContent?.trim() === "Delete")
 			.at(-1) as HTMLButtonElement;
+		const revision = get(projectsRevision);
 		confirm.click();
 		await vi.waitFor(() => expect(seen).toHaveLength(2));
 		expect(seen.every((call) => call.method === "DELETE")).toBe(true);
 		await vi.waitFor(() => expect(text()).not.toContain("Chat 1"));
 		expect(text()).toContain("Chat 3");
+		// Projects are read again once, not once per chat.
+		expect(get(projectsRevision)).toBe(revision + 1);
 	});
 
 	it("does nothing when selection is cancelled", async () => {

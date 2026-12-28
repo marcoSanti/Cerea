@@ -1,6 +1,6 @@
 /**
- * The administration tab row: eight tabs, in this order, on one line, and the
- * console link as a small button at the end of the title row.
+ * The list Administration is navigated by, and the console link as a small button at the end of
+ * its title row.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -19,47 +19,54 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
-const tabs = () =>
-	[...document.querySelectorAll('nav[aria-label] a[href^="/admin/"]')].map((a) => ({
-		label: a.textContent?.trim(),
-		href: a.getAttribute("href"),
-	}));
+const rows = () =>
+	[...document.querySelectorAll('nav[aria-label] a[href^="/admin/"]')].map((a) =>
+		a.getAttribute("href")?.slice("/admin/".length)
+	);
 
-describe("Administration tabs", () => {
-	it("are eight, in order, each at its own address", async () => {
+describe("Administration's list", () => {
+	it("has a row per screen, in order, each at its own address", async () => {
 		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: {} },
 		});
 		await expect.element(page.getByRole("link", { name: "Web" })).toBeVisible();
-		expect(tabs()).toEqual([
-			{ label: "Knowledge", href: "/admin/knowledge" },
-			{ label: "Web", href: "/admin/web" },
-			{ label: "Connectors", href: "/admin/connectors" },
-			{ label: "Skills", href: "/admin/skills" },
-			{ label: "Assistant", href: "/admin/assistant" },
-			{ label: "Agents", href: "/admin/agents" },
-			{ label: "Storage", href: "/admin/storage" },
-			{ label: "Services", href: "/admin/services" },
+		expect(rows()).toEqual([
+			"assistant/instructions",
+			"assistant/sub-agents",
+			"assistant/chat-tool-approval",
+			"assistant/code-mode",
+			"assistant/compaction",
+			"assistant/browser",
+			"assistant/starters",
+			"assistant/titles",
+			"assistant/hidden-models",
+			"assistant/voice",
+			"assistant/images",
+			"assistant/slides",
+			"knowledge",
+			"web",
+			"connectors",
+			"skills",
+			"agents",
+			"storage",
+			"shared-links",
+			"services",
 		]);
+		await expect
+			.element(page.getByRole("link", { name: "Web" }))
+			.toHaveAttribute("aria-current", "page");
 	});
 
-	it("drop Knowledge, and only it, when the pipeline is off", async () => {
+	it("drops Knowledge, and only it, when the pipeline is off", async () => {
 		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: { knowledgeEnabled: false } },
 		});
 		await expect.element(page.getByRole("link", { name: "Web" })).toBeVisible();
-		expect(tabs().map((t) => t.label)).toEqual([
-			"Web",
-			"Connectors",
-			"Skills",
-			"Assistant",
-			"Agents",
-			"Storage",
-			"Services",
-		]);
+		expect(rows()).toHaveLength(19);
+		expect(rows()).not.toContain("knowledge");
 	});
 
-	it("offer the console as a button named by the full sentence, only when enabled", async () => {
+	it("offers the console as a button named by the full sentence, only when enabled", async () => {
 		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: { consoleEnabled: true } },
 		});

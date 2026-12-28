@@ -40,8 +40,8 @@ const project = {
 	knowledgeBaseIds: [] as string[],
 	indexPastChats: false,
 	retrievalLimit: 6,
-	owned: true,
-	shares: [] as { kind: "user" | "group"; principal: string }[],
+	role: "owner",
+	shared: false,
 	conversationCount: 2,
 	othersCount: 0,
 	updatedAt: new Date().toISOString(),
@@ -110,36 +110,44 @@ function stubFetch(listed: unknown, existingChats: unknown, createStatus = 200, 
 		vi.fn(async (url: string | URL, init?: RequestInit) => {
 			const href = String(url);
 			const method = init?.method ?? "GET";
-			if (href.endsWith("/api/v2/projects") && method === "GET") {
-				return new Response(JSON.stringify({ data: [project] }), { status: 200 });
+			if (href.includes("/api/v3/projects?") && method === "GET") {
+				return new Response(JSON.stringify({ items: [project], nextCursor: null }), {
+					status: 200,
+				});
 			}
-			if (href.endsWith("/conversation") && method === "POST") {
+			if (href.endsWith("/api/v3/conversations") && method === "POST") {
 				posts.push({
 					url: href.replace(/^https?:\/\/[^/]+/, ""),
 					body: JSON.parse(String(init?.body)) as Record<string, unknown>,
 				});
-				return new Response(
-					JSON.stringify(
-						createStatus === 200
-							? { conversationId: "conv-42" }
-							: { message: "You have reached the maximum number of conversations." }
-					),
+				return Response.json(
+					createStatus === 200
+						? { id: "conv-42" }
+						: {
+								code: "limit_reached",
+								detail: "You have reached the maximum number of conversations.",
+							},
 					{ status: createStatus }
 				);
 			}
-			if (href.includes("/projects/") && href.endsWith("/conversations") && method === "GET") {
-				return new Response(JSON.stringify({ data: existingChats, othersCount }), { status: 200 });
+			if (href.includes("/projects/") && href.includes("/conversations?") && method === "GET") {
+				return new Response(
+					JSON.stringify({ items: existingChats ?? [], nextCursor: null, othersCount }),
+					{ status: 200 }
+				);
 			}
-			if (href.match(/\/api\/v2\/conversations\/(conv-1|conv-42)$/) && method !== "GET") {
+			if (href.match(/\/api\/v3\/conversations\/(conv-1|conv-42)$/) && method !== "GET") {
 				posts.push({
 					url: href.replace(/^https?:\/\/[^/]+/, ""),
 					body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {},
 				});
 				if (method === "DELETE" && deleteStatus !== 200) {
-					return new Response(JSON.stringify({ message: "Conversation not found" }), {
-						status: deleteStatus,
-					});
+					return Response.json(
+						{ code: "not_found", detail: "Conversation not found." },
+						{ status: deleteStatus }
+					);
 				}
+				if (method === "DELETE") return new Response(null, { status: 204 });
 				return new Response(JSON.stringify({ success: true }), { status: 200 });
 			}
 			throw new Error(`unexpected fetch: ${method} ${href}`);
@@ -188,7 +196,7 @@ describe("ProjectsBranch: dropping a sidebar chat on a project", () => {
 
 		await vi.waitFor(() =>
 			expect(posts).toEqual([
-				{ url: "/api/v2/conversations/conv-42", body: { projectId: project.id } },
+				{ url: "/api/v3/conversations/conv-42", body: { projectId: project.id } },
 			])
 		);
 		await vi.waitFor(() => expect(container.textContent).toContain("First chat"));
@@ -225,16 +233,24 @@ describe("ProjectsBranch: a folder never shows what is older than the last chang
 			"fetch",
 			vi.fn(async (url: string | URL) => {
 				const href = String(url);
-				if (href.endsWith("/api/v2/projects")) {
-					return new Response(JSON.stringify({ data: [project] }), { status: 200 });
+				if (href.includes("/api/v3/projects?")) {
+					return new Response(JSON.stringify({ items: [project], nextCursor: null }), {
+						status: 200,
+					});
 				}
-				if (href.endsWith("/conversations")) {
+				if (href.includes("/conversations?")) {
 					chatReads += 1;
 					if (chatReads === 1) {
 						await new Promise<void>((resolve) => releases.push(resolve));
-						return new Response(JSON.stringify({ data: [existingChat] }), { status: 200 });
+						return new Response(
+							JSON.stringify({ items: [existingChat], nextCursor: null, othersCount: 0 }),
+							{ status: 200 }
+						);
 					}
-					return new Response(JSON.stringify({ data: [moved] }), { status: 200 });
+					return new Response(
+						JSON.stringify({ items: [moved], nextCursor: null, othersCount: 0 }),
+						{ status: 200 }
+					);
 				}
 				throw new Error(`unexpected fetch: ${href}`);
 			})
@@ -258,13 +274,18 @@ describe("ProjectsBranch: a folder never shows what is older than the last chang
 			"fetch",
 			vi.fn(async (url: string | URL) => {
 				const href = String(url);
-				if (href.endsWith("/api/v2/projects")) {
-					return new Response(JSON.stringify({ data: [project] }), { status: 200 });
+				if (href.includes("/api/v3/projects?")) {
+					return new Response(JSON.stringify({ items: [project], nextCursor: null }), {
+						status: 200,
+					});
 				}
-				if (href.endsWith("/conversations")) {
+				if (href.includes("/conversations?")) {
 					return failing
 						? new Response("{}", { status: 502 })
-						: new Response(JSON.stringify({ data: [existingChat] }), { status: 200 });
+						: new Response(
+								JSON.stringify({ items: [existingChat], nextCursor: null, othersCount: 0 }),
+								{ status: 200 }
+							);
 				}
 				throw new Error(`unexpected fetch: ${href}`);
 			})
@@ -295,7 +316,7 @@ describe("ProjectsBranch: starting a chat from the row", () => {
 		await vi.waitFor(() => expect(appNavigation().goto).toHaveBeenCalled());
 
 		expect(posts).toEqual([
-			{ url: "/conversation", body: { model: "model-b", projectId: project.id } },
+			{ url: "/api/v3/conversations", body: { model: "model-b", projectId: project.id } },
 		]);
 		expect(appNavigation().goto).toHaveBeenCalledWith("/conversation/conv-42");
 		// No project page was opened: the point of the row's own +.
@@ -345,13 +366,13 @@ describe("ProjectsBranch: starting a chat from the row", () => {
 		await vi.waitFor(() => expect(appNavigation().goto).toHaveBeenCalled());
 
 		expect(posts).toEqual([
-			{ url: "/conversation", body: { model: "model-a", projectId: project.id } },
+			{ url: "/api/v3/conversations", body: { model: "model-a", projectId: project.id } },
 		]);
 		expect(appNavigation().goto).not.toHaveBeenCalledWith(expect.stringContaining("/projects/"));
 	});
 
 	it("a failed create says why and does not navigate", async () => {
-		stubFetch(undefined, undefined, 429);
+		stubFetch(undefined, undefined, 409);
 		const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
 		const { container } = await renderBranch("model-a");
 		await openBranch(container);
@@ -428,7 +449,7 @@ describe("ProjectsBranch: starting a chat from the row", () => {
 		await vi.waitFor(() =>
 			expect(posts).toEqual([
 				{
-					url: "/api/v2/conversations/conv-1",
+					url: "/api/v3/conversations/conv-1",
 					body: { title: "Renamed chat" },
 				},
 			])
@@ -464,7 +485,7 @@ describe("ProjectsBranch: starting a chat from the row", () => {
 		confirm.click();
 
 		await vi.waitFor(() =>
-			expect(posts).toEqual([{ url: "/api/v2/conversations/conv-1", body: {} }])
+			expect(posts).toEqual([{ url: "/api/v3/conversations/conv-1", body: {} }])
 		);
 		// gone from the folder; the count follows
 		await vi.waitFor(() => expect(container.textContent).not.toContain("First chat"));
@@ -512,15 +533,6 @@ describe("ProjectsBranch: a refused chat delete", () => {
 });
 
 describe("ProjectsBranch: managing a project is a page, not an overlay", () => {
-	it("the header + goes to /projects/new", async () => {
-		stubFetch(undefined, undefined);
-		const { container } = await renderBranch("model-a");
-		await openBranch(container);
-
-		find(container, 'button[title="New project"]').click();
-		await vi.waitFor(() => expect(appNavigation().goto).toHaveBeenCalledWith("/projects/new"));
-	});
-
 	it("the row's menu has one entry, Settings, which goes to the project's page, beside Delete", async () => {
 		stubFetch(undefined, undefined);
 		const { container } = await renderBranch("model-a");
@@ -603,7 +615,7 @@ describe("ProjectsBranch: the header opens the list, the chevron opens the branc
 		expect(appNavigation().goto).not.toHaveBeenCalled();
 	});
 
-	it("keeps the branch and an open folder open across a remount (the Agents view and back)", async () => {
+	it("keeps the branch and an open folder open across a remount (the drawer closed and reopened)", async () => {
 		stubFetch(undefined, [existingChat]);
 		const first = await renderBranch("model-a");
 		await openBranch(first.container);
@@ -639,11 +651,77 @@ describe("ProjectsBranch: the header opens the list, the chevron opens the branc
 		);
 	});
 
-	it("the + still goes to a new project", async () => {
+	it("has no + on the header: a new project is made on the list's page", async () => {
 		stubFetch(undefined, undefined);
 		const { container } = await renderBranch("model-a");
+		await openBranch(container);
 
-		find(container, 'button[title="New project"]').click();
-		await vi.waitFor(() => expect(appNavigation().goto).toHaveBeenCalledWith("/projects/new"));
+		expect(container.querySelector('button[title="New project"]')).toBeNull();
+		expect(container.querySelector('a[href="/projects"]')).not.toBeNull();
+	});
+});
+
+describe("ProjectsBranch: deleting the project of the chat on screen", () => {
+	/** Delete the project from its row, with "keep chats" as asked, on the page of `open`. */
+	async function deleteProject(open: string, keepChats = false) {
+		stubFetch(undefined, [existingChat]);
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) =>
+			init?.method === "DELETE" && String(url).includes("/api/v3/projects/")
+				? new Response("{}", { status: 200 })
+				: answer(url, init)
+		);
+		const host = document.createElement("div");
+		host.id = "app";
+		document.body.appendChild(host);
+		const { context } = settingsContext("model-a");
+		await renderWithApp(
+			ProjectsBranch,
+			{},
+			{
+				page: {
+					route: { id: "/conversation/[id]" },
+					params: { id: open },
+					data: { models: [{ id: "model-a" }] },
+				},
+				baseElement: host,
+				context,
+			}
+		);
+		convsStore.init([
+			{ id: "conv-1", title: "First chat", updatedAt: new Date(), projectId: project.id },
+			{ id: "loose", title: "Loose chat", updatedAt: new Date() },
+		]);
+		appNavigation().goto.mockClear();
+		await openBranch(host);
+		(await vi.waitFor(() => find(host, 'button[aria-haspopup="menu"]'))).click();
+		const item = await vi.waitFor(() => {
+			const el = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) =>
+				b.textContent?.includes("Delete")
+			);
+			if (!el) throw new Error("no delete item yet");
+			return el;
+		});
+		item.click();
+		const dialog = await vi.waitFor(() => find(document, '[role="dialog"]'));
+		if (keepChats) find(dialog, 'input[type="checkbox"]').click();
+		[...dialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Delete")?.click();
+		await vi.waitFor(() => expect(convsStore.list.find((c) => c.id === "loose")).toBeDefined());
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+	}
+
+	it("leaves the chat, which went with its project", async () => {
+		await deleteProject("conv-1");
+		expect(appNavigation().goto).toHaveBeenCalledWith("/", { refreshAll: true });
+	});
+
+	it("stays when the chats are kept", async () => {
+		await deleteProject("conv-1", true);
+		expect(appNavigation().goto).not.toHaveBeenCalled();
+	});
+
+	it("stays on a chat of no project", async () => {
+		await deleteProject("loose");
+		expect(appNavigation().goto).not.toHaveBeenCalled();
 	});
 });

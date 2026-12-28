@@ -7,6 +7,7 @@ package decide
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"galopin/internal/permrules"
@@ -65,6 +66,9 @@ type Request struct {
 	// Workdir is the directory the agent's bash call asked to run in (opencode's
 	// tool input workdir), when it named one. "" means the session's own.
 	Workdir string
+	// Removes marks an edit ask that deletes or moves a file, when the agent
+	// says which it is: an "always" given on an edit does not cover it.
+	Removes bool
 	// Args is the text of a tool call's arguments (a connector or MCP tool, a
 	// web fetch), for the secret-value guard to search. Never shown or logged.
 	Args string
@@ -178,6 +182,14 @@ func Classify(p Policy, r Request) (cat Category, sensitive bool) {
 	return MCP, false
 }
 
+// NamedKeys are the permission names Classify reads as something other than an
+// MCP tool.
+var NamedKeys = []string{
+	"read", "glob", "grep", "list", "lsp", "skill", "edit", "bash", "webfetch", "websearch", "codesearch",
+	"external_directory", "task", "todowrite", "todoread", "question", "plan_enter", "plan_exit", "doom_loop",
+	"session_list", "session_read", "session_send", "session_spawn", "session_cleanup", "schedule",
+}
+
 // Known reports whether key is a permission name the function classifies on
 // purpose, as opposed to the cautious default every other name gets (MCP: an
 // effectful tool). The live canary fails when opencode adds a name that is not
@@ -188,12 +200,11 @@ func Known(key string) bool {
 	// get the cautious default, and its `opencode_*` utility tools (session
 	// rename/move, worktrees, MCP resource and model lists) likewise ask like any
 	// effectful tool, because session_move and worktree_* can leave the workspace.
-	// opencode 2.4's `automation_*` tools (list, create, delete, pause, resume) manage
-	// opencode's own scheduled automations: a created automation later runs an agent
-	// prompt with no one watching, so create/delete/pause/resume must never be silently
-	// allowed. All five take the cautious default (MCP, class Tools, a card on Ask)
-	// rather than Read: even `automation_list` returns the saved prompts, and a wrong
-	// "read" for the others would be the dangerous direction.
+	// opencode 2's `automation_*` tools (list, create, delete, pause, resume) manage
+	// opencode's own scheduled automations. They do not ask by themselves, and an
+	// automation runs later with no one there, so galopin turns the feature off
+	// (`automations: false`). Were one offered anyway, the permission plugin asks
+	// for it, and it takes the cautious default (MCP, class Tools) rather than Read.
 	if key == "execute" || key == "browser" || strings.HasPrefix(key, "opencode_") || strings.HasPrefix(key, "automation_") {
 		return true
 	}
@@ -220,16 +231,18 @@ func isSensitive(path string) bool {
 // is taken from the session's directory, and `~/` from the home directory, so
 // neither slips past as "not absolute".
 func (p Policy) withinPattern(workspace, pat string) bool {
-	abs := pat
-	if strings.HasPrefix(pat, "~") {
-		abs = p.Protected.abs(pat, workspace)
-	} else if !filepath.IsAbs(pat) {
-		if workspace == "" {
-			return true // nothing to resolve against
-		}
-		abs = filepath.Join(workspace, pat)
+	if workspace == "" && !strings.HasPrefix(pat, "~") && !filepath.IsAbs(pat) {
+		return true // nothing to resolve against
 	}
-	return p.within(workspace, abs)
+	return p.within(workspace, p.patternPath(workspace, pat))
+}
+
+// patternPath is a read or edit pattern as an absolute path, its `..` left in.
+func (p Policy) patternPath(workspace, pat string) string {
+	if strings.HasPrefix(pat, "~") {
+		return p.Protected.rawAbs(pat, workspace)
+	}
+	return joinRaw(workspace, pat)
 }
 
 // within reports whether path is inside the workspace or a safe directory. It is
@@ -248,15 +261,15 @@ func (p Policy) within(workspace, path string) bool {
 	return false
 }
 
-// underReal is under on the paths as written and, when they can be resolved, on
-// their symlink-resolved forms.
+// underReal is under both on the paths as written and on where they really lead.
+// A path that cannot be resolved is not inside.
 func underReal(dir, path string) bool {
 	if !under(dir, path) {
 		return false
 	}
 	rp, ok := resolve(strings.TrimSuffix(path, "/*"))
 	if !ok {
-		return true
+		return false
 	}
 	rd, ok := resolve(dir)
 	if !ok {
@@ -272,32 +285,69 @@ func under(dir, path string) bool {
 }
 
 func (p Policy) planPath(workspace, pat string) bool {
-	if permrules.Match(pat, ".opencode/plans/*.md") {
-		return true
-	}
-	if workspace != "" && filepath.IsAbs(pat) && permrules.Match(pat, filepath.Join(workspace, ".opencode", "plans", "*.md")) {
-		return true
-	}
-	for _, d := range p.PlanDirs {
-		if filepath.IsAbs(pat) && under(d, pat) {
+	if workspace == "" {
+		if permrules.Match(pat, ".opencode/plans/*.md") && !strings.Contains(pat, "..") {
+			return true
+		}
+	} else if strings.HasSuffix(pat, ".md") {
+		// under the workspace's own plans folder, even if that is a link
+		ws, ok := resolve(workspace)
+		to, toOK := resolve(p.patternPath(workspace, pat))
+		if ok && toOK && under(filepath.Join(ws, ".opencode", "plans"), to) {
 			return true
 		}
 	}
-	return false
+	return underAny(p.PlanDirs, pat)
 }
 
 // coveredBy reports whether one of an exception's patterns matches s.
 func coveredBy(patterns []string, s string) bool {
-	for _, ep := range patterns {
-		if ep == "*" || permrules.Match(s, ep) {
-			return true
-		}
+	return slices.ContainsFunc(patterns, func(ep string) bool { return permrules.MatchException(s, ep) })
+}
+
+// elsewhere reports a command asked to run outside the session's own folder
+// (the folder however it is written).
+func (p Policy) elsewhere(r Request) bool {
+	if r.Workdir == "" {
+		return false
+	}
+	dir := p.Protected.workdirOf(r)
+	at, ok := resolve(dir)
+	// also as text: an engine may tidy the name before it goes there
+	tidy, tidyOK := resolve(filepath.Clean(dir))
+	ws, wsOK := resolve(r.Workspace)
+	return !ok || !tidyOK || !wsOK || r.Workspace == "" || at != ws || tidy != ws
+}
+
+// Unexceptable reports a request no "always" of its own ever answers: a command
+// in another folder, or an edit that reaches outside the workspace or deletes or
+// moves a file.
+func (p Policy) Unexceptable(r Request) bool {
+	switch r.Key {
+	case "bash":
+		return p.elsewhere(r)
+	case "edit":
+		cat, _ := Classify(p, r)
+		return cat == Outside || r.Removes
 	}
 	return false
 }
 
-func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
+// Covers reports whether the exception answers this request.
+func (p Policy) Covers(e permrules.Exception, r Request) bool {
+	return p.excepted([]permrules.Exception{e}, r)
+}
+
+func (p Policy) excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
+	if p.Unexceptable(r) {
+		return false
+	}
 	overAsk := len(overAskOnly) > 0 && overAskOnly[0]
+	// the full command line, which an "always" stores and matches as it is
+	line := ""
+	if r.Key == "bash" {
+		line = strings.TrimSpace(r.Command)
+	}
 	pats := r.Patterns
 	if len(pats) == 0 {
 		pats = []string{"*"}
@@ -312,12 +362,18 @@ func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
 		if !sameKey || (overAsk && !e.OverAsk) {
 			continue
 		}
+		// An "always" on reading a file of the workspace is not one for where a link now leads.
+		if e.Permission == "read" && r.Key == "read" && p.leadsOut(r) {
+			continue
+		}
 		covered := true
+		whole := line != "" && slices.Contains(e.Patterns, line)
 		// A bash exception names the commands that run: every text of the ask
 		// (the full command line and each pattern) must be a plain line (no
 		// redirect to a file, substitution, background job, env assignment that
-		// runs code), and every simple command of the full line must itself be
-		// covered, so nothing rides along a pattern the pattern does not show
+		// runs code). A line stored whole, exactly as asked, covers it and the
+		// patterns taken from it; otherwise every simple command of the line must
+		// itself be covered, so nothing rides along that the patterns do not show
 		// (audit H1).
 		if r.Key == "bash" {
 			for _, text := range r.commandTexts() {
@@ -326,7 +382,7 @@ func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
 					covered = false
 					break
 				}
-				if text == r.Command {
+				if text == r.Command && !whole {
 					for _, call := range calls {
 						if !coveredBy(e.Patterns, call) {
 							covered = false
@@ -339,23 +395,20 @@ func excepted(exs []permrules.Exception, r Request, overAskOnly ...bool) bool {
 			if !covered {
 				break
 			}
-			ok := false
-			for _, ep := range e.Patterns {
-				if ep == "*" || permrules.Match(pat, ep) {
-					ok = true
-					break
-				}
-			}
-			if !ok {
-				covered = false
-				break
-			}
+			covered = whole && strings.Contains(r.Command, pat) || coveredBy(e.Patterns, pat)
 		}
 		if covered {
 			return true
 		}
 	}
 	return false
+}
+
+// leadsOut reports a path written inside the workspace that is really outside it.
+func (p Policy) leadsOut(r Request) bool {
+	return slices.ContainsFunc(r.Patterns, func(pat string) bool {
+		return under(r.Workspace, p.patternPath(r.Workspace, pat)) && !p.withinPattern(r.Workspace, pat)
+	})
 }
 
 // priority orders the classes a request can belong to when more than one
@@ -477,9 +530,10 @@ func Decide(p Policy, s State, r Request) Result {
 	res.Category, res.Class = cat, class
 	switch {
 	case res.Verdict != Reject && leak != nil:
-		// The value of a local secret in an outbound command always comes to the
-		// user: not Auto's map, not Allow, not a limit, not an exception. Plan,
-		// a deny and the floor already refused above.
+		// A secret found leaving (its value, or a file that holds secrets) is
+		// always a card on Ask and Auto, whatever Auto's map or an exception
+		// says; who answers it on Auto is the client's choice. Allow returned
+		// above; Plan, a deny and the floor already refused.
 		res.Verdict, res.Step, res.Leak = Card, "secret-value", leak
 	case res.Verdict == Once && loop:
 		res.Verdict, res.Step = Card, "loop"
@@ -529,10 +583,10 @@ func modeAnswer(p Policy, s State, r Request, cat Category, sensitive bool, clas
 	// An "always allow": a credential ask only stands when a human gave it
 	// over the ask (OverAsk); a repeating agent never.
 	if !loop {
-		if !askOnly && excepted(s.Exceptions, r) {
+		if !askOnly && p.excepted(s.Exceptions, r) {
 			return once("exception")
 		}
-		if askOnly && excepted(s.Exceptions, r, true) {
+		if askOnly && p.excepted(s.Exceptions, r, true) {
 			return once("exception-ask")
 		}
 	}
@@ -566,25 +620,15 @@ func allMatch(pats []string, f func(string) bool) bool {
 	return true
 }
 
-func (p Policy) safeDirGlob(pat string) bool {
-	for _, d := range p.SafeDirs {
-		if under(d, pat) {
-			return true
-		}
-	}
-	return false
+func (p Policy) safeDirGlob(pat string) bool { return underAny(p.SafeDirs, pat) }
+
+// underAny reports an absolute path that is, and really leads, inside one of dirs.
+func underAny(dirs []string, pat string) bool {
+	return filepath.IsAbs(pat) && slices.ContainsFunc(dirs, func(d string) bool { return underReal(d, pat) })
 }
 
 func (p Policy) safeOrPlan(pat string) bool {
-	if p.safeDirGlob(pat) {
-		return true
-	}
-	for _, d := range p.PlanDirs {
-		if under(d, pat) {
-			return true
-		}
-	}
-	return false
+	return p.safeDirGlob(pat) || underAny(p.PlanDirs, pat)
 }
 
 // DelegateHook reports whether caller and target are a spawner and the session
@@ -633,7 +677,9 @@ var askCallersAreFree = false
 // narrows the function: a remote session is never a delegate, so Plan refuses
 // even session_read; and nothing frees the call except listing: no blanket
 // exception, no Auto Agents row, no same-or-more-cautious target and not the
-// Allow word. A relayed call is a card on Ask, Allow and Auto alike.
+// Allow word. A relayed call is an Ask here on Ask, Allow and Auto alike:
+// Cerea answers that ask itself where the step the user chose and their agents
+// row allow it, and shows it as a card otherwise.
 func CoordinationFor(p Policy, s State, key string, delegate bool, target permrules.Action, relayed bool) (permrules.Action, string) {
 	if p.Deny[ClassAgents] {
 		return permrules.Deny, denyReason(ClassAgents)
@@ -660,7 +706,7 @@ func CoordinationFor(p Policy, s State, key string, delegate bool, target permru
 		answer = permrules.Allow
 	case key == "session_list":
 		answer = permrules.Allow
-	case excepted(s.Exceptions, Request{Key: key}):
+	case p.excepted(s.Exceptions, Request{Key: key}):
 		// An explicit allow for the tool (a blanket exception on the root)
 		// applies as for any other tool.
 		answer = permrules.Allow

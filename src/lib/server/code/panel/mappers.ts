@@ -13,6 +13,7 @@ import type {
 	CodeTurnState,
 	CodeWorkspace,
 } from "#lib/types/CodeAgent.ts";
+import { hasBackgroundWork } from "#lib/utils/sessionWork.ts";
 
 export function toWorkspace(workspace: Workspace): CodeWorkspace {
 	return {
@@ -26,7 +27,12 @@ export function toWorkspace(workspace: Workspace): CodeWorkspace {
 }
 
 export function toDirectory(dir: Directory): CodeDirectory {
-	return { path: dir.path, name: dir.name, isGitRepo: dir.isGitRepo };
+	return {
+		path: dir.path,
+		name: dir.name,
+		isGitRepo: dir.isGitRepo,
+		...(dir.leadsToRoot ? { leadsToRoot: true } : {}),
+	};
 }
 
 export function toSession(session: Session): CodeAgentSession {
@@ -62,13 +68,15 @@ export function toSession(session: Session): CodeAgentSession {
 		...(session.cancelled ? { cancelled: true } : {}),
 		...(session.rootId ? { rootId: session.rootId } : {}),
 		...(session.childSummary ? { childSummary: session.childSummary } : {}),
+		...(session.background ? { background: session.background } : {}),
 		...(session.spawnedBy ? { spawnedBy: session.spawnedBy } : {}),
 	};
 }
 
 export function toSubagent(session: Session): CodeSubagent {
-	const status: CodeSubagent["status"] =
-		session.status === "error"
+	const status: CodeSubagent["status"] = hasBackgroundWork(session)
+		? "running"
+		: session.status === "error"
 			? "failed"
 			: session.status === "idle"
 				? session.cancelled

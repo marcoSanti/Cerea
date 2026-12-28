@@ -9,7 +9,9 @@
 		serializeCsv,
 	} from "#lib/utils/csv.ts";
 	import { escapeHTML } from "#lib/utils/markedLight.ts";
-	import { base } from "#lib/utils/base.ts";
+	import { apiV3Response } from "#lib/utils/apiV3.ts";
+	import { meAnswer } from "#lib/utils/meAnswer.ts";
+	import { AgentEditRefused, agentEditMessage } from "#lib/utils/agentEdit.ts";
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 
 	import LucideArrowUp from "~icons/lucide/arrow-up";
@@ -48,6 +50,12 @@
 		locked?: boolean;
 		/** Told when an editing session starts and ends (the caller keeps the editor's heartbeat for the turn lock). */
 		onediting?: (editing: boolean) => void;
+		/**
+		 * Whether unsaved cells are saved when the table goes away (another document, the pane
+		 * closed), as the chat's table does. A file on the user's computer is never written behind
+		 * their back: its table sets this false and the changes are discarded.
+		 */
+		saveOnLeave?: boolean;
 	}
 
 	let {
@@ -57,6 +65,7 @@
 		editDisabled = false,
 		locked = false,
 		onediting,
+		saveOnLeave = true,
 	}: Props = $props();
 
 	let table = $derived(parseCsvTable(content));
@@ -74,6 +83,8 @@
 	let session = "";
 	let saving = $state(false);
 	let saveFailed = $state(false);
+	/** Why the last save was refused, when the caller says (a write to the user's computer). */
+	let saveFailedText = $state<string | null>(null);
 	// A grid that is built while the table is locked (the pane re-renders it when the assistant's new
 	// version starts to stream in) did not see the lock begin, but the lock only exists for an editing
 	// session (`ArtifactEditLink`), so its note belongs there too: it lasts as long as the lock.
@@ -129,12 +140,16 @@
 		}
 		saving = true;
 		saveFailed = false;
+		saveFailedText = null;
 		try {
 			await onsave(draftCsv, session);
 			editing = false;
 			return true;
-		} catch {
+		} catch (err) {
 			saveFailed = true;
+			if (err instanceof AgentEditRefused) {
+				saveFailedText = agentEditMessage(err.reason);
+			}
 			return false;
 		} finally {
 			saving = false;
@@ -181,9 +196,23 @@
 		if (!locked) lockedNote = false;
 	});
 
+	/** Cells typed and not saved: the panel asks before it switches away from them. */
+	export function hasUnsaved(): boolean {
+		return dirty;
+	}
+
+	// Unsaved cells of a file on the user's computer are never written behind their back, so the
+	// page asks before it unloads with them (the markdown editor does the same).
+	$effect(() => {
+		if (saveOnLeave || !dirty) return;
+		const guard = (event: BeforeUnloadEvent) => event.preventDefault();
+		window.addEventListener("beforeunload", guard);
+		return () => window.removeEventListener("beforeunload", guard);
+	});
+
 	// Leaving with unsaved cells (another document, the pane closed) saves them as the session's version
 	onDestroy(() => {
-		if (editing && dirty && onsave) void onsave(draftCsv, session).catch(() => {});
+		if (saveOnLeave && editing && dirty && onsave) void onsave(draftCsv, session).catch(() => {});
 	});
 
 	// ---- Export to Excel
@@ -191,9 +220,8 @@
 	let xlsxBusy = $state(false);
 	let xlsxFailed = $state(false);
 	onMount(() => {
-		fetch(`${base}/api/v2/table/xlsx`)
-			.then((r) => (r.ok ? r.json() : { available: false }))
-			.then((d: { available?: boolean }) => (xlsxAvailable = d.available === true))
+		meAnswer()
+			.then(({ features }) => (xlsxAvailable = features.tableXlsx === true))
 			.catch(() => (xlsxAvailable = false));
 	});
 
@@ -204,10 +232,10 @@
 		try {
 			// What is on screen goes, including cells typed but not yet saved
 			const csv = editing ? draftCsv : content;
-			const res = await fetch(`${base}/api/v2/table/xlsx`, {
+			const res = await apiV3Response("/tables/xlsx", {
 				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ content: csv, title }),
+				// The workbook's title is at most 200 characters.
+				body: { content: csv, title: title.slice(0, 200) },
 			});
 			if (!res.ok) throw new Error(String(res.status));
 			const blob = await res.blob();
@@ -337,7 +365,7 @@
 			{/if}
 			{#if saveFailed}
 				<span class="flex-none text-xs text-danger" role="alert" data-testid="table-save-failed">
-					{m["chat.table.save_failed"]()}
+					{saveFailedText ?? m["chat.table.save_failed"]()}
 				</span>
 			{/if}
 			{#if xlsxFailed}

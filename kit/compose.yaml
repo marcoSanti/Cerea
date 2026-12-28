@@ -25,23 +25,23 @@ name: ${COMPOSE_PROJECT_NAME:-cerea}
 
 # The pins. tools/pin rewrites the defaults after `:-` on each release; .env
 # overrides them only for local builds (dev/build.sh) or a private registry.
-x-gateway-image: &gateway-image ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.45.1}}
-x-redaction-image: &redaction-image ${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.45.1}-pattern}
+x-gateway-image: &gateway-image ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.51.1}}
+x-redaction-image: &redaction-image ${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.51.1}-pattern}
 # The document reader's image. Defaults to the redaction image, so a deployment
 # changes nothing; ./configure --extractor sets it to a locally built variant
 # (-ocr: scans read with RapidOCR; -docling: layout and tables too), which the
 # redaction service has no use for and so does not share.
-x-extractor-image: &extractor-image ${EXTRACTOR_IMAGE:-${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.45.1}-pattern}}
-x-cerea-image: &cerea-image ${CEREA_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea:${CEREA_VERSION:-0.94.1}}
-x-documents-image: &documents-image ${DOCUMENTS_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea-documents:${CEREA_VERSION:-0.94.1}}
+x-extractor-image: &extractor-image ${EXTRACTOR_IMAGE:-${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.51.1}-pattern}}
+x-cerea-image: &cerea-image ${CEREA_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea:${CEREA_VERSION:-0.103.0}}
+x-documents-image: &documents-image ${DOCUMENTS_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea-documents:${CEREA_VERSION:-0.103.0}}
 # The sandbox manager and its Docker socket proxy (ADR 0115): one small image, two commands.
-x-sandbox-image: &sandbox-image ${SANDBOX_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea-sandbox:${CEREA_VERSION:-0.94.1}}
+x-sandbox-image: &sandbox-image ${SANDBOX_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea-sandbox:${CEREA_VERSION:-0.103.0}}
 # The image a sandbox runs: Python 3.13 with the scientific and office stack and the exec daemon
 # (sandbox/exec-image), versioned with the chat. The manager and the socket proxy must agree on it.
-x-sandbox-exec-image: &sandbox-exec-image ${SANDBOX_EXEC_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea-sandbox-python:${CEREA_VERSION:-0.94.1}}
+x-sandbox-exec-image: &sandbox-exec-image ${SANDBOX_EXEC_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/cerea-sandbox-python:${CEREA_VERSION:-0.103.0}}
 # The image a cloud environment runs (ADR 0130, class P): galopin, opencode and headless Chromium
 # (agent/Dockerfile.hosted), versioned with the chat. Used only when SANDBOX_MACHINES_ENABLED=true.
-x-sandbox-machine-image: &sandbox-machine-image ${SANDBOX_MACHINE_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/galopin-hosted:${CEREA_VERSION:-0.94.1}}
+x-sandbox-machine-image: &sandbox-machine-image ${SANDBOX_MACHINE_IMAGE:-${CEREA_REGISTRY:-ghcr.io/paoloviviani}/galopin-hosted:${CEREA_VERSION:-0.103.0}}
 
 # `docker compose pull` fails on an image that exists only on this host. dev/build.sh
 # writes <NAME>_PULL_POLICY=never next to each local/ image it points .env at, so
@@ -54,7 +54,7 @@ services:
   postgres:
     # pgvector: knowledge-base retrieval is a SQL query. The chat's
     # own database lives on the same instance; `bootstrap` creates it.
-    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gateway}
@@ -112,7 +112,7 @@ services:
     image: ${CADDY_IMAGE:-caddy:2.11-alpine}
     restart: unless-stopped
     labels:
-      cerea.config-rev: "sha256:f99ca778482bdf7c"
+      cerea.config-rev: "sha256:1663f41a80750f15"
     ports:
       - "${PUBLIC_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
       - "${PUBLIC_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443"
@@ -175,7 +175,7 @@ services:
   # reach it.
   valkey:
     profiles: [gateway, chat]
-    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}
+    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f}
     restart: unless-stopped
     command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
     volumes:
@@ -268,6 +268,10 @@ services:
       GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES: ${GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES:-26214400}
       GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS: ${GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS:-300}
       GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION: ${GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION:-true}
+      # Text to speech (/v1/audio/speech): the most characters in one request, and how
+      # long the provider may take.
+      GATEWAY_SPEECH__MAX_INPUT_CHARACTERS: ${GATEWAY_SPEECH__MAX_INPUT_CHARACTERS:-10000}
+      GATEWAY_SPEECH__TIMEOUT_SECONDS: ${GATEWAY_SPEECH__TIMEOUT_SECONDS:-300}
       GATEWAY_TRANSCRIPT_RETENTION_HOURS: ${GATEWAY_TRANSCRIPT_RETENTION_HOURS:-24}
       # Identity: OIDC only. The env seeds the first provider row;
       # after that the console owns it. INTERNAL_BASE_URL is the back-channel:
@@ -485,7 +489,7 @@ services:
     # MONGO_IMAGE=mongo:4.4.30, which MongoDB 8 cannot open data from; ./configure
     # writes the pin for a new install on such a host, and tools/mongo-upgrade
     # moves an old one to 8. A test keeps this equal to configure's MONGO_DEFAULT.
-    image: ${MONGO_IMAGE:-mongo:8.0.38}
+    image: ${MONGO_IMAGE:-mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4}
     restart: unless-stopped
     volumes:
       - chat-mongo-data:/data/db
@@ -532,7 +536,7 @@ services:
       CHAT_REDACTION_URL: ${CHAT_REDACTION_URL:-}
       # The Pystino release this stack pins, for the admin Services page's update
       # check (the gateway does not say its own version). tools/pin keeps it in step.
-      PYSTINO_VERSION: ${PYSTINO_VERSION:-0.45.1}
+      PYSTINO_VERSION: ${PYSTINO_VERSION:-0.51.1}
       # Where the chat keeps files (attachments, deliverables, uploads,
       # previews): MongoDB's GridFS (the default) or an S3-compatible bucket,
       # the bundled `rustfs` profile's or your own (docs/storage.md). Empty is
@@ -586,6 +590,8 @@ services:
       CHAT_OCR_MODEL: ${CHAT_OCR_MODEL:-}
       CHAT_OCR_BASE_URL: ${CHAT_OCR_BASE_URL:-}
       CHAT_OCR_API_KEY: ${CHAT_OCR_API_KEY:-}
+      # The default text-to-speech model (Tools, Speech). Empty: the first speech model.
+      CHAT_SPEECH_MODEL: ${CHAT_SPEECH_MODEL:-}
       CHAT_PDF_IMAGE_PAGES: ${CHAT_PDF_IMAGE_PAGES:-20}
       CHAT_OCR_TIMEOUT_MS: ${CHAT_OCR_TIMEOUT_MS:-180000}
       WEB_SEARCH_MODEL: ${WEB_SEARCH_MODEL:-}
@@ -1276,7 +1282,7 @@ networks:
     # `isolated` (Docker 28+): the bridge gets no IPv4 address of its own. Without it the host holds the
     # subnet's gateway address on the bridge, and a machine reaches every service this host listens on
     # (sshd, a database bound to 0.0.0.0) there, around the egress proxy. Network options cannot be
-    # changed on a network that exists: ./configure --check says so, and docs/sandboxes.md ("Network
+    # changed on a network that exists: ./configure --check says so, and docs/cloud-environments.md ("Network
     # isolation") describes the upgrade. Nothing may depend on the gateway address: the proxy has its own
     # fixed one (SANDBOX_EGRESS_IP). IPv6 is not enabled on this network.
     driver_opts:

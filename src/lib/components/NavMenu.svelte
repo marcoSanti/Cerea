@@ -17,60 +17,46 @@
 </script>
 
 <!--
-	The left panel, top to bottom: the logo, the Chats | Recent | Agents switch, the one
-	"New …" button that follows the switch, the list (two trees in Chats, the
-	machines tree in Agents), then the foot — Tools, Resources, and the user
+	The left panel, top to bottom: one line with the logo (a link home) and "New chat", the rows (All chats,
+	Tools, Resources), the two branches (Projects and Computers), one list by date, then the user
 	row with its menu.
 
-	The split is the point. **Projects and Chats are trees**, because they have
-	contents worth expanding. **Tools and Resources are rows**, because each
-	is one address and has no hierarchy — making branches of them was tried and
-	was worse, a disclosure triangle that revealed a list you then clicked to
-	open the dialog anyway. Resources is the one page that hosts the managers
-	(models, MCP servers, knowledge bases) as tabs. Settings and Admin are not
-	rows any more: they, with the quota summary, the Console link, the theme
-	switch, Reload and Sign out, live in the user menu (`nav/NavFooter.svelte`).
+	**One list** (`nav/SidebarList.svelte`): chats, project chats included, and the agent sessions
+	no chat started. A chat that started sessions does not list them; its row carries a mark while
+	one of them waits for the user or works. There is no switch between chats and agents.
 
-	**The switch sits at the top** because it decides what everything under it
-	is: which list, and what "New" means (a chat, or an agent session). The
-	Tools row (Schedules, Document extraction, Transcription) is the same in both modes and
-	carries a badge only when a run needs attention. "Needs you" is a badge on
-	the Agents half of the switch and nothing else: no pinned line.
+	**Projects and Computers are trees**, because they have contents worth expanding; each is a
+	page too. **All chats, Tools and Resources are rows**, because each is one address and has no
+	hierarchy. The row or branch of the open page is highlighted. Settings and Admin are not rows:
+	they, with the quota summary, the Console link, the theme switch, Reload and Sign out, live in
+	the user menu (`nav/NavFooter.svelte`).
 
-	Three decisions worth knowing.
+	**A tree's contents are fetched when it is opened**, never on load: the panel is drawn on every
+	page, and a dozen projects would otherwise be a dozen requests to draw a sidebar nobody
+	expanded. The computers are the exception: their session states are what the marks and the
+	standalone rows are made of (`stores/codeComputers.svelte.ts`).
 
-	**A tree's contents are fetched when it is opened**, never on load. The
-	panel is drawn on every page. A project's chats load when *its* folder
-	opens, not with the project list — a dozen projects would otherwise be a
-	dozen requests to draw a sidebar nobody expanded.
-
-	**Managing a project happens on its own row**, through the `⋯`: Project
-	settings goes to that project's page (`/projects/<id>`), Delete removes it.
-	The `+` on the Projects header goes to `/projects/new` and is the only
-	control there that is not about an existing project. Nothing here opens a
-	list of every project, because the tree already is one.
-
-	**A project's chats live under the project, so Chats leaves them out.** That
-	is what `projectId` on the sidebar conversation is for — without it every
-	conversation in a project would appear twice, and deleting it in one place
-	would leave it in the other.
+	**Managing a project happens on its own row**, through the `⋯`: Project settings goes to that
+	project's page (`/projects/<id>`), Delete removes it.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
+	import { listProjects } from "#lib/utils/projectsApi.ts";
+	import { untrack } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 
 	import Logo from "#lib/components/icons/Logo.svelte";
-	import { isAborted } from "#lib/stores/isAborted.ts";
 
-	import NavConversationItem from "./NavConversationItem.svelte";
-	import TreeBranch from "./nav/TreeBranch.svelte";
-	import TreeLeaf from "./nav/TreeLeaf.svelte";
 	import ProjectsBranch from "./nav/ProjectsBranch.svelte";
+	import ComputersBranch from "./nav/ComputersBranch.svelte";
+	import SidebarList from "./nav/SidebarList.svelte";
+	import NewMenu from "./nav/NewMenu.svelte";
 	import LucideWrench from "~icons/lucide/wrench";
 	import LucideLayers from "~icons/lucide/layers";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
 	import { helpSpotlight } from "#lib/stores/helpSpotlight.svelte.ts";
-	import NewAgentSession from "./code/NewAgentSession.svelte";
+	import LucideMessagesSquare from "~icons/lucide/messages-square";
 	import {
 		scheduleAttention,
 		watchScheduleAttention,
@@ -78,38 +64,28 @@
 	import NavFooter from "./nav/NavFooter.svelte";
 	import type { LayoutData } from "../../routes/$types";
 	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
-	import InfiniteScroll from "./InfiniteScroll.svelte";
 	import { CONV_NUM_PER_PAGE } from "#lib/constants/pagination.ts";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
-	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
-	import { requireAuthUser } from "#lib/utils/auth.ts";
+	import { listChats } from "#lib/utils/chatApi.ts";
 	import { chatDrag } from "#lib/stores/chatDrag.svelte.ts";
 	import { useMoveConversation } from "#lib/utils/useMoveConversation.ts";
-	import LucideMessageSquare from "~icons/lucide/message-square";
-	import LucideCode from "~icons/lucide/code-xml";
-	import LucideHistory from "~icons/lucide/history";
-	import RecentList from "./nav/RecentList.svelte";
-	import LucideSquarePen from "~icons/lucide/square-pen";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import LucideSettings from "~icons/lucide/settings";
-	import CodeNavTree from "./code/CodeNavTree.svelte";
-	import CodeReauthCard from "./code/CodeReauthCard.svelte";
-	import { codeNav } from "#lib/stores/codeNav.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
-	import { codeNeedsYou } from "#lib/stores/codeNeedsYou.svelte.ts";
+	import { useComputers } from "#lib/stores/codeComputers.svelte.ts";
+	import { useActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
+	import { loading } from "#lib/stores/loading.ts";
+	import { get } from "svelte/store";
+	import { bindCodeCacheOwner } from "#lib/stores/codeTreeCache.svelte.ts";
 	import { loadCodeStatus } from "#lib/codeApi.ts";
-	import { groupConversations } from "#lib/utils/conversationGroups.ts";
 
-	/** The bottom block's rows, which are all the same shape. */
+	/** The sidebar's rows, which are all the same shape. */
 	const ROW =
-		"flex h-9 flex-none items-center gap-2.5 rounded-lg px-2.5 text-left text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden max-sm:h-10";
+		"flex h-9 flex-none items-center gap-2.5 rounded-lg px-2.5 text-left text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden max-sm:h-10 desk:h-8";
 	const ROW_ACTIVE =
-		"flex h-9 flex-none items-center gap-2.5 rounded-lg px-2.5 text-left bg-selected font-medium text-ink focus-visible:shadow-focus focus-visible:outline-hidden max-sm:h-10";
-
-	const NEW_BUTTON =
-		"flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-ink transition-colors hover:bg-hover focus-visible:shadow-focus focus-visible:outline-hidden max-sm:h-11";
+		"flex h-9 flex-none items-center gap-2.5 rounded-lg px-2.5 text-left bg-selected font-medium text-ink focus-visible:shadow-focus focus-visible:outline-hidden max-sm:h-10 desk:h-8";
 
 	const publicConfig = usePublicConfig();
-	const client = useAPIClient();
 
 	interface Props {
 		conversations: ConvSidebar[];
@@ -118,8 +94,9 @@
 		gatewayIsAdmin: LayoutData["gatewayIsAdmin"];
 		/** Deployment flag for the agents panel in this list (off unless deployed). */
 		codeAgentsEnabled?: boolean;
-		p?: number;
-		ondeleteConversation?: (id: string) => void;
+		/** Where the page after `conversations` starts; null when there is none. */
+		nextCursor?: string | null;
+		ondeleteConversation?: (id: string, sessions: SessionsDecision) => void;
 		oneditConversationTitle?: (payload: { id: string; title: string }) => void;
 		onregenerateTitle?: (id: string) => void;
 	}
@@ -129,25 +106,30 @@
 		user,
 		gatewayIsAdmin,
 		codeAgentsEnabled = false,
-		p = $bindable(0),
+		nextCursor,
 		ondeleteConversation,
 		oneditConversationTitle,
 		onregenerateTitle,
 	}: Props = $props();
 
-	let hasMore = $state(true);
+	// The pages read on are kept by the store where there is one, so that a list read again from
+	// the top does not drop them.
+	const convs = useConversationsStore();
+	// Where the next page starts. Undefined: not known, so the first page is read again.
+	let ownAfter = $state(untrack(() => nextCursor));
+	const after = $derived(convs ? nextCursor : ownAfter);
+	const hasMore = $derived(after !== null);
 
 	const moveConversation = useMoveConversation();
+	const activeGenerations = useActiveGenerationsStore();
 
-	/** A project chat was dropped on the Chats branch: take it out of its project. */
+	/** A project chat was dropped on the list: take it out of its project. */
 	async function dropOut() {
 		const dragged = chatDrag.current;
 		chatDrag.current = null;
 		if (!dragged?.projectId) return;
-		const projects = (await fetch(`${base}/api/v2/projects`)
-			.then((response) => (response.ok ? response.json() : { data: [] }))
-			.catch(() => ({ data: [] }))) as { data: { id: string; name: string }[] };
-		const from = projects.data.find((project) => project.id === dragged.projectId)?.name;
+		const projects = await listProjects().catch(() => []);
+		const from = projects.find((project) => project.id === dragged.projectId)?.name;
 		await moveConversation(
 			{ id: dragged.id, title: dragged.title, model: dragged.model },
 			null,
@@ -155,36 +137,7 @@
 		);
 	}
 
-	function handleNewChatClick(e: MouseEvent) {
-		isAborted.set(true);
-
-		if (requireAuthUser()) {
-			e.preventDefault();
-		}
-	}
-
 	const signedIn = $derived(Boolean(user?.username || user?.email));
-
-	// A project's conversations are shown inside the project, so they are left
-	// out here rather than listed twice.
-	const loose = $derived(conversations.filter((conv) => !conv.projectId));
-
-	// By when the user last talked in each chat, by local calendar day.
-	let groupedConversations = $derived(groupConversations(loose));
-
-	// One flat list, keyed by id: a chat that moves to another date group (its
-	// activity moved) keeps its component, so an open row menu or delete
-	// confirmation stays attached to that chat instead of being rebuilt.
-	const listRows = $derived(
-		Object.entries(groupedConversations).flatMap(([group, convs]) =>
-			convs.length
-				? [
-						{ key: `group:${group}`, group, conv: null as ConvSidebar | null },
-						...convs.map((conv) => ({ key: `conv:${String(conv.id)}`, group, conv })),
-					]
-				: []
-		)
-	);
 
 	// One page request at a time: the scroll marker fires every 250 ms while it
 	// is on screen, and a second request would ask for a page the first is
@@ -193,302 +146,167 @@
 	async function handleVisible() {
 		if (loadingMore || !hasMore) return;
 		loadingMore = true;
-		p++;
 		try {
-			const result = await client.conversations
-				.get({
-					query: {
-						p,
-					},
-				})
-				.then(handleResponse)
-				.catch(() => null);
-			const newConvs: ConvSidebar[] = result?.conversations ?? [];
-
-			// The server says whether more pages exist; an empty page (or a failed
-			// read) also ends the paging.
-			if (newConvs.length === 0 || result?.hasMore === false) {
-				hasMore = false;
+			let result: Awaited<ReturnType<typeof listChats>> | null;
+			for (;;) {
+				if (!hasMore) return;
+				const from = after;
+				// A failed read ends the paging.
+				result = await listChats({ cursor: from }).catch(() => null);
+				// A list refreshed while waiting has another cursor: this page was the old list's.
+				if (after === from) break;
 			}
+			const newConvs = result?.chats ?? [];
+			if (convs) {
+				convs.append(newConvs, result?.nextCursor ?? null);
+				return;
+			}
+			ownAfter = result?.nextCursor ?? null;
 
 			// A list that shifted between pages can hand back a chat already shown:
 			// keep one row per id (the keyed list would throw on a duplicate).
-			const seen = new Set(conversations.map((c) => c.id));
-			conversations = [...conversations, ...newConvs.filter((c: ConvSidebar) => !seen.has(c.id))];
+			const seen = new Set(conversations.map((c) => String(c.id)));
+			conversations = [...conversations, ...newConvs.filter((c) => !seen.has(String(c.id)))];
+			paged = conversations.length;
 		} finally {
 			loadingMore = false;
 		}
 	}
 
+	/** How long the list was when paging last added to it. */
+	let paged = 0;
+	const listed = $derived(conversations.length);
 	$effect(() => {
-		if (conversations.length <= CONV_NUM_PER_PAGE) {
-			// reset p to 0 if there's only one page of content
-			// that would be caused by a data loading invalidation
-			p = 0;
-		}
+		// Back to one page of content, which a data invalidation causes: page on from it again.
+		if (listed !== paged && listed <= CONV_NUM_PER_PAGE) ownAfter = nextCursor;
 	});
 
-	let chatsOpen = $state(true);
-
-	// codeNav.view is "auto" until something picks a side explicitly; while
-	// auto, the route decides — landing on /code (a reload, or a link in from
-	// elsewhere) opens on Agents without a flash, since this is a pure read
-	// of request-scoped `page` state, computed the same way during SSR and
-	// after hydration. A click on either pill below sets an explicit value
-	// and this stops following the route.
-	// Ask `/status` once the sidebar is live: the agents tree must not fire its
-	// requests (the server refuses them to a stale sign-in) before it knows.
+	// Ask `/status` once the sidebar is live: nothing may ask a computer (the server refuses it to
+	// a stale sign-in) before it knows.
 	$effect(() => {
 		if (codeAgentsEnabled) void loadCodeStatus();
 	});
+	const agentsOn = $derived(codeAgentsEnabled && codeReauth.checked && !codeReauth.required);
+	// The one owner of the computers' loading, shared by the sidebar's two mounts.
+	$effect(() => {
+		bindCodeCacheOwner(page.data.user?.id);
+	});
+	$effect(() => {
+		if (agentsOn) {
+			return untrack(() =>
+				useComputers(() => (activeGenerations?.ids().length ?? 0) > 0 || get(loading))
+			);
+		}
+	});
 
-	// Asks waiting across the machines, from the Needs-you bar (nothing is
-	// published without /code or with a stale sign-in).
-	const needsYouCount = $derived(
-		codeAgentsEnabled && !codeReauth.required ? codeNeedsYou.pending.length : 0
-	);
+	const chatsActive = $derived(page.url.pathname === `${base}/chats`);
+	const resourcesActive = $derived(page.url.pathname === `${base}/resources`);
 	const toolsActive = $derived(
 		page.url.pathname === `${base}/tools` || page.url.pathname.startsWith(`${base}/tools/`)
 	);
-	// Agents only exist where the deployment has them: with the switch gone, the
-	// list is always chats.
-	// "recent" needs no agents: without them it lists chats only.
-	const effectiveView = $derived<"chats" | "agents" | "recent">(
-		codeNav.view === "recent"
-			? "recent"
-			: !codeAgentsEnabled
-				? "chats"
-				: codeNav.view === "auto"
-					? page.route.id === "/code"
-						? "agents"
-						: "chats"
-					: codeNav.view
-	);
-	// One Schedules page for both kinds. The row opens it filtered to the mode
-	// you are in; the page's own filter changes that.
 	const schedulesOn = $derived(
 		signedIn && (page.data.chatSchedulesEnabled === true || page.data.codeSchedulesEnabled === true)
 	);
-	// The one Tools row (Schedules, Document extraction, Transcription) opens on Schedules, filtered
-	// to the mode you are in; without schedules `/tools` picks the first section that is there.
+	// The one Tools row opens the list of tools, which opens Schedules filtered to where you are.
 	const toolsHref = $derived(
-		!schedulesOn
-			? `${base}/tools`
-			: page.data.chatSchedulesEnabled === true && page.data.codeSchedulesEnabled === true
-				? `${base}/tools/schedules?kind=${effectiveView === "agents" ? "agent" : "chat"}`
-				: `${base}/tools/schedules`
+		signedIn && page.data.chatSchedulesEnabled === true && page.data.codeSchedulesEnabled === true
+			? `${base}/tools?kind=${page.route.id === "/code" ? "agent" : "chat"}`
+			: `${base}/tools`
 	);
 	$effect(() => {
 		if (schedulesOn) return watchScheduleAttention();
 	});
-	let newAgentOpen = $state(false);
 </script>
 
-<div class="sticky top-0 flex flex-none touch-none flex-col gap-3 px-2.5 pt-4 pb-3 max-sm:pt-0">
-	<!-- The logo and the panel switch share one row: the mark links home and
-	     carries the product's name as its accessible name. -->
-	<div class="flex items-center gap-2" data-testid="sidebar-head">
-		<a
-			class="flex flex-none items-center rounded-lg pl-2.5 select-none focus-visible:shadow-focus focus-visible:outline-hidden"
-			href="{publicConfig.PUBLIC_ORIGIN}{base}/"
-			aria-label={publicConfig.PUBLIC_APP_NAME}
-			title={publicConfig.PUBLIC_APP_NAME}
-			data-testid="sidebar-logo"
-		>
-			<Logo variant="tile" decorative classNames="h-8 w-8 max-sm:h-9 max-sm:w-9" />
-		</a>
-		<!-- The panel switch: chats, coding agents and what was recent are contents of the same
-		     list, not two destinations. It decides what the button below makes.
-		     Two boxes of padding rather than margins: +layout.svelte pins every
-		     NavMenu child to the nav's column (`--nav-width`), so horizontal insets
-		     must be padding inside that box. -->
-		<div
-			class="@container flex h-9 min-w-0 flex-1 rounded-lg bg-hover p-1 max-sm:h-11"
-			data-testid="sidebar-switch"
-		>
-			<button
-				data-testid="sidebar-view-chats"
-				class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-hidden {effectiveView ===
-				'chats'
-					? 'bg-surface text-ink shadow-sm dark:bg-raised'
-					: 'text-ink-muted hover:text-ink'}"
-				aria-label={m["app.nav.chats"]()}
-				aria-pressed={effectiveView === "chats"}
-				title={m["app.nav.chats"]()}
-				onclick={() => (codeNav.view = "chats")}
-			>
-				<LucideMessageSquare class="size-4 shrink-0" />
-				<span class="hidden @[9rem]:inline">{m["app.nav.chats"]()}</span>
-			</button>
-			<button
-				data-testid="sidebar-view-recent"
-				class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-hidden {effectiveView ===
-				'recent'
-					? 'bg-surface text-ink shadow-sm dark:bg-raised'
-					: 'text-ink-muted hover:text-ink'}"
-				aria-label={m["app.nav.recent"]()}
-				aria-pressed={effectiveView === "recent"}
-				title={m["app.nav.recent"]()}
-				onclick={() => (codeNav.view = "recent")}
-			>
-				<LucideHistory class="size-4 shrink-0" />
-				<span class="hidden @[9rem]:inline">{m["app.nav.recent"]()}</span>
-			</button>
-			{#if codeAgentsEnabled}
-				<button
-					data-testid="sidebar-view-agents"
-					class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-hidden {effectiveView ===
-					'agents'
-						? 'bg-surface text-ink shadow-sm dark:bg-raised'
-						: 'text-ink-muted hover:text-ink'}"
-					aria-label={needsYouCount > 0
-						? m["app.nav.agents_needs_you"]({ count: needsYouCount })
-						: undefined}
-					aria-pressed={effectiveView === "agents"}
-					title={m["app.nav.agents"]()}
-					onclick={() => (codeNav.view = "agents")}
-				>
-					<LucideCode class="size-4 shrink-0" />
-					<span class="hidden @[9rem]:inline">{m["app.nav.agents"]()}</span>
-					{#if needsYouCount > 0}
-						<span
-							data-testid="sidebar-agents-badge"
-							aria-hidden="true"
-							class="min-w-4 rounded-full bg-amber-500 px-1 text-center text-xs leading-4 font-semibold text-white"
-							>{needsYouCount}</span
-						>
-					{/if}
-				</button>
-			{/if}
-		</div>
+<!-- One line: the logo, a link home that says the app's name to assistive tech and on hover,
+     and New chat with its arrow. -->
+<div
+	class="sticky top-0 flex flex-none touch-none items-stretch gap-1 px-2.5 pt-4 pb-3 max-sm:pt-0"
+	data-testid="sidebar-head"
+>
+	<a
+		class="flex flex-none items-center rounded-lg pr-1 pl-2.5 select-none focus-visible:shadow-focus focus-visible:outline-hidden"
+		href="{publicConfig.PUBLIC_ORIGIN}{base}/"
+		aria-label={publicConfig.PUBLIC_APP_NAME}
+		title={publicConfig.PUBLIC_APP_NAME}
+		data-testid="sidebar-logo"
+	>
+		<Logo variant="tile" decorative classNames="h-8 w-8 flex-none max-sm:h-9 max-sm:w-9" />
+	</a>
+	<div class="min-w-0 flex-1">
+		<NewMenu agents={codeAgentsEnabled} />
 	</div>
-
-	<!-- Follows the switch. The same bordered, quiet button in both modes so the
-	     top of the panel does not jump when you flip it. -->
-	{#if effectiveView === "agents"}
-		<button
-			type="button"
-			data-testid="new-agent-session"
-			onclick={() => (newAgentOpen = true)}
-			class={NEW_BUTTON}
-		>
-			<LucideSquarePen class="size-4" />
-			{m["app.nav.new_agent_session"]()}
-		</button>
-	{:else}
-		<a
-			href={`${base}/`}
-			onclick={handleNewChatClick}
-			class={NEW_BUTTON}
-			data-testid="new-chat"
-			title={m["app.nav.new_chat_shortcut"]()}
-		>
-			<LucideSquarePen class="size-4" />
-			{m["app.nav.new_chat"]()}
-		</a>
-	{/if}
 </div>
 
 <div
-	class="scrollbar-custom flex touch-pan-y flex-col gap-0.5 overflow-y-auto px-3 pt-1 pb-3 text-sm"
+	class="scrollbar-custom flex touch-pan-y flex-col gap-0.5 overflow-y-auto px-2.5 pt-1 pb-3 text-sm"
 >
-	{#if codeAgentsEnabled && effectiveView === "agents"}
-		<!-- While the sign-in is stale the tree draws no machines and no counts;
-		     the card says why and offers the way back (as the main panel does).
-		     Before /status has answered nothing is drawn: a card shown then would
-		     flash for every signed-in user. The Chats | Recent | Agents switch above stays. -->
-		{#if codeReauth.required}
-			<!-- On /code the panel itself already shows the full card, right
-			     beside this column: one prompt there, not two. -->
-			{#if page.route.id !== "/code"}
-				<CodeReauthCard compact />
-			{/if}
-		{:else if codeReauth.checked}
-			<CodeNavTree />
-		{/if}
-	{:else if effectiveView === "recent"}
-		<RecentList
-			{conversations}
-			{hasMore}
-			onloadmore={handleVisible}
-			agentsEnabled={codeAgentsEnabled}
-		/>
-	{:else}
-		{#if signedIn}
-			<ProjectsBranch />
-		{/if}
-
-		<TreeBranch
-			label={m["app.nav.chats"]()}
+	<!-- Rows, not branches: each is one address and contains nothing to expand. Tools holds
+	     Schedules (one page for chats and agents) beside Document extraction and Transcription;
+	     Resources is the tabbed page that hosts the managers (models, MCP servers, knowledge
+	     bases). -->
+	<div class="flex flex-col gap-0.5 text-smd sm:text-sm">
+		<a
 			href="{base}/chats"
-			badge={loose.length || undefined}
-			bind:open={chatsOpen}
-			acceptsChat={() => chatDrag.current?.projectId !== undefined}
-			ondropchat={dropOut}
+			class="{chatsActive ? ROW_ACTIVE : ROW} no-underline"
+			aria-current={chatsActive ? "page" : undefined}
+			data-testid="all-chats"
 		>
-			{#snippet icon()}
-				<LucideMessageSquare class="size-4 shrink-0" />
-			{/snippet}
-			{#each listRows as row (row.key)}
-				{#if row.conv}
-					<div class="pl-3">
-						<NavConversationItem
-							conv={row.conv}
-							{oneditConversationTitle}
-							{ondeleteConversation}
-							{onregenerateTitle}
-						/>
-					</div>
-				{:else}
-					<h4 class="mt-4 mb-1 pl-7 text-xs font-medium text-ink-faint first:mt-1">
-						{titles[row.group]}
-					</h4>
+			<LucideMessagesSquare class="size-4 shrink-0" />
+			<span class="min-w-0 flex-1 truncate">{m["app.nav.all_chats"]()}</span>
+		</a>
+		{#if signedIn}
+			<a
+				href={toolsHref}
+				class="{toolsActive ? ROW_ACTIVE : ROW} no-underline"
+				aria-current={toolsActive ? "page" : undefined}
+				data-testid="tools-link"
+				aria-label={scheduleAttention.count > 0
+					? m["app.nav.schedules_attention"]({ count: scheduleAttention.count })
+					: undefined}
+			>
+				<LucideWrench class="size-4 shrink-0" />
+				<span class="min-w-0 flex-1 truncate">{m["app.nav.tools"]()}</span>
+				{#if scheduleAttention.count > 0}
+					<span
+						data-testid="schedules-attention"
+						aria-hidden="true"
+						class="min-w-4 rounded-full bg-amber-500 px-1 text-center text-xs leading-4 font-semibold text-white"
+						>{scheduleAttention.count}</span
+					>
 				{/if}
-			{/each}
-			{#if loose.length === 0}
-				<TreeLeaf label={m["app.nav.no_chats"]()} depth={1} href="{base}/" />
-			{/if}
-			{#if hasMore}
-				<InfiniteScroll onvisible={handleVisible} />
-			{/if}
-		</TreeBranch>
+			</a>
+		{/if}
+		<a
+			href="{base}/resources"
+			class="{resourcesActive ? ROW_ACTIVE : ROW} no-underline"
+			aria-current={resourcesActive ? "page" : undefined}
+			data-testid="workspace-link"
+		>
+			<LucideLayers class="size-4 shrink-0" />
+			<span class="min-w-0 flex-1 truncate">{m["app.nav.workspace"]()}</span>
+		</a>
+	</div>
+	{#if signedIn}
+		<ProjectsBranch />
 	{/if}
+	{#if codeAgentsEnabled}
+		<ComputersBranch />
+	{/if}
+	<SidebarList
+		{conversations}
+		{hasMore}
+		onloadmore={handleVisible}
+		ondropout={dropOut}
+		{titles}
+		{agentsOn}
+		{oneditConversationTitle}
+		{ondeleteConversation}
+		{onregenerateTitle}
+	/>
 </div>
 
 <div class="flex touch-none flex-col gap-0.5 border-t border-line p-3 text-base sm:text-sm">
-	<!-- Rows, not branches: each is one address and contains nothing to expand.
-	     Tools holds Schedules (one page for chats and agents) beside Document extraction and
-	     Transcription; Resources is the tabbed page
-	     that hosts the managers (models, MCP servers, knowledge bases). -->
-	{#if signedIn}
-		<a
-			href={toolsHref}
-			class="{toolsActive ? ROW_ACTIVE : ROW} no-underline"
-			data-testid="tools-link"
-			aria-label={scheduleAttention.count > 0
-				? m["app.nav.schedules_attention"]({ count: scheduleAttention.count })
-				: undefined}
-		>
-			<LucideWrench class="size-4 shrink-0" />
-			<span class="min-w-0 flex-1 truncate">{m["app.nav.tools"]()}</span>
-			{#if scheduleAttention.count > 0}
-				<span
-					data-testid="schedules-attention"
-					aria-hidden="true"
-					class="min-w-4 rounded-full bg-amber-500 px-1 text-center text-xs leading-4 font-semibold text-white"
-					>{scheduleAttention.count}</span
-				>
-			{/if}
-		</a>
-	{/if}
-	<a
-		href="{base}/resources"
-		class="{page.url.pathname === `${base}/resources` ? ROW_ACTIVE : ROW} no-underline"
-		data-testid="workspace-link"
-	>
-		<LucideLayers class="size-4 shrink-0" />
-		{m["app.nav.workspace"]()}
-	</a>
 	<button
 		type="button"
 		onclick={() => helpSpotlight.show()}
@@ -500,20 +318,15 @@
 		<span class="min-w-0 flex-1 truncate">{m["help.nav_button"]()}</span>
 		<span class="shrink-0 text-[11px] text-ink-faint max-sm:hidden">⌘/</span>
 	</button>
-
 	{#if signedIn}
 		<div class="mt-1 pt-1">
 			<NavFooter {user} {gatewayIsAdmin} />
 		</div>
 	{:else}
 		<!-- No account, so no user menu: Settings stays one click away as a row. -->
-		<a href="{base}/settings/application" class="{ROW} no-underline">
+		<a href="{base}/settings" class="{ROW} no-underline">
 			<LucideSettings class="size-4 shrink-0" />
 			{m["app.nav.settings"]()}
 		</a>
 	{/if}
 </div>
-
-{#if newAgentOpen}
-	<NewAgentSession onclose={() => (newAgentOpen = false)} />
-{/if}
