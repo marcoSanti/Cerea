@@ -1,6 +1,6 @@
 /**
  * Tools, through the real app against the mock gateway: one sidebar entry, four sections (Schedules,
- * Document extraction, Transcription, Speech), each its own address; on a phone the sections are one switcher.
+ * Document extraction, Transcription, Speech), each its own address; walked through as Resources is: a list on a phone, a menu on the left on a wide screen.
  * A recording and a document go through the standalone tools to the mock's `/v1/audio/transcriptions`
  * and `/v1/ocr` as the signed-in user, text goes to `/v1/audio/speech` and back as audio, and the old `/schedules` addresses redirect with their query.
  *
@@ -73,7 +73,7 @@ async function horizontalOverflow(page: Page): Promise<string[]> {
 	);
 }
 
-test("@smoke Tools on a phone: switch between Schedules, Transcription and Document extraction", async ({
+test("@smoke Tools on a phone: the list, Schedules, Transcription and Document extraction", async ({
 	page,
 	db,
 	session,
@@ -84,15 +84,31 @@ test("@smoke Tools on a phone: switch between Schedules, Transcription and Docum
 	await page.goto(`${E2E_APP_BASE}/tools`);
 	await hydrated(page);
 
-	// A bare /tools opens Schedules, the first section.
-	await expect(page).toHaveURL(/\/tools\/schedules$/);
-	await expect(page.getByRole("heading", { name: "Tools", level: 1 })).toBeVisible();
-	const switcher = page.getByRole("button", { name: /Tools sections: Schedules/ });
-	await expect(switcher).toBeVisible();
+	// A bare /tools is the list, with the way back to the chat.
+	const list = page.getByRole("heading", { name: "Tools", level: 1 });
+	const up = page.getByTestId("settings-up");
+	await expect(list).toBeVisible();
+	await expect(page.getByRole("link", { name: "Back to chat" })).toBeVisible();
 	expect(await horizontalOverflow(page)).toEqual([]);
 
-	// The switcher lists the sections; pick Transcription.
-	await switcher.click();
+	// An item of Schedules is one level more: the arrow and Back go up one at a time.
+	await page.getByRole("link", { name: "Schedules" }).click();
+	await expect(page).toHaveURL(/\/tools\/schedules$/);
+	const schedules = page.getByRole("heading", { name: "Schedules", level: 1 });
+	const editor = page.getByRole("heading", { name: "New schedule", level: 1 });
+	await expect(schedules).toBeVisible();
+	await page.getByTestId("new-schedule").click();
+	await expect(editor).toBeVisible();
+	expect(await horizontalOverflow(page)).toEqual([]);
+	await up.click();
+	await expect(schedules).toBeVisible();
+	await page.goForward();
+	await expect(editor).toBeVisible();
+	await page.goBack();
+	await expect(schedules).toBeVisible();
+	await up.click();
+	await expect(list).toBeVisible();
+
 	await page.getByRole("link", { name: "Transcription" }).click();
 	await expect(page).toHaveURL(/\/tools\/transcription$/);
 	await expect(page.getByText(/Up to 25 MB per file/)).toBeVisible();
@@ -143,8 +159,8 @@ test("@smoke Tools on a phone: switch between Schedules, Transcription and Docum
 	await expect(page.getByTestId("transcription-recent-empty")).toBeVisible();
 	await expect(page.getByTestId("transcription-result")).toHaveCount(0);
 
-	// Document extraction: the same switcher, a PDF through the mock reader.
-	await page.getByRole("button", { name: /Tools sections: Transcription/ }).click();
+	// Document extraction: up to the list, then a PDF through the mock reader.
+	await up.click();
 	await page.getByRole("link", { name: "Document extraction" }).click();
 	await expect(page).toHaveURL(/\/tools\/extraction$/);
 	await expect(page.getByText(/Up to 30 MB per file/)).toBeVisible();
@@ -195,19 +211,26 @@ test("the sidebar has one Tools row and the old /schedules addresses redirect wi
 	expect(res.headers()["location"]).toMatch(/\/tools\/schedules\?new=1$/);
 });
 
-test("desktop: the sections are a tab row, each its own address", async ({ page, db, session }) => {
+test("desktop: /tools opens the first section beside the menu, each section its own address", async ({
+	page,
+	db,
+	session,
+}) => {
 	await signIn(db, session.sessionId);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto(`${E2E_APP_BASE}/tools/transcription`);
+	await page.goto(`${E2E_APP_BASE}/tools`);
 	await hydrated(page);
-	const tabs = page.getByTestId("tools-tabs");
-	await expect(tabs.getByRole("link", { name: "Transcription" })).toHaveAttribute(
+	await expect(page).toHaveURL(/\/tools\/schedules$/);
+	const menu = page.getByTestId("settings-menu");
+	await menu.getByRole("link", { name: "Transcription" }).click();
+	await expect(page).toHaveURL(/\/tools\/transcription$/);
+	await expect(menu.getByRole("link", { name: "Transcription" })).toHaveAttribute(
 		"aria-current",
 		"page"
 	);
-	await tabs.getByRole("link", { name: "Schedules" }).click();
+	await menu.getByRole("link", { name: "Schedules" }).click();
 	await expect(page).toHaveURL(/\/tools\/schedules$/);
-	await expect(tabs.getByRole("link", { name: "Schedules" })).toHaveAttribute(
+	await expect(menu.getByRole("link", { name: "Schedules" })).toHaveAttribute(
 		"aria-current",
 		"page"
 	);

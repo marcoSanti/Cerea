@@ -1,5 +1,5 @@
 <!--
-	The frame of Resources and Administration (ADR 0175): a grouped list of screens, and one topic
+	The frame of Settings, Resources, Administration and Tools (ADR 0175): a grouped list of screens, and one topic
 	per screen. An item opened inside a topic (a skill, a knowledge base) is one level more
 	(`offerItem`): it titles the screen, and the arrow goes up to the topic.
 

@@ -860,7 +860,6 @@
 	"code.schedule_editor.where": "[Ŵȟéŕé íť ŕúńś]",
 	"code.schedule_editor.working_out": "[Ŵóŕķíńǧ óúť ťȟé ńéẋť ŕúńś…]",
 	"code.schedule_editor.workspace": "[2. Ŵóŕķśþáćé]",
-	"code.schedule_history.all_schedules": "[Áľľ śćȟéďúľéś]",
 	"code.schedule_history.could_not_load": "[Ćóúľď ńóť ľóáď ťȟé ȟíśťóŕý.]",
 	"code.schedule_history.count": [
 		{
@@ -4358,7 +4357,6 @@
 	"nav.projects.try_again": "[Ťŕý áǧáíń]",
 	"nav.projects.unavailable": "[Úńáǚáíľáƀľé]",
 	"nav.row_menu.manage": "[Ḿáńáǧé {label}]",
-	"nav.section_switcher.label": "[{label}: {section}]",
 	"nav.tree.collapse": "[Ćóľľáþśé {label}]",
 	"nav.tree.expand": "[Éẋþáńď {label}]",
 	"nav.tree.new": "[Ńéŵ {label}]",

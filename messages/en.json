@@ -835,7 +835,6 @@
 	"code.schedule_editor.where": "Where it runs",
 	"code.schedule_editor.working_out": "Working out the next runs…",
 	"code.schedule_editor.workspace": "2. Workspace",
-	"code.schedule_history.all_schedules": "All schedules",
 	"code.schedule_history.could_not_load": "Could not load the history.",
 	"code.schedule_history.count": [
 		{
@@ -4080,7 +4079,6 @@
 	"nav.projects.try_again": "Try again",
 	"nav.projects.unavailable": "Unavailable",
 	"nav.row_menu.manage": "Manage {label}",
-	"nav.section_switcher.label": "{label}: {section}",
 	"nav.tree.collapse": "Collapse {label}",
 	"nav.tree.expand": "Expand {label}",
 	"nav.tree.new": "New {label}",

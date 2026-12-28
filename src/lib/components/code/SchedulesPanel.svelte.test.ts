@@ -147,6 +147,20 @@ describe("SchedulesPanel list rows", () => {
 		expect(api.listScheduleRuns).toHaveBeenCalledTimes(2);
 	});
 
+	it("gives the frame the title and the way up of what is open, and nothing on the list", async () => {
+		const { topicItem } = await import("#lib/settings/topicItem.svelte.ts");
+		const one = await openOne(row());
+		await expect.poll(() => topicItem.current?.title).toBe("Nightly check");
+		await one.unmount();
+		const fresh = await mountAt("?new=1");
+		await expect.poll(() => topicItem.current?.title).toBe("New schedule");
+		await fresh.unmount();
+		api.listSchedules.mockResolvedValue({ schedules: [row()], limit: 20 });
+		const list = await mountAt("");
+		await expect.element(list.getByText("Nightly check")).toBeVisible();
+		expect(topicItem.current).toBeNull();
+	});
+
 	const chat = row({
 		id: "c1",
 		kind: "chat",

@@ -840,7 +840,6 @@
 	"code.schedule_editor.where": "Dove gira",
 	"code.schedule_editor.working_out": "Calcolo delle prossime esecuzioni…",
 	"code.schedule_editor.workspace": "2. Workspace",
-	"code.schedule_history.all_schedules": "Tutte le pianificazioni",
 	"code.schedule_history.could_not_load": "Impossibile caricare la cronologia.",
 	"code.schedule_history.count": [
 		{
@@ -4133,7 +4132,6 @@
 	"nav.projects.try_again": "Riprova",
 	"nav.projects.unavailable": "Non disponibile",
 	"nav.row_menu.manage": "Gestisci {label}",
-	"nav.section_switcher.label": "{label}: {section}",
 	"nav.tree.collapse": "Comprimi {label}",
 	"nav.tree.expand": "Espandi {label}",
 	"nav.tree.new": "Nuovo {label}",
