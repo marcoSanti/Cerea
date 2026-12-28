@@ -128,8 +128,13 @@
 	"code.composer.models_failed_copy": "Copia",
 	"code.composer.models_hidden": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} modello non del gateway nascosto: questo computer è stato registrato senza --allow-free-models.",
 				"countPlural=other": "{count} modelli non del gateway nascosti: questo computer è stato registrato senza --allow-free-models.",
@@ -430,8 +435,13 @@
 	"code.inbox.could_not_answer_question": "Impossibile rispondere alla domanda.",
 	"code.inbox.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} in attesa di te",
 				"countPlural=other": "{count} in attesa di te",
@@ -441,8 +451,13 @@
 	],
 	"code.inbox.count_elsewhere": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} in attesa in un'altra sessione",
 				"countPlural=other": "{count} in attesa in altre sessioni",
@@ -539,8 +554,13 @@
 	"code.nav.session_actions": "Azioni della sessione",
 	"code.nav.session_count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} sessione",
 				"countPlural=other": "{count} sessioni",
@@ -577,8 +597,13 @@
 	"code.nav.workspace_actions": "Azioni del workspace",
 	"code.nav.workspace_count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} workspace",
 				"countPlural=other": "{count} workspace",
@@ -825,8 +850,13 @@
 	"code.schedule_history.could_not_load": "Impossibile caricare la cronologia.",
 	"code.schedule_history.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} esecuzione",
 				"countPlural=other": "{count} esecuzioni",
@@ -848,8 +878,13 @@
 	"code.schedules.could_not_run": "Impossibile eseguire la pianificazione.",
 	"code.schedules.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} pianificazione",
 				"countPlural=other": "{count} pianificazioni",
@@ -965,8 +1000,13 @@
 	"code.view.already_answered": "Già risposto",
 	"code.view.bg_running": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Un sotto-agente è ancora in esecuzione in background.",
 				"countPlural=other": "{count} sotto-agenti sono ancora in esecuzione in background.",
@@ -976,8 +1016,13 @@
 	],
 	"code.view.bg_waiting": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Uno aspetta la tua approvazione qui sotto.",
 				"countPlural=other": "{count} aspettano la tua approvazione qui sotto.",
@@ -1091,8 +1136,13 @@
 	"app.code_block.run_title": "Esegui questo codice qui, nel tuo browser",
 	"app.code_block.view_code": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Vedi il codice · {count} file",
 				"countPlural=other": "Vedi il codice · {count} file",
@@ -1173,8 +1223,13 @@
 	"app.nav.agents": "Agenti",
 	"app.nav.agents_needs_you": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Agenti, {count} ha bisogno di te",
 				"countPlural=other": "Agenti, {count} hanno bisogno di te",
@@ -1310,8 +1365,13 @@
 	"chat.background.state_paused": "In pausa",
 	"chat.background.steps": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} passaggio",
 				"countPlural=other": "{count} passaggi"
@@ -1388,8 +1448,13 @@
 	"chat.approval.schedule.stops": "Si ferma",
 	"chat.approval.schedule.stops_value": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Dopo {count} esecuzione",
 				"countPlural=other": "Dopo {count} esecuzioni",
@@ -1482,8 +1547,14 @@
 	"chat.artifact.card.edited": "Modificato{version}",
 	"chat.artifact.card.edited_failed": [
 		{
-			"declarations": ["input count", "input version", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input version",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Modificato, ma {count} modifica non è stata applicata{version}",
 				"countPlural=other": "Modificato, ma {count} modifiche non sono state applicate{version}",
@@ -1592,8 +1663,13 @@
 	"chat.deliverables.in_chat": "File e artefatti",
 	"chat.deliverables.kept": [
 		{
-			"declarations": ["input days", "local daysPlural = days: plural"],
-			"selectors": ["daysPlural"],
+			"declarations": [
+				"input days",
+				"local daysPlural = days: plural"
+			],
+			"selectors": [
+				"daysPlural"
+			],
 			"match": {
 				"daysPlural=one": "· conservato per {days} giorno",
 				"daysPlural=other": "· conservato per {days} giorni",
@@ -1603,8 +1679,13 @@
 	],
 	"chat.deliverables.kept_note": [
 		{
-			"declarations": ["input days", "local daysPlural = days: plural"],
-			"selectors": ["daysPlural"],
+			"declarations": [
+				"input days",
+				"local daysPlural = days: plural"
+			],
+			"selectors": [
+				"daysPlural"
+			],
 			"match": {
 				"daysPlural=one": "I file vengono conservati per {days} giorno.",
 				"daysPlural=other": "I file vengono conservati per {days} giorni.",
@@ -1823,8 +1904,14 @@
 	"chat.list.clear_search": "Cancella la ricerca",
 	"chat.list.count": [
 		{
-			"declarations": ["input count", "input more", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input more",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count}{more} chat",
 				"countPlural=other": "{count}{more} chat",
@@ -1834,8 +1921,14 @@
 	],
 	"chat.list.count_found": [
 		{
-			"declarations": ["input count", "input more", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input more",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count}{more} chat trovata",
 				"countPlural=other": "{count}{more} chat trovate",
@@ -1912,8 +2005,13 @@
 	"chat.panel.editing": "Modifica di {title}…",
 	"chat.panel.failed_pairs": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} modifica non applicata",
 				"countPlural=other": "{count} modifiche non applicate",
@@ -1929,8 +2027,13 @@
 	"chat.panel.delete_older": "Elimina le versioni precedenti",
 	"chat.panel.delete_older_body": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} versione precedente di questo file verrà eliminata. L'operazione non si può annullare. La versione attuale resta, così come ogni versione con un link di condivisione attivo.",
 				"countPlural=other": "{count} versioni precedenti di questo file verranno eliminate. L'operazione non si può annullare. La versione attuale resta, così come ogni versione con un link di condivisione attivo.",
@@ -1941,8 +2044,14 @@
 	"chat.panel.delete_older_confirm": "Elimina",
 	"chat.panel.delete_older_done": [
 		{
-			"declarations": ["input deleted", "input kept", "local deletedPlural = deleted: plural"],
-			"selectors": ["deletedPlural"],
+			"declarations": [
+				"input deleted",
+				"input kept",
+				"local deletedPlural = deleted: plural"
+			],
+			"selectors": [
+				"deletedPlural"
+			],
 			"match": {
 				"deletedPlural=one": "{deleted} versione eliminata; {kept} mantenute perché condivise.",
 				"deletedPlural=other": "{deleted} versioni eliminate; {kept} mantenute perché condivise.",
@@ -1952,8 +2061,13 @@
 	],
 	"chat.panel.delete_older_done_plain": [
 		{
-			"declarations": ["input deleted", "local deletedPlural = deleted: plural"],
-			"selectors": ["deletedPlural"],
+			"declarations": [
+				"input deleted",
+				"local deletedPlural = deleted: plural"
+			],
+			"selectors": [
+				"deletedPlural"
+			],
 			"match": {
 				"deletedPlural=one": "{deleted} versione eliminata.",
 				"deletedPlural=other": "{deleted} versioni eliminate.",
@@ -1969,8 +2083,13 @@
 	"chat.panel.previous_version": "Versione precedente",
 	"chat.panel.problems": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} problema: chiedi una correzione",
 				"countPlural=other": "{count} problemi: chiedi una correzione",
@@ -2057,8 +2176,13 @@
 	"chat.pdf.page_label": "{title}, pagina {page} di {total}",
 	"chat.pdf.pages": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} pagina",
 				"countPlural=other": "{count} pagine",
@@ -2068,8 +2192,14 @@
 	],
 	"chat.pdf.pages_partial": [
 		{
-			"declarations": ["input count", "input shown", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input shown",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} pagina (mostrata la prima {shown})",
 				"countPlural=other": "{count} pagine (mostrate le prime {shown})",
@@ -2116,8 +2246,13 @@
 	"chat.side_pane.collapse_title": "Torna alla larghezza normale (Esc)",
 	"chat.slash.available": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} comando disponibile",
 				"countPlural=other": "{count} comandi disponibili",
@@ -2160,8 +2295,13 @@
 	"chat.subagent.step_failed": "non riuscito",
 	"chat.subagent.steps": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} passaggio",
 				"countPlural=other": "{count} passaggi",
@@ -2184,8 +2324,13 @@
 	"chat.browse.no_steps": "Ancora nessun passaggio.",
 	"chat.browse.steps": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} passaggio",
 				"countPlural=other": "{count} passaggi",
@@ -2220,8 +2365,14 @@
 	"chat.table.column_lower": "colonna {number}",
 	"chat.table.count": [
 		{
-			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{formatted} riga",
 				"countPlural=other": "{formatted} righe",
@@ -2276,8 +2427,13 @@
 	"chat.tool.input": "Input",
 	"chat.tool.more_images": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} altra immagine",
 				"countPlural=other": "{count} altre immagini",
@@ -2287,8 +2443,13 @@
 	],
 	"chat.tool.more_images_expand": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} altra immagine: espandi",
 				"countPlural=other": "{count} altre immagini: espandi",
@@ -2308,8 +2469,13 @@
 	"chat.tool.spawning": "Avvio in corso",
 	"chat.code_mode.calls": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} chiamata a uno strumento fatta da questo codice",
 				"countPlural=other": "{count} chiamate a strumenti fatte da questo codice"
@@ -2318,8 +2484,13 @@
 	],
 	"chat.tool_calls.called": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Usato {count} strumento",
 				"countPlural=other": "Usati {count} strumenti",
@@ -2412,8 +2583,13 @@
 	"admin.connectors.check_title": "Elenca di nuovo i suoi strumenti, usando la chiave di accesso del connettore",
 	"admin.connectors.keys.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} utente ha aggiunto una chiave",
 				"countPlural=other": "{count} utenti hanno aggiunto una chiave",
@@ -2436,8 +2612,13 @@
 	"admin.connectors.env.status.reachable": "raggiungibile",
 	"admin.connectors.env.status.reachable_tools": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "raggiungibile · {count} strumento",
 				"countPlural=other": "raggiungibile · {count} strumenti",
@@ -2592,8 +2773,13 @@
 	"admin.knowledge.saved": "Salvato.",
 	"admin.knowledge.saved_stale": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Salvato. {count} base di conoscenza ora usa una configurazione di embedding più vecchia: risponde ancora alle ricerche.",
 				"countPlural=other": "Salvato. {count} basi di conoscenza ora usano una configurazione di embedding più vecchia: rispondono ancora alle ricerche.",
@@ -2631,7 +2817,9 @@
 				"input days",
 				"local countPlural = count: plural"
 			],
-			"selectors": ["countPlural"],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} file ({size}) più vecchio di {days} giorni verrà eliminato alla prossima pulizia. Non si può recuperare.",
 				"countPlural=other": "{count} file ({size}) più vecchi di {days} giorni verranno eliminati alla prossima pulizia. Non si possono recuperare.",
@@ -2656,8 +2844,14 @@
 	"admin.storage.versions.unlimited": "Nessun limite",
 	"admin.storage.usage.some": [
 		{
-			"declarations": ["input count", "input size", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input size",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} file archiviato, {size}.",
 				"countPlural=other": "{count} file archiviati, {size}.",
@@ -2683,8 +2877,13 @@
 	"error.not_found.title": "Pagina non trovata",
 	"knowledge.manager.add.files": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Aggiungi {count} file",
 				"countPlural=other": "Aggiungi {count} file",
@@ -2701,8 +2900,13 @@
 	"knowledge.manager.card.shared": "condivisa · {role}",
 	"knowledge.manager.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} base di conoscenza",
 				"countPlural=other": "{count} basi di conoscenza",
@@ -2718,8 +2922,13 @@
 	"knowledge.manager.detail.all": "Tutte le basi di conoscenza",
 	"knowledge.manager.detail.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} documento",
 				"countPlural=other": "{count} documenti",
@@ -2785,8 +2994,13 @@
 	"knowledge.manager.progress.uploading": "Caricamento di {index} su {total}: {name}",
 	"knowledge.manager.ready": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} documento pronto",
 				"countPlural=other": "{count} documenti pronti",
@@ -2796,8 +3010,14 @@
 	],
 	"knowledge.manager.ready_working": [
 		{
-			"declarations": ["input count", "input working", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input working",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} documento pronto, {working} in corso",
 				"countPlural=other": "{count} documenti pronti, {working} in corso",
@@ -2864,8 +3084,13 @@
 	"memory.manager.cancel": "Annulla",
 	"memory.manager.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} ricordo",
 				"countPlural=other": "{count} ricordi",
@@ -2920,8 +3145,13 @@
 	"models.custom.card.unavailable": "{id} non è disponibile",
 	"models.custom.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} modello personalizzato",
 				"countPlural=other": "{count} modelli personalizzati",
@@ -2981,8 +3211,13 @@
 	"models.list.title": "Modelli",
 	"models.manager.available_count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} modello disponibile",
 				"countPlural=other": "{count} modelli disponibili",
@@ -3070,8 +3305,13 @@
 	"projects.documents.you": "te",
 	"projects.manager.bases": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} base di conoscenza",
 				"countPlural=other": "{count} basi di conoscenza",
@@ -3081,8 +3321,13 @@
 	],
 	"projects.manager.chats_in_them": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} chat al loro interno",
 				"countPlural=other": "{count} chat al loro interno",
@@ -3092,8 +3337,13 @@
 	],
 	"projects.manager.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} progetto",
 				"countPlural=other": "{count} progetti",
@@ -3156,8 +3406,13 @@
 	"projects.page.chat_start_status": "Impossibile avviare una chat ({status}). Riprova.",
 	"projects.page.chats.bases": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} base di conoscenza",
 				"countPlural=other": "{count} basi di conoscenza",
@@ -3167,8 +3422,13 @@
 	],
 	"projects.page.chats.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} chat",
 				"countPlural=other": "{count} chat",
@@ -3182,8 +3442,13 @@
 	"projects.page.chats.new": "Nuova chat",
 	"projects.page.chats.others_count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} altra chat di altri membri",
 				"countPlural=other": "{count} altre chat di altri membri",
@@ -3287,8 +3552,13 @@
 	"projects.page.tab.settings": "Impostazioni",
 	"settings.schedule_access.granted": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Le chat pianificate possono girare mentre sei via. La usa {count} pianificazione di chat.",
 				"countPlural=other": "Le chat pianificate possono girare mentre sei via. La usano {count} pianificazioni di chat.",
@@ -3301,8 +3571,13 @@
 	"settings.schedule_access.stop_hint": "Le tue pianificazioni di chat si disattivano e smettono di usarlo. Non ti disconnette: il tuo accesso continua a funzionare. Riattivare una pianificazione di chat, o accedere di nuovo, lo restituisce.",
 	"settings.schedule_access.stopped": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Interrotto. {count} pianificazione di chat è stata disattivata.",
 				"countPlural=other": "Interrotto. {count} pianificazioni di chat sono state disattivate.",
@@ -3397,8 +3672,13 @@
 	"mcp.card.toggle_label_short": "Usa nelle chat",
 	"mcp.card.tools_count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} strumento",
 				"countPlural=other": "{count} strumenti",
@@ -3511,8 +3791,13 @@
 	"mcp.connectors.token": "Token",
 	"mcp.connectors.tools_allowed": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} strumento consentito",
 				"countPlural=other": "{count} strumenti consentiti",
@@ -3550,8 +3835,13 @@
 	"mcp.manager.refreshing": "Aggiornamento in corso…",
 	"mcp.manager.set_up": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} connettore configurato",
 				"countPlural=other": "{count} connettori configurati",
@@ -3655,8 +3945,13 @@
 	"settings.notifications.notice.removed": "{label} rimosso.",
 	"settings.notifications.notice.sent": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Inviata a {count} dispositivo.",
 				"countPlural=other": "Inviata a {count} dispositivi.",
@@ -3667,8 +3962,13 @@
 	"settings.notifications.notice.not_taken": "La notifica non è andata a buon fine. Riprova tra un momento.",
 	"skills.manager.admin.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} skill integrata",
 				"countPlural=other": "{count} skill integrate",
@@ -3683,8 +3983,13 @@
 	"skills.manager.builtin.pill": "Predefinita",
 	"skills.manager.bundled_files": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} file incluso",
 				"countPlural=other": "{count} file inclusi",
@@ -3762,8 +4067,13 @@
 	"skills.manager.title_admin": "Skill per tutti",
 	"skills.manager.user.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} tua skill",
 				"countPlural=other": "{count} tue skill",
@@ -4089,8 +4399,14 @@
 	"workspace.agents.test.expect_escalate": "dovrebbe arrivare a te",
 	"artifacts.list.count": [
 		{
-			"declarations": ["input count", "input more", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input more",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count}{more} artefatto",
 				"countPlural=other": "{count}{more} artefatti",
@@ -4100,8 +4416,14 @@
 	],
 	"artifacts.list.count_found": [
 		{
-			"declarations": ["input count", "input more", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"input more",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count}{more} artefatto trovato",
 				"countPlural=other": "{count}{more} artefatti trovati",
@@ -4129,8 +4451,13 @@
 	"artifacts.list.show_all": "Mostra tutti gli artefatti",
 	"artifacts.list.versions": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} versione",
 				"countPlural=other": "{count} versioni",
@@ -4172,8 +4499,13 @@
 	"app.nav.new_agent_session": "Nuova sessione",
 	"app.nav.schedules_attention": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Pianificazioni, {count} richiede attenzione",
 				"countPlural=other": "Pianificazioni, {count} richiedono attenzione",
@@ -4426,8 +4758,14 @@
 	"share.dialog.link_once": "Copialo adesso: questo link non verrà più mostrato. Puoi sostituirlo con uno nuovo in qualsiasi momento.",
 	"share.dialog.existing": [
 		{
-			"declarations": ["input date", "input views", "local viewsPlural = views: plural"],
-			"selectors": ["viewsPlural"],
+			"declarations": [
+				"input date",
+				"input views",
+				"local viewsPlural = views: plural"
+			],
+			"selectors": [
+				"viewsPlural"
+			],
 			"match": {
 				"viewsPlural=one": "Link creato il {date}, aperto una volta.",
 				"viewsPlural=other": "Link creato il {date}, aperto {views} volte."
@@ -4714,8 +5052,13 @@
 	"select.none": "Deseleziona tutto",
 	"select.count": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} selezionato",
 				"countPlural=other": "{count} selezionati",
@@ -4726,8 +5069,13 @@
 	"select.row": "Seleziona {title}",
 	"select.chats.archived": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} chat archiviata. La trovi in Archiviate.",
 				"countPlural=other": "{count} chat archiviate. Le trovi in Archiviate.",
@@ -4737,8 +5085,13 @@
 	],
 	"select.chats.unarchived": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} chat ripristinata. È di nuovo una chat normale, fuori da un progetto.",
 				"countPlural=other": "{count} chat ripristinate. Sono di nuovo chat normali, fuori dai progetti.",
@@ -4748,8 +5101,13 @@
 	],
 	"select.chats.deleted": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} chat eliminata.",
 				"countPlural=other": "{count} chat eliminate.",
@@ -4759,8 +5117,13 @@
 	],
 	"select.chats.failed": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Non è stato possibile completare {count} chat. Resta selezionata.",
 				"countPlural=other": "Non è stato possibile completare {count} chat. Restano selezionate.",
@@ -4770,8 +5133,13 @@
 	],
 	"select.chats.delete_title": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Eliminare {count} chat",
 				"countPlural=other": "Eliminare {count} chat",
@@ -4781,8 +5149,13 @@
 	],
 	"select.chats.delete_body": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Eliminare la chat selezionata? L'operazione non si può annullare.",
 				"countPlural=other": "Eliminare le {count} chat selezionate? L'operazione non si può annullare.",
@@ -4792,8 +5165,13 @@
 	],
 	"select.projects.deleted": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} progetto eliminato.",
 				"countPlural=other": "{count} progetti eliminati.",
@@ -4803,8 +5181,13 @@
 	],
 	"select.projects.failed": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Non è stato possibile eliminare {count} progetto. Resta selezionato.",
 				"countPlural=other": "Non è stato possibile eliminare {count} progetti. Restano selezionati.",
@@ -4814,8 +5197,13 @@
 	],
 	"select.projects.delete_title": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Eliminare {count} progetto",
 				"countPlural=other": "Eliminare {count} progetti",
@@ -4825,13 +5213,51 @@
 	],
 	"select.projects.delete_body": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Eliminare il progetto selezionato? Vengono eliminati anche chat, note, file e indice di ricerca, a meno che tu non scelga qui sotto di tenere le chat. L'operazione non si può annullare.",
 				"countPlural=other": "Eliminare i {count} progetti selezionati? Vengono eliminati anche chat, note, file e indici di ricerca, a meno che tu non scelga qui sotto di tenere le chat. L'operazione non si può annullare.",
 				"countPlural=many": "Eliminare i {count} progetti selezionati? Vengono eliminati anche chat, note, file e indici di ricerca, a meno che tu non scelga qui sotto di tenere le chat. L'operazione non si può annullare."
 			}
 		}
-	]
+	],
+	"help.title": "Guida",
+	"help.nav_button": "Guida",
+	"help.nav_shortcut": "Apri la guida (⌘/ o Ctrl+/ o F1)",
+	"help.placeholder": "Cerca nella guida di Cerea o fai una domanda…",
+	"help.clear": "Cancella ricerca",
+	"help.close": "Chiudi guida",
+	"help.ask_ai": "Chiedi all'IA",
+	"help.ask_row": "Chiedi all'IA di Cerea: \"{query}\"",
+	"help.back_to_search": "Torna alla ricerca",
+	"help.model_label": "Modello",
+	"help.suggested_heading": "Domande suggerite",
+	"help.topics_heading": "Argomenti rapidi",
+	"help.searching": "Ricerca nella documentazione…",
+	"help.empty": "Nessun argomento trovato. Premi Tab o Invio per chiedere all'IA.",
+	"help.preview_empty": "Seleziona un argomento per leggerlo qui.",
+	"help.go_to_page": "Vai alla pagina",
+	"help.kb_count": "{count} passaggi indicizzati",
+	"help.suggest.projects": "Come creo un progetto e collego una knowledge base?",
+	"help.suggest.connectors": "Come aggiungo un connettore e accedo?",
+	"help.suggest.shortcuts": "Quali scorciatoie da tastiera e comandi / esistono?",
+	"help.suggest.python": "Come eseguo codice Python nel browser?",
+	"help.ask.follow_up_placeholder": "Fai una domanda di approfondimento…",
+	"help.ask.send": "Chiedi",
+	"help.ask.thinking": "Lettura della documentazione e risposta in corso…",
+	"help.ask.error": "Impossibile contattare l'assistente. Riprova tra poco.",
+	"help.ask.no_model": "Nessun modello IA è disponibile al momento. Ecco i passaggi più rilevanti della guida:",
+	"help.ask.empty_fallback": "Il modello non ha restituito una risposta. Ecco i passaggi più rilevanti della guida:",
+	"help.hint.navigate": "Naviga",
+	"help.hint.open": "Apri",
+	"help.hint.ask": "Chiedi all'IA",
+	"help.hint.close": "Chiudi",
+	"help.key.tab": "Tab",
+	"help.key.esc": "Esc"
 }

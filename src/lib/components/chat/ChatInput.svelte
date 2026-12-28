@@ -61,6 +61,7 @@
 	} from "#lib/utils/slashCommand.svelte.ts";
 	import { getCaretCoordinates } from "#lib/utils/caretCoordinates.ts";
 	import { page } from "$app/state";
+	import { helpSpotlight } from "#lib/stores/helpSpotlight.svelte.ts";
 	import { base } from "#lib/utils/base.ts";
 	import { gwGet, GatewayError, type VectorStore } from "#lib/gateway.ts";
 	import { error as errorToast } from "#lib/stores/errors.ts";
@@ -868,6 +869,15 @@
 			// caller runs it — the composer owns the routes — and a send-button
 			// submit bypasses this handler entirely, so the composer's own
 			// submit re-runs the same parse for that path.
+			const helpMatch = /^\/help(?:\s+([\s\S]*))?$/i.exec(value.trim());
+			if (helpMatch) {
+				const helpQuery = (helpMatch[1] ?? "").trim();
+				value = "";
+				clearDraft();
+				tick();
+				helpSpotlight.show({ query: helpQuery, autoAsk: helpQuery.length > 0 });
+				return;
+			}
 			const run = slashCommands ? matchSlashCommand(value, slashCommands) : null;
 			if (run && onslashcommand) {
 				onslashcommand(run.command, run.args);

@@ -30,6 +30,7 @@
 	import { onAppResume } from "#lib/utils/appResume.ts";
 	import NavMenu from "#lib/components/NavMenu.svelte";
 	import CommandPalette from "#lib/components/CommandPalette.svelte";
+	import HelpSpotlight from "#lib/components/help/HelpSpotlight.svelte";
 	import { regenerateChatTitle } from "#lib/utils/regenerateTitle.ts";
 	import NeedsYouShell from "#lib/components/code/NeedsYouShell.svelte";
 	import NavigationLoadingBar from "#lib/components/NavigationLoadingBar.svelte";
@@ -338,6 +339,7 @@
 
 <NavigationLoadingBar />
 <CommandPalette conversations={convsStore.list} gatewayIsAdmin={data.gatewayIsAdmin} />
+<HelpSpotlight />
 
 <!--
 	The shell is overflow-hidden and must never scroll, but the browser still

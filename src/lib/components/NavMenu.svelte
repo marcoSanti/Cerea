@@ -68,6 +68,8 @@
 	import ProjectsBranch from "./nav/ProjectsBranch.svelte";
 	import LucideWrench from "~icons/lucide/wrench";
 	import LucideLayers from "~icons/lucide/layers";
+	import LucideCircleHelp from "~icons/lucide/circle-help";
+	import { helpSpotlight } from "#lib/stores/helpSpotlight.svelte.ts";
 	import NewAgentSession from "./code/NewAgentSession.svelte";
 	import {
 		scheduleAttention,
@@ -487,6 +489,17 @@
 		<LucideLayers class="size-4 shrink-0" />
 		{m["app.nav.workspace"]()}
 	</a>
+	<button
+		type="button"
+		onclick={() => helpSpotlight.show()}
+		class={ROW}
+		data-testid="help-button"
+		title={m["help.nav_shortcut"]()}
+	>
+		<LucideCircleHelp class="size-4 shrink-0" />
+		<span class="min-w-0 flex-1 truncate">{m["help.nav_button"]()}</span>
+		<span class="shrink-0 text-[11px] text-ink-faint max-sm:hidden">⌘/</span>
+	</button>
 
 	{#if signedIn}
 		<div class="mt-1 pt-1">
