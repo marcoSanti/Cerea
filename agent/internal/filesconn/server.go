@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -61,12 +62,18 @@ type Options struct {
 	// download into the conversation; the folder is not one of the shared folders
 	// and no other tool reaches it. Optional.
 	Downloads func() string
+	// UndoDir is where the replaced files are kept for 30 days, so that Cerea
+	// can undo a replacement (undo_change). Optional: none are kept without it.
+	UndoDir string
 }
 
 // Server is the connector.
 type Server struct {
-	o   Options
-	svc *files.Service
+	o    Options
+	svc  *files.Service
+	undo *undoStore
+	// undoing serialises undo_change.
+	undoing sync.Mutex
 }
 
 // New builds the connector.
@@ -77,7 +84,11 @@ func New(o Options) *Server {
 	if o.Version == "" {
 		o.Version = "1"
 	}
-	return &Server{o: o, svc: files.New(o.Deny)}
+	s := &Server{o: o, svc: files.New(o.Deny)}
+	if o.UndoDir != "" {
+		s.undo = newUndoStore(o.UndoDir)
+	}
+	return s
 }
 
 // Present reports whether the connector has anything to serve: at least one
@@ -115,6 +126,10 @@ func (s *Server) tools() []tool {
 	if s.downloadsDir() != "" {
 		list = append(list, tool{"read_download", "For Cerea only: one piece of a file the browser downloaded (the name; length 0 asks for its size and sha256).",
 			`{"type":"object","properties":{"name":{"type":"string"},"offset":{"type":"integer"},"length":{"type":"integer"}},"required":["name"]}`, s.readDownload})
+	}
+	if s.undo != nil {
+		list = append(list, tool{undoTool, "For Cerea only: put back the file one change replaced.",
+			`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`, s.undoChange})
 	}
 	return list
 }
@@ -180,7 +195,26 @@ func (s *Server) mcpServer() *mcp.Server {
 				return res, nil
 			})
 	}
+	srv.AddReceivingMiddleware(unlisted)
 	return srv
+}
+
+// unlisted leaves undo_change out of tools/list: it can be called, by Cerea
+// itself, but is never offered to a model.
+func unlisted(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if list, ok := res.(*mcp.ListToolsResult); ok && err == nil {
+			shown := list.Tools[:0:0]
+			for _, t := range list.Tools {
+				if t.Name != undoTool {
+					shown = append(shown, t)
+				}
+			}
+			list.Tools = shown
+		}
+		return res, err
+	}
 }
 
 // Serve runs one MCP session over newline-delimited JSON on in and out until
@@ -951,18 +985,31 @@ func (s *Server) writeFile(ctx context.Context, args json.RawMessage) (*mcp.Call
 		s.audit("write_file", res.abs, len(body), err)
 		return nil, err
 	}
+	var kept string
+	var tooBig bool
+	if base != nil {
+		if kept, tooBig, err = s.copyBeforeReplace(res, *base); err != nil {
+			s.audit("write_file", res.abs, len(body), err)
+			return nil, err
+		}
+	}
 	// The transfer write, for its larger cap; the confinement and the atomic
 	// replace are Write's.
 	e, werr := s.svc.WriteTransfer(res.root.Path, res.rel, body, base)
 	s.audit("write_file", res.abs, len(body), werr)
 	if werr != nil {
+		if kept != "" {
+			s.undo.drop(kept)
+		}
 		var ce *files.ConflictError
 		if errors.As(werr, &ce) {
 			return nil, bad("%s changed since it was read (or appeared): read it again before changing it", res.abs)
 		}
 		return nil, werr
 	}
-	return withFile(text("Wrote %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision), nil
+	wrote := withFile(text("Wrote %s (%d bytes; revision %s)", res.abs, e.Size, e.Revision), res, e.Revision)
+	s.replaced(wrote, res, kept, tooBig, e.Revision)
+	return wrote, nil
 }
 
 // decodeContent turns write_file's content into bytes: "utf-8" (the default) is
@@ -1027,9 +1074,17 @@ func (s *Server) editFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 	}
 	updated := strings.Replace(r.Content, a.Old, *a.New, -1)
 	rev := r.Revision
+	kept, tooBig, err := s.copyBeforeReplace(res, rev)
+	if err != nil {
+		s.audit("edit_file", res.abs, len(updated), err)
+		return nil, err
+	}
 	e, werr := s.svc.Write(res.root.Path, res.rel, []byte(updated), &rev)
 	s.audit("edit_file", res.abs, len(updated), werr)
 	if werr != nil {
+		if kept != "" {
+			s.undo.drop(kept)
+		}
 		var ce *files.ConflictError
 		if errors.As(werr, &ce) {
 			return nil, bad("%s changed while it was being edited: try again", res.abs)
@@ -1040,6 +1095,7 @@ func (s *Server) editFile(ctx context.Context, args json.RawMessage) (*mcp.CallT
 	// The edit starts from the file as it is now, not as the chat read it: Cerea
 	// takes the new revision only if it had this one.
 	edited.Meta[metaFile].(map[string]any)["previous"] = rev
+	s.replaced(edited, res, kept, tooBig, e.Revision)
 	return edited, nil
 }
 

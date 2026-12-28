@@ -743,6 +743,27 @@ spelling. A root itself reached through a symlink, or a difference in case only,
 only there. An older galopin would write the base64 as text, so Cerea sends it nothing but UTF-8
 text of up to 1 MiB.
 
+**Undo.** Before `write_file` or `edit_file` replaces a file, galopin keeps the bytes of exactly
+the revision being replaced in `<state dir>/undo` (0700, files 0600; never inside a shared folder):
+`<id>.data` and `<id>.json` (`id` 128 random bits in hex, shared root, path without links, revision
+before and after, size, mode, time). If the copy cannot be made the file is not replaced; a file
+over 50 MiB is replaced without one, and the result's text says it cannot be undone. A write that
+fails keeps nothing, and a new file, a move or a rename keeps none. The result of a replacement
+adds `_meta["cerea/undo"] = {"id", "path"}`. Copies last 30 days and 1 GiB per computer (the oldest
+go first, never the one just made), checked at start, after each new copy and every hour; half-made
+entries older than an hour (a crash) go too. They stay until then also when the folder is no longer
+shared.
+
+`undo_change {"id"}` is **for Cerea only**: it is left out of `tools/list`, and Cerea refuses the name
+from a model, code, a sub-agent or an app page, telling the connector by its machine address. It
+applies the rules of a write as they are now (a shared folder that allows changes, no dot name, not
+on the deny list, no link out), writes the kept bytes only while the file is at the revision after
+that change (the file's mode is kept), and removes the entry. An entry that ended where this one
+started moves to the restored revision, so consecutive changes are undone newest first. An error
+result carries `_meta["cerea/undo_error"]`: `"gone"` (unknown or expired id), `"changed"` (changed,
+moved or deleted since), `"folder"` (changes not allowed there now) or `"failed"`. Each attempt on a
+kept entry writes a `cerea-files.undo_change` audit line.
+
 The tool descriptions and schemas together are about 2,300 characters. Because `read_document`
 hands a document over whole and `write_file` takes one, this connector's messages may be larger
 than the 8 MiB cap (§10.3), both ways: its cap is 41 MiB (30 MB as base64 and a margin), still

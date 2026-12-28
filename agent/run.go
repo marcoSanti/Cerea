@@ -381,6 +381,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	connectors := mc.startConnectors(stateDir, mcpPath)
 	defer connectors.Shutdown()
 	go connectors.Watch(ctx)
+	go mc.sharedFiles.RunUndoSweeper(ctx)
 	mcpSrv, err := mc.startMCP()
 	if err != nil {
 		return err
@@ -951,6 +952,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 	connectors := mc.startConnectors(stateDir, mcpPath)
 	defer connectors.Shutdown()
 	go connectors.Watch(ctx)
+	go mc.sharedFiles.RunUndoSweeper(ctx)
 	if !connectors.Configured() {
 		logf("no %s yet: create %s to offer MCP servers to the chat (docs: local connectors)", mcpConfigFileName, mcpPath)
 	}

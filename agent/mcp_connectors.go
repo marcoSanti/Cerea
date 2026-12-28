@@ -259,6 +259,8 @@ func (mc *machine) filesBuiltin(stateDir string) *mcpconn.Builtin {
 		},
 		Deny:    mc.pol.EffectiveFileDeny(),
 		Version: agentVersion,
+		// The files a change replaced, for Cerea's Undo.
+		UndoDir: filepath.Join(stateDir, "undo"),
 		// The Playwright engine's download folder, read only, for read_download (ADR 0144).
 		Downloads: func() string {
 			out := pathsFor(stateDir).pwOut
