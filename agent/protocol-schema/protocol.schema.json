@@ -1214,6 +1214,9 @@
 						"fileTransfer": {
 							"type": "boolean"
 						},
+						"sharedFileSave": {
+							"type": "boolean"
+						},
 						"folderDownload": {
 							"type": "boolean"
 						},

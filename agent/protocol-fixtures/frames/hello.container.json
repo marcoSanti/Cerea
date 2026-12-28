@@ -64,6 +64,7 @@
 				"fileUpload": true,
 				"fileDownload": true,
 				"fileTransfer": true,
+				"sharedFileSave": true,
 				"fileDelete": true,
 				"folderDownload": true,
 				"browserStage": true,

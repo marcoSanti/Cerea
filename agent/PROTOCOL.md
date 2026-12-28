@@ -501,7 +501,7 @@ another file in place instead, which must exist, and only its top-level `mcpServ
 ### 10.2 Connectors-only mode
 
 `galopin run --connectors-only` runs no coding agent (so does a plain `galopin run` on a machine enrolled with `--connectors-only`). Its `hello` carries `"backends": []` and
-`"machine": {"mode": "connectors", "capabilities": {"mcp": true, "browserStage": true, …}}` (every other capability false). A machine running a
+`"machine": {"mode": "connectors", "capabilities": {"mcp": true, "browserStage": true, "sharedFileSave": true, …}}` (every other capability false). A machine running a
 backend sends `"mode": "agent"` (an older galopin omits `mode`; read as `"agent"`), and also
 `"mcp": true`, always: the built-in `cerea-files` (§10.8) can appear at any time, with or without
 an `mcp.json`, and Cerea lists connectors only for machines that say so (`mcp.list` may then
@@ -542,7 +542,7 @@ either direction, so tools, resources, prompts, progress, cancellation, logging,
 protocol change. A `closed` frame ends the channel; Cerea fails the channel's pending
 requests with it and opens a new channel on the next use. A message frame for an unknown
 channel is answered with a `closed` frame (`reason: "closed"`), so Cerea can fail what it
-has pending. A message larger than the MCP message cap (8 MiB, inside the link's 160 MiB frame limit; it was 1 MiB before galopin 0.54), in either direction, is not sent. The cap counts the message as it goes over the link, and galopin passes messages through as the server wrote them (it never HTML-escapes them, which would grow a page's `<`, `>` and `&` six-fold). A `tools/call` result over the cap is answered to Cerea as a tool result with `isError: true` and a text "message too large for the link …", so a client treats it as the tool's failure and a single oversize page does not end a run; any other response Cerea waits for, or Cerea's own request, is answered with a JSON-RPC error (`-32603`, the same text), and a server request is answered the same way to the server. Anything else is dropped, logging it. An older galopin (1 MiB cap) answers every oversize response with the JSON-RPC error; Cerea reads that text on a browser call as the tool's failure too.
+has pending. A message larger than the MCP message cap (8 MiB, inside the link's 160 MiB frame limit; it was 1 MiB before galopin 0.54), in either direction, is not sent. The cap counts the message as it goes over the link, and galopin passes messages through as the server wrote them (it never HTML-escapes them, which would grow a page's `<`, `>` and `&` six-fold). A `tools/call` result over the cap is answered to Cerea as a tool result with `isError: true` and a text "message too large for the link …", so a client treats it as the tool's failure and a single oversize page does not end a run; any other response Cerea waits for, or Cerea's own request, is answered with a JSON-RPC error (`-32603`, the same text), and a server request is answered the same way to the server. Anything else is dropped, logging it. One connector is allowed more, in both directions: the built-in `cerea-files` (§10.8), 41 MiB. An older galopin (1 MiB cap) answers every oversize response with the JSON-RPC error; Cerea reads that text on a browser call as the tool's failure too.
 
 **MCP Apps (`ui://` pages, #44)** need nothing of their own on this link: a tool's `_meta` (`_meta.ui.resourceUri`, `visibility`) stays in `tools/list` results, also through `allowedTools` (only whole tools are dropped), and `resources/list` and `resources/read` for a `ui://` URI pass through as any other message, the page's `text` and its `_meta.ui` (csp, permissions) untouched. A page over the 8 MiB cap is answered to Cerea as a JSON-RPC error (`-32603`, "message too large for the link …"), not as a tool result, so Cerea shows the app as unavailable and keeps the tool's own text result. The machine's ceiling is on tools, not resources: it does not filter `resources/*`.
 
@@ -705,24 +705,37 @@ tool**, and nothing replaces an existing file unless `write_file` is told `overw
 (which is checked against the file's revision, so a file changed since it was read is a conflict,
 not a loss). A move never replaces its target and stays in one shared folder.
 
-| Kind    | Tool               | Arguments                                     | Notes                                                                                                                                               |
-| ------- | ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| reading | `list_directory`   | `path?`                                       | With sizes. No path: the shared folders, each `changes allowed`, `read-only`, `workspace, read-only` or `not found`.                                |
-| reading | `directory_tree`   | `path`, `depth?` (2, at most 6)               | Indented, at most 1000 entries; symlinks are not followed.                                                                                          |
-| reading | `search_files`     | `path`, `pattern?`, `text?`, `limit?`         | Name glob (case-insensitive) and/or text in text files up to 1 MiB; bounded by entries, bytes and time; `limit` 50, at most 200.                    |
-| reading | `get_file_info`    | `path`                                        | Type, size, modified, revision, folder and its access.                                                                                              |
-| reading | `read_text_file`   | `path`, `head?`, `tail?`, `offset?`, `limit?` | Lines; default the first 2000, output at most 100 KiB; ends with `[lines a-b; N bytes; revision R]`. A binary file is refused.                      |
-| reading | `read_document`    | `path`                                        | `.docx .xlsx .pptx .pdf .odt .ods .odp .doc .xls .ppt .rtf`, up to 30 MB, returned as an MCP embedded resource `{uri:"file:///…", mimeType, blob}`. |
-| reading | `read_image`       | `path`                                        | `.png .jpg .jpeg .gif .webp` up to 8 MB, as image content.                                                                                          |
-| writing | `write_file`       | `path`, `content`, `overwrite?`, `revision?`  | Text up to 1 MiB; the folder must exist. Replaces only with `overwrite: true`.                                                                      |
-| writing | `edit_file`        | `path`, `old`, `new`, `replace_all?`          | Exact string replace; `old` must occur once unless `replace_all`.                                                                                   |
-| writing | `create_directory` | `path`                                        | With missing parents.                                                                                                                               |
-| writing | `move_file`        | `source`, `destination`                       | Rename or move; never replaces (`renameat2 NOREPLACE` where the system has it).                                                                     |
+| Kind    | Tool               | Arguments                                                 | Notes                                                                                                                                                                             |
+| ------- | ------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reading | `list_directory`   | `path?`                                                   | With sizes. No path: the shared folders, each `changes allowed`, `read-only`, `workspace, read-only` or `not found`.                                                              |
+| reading | `directory_tree`   | `path`, `depth?` (2, at most 6)                           | Indented, at most 1000 entries; symlinks are not followed.                                                                                                                        |
+| reading | `search_files`     | `path`, `pattern?`, `text?`, `limit?`                     | Name glob (case-insensitive) and/or text in text files up to 1 MiB; bounded by entries, bytes and time; `limit` 50, at most 200.                                                  |
+| reading | `get_file_info`    | `path`                                                    | Type, size, modified, revision, folder and its access.                                                                                                                            |
+| reading | `read_text_file`   | `path`, `head?`, `tail?`, `offset?`, `limit?`             | Lines; default the first 2000, output at most 100 KiB; ends with `[lines a-b; N bytes; revision R]`. A binary file is refused.                                                    |
+| reading | `read_document`    | `path`                                                    | `.docx .xlsx .pptx .pdf .odt .ods .odp .doc .xls .ppt .rtf`, up to 30 MB, returned as an MCP embedded resource `{uri:"file:///…", mimeType, blob}`.                               |
+| reading | `read_image`       | `path`                                                    | `.png .jpg .jpeg .gif .webp` up to 8 MB, as image content.                                                                                                                        |
+| writing | `write_file`       | `path`, `content`, `encoding?`, `overwrite?`, `revision?` | A file of any type up to 30 MB: `encoding` `"utf-8"` (default) or `"base64"` (strict; invalid input writes nothing). The folder must exist. Replaces only with `overwrite: true`. |
+| writing | `edit_file`        | `path`, `old`, `new`, `replace_all?`                      | Exact string replace; `old` must occur once unless `replace_all`.                                                                                                                 |
+| writing | `create_directory` | `path`                                                    | With missing parents.                                                                                                                                                             |
+| writing | `move_file`        | `source`, `destination`                                   | Rename or move; never replaces (`renameat2 NOREPLACE` where the system has it).                                                                                                   |
 
-The tool descriptions and schemas together are about 2,200 characters. Because `read_document`
-hands a document over whole, this connector's results may be larger than the 8 MiB message cap
-(§10.3): its cap is 41 MiB (30 MB as base64 and a margin), still inside the link's 160 MiB frame
-limit. **Audit:** every `tools/call` is an `mcp.call` line (§10.4); each change also writes a
+**What a call says about the file** (`_meta` of the tool result, for Cerea; not text the model
+reads). `read_text_file`, `read_document`, `read_image`, `write_file` and `edit_file` answer
+`"cerea/file": {"path", "revision"}`: the absolute path, and the revision of exactly the bytes
+returned or written (a file that changes while it is read is refused). `move_file` answers
+`"cerea/moved": {"from", "to"}`. `get_file_info` and the listings read no content and say
+nothing, and neither does a failed call. Cerea keeps the last revision per conversation and path,
+and sends it as `write_file`'s `revision`, so a file changed outside the chat is not replaced.
+
+**Saving a file of the chat.** A machine that can take `encoding: "base64"` says
+`hello.machine.capabilities.sharedFileSave` (also a connectors machine). Cerea sends a binary file
+only there. An older galopin would write the base64 as text, so Cerea sends it nothing but UTF-8
+text of up to 1 MiB.
+
+The tool descriptions and schemas together are about 2,300 characters. Because `read_document`
+hands a document over whole and `write_file` takes one, this connector's messages may be larger
+than the 8 MiB cap (§10.3), both ways: its cap is 41 MiB (30 MB as base64 and a margin), still
+inside the link's 160 MiB frame limit. **Audit:** every `tools/call` is an `mcp.call` line (§10.4); each change also writes a
 `cerea-files.<tool>` line with the absolute path, the bytes written and the outcome, never
 content.
 

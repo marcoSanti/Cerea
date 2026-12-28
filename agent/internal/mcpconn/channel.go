@@ -372,7 +372,7 @@ func (c *channel) fromClient(raw []byte) {
 			out = keep[0]
 		}
 	}
-	if len(out) > MaxMessageBytes {
+	if len(out) > c.messageLimit() {
 		c.oversizeFromClient(keep)
 		return
 	}
@@ -382,18 +382,19 @@ func (c *channel) fromClient(raw []byte) {
 // oversizeFromClient: a message too large for the link is not forwarded; a
 // request is answered with an error, anything else dropped.
 func (c *channel) oversizeFromClient(parts []json.RawMessage) {
+	limit := c.messageLimit()
 	for _, m := range parts {
 		var h msgHeader
 		_ = json.Unmarshal(m, &h)
-		if len(m) <= MaxMessageBytes {
+		if len(m) <= limit {
 			c.toServer(append([]byte(nil), m...))
 			continue
 		}
-		c.logf("connectors: %s: dropping a %d-byte message from Cerea (limit %d)", c.entry.Name, len(m), MaxMessageBytes)
+		c.logf("connectors: %s: dropping a %d-byte message from Cerea (limit %d)", c.entry.Name, len(m), limit)
 		if h.Method != "" && h.hasID() {
 			id := c.clientID(h.ID)
 			c.answeredHere(id)
-			c.toCerea(rpcError(id, codeResponseLarge, tooLargeText(len(m), MaxMessageBytes)))
+			c.toCerea(rpcError(id, codeResponseLarge, tooLargeText(len(m), limit)))
 		}
 	}
 }
@@ -417,8 +418,8 @@ func tooLargeText(n, limit int) string {
 	return fmt.Sprintf("message too large for the link (%d bytes, limit %d)", n, limit)
 }
 
-// messageLimit is the largest message this channel's server may send: the link's cap, or the
-// larger one a built-in connector declares (cerea-files hands over documents).
+// messageLimit is the largest message of this channel, either way: the link's cap, or the
+// larger one a built-in connector declares (cerea-files hands over documents and saves them).
 func (c *channel) messageLimit() int {
 	if b := c.entry.Builtin; b != nil && b.MaxMessage > MaxMessageBytes {
 		return b.MaxMessage
