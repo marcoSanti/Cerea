@@ -252,6 +252,9 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 			? m["chat.approval.title.delete_path"]({ path: clip(path, 70) })
 			: m["chat.approval.title.delete_generic"]();
 		detail = path || undefined;
+	} else if (cls === "edit" && kind === "move") {
+		title = m["chat.approval.title.move_generic"]();
+		tags.push("changes");
 	} else if (cls === "edit") {
 		title = path
 			? m["chat.approval.title.edit_file"]({ name: clip(baseName(path)) })

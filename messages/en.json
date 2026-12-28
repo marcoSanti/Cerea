@@ -1576,6 +1576,7 @@
 	"chat.approval.title.run_generic": "Run a command",
 	"chat.approval.title.delete_path": "Delete {path}",
 	"chat.approval.title.delete_generic": "Delete a file or folder",
+	"chat.approval.title.move_generic": "Move a file or folder",
 	"chat.approval.title.edit_file": "Change {name}",
 	"chat.approval.title.edit_generic": "Change a file",
 	"chat.approval.title.search_project": "Search for \"{pattern}\"",

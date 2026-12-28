@@ -45,7 +45,7 @@ import {
 	type RelayFields,
 } from "./frame";
 import { bodyBytes, type BodySize } from "./narrow";
-import { isCommand, str, targetsOf, workingDir } from "./askTargets";
+import { isCommand, ruleTool, str, targetsOf, workingDir } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
 import {
 	buildMachineContext,
@@ -406,7 +406,7 @@ export async function reviewPermissionAsk(
 			cls === "command" &&
 			answerer === "reviewer" &&
 			!secrets &&
-			!staticEscalateReason({ tool: request.tool, targets });
+			!staticEscalateReason({ tool: ruleTool(request), targets });
 		// Not ours to judge: today's behaviour, the push goes out now.
 		if (
 			!deps.killSwitchOn() ||
@@ -539,7 +539,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 				)
 			);
 	}
-	const rule = staticEscalateReason({ tool: request.tool, targets: t.all });
+	const rule = staticEscalateReason({ tool: ruleTool(request), targets: t.all });
 	if (rule) return esc(ruleNote(rule));
 
 	// A relayed ask names its caller from Cerea's record.

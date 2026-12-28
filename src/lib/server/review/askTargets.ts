@@ -13,6 +13,33 @@ import {
 
 export { str };
 
+/** What an edit writes, by the names engines give it. Every other argument of one is read. */
+const CONTENT = new Set(
+	"content old_string new_string old_str new_str oldText newText before after file_text path file_path filePath replace_all".split(
+		" "
+	)
+);
+
+function withoutContent(metadata: Record<string, unknown>): unknown {
+	const input = acpInputOf(metadata);
+	if (acpKindOf(metadata) !== "edit" || !acpPathsOf(metadata).length) return input;
+	if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+	const left = Object.entries(input).filter(
+		([name, v]) => !CONTENT.has(name) || !["string", "boolean"].includes(typeof v)
+	);
+	return left.length ? Object.fromEntries(left) : undefined;
+}
+
+/** The words of an input that could name a file: prose that mentions one by name is no target. */
+const fileWords = (input: unknown): string[] =>
+	textsIn(input).flatMap((text) => text.split(/\s+/).filter((word) => /[\\/~.]/.test(word)));
+
+/** The tool as the fixed rules know it: an ACP engine names one by its title. */
+export function ruleTool(request: PermissionRequest): string {
+	const kind = acpKindOf(request.metadata ?? {});
+	return kind === "edit" || kind === "delete" || kind === "move" ? "edit" : request.tool;
+}
+
 /** The command or path of one ask, from its patterns and metadata. An ACP engine's ask carries its
  * command, its files or its arguments in `metadata.acp`, and no patterns. `input` is the arguments
  * of a call that runs no command, as JSON; what an edit writes is left out, as for opencode's. */
@@ -31,14 +58,14 @@ export function targetsOf(request: PermissionRequest): {
 		str(md["path"]) ??
 		str(md["file"]) ??
 		str(acpPaths.join(", "));
-	const writes = acpKindOf(md) === "edit" && acpPaths.length > 0;
-	const input = mdCommand || writes ? undefined : acpInputOf(md);
+	const input = mdCommand ? undefined : withoutContent(md);
 	const patterns = (request.patterns ?? []).filter((p) => typeof p === "string");
 	const all = [
 		...patterns,
 		...(mdCommand ? [mdCommand] : []),
 		...(mdPath ? [mdPath] : []),
-		...textsIn(input),
+		...acpPaths,
+		...fileWords(input),
 	];
 	if (request.tool === "bash") return { command: mdCommand ?? patterns.join("\n"), all };
 	return {

@@ -307,9 +307,18 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		if d := getStr(raw, "workdir", "cwd", "workingDirectory"); d != "" {
 			meta["workdir"] = d
 		}
-		if p := getStr(raw, "path", "file_path", "filePath"); p != "" {
-			paths = append(paths, p)
+		// every file it names, not only the first: one of them is where it writes
+		keys := pathKeys
+		if k := meta["kind"]; k == "edit" || k == "delete" || k == "move" {
+			keys = append(slices.Clone(pathKeys), targetKeys...)
 		}
+		for _, k := range keys {
+			if p := getStr(raw, k); p != "" && !slices.Contains(paths, p) {
+				paths = append(paths, p)
+			}
+		}
+	} else if line := inputLine(toolCall["rawInput"]); line != "" && meta["kind"] == "execute" {
+		meta["command"] = line
 	}
 	if len(paths) > 0 {
 		meta["paths"] = paths
@@ -325,12 +334,26 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		if q := getStr(raw, "query"); q != "" {
 			meta["kind"] = "websearch"
 			out["query"] = q // the card shows it
-			if len(raw) == 1 {
-				delete(meta, "input")
-			}
 		}
 	}
 	return out
+}
+
+// The names an engine gives the file a call works on, and the one it writes to.
+var (
+	pathKeys   = []string{"path", "file_path", "filePath"}
+	targetKeys = []string{"destination", "destination_path", "dest", "new_path", "newPath", "target", "to"}
+)
+
+// inputLine is a shell call's input that is no object: a text is the command.
+func inputLine(raw any) string {
+	if s, ok := raw.(string); ok {
+		return s
+	}
+	if emptyInput(raw) {
+		return ""
+	}
+	return "export " + strings.Join(assigns("input", raw), " ")
 }
 
 func emptyInput(v any) bool {
@@ -357,7 +380,7 @@ func commandLine(raw map[string]any, kind string) string {
 		line, readable = s, true
 	}
 	command := raw["command"] != nil && raw["command"] != ""
-	if !command && raw["args"] == nil && raw["arguments"] == nil || !command && kind != "execute" {
+	if !command && kind != "execute" {
 		return ""
 	}
 	var other []string
@@ -371,12 +394,12 @@ func commandLine(raw map[string]any, kind string) string {
 		case "env":
 			continue
 		case "timeout", "timeout_secs", "timeout_seconds", "timeout_ms":
-			if _, ok := v.(float64); ok {
+			if _, ok := v.(float64); ok || v == nil {
 				continue
 			}
 		case "description":
 			// only a shell's own: another tool may act on it
-			if _, ok := v.(string); ok && kind == "execute" {
+			if _, ok := v.(string); ok && kind == "execute" && command {
 				continue
 			}
 		case "workdir", "cwd", "workingDirectory":
@@ -434,26 +457,27 @@ func plainWords(v any) (string, bool) {
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:@%+,=-]+$`)
 
 // assigns is a value as assignments to ARG_<name>, one for each text or number in it, as they
-// are, so that a path or a secret in one is found. A name a shell cannot hold goes in the value.
+// are, so that a path or a secret in one is found. An empty value is one too: it may mean "all". A name a shell cannot hold goes in the value.
 func assigns(name string, v any) []string {
 	var out []string
 	switch v := v.(type) {
-	case nil:
-		return nil
 	case map[string]any:
+		if len(v) == 0 {
+			break
+		}
 		for _, k := range slices.Sorted(maps.Keys(v)) {
 			out = append(out, assigns(name+"_"+k, v[k])...)
 		}
 		return out
 	case []any:
+		if len(v) == 0 {
+			break
+		}
 		for _, e := range v {
 			out = append(out, assigns(name, e)...)
 		}
 		return out
 	case string:
-		if v == "" {
-			return nil
-		}
 		if !envName.MatchString("ARG_" + name) {
 			return []string{"ARG_NAME=" + shellQuote(name), "ARG_VALUE=" + shellQuote(v)}
 		}

@@ -32,8 +32,12 @@ const acpInputText = (metadata: Metadata, name: string): string | undefined => {
 	return isRecord(input) ? str(input[name]) : undefined;
 };
 export const urlOf = (metadata: Metadata) => str(metadata.url) ?? acpInputText(metadata, "url");
-export const queryOf = (metadata: Metadata) =>
-	str(metadata.query) ?? acpInputText(metadata, "query");
+/** The search a call makes, unless it names an address too, which matters more. */
+export function queryOf(metadata: Metadata): string | undefined {
+	const input = acpInputOf(metadata);
+	if (isRecord(input) && "url" in input) return undefined;
+	return str(metadata.query) ?? acpInputText(metadata, "query");
+}
 
 /** Every text in a value, names included. */
 export function textsIn(value: unknown): string[] {
@@ -50,8 +54,10 @@ export function shownArguments(metadata: Metadata): Metadata {
 	const { input, paths = [] } = acpOf(metadata);
 	const known = ["kind", "input", "paths"];
 	const more =
-		Object.keys(metadata).some((name) => name !== "acp") ||
-		Object.keys(acpOf(metadata)).some((name) => !known.includes(name));
+		Object.entries(metadata).some(
+			([name, value]) =>
+				name !== "acp" && !(name === "query" && value === acpInputText(metadata, "query"))
+		) || Object.keys(acpOf(metadata)).some((name) => !known.includes(name));
 	if (more || !isRecord(input) || !Array.isArray(paths)) return metadata;
 	const named = textsIn(input);
 	return paths.every((path) => named.includes(path)) ? input : metadata;
