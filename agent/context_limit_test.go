@@ -23,8 +23,14 @@ func TestContextLimitReadsBothGatewayLimits(t *testing.T) {
 			if err := json.Unmarshal([]byte(`{"id":"m",`+c.limits+`}`), &m); err != nil {
 				t.Fatal(err)
 			}
-			if got := modelEntries([]gatewayModel{m})["m"].Limit.Context; got != c.want {
-				t.Errorf("opencode: %d, want %d", got, c.want)
+			// opencode takes both: the window, and a cap that is below it.
+			limit := modelEntries([]gatewayModel{m})["m"].Limit
+			got := limit.Context
+			if limit.Input > 0 {
+				got = min(got, limit.Input)
+			}
+			if got != c.want || (m.ContextWindow > 0 && limit.Context != m.ContextWindow) {
+				t.Errorf("opencode: %+v, want %d", *limit, c.want)
 			}
 			for _, id := range []string{"vibe", "goose"} {
 				if got := manifestEngine(id).engineModels([]gatewayModel{m})[0].Context; got != c.want {

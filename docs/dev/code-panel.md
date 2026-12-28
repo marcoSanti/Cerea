@@ -514,7 +514,8 @@ page). A view that draws its own header on wide screens passes `mobileTitle` and
   `--allow-opencode-provider`) so ambient provider keys cannot bypass billing; every model needs
   `limit.context` and `limit.output` or opencode rejects the file (defaults 131072 and 16384). The
   context is the smaller of the gateway's `context_window` and `max_input_tokens`, or the one that is
-  set (`contextLimit` in `agent/gateway.go`, for every engine; the web chat does the same). Only
+  set (`contextLimit` in `agent/gateway.go`; the web chat does the same). opencode alone takes both: a
+  cap below the window goes in `limit.input`. Only
   chat models are listed.
 - **`opencode-tmp/`** is opencode's `TMPDIR` under galopin, emptied at each start: opencode extracts
   native libraries there and never removes them.

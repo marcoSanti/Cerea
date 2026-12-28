@@ -1,6 +1,6 @@
 /**
  * The window a model reports sizes the large-content threshold. Pystino sends it
- * as a top-level `context_window`; the HF router sends per-provider `context_length`.
+ * as a top-level `context_window`, with its input cap in `max_input_tokens`; the HF router sends per-provider `context_length`.
  * Isolated for the same reason as models.display-name.spec.ts.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";

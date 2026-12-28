@@ -536,7 +536,8 @@ Background tasks (the chat's sub-agents that outlive the turn): [docs/dev/backgr
 A text attachment, extracted document or long paste past 25% of the model's
 context window reaches the model as a pointer to a sandbox file it reads with
 code, not inlined (`textGeneration/utils/largeContent.ts`). The window comes from
-the gateway's `context_window`, read in `models.ts`.
+the gateway's `context_window` and `max_input_tokens` (the smaller, or the one
+that is set), read in `models.ts`.
 
 ### Document tools
 

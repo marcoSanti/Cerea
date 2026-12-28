@@ -78,8 +78,8 @@ type gatewayModel struct {
 }
 
 // contextLimit is the window an engine must keep within: the smaller of the
-// model's window and the longest prompt the gateway accepts, since the gateway
-// refuses a prompt over either. With only one of them set it is that one, and
+// model's window and the longest prompt the gateway accepts (it refuses a
+// longer one, and the model refuses one over its window). With only one of them set it is that one, and
 // with neither, defaultContextWindow. The web chat applies the same rule
 // (src/lib/server/models.ts).
 func (m gatewayModel) contextLimit() int {

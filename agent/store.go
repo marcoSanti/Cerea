@@ -217,7 +217,10 @@ func loadCredentials(path string) (*credentials, error) {
 // values below are never emitted (omitempty would lie about that).
 type opencodeLimit struct {
 	Context int `json:"context"`
-	Output  int `json:"output"`
+	// Input is the gateway's own prompt cap, when it is below the window: opencode
+	// then summarises in time without taking the reply's room off the cap.
+	Input  int `json:"input,omitempty"`
+	Output int `json:"output"`
 }
 
 // opencodeModel is one entry of the provider models map: the id is the
@@ -363,11 +366,14 @@ func modelEntries(models []gatewayModel) map[string]opencodeModel {
 		if entry.Name == "" {
 			entry.Name = m.ID
 		}
-		context, output := m.contextLimit(), m.MaxOutputTokens
+		context, input, output := m.contextLimit(), 0, m.MaxOutputTokens
+		if m.ContextWindow > context {
+			context, input = m.ContextWindow, context
+		}
 		if output <= 0 {
 			output = defaultMaxOutputTokens
 		}
-		entry.Limit = &opencodeLimit{Context: context, Output: output}
+		entry.Limit = &opencodeLimit{Context: context, Input: input, Output: output}
 		entry.Variants = effortVariants(m)
 		if hasFeature(m.InputModalities, "image") {
 			t := true
