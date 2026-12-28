@@ -202,19 +202,14 @@
 	const toolsActive = $derived(
 		page.url.pathname === `${base}/tools` || page.url.pathname.startsWith(`${base}/tools/`)
 	);
-	// One Schedules page for both kinds. The row opens it filtered to where you are (agents on
-	// /code, chats elsewhere); the page's own filter changes that.
 	const schedulesOn = $derived(
 		signedIn && (page.data.chatSchedulesEnabled === true || page.data.codeSchedulesEnabled === true)
 	);
-	// The one Tools row (Schedules, Document extraction, Transcription) opens on Schedules, filtered
-	// to where you are; without schedules `/tools` picks the first section that is there.
+	// The one Tools row opens the list of tools, which opens Schedules filtered to where you are.
 	const toolsHref = $derived(
-		!schedulesOn
-			? `${base}/tools`
-			: page.data.chatSchedulesEnabled === true && page.data.codeSchedulesEnabled === true
-				? `${base}/tools/schedules?kind=${page.route.id === "/code" ? "agent" : "chat"}`
-				: `${base}/tools/schedules`
+		signedIn && page.data.chatSchedulesEnabled === true && page.data.codeSchedulesEnabled === true
+			? `${base}/tools?kind=${page.route.id === "/code" ? "agent" : "chat"}`
+			: `${base}/tools`
 	);
 	$effect(() => {
 		if (schedulesOn) return watchScheduleAttention();

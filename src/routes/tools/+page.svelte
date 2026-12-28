@@ -1,1 +1,6 @@
-<!-- `/tools` redirects to the first section (`+page.server.ts`); nothing is drawn here. -->
+<!-- The list itself, which the layout draws: a screen on a phone, the left column on a wide one. -->
+<script lang="ts">
+	import { m } from "#lib/paraglide/messages.js";
+</script>
+
+<svelte:head><title>{m["tools.title"]()}</title></svelte:head>

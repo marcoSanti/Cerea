@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page as browserPage } from "vitest/browser";
 import { renderWithApp, unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 
 const download = vi.hoisted(() => vi.fn());
@@ -109,42 +110,52 @@ describe("Tools frame", () => {
 
 	it("has Schedules, Document extraction and Transcription as sections, linking to their own addresses", async () => {
 		const view = await frame({ chatSchedulesEnabled: true });
-		const tabs = view.getByTestId("tools-tabs").element();
-		expect([...tabs.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+		const menu = view.getByTestId("settings-menu").element();
+		expect([...menu.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
 			"/tools/schedules",
 			"/tools/extraction",
 			"/tools/transcription",
 			"/tools/speech",
 		]);
-		expect(tabs.textContent).toContain("Document extraction");
-		expect(tabs.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
+		expect(menu.textContent).toContain("Document extraction");
+		expect(menu.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
 			"/tools/schedules"
 		);
 	});
 
 	it("marks the section you are on", async () => {
 		const view = await frame({ chatSchedulesEnabled: true }, "/tools/transcription");
-		const tabs = view.getByTestId("tools-tabs").element();
-		expect(tabs.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
+		const menu = view.getByTestId("settings-menu").element();
+		expect(menu.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
 			"/tools/transcription"
 		);
 	});
 
 	it("leaves Schedules out when scheduled actions are off, and keeps the two tools", async () => {
 		const view = await frame({}, "/tools/extraction");
-		const tabs = view.getByTestId("tools-tabs").element();
-		expect([...tabs.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+		const menu = view.getByTestId("settings-menu").element();
+		expect([...menu.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
 			"/tools/extraction",
 			"/tools/transcription",
 			"/tools/speech",
 		]);
 	});
 
-	it("gives the phone a section switcher naming the current section", async () => {
-		const view = await frame({ codeSchedulesEnabled: true }, "/tools/transcription");
+	it("opens as the list on a phone, and a section says where up is", async () => {
+		await browserPage.viewport(390, 844);
+		const list = await frame({ codeSchedulesEnabled: true }, "/tools?kind=agent");
+		await expect.element(list.getByRole("heading", { name: "Tools", level: 1 })).toBeVisible();
+		// Schedules opens filtered to where the user was.
 		await expect
-			.element(view.getByRole("button", { name: /Tools sections: Transcription/ }))
+			.element(list.getByTestId("settings-menu-schedules"))
+			.toHaveAttribute("href", "/tools/schedules?kind=agent");
+		await unmountRendered();
+		const section = await frame({ codeSchedulesEnabled: true }, "/tools/transcription");
+		await expect
+			.element(section.getByRole("heading", { name: "Transcription", level: 1 }))
 			.toBeVisible();
+		await expect.element(section.getByTestId("settings-up")).toHaveAttribute("href", "/tools");
+		await expect.element(section.getByTestId("settings-menu")).not.toBeVisible();
 	});
 });
 

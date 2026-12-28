@@ -723,7 +723,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 				updatedAt: new Date(),
 			} as never);
 
-		it("indexes a member's conversation into a base the project's owner owns, retrievable by another member", async () => {
+		it("indexes a member's conversation into a base the project's owner owns, readable by its author only", async () => {
 			const { indexConversation, projectContext } = await import("#lib/server/projects.ts");
 			const { ownerId, memberId, project, memberLocals, ownerLocals } = await setup();
 			const conv = new ObjectId();
@@ -743,12 +743,11 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			expect(base.shares).toEqual([]);
 			expect(await docFor(base._id, conv)).not.toBeNull();
 
-			// The owner reads what the member said; the member reads it too.
-			// Through the tool's search (ADR 0139): the prompt no longer carries transcripts.
+			// Through the tool's search (ADR 0139): the prompt never carries transcripts.
 			const { searchPastChats, asOwner } = await import("#lib/server/projects.ts");
-			for (const [locals, userId] of [
-				[ownerLocals, ownerId],
-				[memberLocals, memberId],
+			for (const [locals, userId, found] of [
+				[ownerLocals, ownerId, 0],
+				[memberLocals, memberId, 1],
 			] as const) {
 				const hits = await searchPastChats({
 					project: stored,
@@ -757,7 +756,7 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 					query: "quarterly budget review",
 					limit: 5,
 				});
-				expect(hits.map((hit) => hit.text).join("\n")).toContain("quarterly budget");
+				expect(hits.map((hit) => hit.conversationId)).toEqual(found ? [conv.toString()] : []);
 				const context = await projectContext({
 					project: stored,
 					question: "quarterly budget review",
@@ -765,6 +764,164 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 					locals,
 				});
 				expect(context ?? "").not.toContain("quarterly budget");
+			}
+		});
+
+		it("keeps a member's transcript from the owner of the space in every read of it", async () => {
+			const { asOwner, indexConversation } = await import("#lib/server/projects.ts");
+			const { listBaseRows } = await import("./assistantFiles");
+			const { ownerId, memberId, project, memberLocals, ownerLocals } = await setup();
+			const theirs = new ObjectId();
+			const own = new ObjectId();
+			await insertConv(theirs, memberId, project._id);
+			await insertConv(own, ownerId, project._id);
+			for (const [id, userId, locals] of [
+				[theirs, memberId, memberLocals],
+				[own, ownerId, ownerLocals],
+			] as const) {
+				await indexConversation({
+					project: need(await collections.projects.findOne({ _id: project._id })),
+					conversation: convOf(id, userId, project._id),
+					token: locals.token,
+					locals,
+				});
+			}
+			const { memoryBaseId } = need(await collections.projects.findOne({ _id: project._id }));
+			const spaceId = memoryBaseId as string;
+			const store = new ObjectId(spaceId);
+			const owner = await asOwner(ownerId);
+			const ref = `chat:conversation:${own}`;
+			const theirDoc = need(await docFor(store, theirs))._id.toString();
+			const ownDoc = need(await docFor(store, own))._id.toString();
+
+			const listed = await svc.listDocuments(spaceId, owner);
+			expect(listed.data.map((d) => d.source_ref)).toEqual([ref]);
+			const found = await svc.search(spaceId, owner, "t", { query: "quarterly budget review" });
+			expect([...new Set(found.data.map((d) => d.source_ref))]).toEqual([ref]);
+			await expect(svc.readDocumentText(spaceId, theirDoc, owner)).rejects.toMatchObject({
+				status: 404,
+			});
+			expect((await svc.readDocumentText(spaceId, ownDoc, owner)).text).toContain("budget");
+			await expect(svc.readDocumentDownload(spaceId, theirDoc, owner)).rejects.toMatchObject({
+				message: "No such document.",
+			});
+			expect(await svc.retryDocument(spaceId, theirDoc, owner, "t")).toMatchObject({
+				title: "",
+				source_ref: null,
+			});
+			await expect(
+				svc.addTextFromRequest(spaceId, owner, "t", {
+					text: "x",
+					source_ref: `chat:conversation:${theirs}`,
+				})
+			).rejects.toMatchObject({ status: 400 });
+			expect((await svc.retryDocument(spaceId, ownDoc, owner, "t")).title).toBe("Budget talk");
+			const rows = await listBaseRows({ _id: store, ownerId });
+			expect(rows.map((row) => row.sourceRef)).toEqual([ref]);
+
+			// Still so once the base is no longer the project's space, and once the chat is gone.
+			await collections.projects.updateOne({ _id: project._id }, { $unset: { memoryBaseId: "" } });
+			await collections.conversations.deleteOne({ _id: theirs });
+			const later = await svc.listDocuments(spaceId, owner);
+			expect(later.data.map((d) => d.source_ref)).toEqual([ref]);
+			const reindexed = await svc.reindex(spaceId, owner, "t");
+			expect(reindexed.data.map((d) => d.source_ref)).toEqual([ref]);
+		});
+
+		it("finds a member's one chat among many of another member's", async () => {
+			const { asOwner, indexConversation, searchPastChats } =
+				await import("#lib/server/projects.ts");
+			const { ownerId, memberId, project, memberLocals } = await setup();
+			const conv = new ObjectId();
+			await insertConv(conv, memberId, project._id);
+			await indexConversation({
+				project: project as never,
+				conversation: convOf(conv, memberId, project._id),
+				token: "t",
+				locals: memberLocals,
+			});
+			const stored = need(await collections.projects.findOne({ _id: project._id }));
+			const spaceId = stored.memoryBaseId as string;
+			// More than the search takes as candidates (`candidateCount`), and each as good a match.
+			const others = Array.from({ length: 60 }, () => new ObjectId());
+			for (const id of others) {
+				await insertConv(id, ownerId, project._id);
+				await svc.addText(spaceId, await asOwner(ownerId), "t", {
+					text: "Asked: quarterly budget review quarterly budget review",
+					title: "Budget talk",
+					source_ref: `chat:conversation:${id}`,
+				});
+			}
+			const hits = await searchPastChats({
+				project: stored,
+				caller: await asOwner(memberId),
+				token: "t",
+				query: "quarterly budget review",
+				limit: 5,
+			});
+			expect([...new Set(hits.map((hit) => hit.conversationId))]).toEqual([conv.toString()]);
+			// The same through the base's own search, where the others are not named but left out.
+			const direct = await svc.search(
+				spaceId,
+				{ ...(await asOwner(ownerId)), ownerKeys: [ownerId, memberId] },
+				"t",
+				{ query: "quarterly budget review" }
+			);
+			expect(direct.data).toHaveLength(8);
+			await collections.vectorStores.updateOne(
+				{ _id: new ObjectId(spaceId) },
+				{ $set: { ownerId: memberId } }
+			);
+			const asMember = await svc.search(spaceId, await asOwner(memberId), "t", {
+				query: "quarterly budget review",
+			});
+			expect([...new Set(asMember.data.map((d) => d.source_ref))]).toEqual([
+				`chat:conversation:${conv}`,
+			]);
+		});
+
+		it("finds a user's own chat stored under their gateway id", async () => {
+			const personKey = await import("#lib/server/identity/personKey.ts");
+			const { searchPastChats } = await import("#lib/server/projects.ts");
+			const { ownerId, memberId, project, memberLocals } = await setup();
+			const gatewayUserId = `gw-${memberId}`;
+			const user = { _id: memberId, gatewayUserId, email: "member@example.org" };
+			await collections.users.insertOne(user as never);
+			personKey.setPersonKeyMigrationEnabledForTests(true);
+			try {
+				const { indexConversation, asOwner } = await import("#lib/server/projects.ts");
+				const conv = new ObjectId();
+				await insertConv(conv, gatewayUserId as never, project._id);
+				await indexConversation({
+					project: project as never,
+					conversation: convOf(conv, memberId, project._id),
+					token: "t",
+					locals: memberLocals,
+				});
+				const stored = need(await collections.projects.findOne({ _id: project._id }));
+				const search = async (userId: ObjectId) =>
+					(
+						await searchPastChats({
+							project: stored,
+							caller: { userId, email: null, groups: [], isAdmin: false },
+							token: "t",
+							query: "quarterly budget review",
+							limit: 5,
+						})
+					).map((hit) => hit.conversationId);
+				expect(await search(memberId)).toEqual([conv.toString()]);
+				expect(await search(ownerId)).toEqual([]);
+				const { othersTranscripts } = await import("./transcripts");
+				const doc = need(await docFor(new ObjectId(stored.memoryBaseId), conv));
+				expect(
+					(await othersTranscripts([doc], (await asOwner(memberId)).ownerKeys ?? [])).size
+				).toBe(0);
+				expect(
+					(await othersTranscripts([doc], (await asOwner(ownerId)).ownerKeys ?? [])).size
+				).toBe(1);
+			} finally {
+				personKey.setPersonKeyMigrationEnabledForTests(undefined);
+				await collections.users.deleteOne({ _id: memberId });
 			}
 		});
 
@@ -1006,8 +1163,8 @@ describe.skipIf(!TEST_DATABASE_URL)("deleteDerived and the knowledge lifecycle",
 			const query = "quarterly budget review";
 			await svc.addText(store.toString(), caller(owner), "tok", {
 				text: `${query}: ` + "A sentence about the quarterly plan and its risks. ".repeat(12),
-				title: "chat",
-				source_ref: derived.conversationSourceRef(new ObjectId()),
+				title: "note",
+				source_ref: "note:budget",
 			});
 			// An orphan carrying the query's own vector: it outranks everything live.
 			await pg.query(
