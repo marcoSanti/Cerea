@@ -320,6 +320,8 @@
 			return String(toolApproval.args);
 		}
 	});
+	/** Its card shows everything the ask carries, so the settled row needs no raw arguments. */
+	const acpCommand = $derived(summary?.command && toolApproval?.args?.acp !== undefined);
 	/** What the call does exactly: a command as it is, else its arguments. */
 	const exactText = $derived(summary?.command ? (summary.detail ?? argsJson) : argsJson);
 </script>
@@ -395,8 +397,10 @@
 					{m["chat.approval.arguments"]()}
 				</div>
 				<pre
-					class="overflow-x-auto rounded-lg bg-sunken p-2 font-mono text-xs whitespace-pre-wrap text-ink-muted">{exactText}</pre>
-				{@render commandFacts()}
+					class="overflow-x-auto rounded-lg bg-sunken p-2 font-mono text-xs whitespace-pre-wrap text-ink-muted">{acpCommand
+						? exactText
+						: argsJson}</pre>
+				{#if acpCommand}{@render commandFacts()}{/if}
 			</div>
 		{/if}
 	</BlockWrapper>

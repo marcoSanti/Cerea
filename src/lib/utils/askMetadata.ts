@@ -24,6 +24,13 @@ export function acpPathsOf(metadata: Metadata): string[] {
 	return Array.isArray(paths) ? [...new Set(paths.flatMap((p) => str(p) ?? []))] : [];
 }
 
+/** The one file an ACP engine's ask names, or `undefined` when it names several or an odd one. */
+export function acpOnlyPathOf(metadata: Metadata): string | undefined {
+	const { paths } = acpOf(metadata);
+	const [path, ...more] = acpPathsOf(metadata);
+	return more.length === 0 && Array.isArray(paths) && paths.every(str) ? path : undefined;
+}
+
 /**
  * Where the shell tool was asked to run (galopin's `workdir`/`cwd`, under `acp` for an ACP engine),
  * or `undefined`. Values that differ are all kept: one of them is where it runs.
@@ -60,14 +67,17 @@ export function besidesCommand(metadata: Metadata): {
 	const { command, paths, env } = acpOf(metadata);
 	const inCommand =
 		Array.isArray(env) &&
+		env.every(str) &&
 		typeof command === "string" &&
 		command.startsWith(`export ${env.join(" ")}; `);
 	const other = [
 		...Object.entries(metadata).filter(([name]) => !SHOWN.has(name)),
 		...Object.entries(acpOf(metadata)).filter(([name]) => !ACP_SHOWN.has(name)),
 		...(isRecord(metadata.acp) ? [] : [["acp", metadata.acp] as const]),
-		// Two commands: the card shows the first.
-		...(command === commandOf(metadata) ? [] : [["command", command] as const]),
+		// Two commands, or one that is not text: the card shows the first that is.
+		...[metadata.command, command]
+			.filter((c) => c !== commandOf(metadata))
+			.map((c) => ["command", c] as const),
 	];
 	return {
 		...(isSet(paths) ? { files: listed(paths) } : {}),

@@ -6,7 +6,7 @@ import { safeSlice } from "#lib/utils/cutText.ts";
 import {
 	acpCommandOf,
 	acpKindOf,
-	acpPathsOf,
+	acpOnlyPathOf,
 	besidesCommand,
 	commandOf,
 	workingDirOf,
@@ -88,8 +88,10 @@ function first(args: Record<string, unknown>, keys: string[]): string {
 }
 
 function clip(value: string, max = 60): string {
-	const line = value.split("\n")[0];
-	return line.length > max ? `${safeSlice(line, 0, max - 1)}…` : line;
+	const line = value.split(/[\n\r\u2028\u2029]/)[0];
+	// A cut shows, also at a line break: what follows may change what the name means.
+	if (line.length > max) return `${safeSlice(line, 0, max - 1)}…`;
+	return line.length < value.length ? `${line}…` : line;
 }
 
 function baseName(path: string): string {
@@ -218,11 +220,11 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 	const cls = classOf(input);
 	const tool = input.tool.toLowerCase();
 	const { args } = input;
-	// Several files are never named by one of them.
-	const acpPaths = acpPathsOf(args);
+	const kind = acpKindOf(args);
 	const path =
 		first(args, ["filepath", "filePath", "file_path", "path", "file"]) ||
-		(acpPaths.length === 1 ? acpPaths[0] : "");
+		// Several files are never named by one of them, nor a move by one of its ends.
+		(kind === "move" ? "" : (acpOnlyPathOf(args) ?? ""));
 	let title: string = m["chat.approval.title.tool"]({ tool: input.tool });
 	let detail: string | undefined;
 	let isCommand = false;
@@ -243,12 +245,11 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 		}
 		if (input.readOnly === true && tags.length === 0) tags.push("readonly");
 		else tags.unshift("runs");
-	} else if (cls === "edit" && acpKindOf(args) === "delete") {
+	} else if (cls === "edit" && kind === "delete") {
 		title = path
 			? m["chat.approval.title.delete_path"]({ path: clip(path, 70) })
 			: m["chat.approval.title.delete_generic"]();
 		detail = path || undefined;
-		tags.push("deletes");
 	} else if (cls === "edit") {
 		title = path
 			? m["chat.approval.title.edit_file"]({ name: clip(baseName(path)) })
@@ -291,6 +292,7 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 	} else if (cls === "tools") {
 		tags.push("connector");
 	}
+	if (kind === "delete" && !isCommand) tags.push("deletes");
 	// The machine's class always shows, even when the tool name said something else.
 	if (cls === "secrets" || cls === "outside" || cls === "web") {
 		const own: RiskTag = cls === "web" ? "network" : cls;

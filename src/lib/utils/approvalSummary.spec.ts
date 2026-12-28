@@ -201,6 +201,24 @@ describe("summarizeApproval", () => {
 				tags: ["deletes"],
 			});
 			expect(edit("edit", ["/w/a.ts"]).command).toBeUndefined();
+			expect(edit("move", ["/w/a.ts"]).title).toBe("Change a file");
+			expect(edit("delete", ["/w/a", { odd: 1 }]).title).toBe("Delete a file or folder");
+			expect(edit("delete", ["/w/build\n/../src"]).title).toBe("Delete /w/build…");
+			const outside = { acp: { kind: "delete", paths: ["/x"] } };
+			expect(summarizeApproval({ tool: "delete", args: outside, class: "outside" }).tags).toEqual([
+				"outside",
+				"deletes",
+			]);
+		});
+
+		it("draws odd shapes, and hides none of them", () => {
+			expect(ask({ command: "ls", env: [{ toString: 1 }] }).facts).toEqual([
+				{ label: "Variables", value: '{"toString":1}' },
+			]);
+			const args = { command: ["rm"], acp: { command: "ls" } };
+			expect(summarizeApproval({ tool: "execute", args }).facts).toEqual([
+				{ label: "command", value: "rm" },
+			]);
 		});
 
 		it("keeps the arguments of a tool that is not the shell", () => {
