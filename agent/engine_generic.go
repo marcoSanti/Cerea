@@ -150,8 +150,10 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 				logf("your own Mistral models use the sign-in in %s", signIn.where())
 			} else {
 				logf("warning: %s", signIn.missing())
-				if err := dropVibeMistral(home); err != nil {
-					return fmt.Errorf("taking Vibe's own models out of its config: %w", err)
+				if signIn.why == "" { // known to be missing, not just out of reach for now
+					if err := dropVibeMistral(home); err != nil {
+						return fmt.Errorf("taking Vibe's own models out of its config: %w", err)
+					}
 				}
 			}
 			cfg.ErrorHint = vibeErrorHint

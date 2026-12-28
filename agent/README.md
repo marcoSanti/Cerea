@@ -146,8 +146,9 @@ galopin's Vibes, each with a VIBE_HOME of its own, would find neither. `vibe_sig
 `engines/vibe/galopin_vibe_file_keyring.py` as their Python keyring backend. To Vibe it is still "no
 keyring", so Vibe uses its own file store with its own locks, but the module points
 `OIDC_TOKENS_FILE` at `~/.vibe` and reads an API key from `~/.vibe/.env` without loading it into
-`os.environ`. One sign-in then serves the user's Vibe, `galopin launch vibe` and the sessions. The
-module takes its own two variables out of the environment as it loads. Commands
+`os.environ`. One sign-in then serves the user's Vibe, `galopin launch vibe` and the sessions. With
+a locked keyring and no screen the user's Vibe takes its locks elsewhere, so there it and galopin's
+Vibes do not take turns at refreshing an account. The module takes its own two variables out of the environment as it loads. Commands
 run as the user and can read the files (ADR 0158). The own models and the web search are written to
 the config only when a sign-in is found: by attribute search in the Secret Service, by `security
 find-generic-password` without the secret on macOS, by the files otherwise; no secret of a keyring is

@@ -38,7 +38,7 @@ func TestVibeSignInFromTheKeyringState(t *testing.T) {
 		{"absent", true, signedIn, true, true, false},
 		{"absent", false, empty, false, true, false},
 		{"locked", false, signedIn, true, true, false},
-		{"locked-item", false, signedIn, true, true, false},
+		{"locked-item", false, signedIn, false, false, true},
 		{"locked-item", false, empty, false, false, true},
 		{"locked-item", true, signedIn, false, false, true},
 		{"locked", true, signedIn, false, false, true},

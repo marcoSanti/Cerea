@@ -77,6 +77,10 @@ class Keyring(keyring.backends.fail.Keyring):
         path.chmod(0o600)
 
     def delete_password(self, service, username):
+        if (service, username) == ("vibe", _API_KEY[1]):
+            # the service's old name, which a sign-out clears too: an error other than
+            # "not there" would make it report the key as not removed
+            raise PasswordDeleteError("not found")
         if (service, username) != _API_KEY:
             return super().delete_password(service, username)
         if self.get_password(service, username) is None:

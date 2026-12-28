@@ -109,17 +109,16 @@ func lookForVibeSignIn(python string, env []string) vibeSignIn {
 
 // linuxVibeSignIn turns the probe's word into the answer. On a computer with no screen a
 // locked keyring stays locked, and Vibe itself falls back to files there; but a sign-in
-// inside the keyring is never answered with a second one in a file: at boot, a desktop
+// inside the locked keyring is never answered with one in a file: at boot, a desktop
 // has no screen yet and its keyring is still locked.
 func linuxVibeSignIn(state string, display bool, home string) vibeSignIn {
-	inFile := vibeSignInFile(home)
 	switch {
 	case state == "yes":
 		return vibeSignIn{ok: true}
 	case state == "no":
 		return vibeSignIn{}
-	case state == "absent", state == "locked" && !display, state == "locked-item" && !display && inFile:
-		return vibeSignIn{ok: inFile, files: true}
+	case state == "absent", state == "locked" && !display:
+		return vibeSignIn{ok: vibeSignInFile(home), files: true}
 	case state == "locked", state == "locked-item":
 		return vibeSignIn{why: "this computer's system keyring is locked. Unlock it, then restart galopin"}
 	}

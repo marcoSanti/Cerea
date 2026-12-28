@@ -16,7 +16,6 @@ from vibe.setup.auth._oidc_config import OidcConfig
 from vibe.setup.auth._oidc_credentials import OidcCredentialStore, OidcTokens
 from vibe.setup.auth._oidc_runtime import read_stored_oidc_tokens
 from vibe.utils.keyring import get_api_key_from_keyring, set_api_key_in_keyring
-import keyring
 what, value = sys.argv[1], (sys.argv + [""])[2]
 if what == "sign-in":
     c = OidcConfig.from_env()
@@ -33,7 +32,8 @@ elif what == "key":
 elif what == "read-key":
     print(get_api_key_from_keyring("MISTRAL_API_KEY"))
 elif what == "delete-key":
-    keyring.delete_password("ai.mistral.vibe", "MISTRAL_API_KEY")
+    from vibe.setup.auth.api_key_persistence import remove_stored_api_key
+    print(remove_stored_api_key("MISTRAL_API_KEY"))
 elif what == "sign-out":
     OidcCredentialStore()._take_all_locked()
 `
@@ -102,7 +102,9 @@ func TestVibeSignInIsSharedWithoutAKeyringIT(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(home, ".vibe", ".env")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf(".env: %v %v", fi, err)
 	}
-	run(galopins(), "delete-key")
+	if got := run(galopins(), "delete-key"); got != "True" || run(galopins(), "read-key") != "None" {
+		t.Errorf("signing out of the API key said %q", got)
+	}
 	// they take turns at refreshing it
 	if a, b := run(own(), "locks"), run(galopins(), "locks"); a != b || !strings.Contains(a, filepath.Join(home, ".vibe")) {
 		t.Errorf("locks differ:\n%s\n%s", a, b)
