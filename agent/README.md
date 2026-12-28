@@ -129,20 +129,28 @@ is also what the hello reports as `allowFreeModels`): they stay non-gateway mode
 billed nor tracked (ADR 0089, 0125, 0158). `allowed_models` lists model
 names (Vibe matches the name, not the alias).
 
-galopin has no login: the user signs in with Vibe itself (`vibe --setup`). Credentials come
-only from the OS keyring (service `ai.mistral.vibe`, `vibe/utils/keyring.py`), which Vibe reads
+galopin has no login: the user signs in with Vibe itself (`galopin launch vibe -- --setup` runs it).
+Credentials come from the OS keyring (service `ai.mistral.vibe`, `vibe/utils/keyring.py`), which Vibe reads
 without putting the key in `os.environ` (checked in 3.2.9: `resolve_api_key` reads the keyring
 on demand; only the `.env` loader writes `os.environ`). Since 3.2 `vibe --setup` signs in
 with the Mistral account instead of an API key: that sign-in is one entry of the same keyring
 (service `ai.mistral.vibe.oidc`), which on macOS and Linux the supervised Vibe finds too (an API key saved earlier
 is still found). galopin passes on
-neither `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: `MISTRAL_` is stripped from the child's
-environment always (`engines/vibe.json`). So the key is never in the environment of the commands
-the agent runs and is not exposed passively; a command can still ask an unlocked keyring for it
-(Bash asks by default). A computer with no OS keyring (some headless Linux) cannot use this: Vibe then
-stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on. Re-check this on
-every Vibe bump. A missing sign-in answers `Sign in to Mistral to continue.` or `Your Mistral sign-in has
-expired` (JSON-RPC -32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `vibe --setup` followed by a restart of `galopin run`: Vibe caches a keyring
+no `MISTRAL_API_KEY`: `MISTRAL_` is stripped from the child's environment always
+(`engines/vibe.json`). So the key is never in the environment of the commands the agent runs; a
+command can still ask an unlocked keyring for it (Bash asks by default).
+
+A Linux computer with no Secret Service, or a locked one and no screen, has no keyring to share.
+Plain Vibe then keeps the account in `~/.vibe/oidc_tokens.json` and a key in `~/.vibe/.env`, and
+galopin's Vibes, each with a VIBE_HOME of its own, would find neither. `vibe_signin.go` gives them
+`engines/vibe/galopin_vibe_file_keyring.py` as Python keyring backend (`PYTHON_KEYRING_BACKEND`,
+`PYTHONPATH`), which reads and writes those same files, so one sign-in serves the user's Vibe,
+`galopin launch vibe` and the sessions, and the `.env` key still stays out of `os.environ`. Commands
+run as the user and can read the files (ADR 0158). The own models and the web search are written to
+the config only when a sign-in is found: by attribute search in the Secret Service, by `security
+find-generic-password` without the secret on macOS, by the files otherwise; no secret of a keyring is
+read for it. Re-check all this on every Vibe bump. A missing sign-in answers `Sign in to Mistral to continue.` or `Your Mistral sign-in has
+expired` (JSON-RPC -32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `galopin launch vibe -- --setup` followed by a restart of `galopin run`: Vibe caches a keyring
 miss for the life of its process (`get_api_key_from_keyring`), so a running vibe-acp keeps
 answering that after the sign-in, and keeps using a rotated or signed-out key until
 restarted.

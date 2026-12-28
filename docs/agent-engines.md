@@ -165,10 +165,11 @@ next to your gateway's, each marked **(your Mistral account)**, and you choose p
 session. A gateway model with the same name stays a separate entry, billed to the
 gateway.
 
-**Needs:** a Mistral account, and galopin installed from the command line on a
-computer with a **system keyring** (macOS Keychain, or GNOME Keyring or KWallet on
-Linux). The desktop app does not offer these options, and most headless Linux
-machines have no keyring.
+**Needs:** a Mistral account, and galopin installed from the command line. The desktop
+app does not offer these options. The sign-in is kept in the computer's **system
+keyring** (macOS Keychain, or GNOME Keyring on Linux). A Linux computer without one, such
+as a server, keeps it in files that only your user can open:
+[read what that means](#mistral-sign-in-on-a-server).
 
 1. **Not paired yet:** in **Pair a computer**, open **Advanced**, choose **Mistral
    Vibe** as the coding engine, tick **Keep Vibe's own providers**, and run the command
@@ -182,19 +183,19 @@ machines have no keyring.
    galopin enroll --engine vibe --allow-opencode-provider
    ```
 
-2. Sign in to Mistral with the Vibe that galopin installed. It is not on your
-   `PATH`, so use its full path:
+2. Sign in to Mistral:
 
    ```sh
-   ~/.local/bin/galopin-vibe/venv/bin/vibe --setup
+   galopin launch vibe -- --setup
    ```
 
-   Choose **Launch browser**. Do this at the computer itself: over SSH, Vibe may
-   keep the sign-in in a file, which galopin does not use. If your own Vibe is
-   already signed in on this computer, through the keyring, you can skip this step.
+   Choose **Set up Mistral AI**, then **Launch browser**, or **Sign in with a device
+   code** over SSH: it gives you a link to open in any browser. Signing in from inside
+   `galopin launch vibe`, or in your own Vibe on the same computer, does the same.
 
 3. Start galopin again with `galopin run` or `galopin service install`, which also
-   restarts a service that is running. Give any options you had after `--` again.
+   restarts a service that is running. Give any options you had after `--` again. The
+   Mistral models are listed only once galopin finds a sign-in.
 4. In the panel, click **Confirm this computer** if it is pending. Then start a
    **New session** on it and pick a model marked **(your Mistral account)** in the
    model picker. Your gateway's model stays the default.
@@ -202,6 +203,19 @@ machines have no keyring.
 In a terminal, [`galopin launch vibe`](galopin.md#galopin-launch) offers the same models,
 with the same sign-in and the same web search setting. There Vibe itself asks before each search.
 If it says that your Mistral sign-in has expired, or finds none, do step 2.
+
+#### Mistral sign-in on a server
+
+Without a system keyring, or with a locked one on a computer with no screen, Vibe keeps the
+sign-in in `~/.vibe`: `oidc_tokens.json` for an account, `.env` for an API key. galopin uses
+the same files, for agent sessions and for `galopin launch vibe`. Both have mode 600.
+
+- **What protects it:** the agent's file tools cannot read `~/.vibe`, a command that names
+  it asks you first on Ask and Auto, and galopin never puts the sign-in in the environment
+  of the commands the agent runs.
+- **What stays exposed:** those commands run as your user. On Allow, or in a command you
+  approve, nothing stops them from reading these files and using your Mistral account.
+- **To remove it**, sign out as below, or delete the two files, then restart galopin.
 
 **What it uses.** Requests go from your computer straight to Mistral. They are
 billed to your Mistral account, and your gateway's quotas, usage reports and
@@ -223,7 +237,7 @@ turned on pay-as-you-go.
 
 | What you see                          | What to do                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| The Mistral models are not listed     | Enroll again with `--engine vibe --allow-opencode-provider`                                 |
+| The Mistral models are not listed     | Do steps 2 and 3. Still missing: do step 1, or read why in galopin's log                    |
 | "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
 | Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
 | "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |
@@ -232,13 +246,12 @@ turned on pay-as-you-go.
 **Good to know:**
 
 - The plan is for your personal use under Mistral's terms: do not share the account.
-- galopin does not pass on `MISTRAL_API_KEY` or `~/.vibe/.env`. A command the agent
-  runs can still ask an unlocked keyring for your sign-in. On Ask, commands ask you
-  first.
+- galopin does not pass on `MISTRAL_API_KEY`. A command the agent runs can still ask an
+  unlocked keyring for your sign-in. On Ask, commands ask you first.
 - An API key works too. In Free mode, use one made for the Vibe CLI: a key made in
   Mistral's Studio needs pay-as-you-go there.
 - To change from your account to an API key, sign out first with
-  `~/.local/bin/galopin-vibe/venv/bin/vibe logout`: while both are in the keyring,
+  `~/.local/bin/galopin-vibe/venv/bin/vibe logout`: while it finds both,
   galopin's Vibe uses the account. After any change, restart galopin.
 - **Web search.** With your own providers kept, Vibe can search the web with your Mistral
   account, whichever model the session uses. Each search follows the

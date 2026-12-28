@@ -158,7 +158,7 @@ func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 	r := newVibeRigWith(t, pol, true)
 	_ = r.b.Stop()
 	var mu sync.Mutex
-	var asked []string
+	var asked, bearers []string
 	mistral := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
 			Model string `json:"model"`
@@ -166,7 +166,7 @@ func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 		raw, _ := io.ReadAll(req.Body)
 		if req.Method == http.MethodPost && json.Unmarshal(raw, &body) == nil {
 			mu.Lock()
-			asked = append(asked, body.Model)
+			asked, bearers = append(asked, body.Model), append(bearers, req.Header.Get("Authorization"))
 			mu.Unlock()
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -193,9 +193,17 @@ func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 	if err := os.WriteFile(path, cfg, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// a key that is no key, so that Vibe calls the stand-in
-	if err := os.WriteFile(filepath.Join(r.home, ".env"), []byte("MISTRAL_API_KEY=not-a-key\n"), 0o600); err != nil {
+	// A key that is no key, so that Vibe calls the stand-in. The rig's computer has no keyring:
+	// the key is where the user's own Vibe keeps it there, and galopin's Vibe finds it.
+	userVibe := filepath.Join(os.Getenv("HOME"), ".vibe")
+	if err := os.MkdirAll(userVibe, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userVibe, ".env"), []byte("MISTRAL_API_KEY=not-a-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := sessionVibeSignIn(r.home); !s.ok || !s.files {
+		t.Fatalf("sign-in = %+v", s)
 	}
 	r.start()
 	ctx := context.Background()
@@ -237,9 +245,23 @@ func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 			if wire != name {
 				t.Errorf("%s reached Mistral as %q", id, wire)
 			}
+			if bearers[len(bearers)-1] != "Bearer not-a-key" {
+				t.Errorf("%s reached Mistral without the key kept in ~/.vibe", id)
+			}
 			if !strings.Contains(got, "Your tier does not include this model.") || !strings.Contains(got, "may not include this model") {
 				t.Errorf("%s: error %q", id, got)
 			}
 		}
+	}
+	// Vibe hands its environment to every command: the key is not in it.
+	if _, err := r.b.SetModel(ctx, r.work, sess.ID, "mistral-5-flash"); err != nil {
+		t.Fatal(err)
+	}
+	r.scenario(mockllm.Scenario{ToolCalls: []mockllm.ToolCall{{ID: "env1", Name: "bash", Arguments: `{"command":"env > env.txt"}`}}, FinishReason: "tool_calls",
+		Routes: []mockllm.Route{{Contains: "env1", Scenario: mockllm.Scenario{Content: []string{"done"}, FinishReason: "stop"}}}})
+	r.turn(sess.ID, "print it", backend.DecisionOnce)
+	out, _ := os.ReadFile(filepath.Join(r.work, "env.txt"))
+	if !strings.Contains(string(out), "PATH=") || strings.Contains(string(out), "not-a-key") || strings.Contains(string(out), vibeMistralKeyVar) {
+		t.Errorf("a command's environment:\n%s", out)
 	}
 }

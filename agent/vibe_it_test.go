@@ -1400,7 +1400,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(msg, "vibe --setup") {
+	if !strings.Contains(msg, "vibe -- --setup") {
 		t.Errorf("error = %q, want the pointer to Vibe's own sign-in", msg)
 	}
 	if strings.Contains(msg, "export MISTRAL_API_KEY") {

@@ -401,7 +401,19 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	// The policy's choice is about the engine the computer was paired with: own providers
 	// kept on an opencode computer are opencode's, not Vibe's (as launchOpencode does).
 	ownMistral := ls.pol.OwnProviders() && ls.creds.Engine == engineVibe
-	vibeCfg := vibeConfigTOML(ls.shimAddr(), ls.toolSecret, vm, withVibeMistral(ownMistral, ls.pol.VibeSearchAllowed()))
+	env := append(vibeEnv(home, launchBaseEnv(opts)), "TMPDIR="+filepath.Join(home, "tmp"))
+	var signIn vibeSignIn
+	python := target.py
+	if ownMistral {
+		if python == "" {
+			python = vibePython(target.bin)
+		}
+		signIn = findVibeSignIn(python, env)
+		if env, err = signIn.env(home, env); err != nil {
+			return err
+		}
+	}
+	vibeCfg := vibeConfigTOML(ls.shimAddr(), ls.toolSecret, vm, withVibeMistral(signIn.ok, ls.pol.VibeSearchAllowed()))
 	if conn != nil {
 		vibeCfg += vibeConnectorsTOML(conn)
 	}
@@ -411,17 +423,25 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	if err := resetVibeTrust(home); err != nil {
 		return err
 	}
-	env := append(vibeEnv(home, launchBaseEnv(opts)), "TMPDIR="+filepath.Join(home, "tmp"))
 	ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
-	if ownMistral {
+	if signIn.ok {
 		what := "models marked (your Mistral account)"
 		if ls.pol.VibeSearchAllowed() {
 			what += " and Vibe's web search"
 		}
-		ls.logf("%s use the Mistral sign-in in this computer's system keyring and are billed to that account", what)
+		ls.logf("%s use the Mistral sign-in in %s and are billed to that account", what, signIn.where())
+	} else if ownMistral {
+		ls.logf("%s", signIn.missing())
 	}
 	ls.logf("Vibe asks before each tool call, in this terminal; your own ~/.vibe is not loaded (no folder is trusted); galopin's own-state protections need galopin to answer and do not apply")
-	return runLaunched(ctx, "vibe", target.bin, target.argv(opts.args), env)
+	err = runLaunched(ctx, "vibe", target.bin, target.argv(opts.args), env)
+	if ownMistral && !signIn.ok {
+		// probed as before the start: env now names galopin's own backend
+		if now := findVibeSignIn(python, vibeEnv(home, launchBaseEnv(opts))); now.ok {
+			ls.logf("signed in to Mistral: your own models are listed from the next 'galopin launch vibe', and in agent sessions once galopin restarts. The sign-in is kept in %s", now.where())
+		}
+	}
+	return err
 }
 
 // claudeStripPrefixes are the inherited variables that would point Claude Code

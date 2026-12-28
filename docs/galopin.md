@@ -411,7 +411,8 @@ keys are removed, so they are never billed by accident.
 If you paired the computer with Vibe and chose **Keep Vibe's own providers**,
 `galopin launch vibe` also offers the models of
 [your own Mistral plan](agent-engines.md#using-your-own-mistral-plan), marked **(your
-Mistral account)**, and Vibe's web search. Those are billed to your Mistral account. Vibe
+Mistral account)**, and Vibe's web search, once you are signed in to Mistral
+(`galopin launch vibe -- --setup`). Those are billed to your Mistral account. Vibe
 starts on the gateway's model; **Default** in its `/model` list is Mistral Large 4 on your account.
 
 !!! warning "Not supervised"
