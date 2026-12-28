@@ -30,8 +30,8 @@ export async function refreshProfile(d: GuardDeps): Promise<boolean> {
 }
 
 /**
- * `galopin setup TOOL --default` writes shims that follow galopin's default directory, so only the
- * profile that owns that directory may change them (the UI shows the switches only there).
+ * The shims `galopin setup TOOL --default` wrote (up to 0.104.0) follow galopin's default directory, so
+ * only the profile that owns that directory may remove them (the UI offers it only there).
  */
 export function setupRefusal(s: Store, p: Profile | undefined): string | undefined {
 	if (!p) return "Choose a server first.";

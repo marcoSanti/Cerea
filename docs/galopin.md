@@ -406,7 +406,13 @@ galopin launch claude -- -p "explain this repository"
 
 Arguments after `--` go to the tool. `--model` picks a model for goose, Vibe and
 Claude Code (`--small-model` for Claude Code's small model). Your shell's provider
-keys are removed, so nothing is billed outside the gateway.
+keys are removed, so they are never billed by accident.
+
+If you paired the computer with Vibe and chose **Keep Vibe's own providers**,
+`galopin launch vibe` also offers the models of
+[your own Mistral plan](agent-engines.md#using-your-own-mistral-plan), marked **(your
+Mistral account)**, and Vibe's web search. Those are billed to your Mistral account. Vibe
+starts on the gateway's model; **Default** in its `/model` list is Mistral Large 4 on your account.
 
 !!! warning "Not supervised"
 
@@ -428,15 +434,16 @@ called `cerea-connectors`: the computer's own, plus those in **Resources → Con
 these connectors too** is on. Cerea's need a running `galopin run`. Each call is
 approved by the tool's own rules.
 
-To make this your habit:
+For a shorter command:
 
 ```sh
 galopin setup claude              # adds a claude-galopin command
-galopin setup claude --default    # also a command named claude, on a PATH you add
 galopin setup claude --remove
 ```
 
-`--default` prints the line to add to your shell profile; galopin does not edit it.
+The tool's own command stays yours. In 0.104.0 and older, `--default` could replace it:
+`--remove` also deletes what that left, and you can then take the `galopin-shims` line out of
+your shell profile.
 `galopin setup goose --desktop` wires [your own goose app](agent-engines.md#your-own-goose).
 
 ## Removing

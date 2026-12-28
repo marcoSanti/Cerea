@@ -705,22 +705,17 @@ function renderGalopin() {
 				launch.textContent = "Launch";
 				launch.onclick = () => void run("launch", call("galopin:launch", { tool: t.tool }));
 				li.append(launch);
-				const label = document.createElement("label");
-				label.hidden = !i.ownsDefault; // the shims follow the default pairing: only its owner switches them
-				const sw = document.createElement("input");
-				sw.type = "checkbox";
-				sw.checked = t.byDefault;
-				sw.onchange = () =>
-					void run(
-						"setup",
-						call("galopin:setup", { tool: t.tool, remove: !sw.checked, makeDefault: sw.checked })
-					);
-				label.append(sw, " Use it through this computer's pairing by default");
-				li.append(label);
+				// Left by an older app's switch; the shims follow the default pairing: only its owner removes them.
 				if (t.byDefault && i.ownsDefault) {
 					const note = document.createElement("span");
 					note.className = "muted note";
-					note.textContent = `To use it, put ${i.shimDir} first on your PATH.`;
+					note.textContent = `An earlier version made the ${t.tool} command start with ${i.serverName} where ${i.shimDir} is on your PATH.`;
+					const undo = document.createElement("button");
+					undo.textContent = "Remove";
+					undo.setAttribute("aria-label", `Remove the ${t.tool} command an earlier version made`);
+					undo.onclick = () =>
+						void run("remove-default", call("galopin:remove-default", { tool: t.tool }));
+					note.append(" ", undo);
 					li.append(note);
 				}
 			}
@@ -729,8 +724,8 @@ function renderGalopin() {
 	);
 
 	const note = $("g-tools-note");
-	note.hidden = i.ownsDefault;
-	note.textContent = i.ownsDefault
+	note.hidden = i.ownsDefault || !i.tools.some((t) => t.byDefault);
+	note.textContent = note.hidden
 		? ""
 		: i.defaultOwner
 			? `Coding tools started by default use the pairing of ${i.defaultOwner}, not this profile's.`
