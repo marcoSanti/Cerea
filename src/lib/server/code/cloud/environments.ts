@@ -780,7 +780,8 @@ async function unpair(env: CloudEnvironment): Promise<void> {
 		{ _id: device._id },
 		{
 			$set: { status: "revoked", updatedAt: new Date() },
-			$unset: { browserDefault: "", browserDefaultAt: "" },
+			// As in `removeDevice.ts`: one the gateway had revoked is now removed.
+			$unset: { revokedAt: "", revokedReason: "", browserDefault: "", browserDefaultAt: "" },
 		}
 	);
 	// On a merge, both accounts: the row may have moved while its schedules have not yet.

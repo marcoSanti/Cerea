@@ -9,7 +9,11 @@ import AgentSessionRow from "./AgentSessionRow.svelte";
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import AgentSessionCard from "./AgentSessionCard.svelte";
 import { sidePane } from "#lib/stores/sidePane.svelte.ts";
-import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+import {
+	codeDeviceList,
+	dropCodeDevice,
+	refreshCodeDevices,
+} from "#lib/stores/codeDeviceList.svelte.ts";
 import {
 	clearCodePanelCache,
 	loadDeviceTree,
@@ -62,9 +66,13 @@ function agent(state: string) {
 	};
 }
 
-function machines(devices: Array<{ id: string; online: boolean }>) {
+type Machine = { id: string; online: boolean };
+function machines(devices: Machine[], connectorsOnly: Machine[] = [], removed: string[] = []) {
+	const named = (d: Machine) => ({ ...d, name: "Studio laptop", status: "paired" });
 	apiMock.listDevices.mockResolvedValue({
-		devices: devices.map((d) => ({ ...d, name: "Studio laptop", status: "paired" })),
+		devices: devices.map(named),
+		connectorsOnly: connectorsOnly.map(named),
+		removed,
 	});
 }
 
@@ -90,6 +98,8 @@ beforeEach(() => {
 	clearSessionChats();
 	resetCodeReauth();
 	codeDeviceList.devices = [];
+	codeDeviceList.connectorsOnly = [];
+	codeDeviceList.removed = [];
 	codeDeviceList.loading = true;
 	codeDeviceList.fetchedAt = 0;
 	for (const key of Object.keys(agentSessionRemovals)) delete agentSessionRemovals[key];
@@ -136,12 +146,12 @@ describe("AgentSessionRow", () => {
 		await expect.element(screen.getByTestId("agent-session-row-state")).toMatchTextContent("Ended");
 	});
 
-	it("shows Computer removed and no link or menu when the computer is gone", async () => {
-		machines([{ id: "other", online: true }]);
+	it("is offline, with no link or menu, on a computer no longer used for agents", async () => {
+		machines([], [{ id: "d1", online: true }]);
 		const screen = await mountRow();
 		await expect
-			.element(screen.getByTestId("agent-session-row-removed"))
-			.toMatchTextContent("Computer removed");
+			.element(screen.getByTestId("agent-session-row-state"))
+			.toMatchTextContent("Offline");
 		expect(screen.baseElement.querySelector("a")).toBeNull();
 		expect(screen.baseElement.querySelector('[aria-haspopup="menu"]')).toBeNull();
 	});
@@ -161,6 +171,31 @@ describe("Agent sessions section: what the computer confirms", () => {
 		const screen = await renderPanel();
 		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
 		expect(agentSessionRemovals["d1:ses 1"]).toBe("gone");
+	});
+
+	it("drops the row of a computer the user removed, also when it was the last one", async () => {
+		machines([{ id: "d1", online: false }]);
+		const screen = await renderPanel();
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		machines([], [], ["d1"]);
+		await refreshCodeDevices();
+		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
+		await expect.element(screen.getByText("No files yet")).toBeVisible();
+	});
+
+	it("keeps the row of a computer that is only missing from the list", async () => {
+		// The right to see it is gone for now, another computer was removed, the read fails.
+		machines([{ id: "d2", online: true }], [], ["d3"]);
+		const screen = await renderPanel();
+		await vi.waitFor(() => expect(codeDeviceList.fetchedAt).toBeGreaterThan(0));
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		apiMock.listDevices.mockRejectedValue(new Error("unreachable"));
+		await refreshCodeDevices();
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		// Switched off for agents: it leaves the lists until the next read.
+		machines([], [{ id: "d1", online: true }]);
+		dropCodeDevice("d1");
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
 	});
 
 	it("keeps the row, with its state, while its computer is offline", async () => {

@@ -283,6 +283,26 @@ describe("GET /computers", () => {
 		expect((await list(owner, "cursor=nonsense")).body.code).toBe("invalid_cursor");
 	});
 
+	it("names the computers the user removed, also without the right to see them", async () => {
+		const [gone, revoked] = [await machine("gone"), await machine("revoked")];
+		await machine("kept");
+		await removeOwnedDevice(owner.user._id, gone.id);
+		await db().codeDevices.updateOne(
+			{ _id: new ObjectId(revoked.id) },
+			{ $set: { status: "revoked", revokedAt: new Date() } }
+		);
+		const first = (await list(owner, "include=agents&limit=1")).body;
+		expect(first.removedIds).toEqual([gone.id]);
+		const next = await list(owner, `include=agents&limit=1&cursor=${first.nextCursor}`);
+		expect(next.body).not.toHaveProperty("removedIds");
+		expect((await list(owner)).body).not.toHaveProperty("removedIds");
+		expect((await list(stranger, "include=agents")).body.removedIds).toEqual([]);
+		flags.agents = false;
+		const denied = (await list(owner, "include=agents")).body;
+		expect(denied.items).toEqual([]);
+		expect(denied.removedIds).toEqual([gone.id]);
+	});
+
 	it("reads the computers once, however many there are", async () => {
 		for (const name of ["one", "two", "three"]) await machine(name);
 		const token = await appOf(owner);

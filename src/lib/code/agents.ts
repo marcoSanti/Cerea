@@ -129,12 +129,16 @@ export async function listDevices(): Promise<{
 	devices: CodeDeviceView[];
 	/** The computers that run no agent, for the Computers page (the panel's tree has none). */
 	connectorsOnly: CodeDeviceView[];
+	/** The ids of the computers the user removed. */
+	removed: string[];
 }> {
 	const signal = AbortSignal.timeout(DEVICE_TIMEOUT_MS);
-	const computers = await allPages<ComputerItem>(
+	const removed: string[] = [];
+	const computers = await allPages<ComputerItem, { removedIds?: string[] }>(
 		"/computers",
 		new URLSearchParams({ include: "agents", limit: "100" }),
-		{ signal }
+		{ signal },
+		(page) => removed.push(...(page.removedIds ?? []))
 	);
 	// The most recently heard of first, as the panel has always listed them.
 	const newest = [...computers]
@@ -143,6 +147,7 @@ export async function listDevices(): Promise<{
 	return {
 		devices: newest.map(deviceRow),
 		connectorsOnly: computers.filter(forConnectorsOnly).map(connectorsRow),
+		removed,
 	};
 }
 

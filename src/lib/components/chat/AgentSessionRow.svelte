@@ -6,8 +6,8 @@
 
 	- Without /code for this user (`codeAgentsEnabled`) the row is the record only: no
 	  state, no link to a page that would 404.
-	- A computer that is no longer in the user's list (removed or revoked) shows
-	  "Computer removed" and no link.
+	- The panel lists no session of a removed computer.
+	- One on a computer no longer used for agents shows as offline, with no link or menu.
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
@@ -65,8 +65,8 @@
 	let owned = $derived(
 		ownerOfChain(spawnChain(session.deviceId, session.sessionId, tree?.agents ?? [])) !== undefined
 	);
-	/** The list has been read and this computer is not in it: removed or revoked. */
-	let removed = $derived(!device && !codeDeviceList.loading && codeDeviceList.fetchedAt > 0);
+	/** Once the list has been read, only a computer that runs agents has something to open. */
+	let reachable = $derived(live && (!!device || codeDeviceList.fetchedAt === 0));
 	/** Only a list read after this row appeared can say the session is gone. */
 	const shownAt = Date.now();
 	let gone = $derived(
@@ -181,7 +181,7 @@
 <li
 	class="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
 	data-testid="agent-session-row"
-	data-state={live && !removed ? liveState : undefined}
+	data-state={live ? liveState : undefined}
 >
 	<TypeTile icon={LucideCodeXml} tag={m["chat.deliverables.agent_tag"]()} />
 	<span class="min-w-0 flex-1">
@@ -190,11 +190,7 @@
 			{session.device} › {session.workspace}
 		</span>
 		<span class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
-			{#if removed}
-				<span class="{s.PILL} {s.PILL_TONES.neutral}" data-testid="agent-session-row-removed">
-					{m["chat.deliverables.agent_removed"]()}
-				</span>
-			{:else if live}
+			{#if live}
 				<span
 					class="{s.PILL} {s.PILL_TONES[TONES[liveState]]}"
 					role="status"
@@ -208,7 +204,7 @@
 			{/if}
 		</span>
 	</span>
-	{#if live && !removed}
+	{#if reachable}
 		{#if chat && device}
 			<button
 				type="button"
@@ -236,7 +232,7 @@
 			<LucideExternalLink class="size-3.5" />
 		</a>
 	{/if}
-	{#if live && !removed}
+	{#if reachable}
 		<RowMenu label={session.title}>
 			{#snippet children(close)}
 				{#if owned}

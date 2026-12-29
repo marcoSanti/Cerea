@@ -7,6 +7,7 @@ import {
 	inAgentsList,
 	inConnectorsList,
 	visibleComputer,
+	removedComputerIds,
 	visibleComputers,
 	type ComputerRights,
 } from "#lib/server/code/computers.ts";
@@ -166,7 +167,7 @@ async function item(
 export async function apiComputers(
 	locals: App.Locals,
 	page: { cursor?: string; limit: number; include?: "agents" }
-): Promise<{ items: ComputerItem[]; nextCursor: string | null }> {
+): Promise<{ items: ComputerItem[]; nextCursor: string | null; removedIds?: string[] }> {
 	const caller = await computersCaller(locals);
 	const rows = (await visibleComputers(caller.userId, caller.rights)).sort(
 		(a, b) => a.name.localeCompare(b.name) || a._id.toString().localeCompare(b._id.toString())
@@ -177,6 +178,7 @@ export async function apiComputers(
 	return {
 		items: await Promise.all(items.map((device) => item(device, caller, detail))),
 		nextCursor,
+		...(detail && !page.cursor ? { removedIds: await removedComputerIds(caller.userId) } : {}),
 	};
 }
 
