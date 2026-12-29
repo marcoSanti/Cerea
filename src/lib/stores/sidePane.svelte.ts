@@ -19,6 +19,7 @@ export type SidePaneView =
 	| "files"
 	| "terminal"
 	| "tasks"
+	| "artifacts"
 	| "backgroundTask"
 	| "subAgent"
 	| "agentSession";
@@ -204,10 +205,10 @@ class SidePaneStore {
 
 	/**
 	 * Where Back goes from a view that was opened out of another: an artifact
-	 * picked from the deliverables list returns to the list. Null for a view
+	 * picked from the deliverables list, or from a session's Artifacts, returns to the list. Null for a view
 	 * opened from the chat. Only the phone's full-screen pane uses it.
 	 */
-	returnTo = $state<"library" | "agentSession" | null>(null);
+	returnTo = $state<"library" | "agentSession" | "artifacts" | null>(null);
 
 	/**
 	 * The view's own step back, set while it shows something it was taken into
@@ -246,6 +247,10 @@ class SidePaneStore {
 			this.view = "agentSession";
 			return;
 		}
+		if (this.returnTo === "artifacts") {
+			this.openArtifacts();
+			return;
+		}
 		if (this.returnTo) {
 			this.openLibrary();
 			return;
@@ -258,9 +263,16 @@ class SidePaneStore {
 		if (!this.open) this.returnTo = null;
 		else if (next === "library") this.returnTo = null;
 		else if (this.view === "library") this.returnTo = "library";
+		else if (this.view === "artifacts" && next === "artifact") this.returnTo = "artifacts";
 		// A preview opened from a followed session's transcript goes back to the session.
 		else if (this.view === "agentSession" && next === "preview") this.returnTo = "agentSession";
-		else if (next === "files" || next === "diff" || next === "terminal" || next === "tasks")
+		else if (
+			next === "files" ||
+			next === "diff" ||
+			next === "terminal" ||
+			next === "tasks" ||
+			next === "artifacts"
+		)
 			this.returnTo = null;
 	}
 
@@ -455,6 +467,24 @@ class SidePaneStore {
 			return;
 		}
 		this.openTasks();
+	}
+
+	/** The /code Artifacts view: the files the session's agent showed, derived by the caller. */
+	openArtifacts() {
+		if (!this.mayLeaveFiles("artifacts") || !this.mayLeaveArtifact()) return;
+		this.noteOpening("artifacts");
+		this.view = "artifacts";
+		this.open = true;
+		this.revealNonce += 1;
+	}
+
+	/** What the Artifacts button does: open, or close what it already opened. */
+	toggleArtifacts() {
+		if (this.open && this.view === "artifacts") {
+			this.close();
+			return;
+		}
+		this.openArtifacts();
 	}
 
 	/**

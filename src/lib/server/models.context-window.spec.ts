@@ -1,6 +1,6 @@
 /**
  * The window a model reports sizes the large-content threshold. Pystino sends it
- * as a top-level `context_window`; the HF router sends per-provider `context_length`.
+ * as a top-level `context_window`, with its input cap in `max_input_tokens`; the HF router sends per-provider `context_length`.
  * Isolated for the same reason as models.display-name.spec.ts.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -31,6 +31,10 @@ beforeAll(async () => {
 						// What the gateway sends for a model and for an alias: a top-level window.
 						{ id: "acme/chat", kind: "chat", context_window: 1_048_576, providers: null },
 						{ id: "acme/null", kind: "chat", context_window: null },
+						// The input cap alone, and below or above the window.
+						{ id: "acme/cap", kind: "chat", context_window: null, max_input_tokens: 1_000_000 },
+						{ id: "acme/low", kind: "chat", context_window: 200_000, max_input_tokens: 150_000 },
+						{ id: "acme/high", kind: "chat", context_window: 200_000, max_input_tokens: 900_000 },
 						// The HF router shape: per provider, smallest positive value wins.
 						{
 							id: "acme/routed",
@@ -63,6 +67,12 @@ describe("a model's context window from the gateway listing", () => {
 
 	it("is unknown when nothing is reported", () => {
 		expect(built.find((m) => m.id === "acme/null")?.contextLength).toBeUndefined();
+	});
+
+	it("counts the gateway's input cap, alone or when it is below the window", () => {
+		expect(built.find((m) => m.id === "acme/cap")?.contextLength).toBe(1_000_000);
+		expect(built.find((m) => m.id === "acme/low")?.contextLength).toBe(150_000);
+		expect(built.find((m) => m.id === "acme/high")?.contextLength).toBe(200_000);
 	});
 
 	it("takes the smallest positive provider value, ignoring null and 0", () => {

@@ -74,10 +74,10 @@ func TestSparseAskTakesTheCallsMark(t *testing.T) {
 func TestAskMetadataCarriesTheWholeCommand(t *testing.T) {
 	for _, c := range []struct {
 		kind string
-		raw  map[string]any
+		raw  any
 		want string
 	}{
-		{"other", map[string]any{"command": "ls", "timeout_secs": 3.0, "cwd": "/w", "path": "/w/a", "x": nil}, "ls"},
+		{"other", map[string]any{"command": "ls", "timeout_secs": 3.0, "cwd": "/w", "path": "/w/a", "timeout": nil}, "ls"},
 		{"other", map[string]any{"command": "tool", "args": "a --b"}, "tool a --b"},
 		{"other", map[string]any{"command": "tool", "args": []any{"a", "--b=c"}}, "tool a --b=c"},
 		{"other", map[string]any{"command": "tool", "args": []any{}}, "tool"},
@@ -94,6 +94,10 @@ func TestAskMetadataCarriesTheWholeCommand(t *testing.T) {
 		{"other", map[string]any{"command": []any{"rm", 1.0}}, "export ARG_command='rm' ARG_command='1'"},
 		{"other", map[string]any{"command": map[string]any{"program": "rm"}}, "export ARG_command_program='rm'"},
 		{"execute", map[string]any{"command": "", "args": []any{"rm", "x"}}, "export ARG_args='rm' ARG_args='x'"},
+		{"execute", map[string]any{"script": "rm x", "description": "d"}, "export ARG_description='d' ARG_script='rm x'"},
+		{"execute", "rm x", "rm x"},
+		{"execute", []any{"rm", "x"}, "export ARG_input='rm' ARG_input='x'"},
+		{"other", map[string]any{"command": "ls", "a": "", "b": nil, "c": []any{}, "d": map[string]any{}}, "export ARG_a='' ARG_b='null' ARG_c='[]' ARG_d='{}'; ls"},
 	} {
 		m := askMetadata(map[string]any{"kind": c.kind, "rawInput": c.raw})
 		if got := m["acp"].(map[string]any)["command"]; got != c.want {
@@ -106,5 +110,40 @@ func TestAskMetadataCarriesTheWholeCommand(t *testing.T) {
 	both := askMetadata(map[string]any{"rawInput": map[string]any{"command": "t", "env": map[string]any{"A": "1"}, "x": "y"}})
 	if got := both["acp"].(map[string]any)["command"]; got != "export A='1'; export ARG_x='y'; t" {
 		t.Errorf("command %q", got)
+	}
+}
+
+// Every file a call names is judged, wherever it is written.
+func TestAskMetadataNamesEveryFile(t *testing.T) {
+	raw := map[string]any{"path": "/a", "file_path": "/b", "destination": "/c", "content": "x"}
+	for kind, want := range map[string][]string{"edit": {"/a", "/b", "/c"}, "move": {"/a", "/b", "/c"}, "read": {"/a", "/b"}} {
+		m := askMetadata(map[string]any{"kind": kind, "rawInput": raw})
+		if _, got := (&Backend{}).NormalizeAsk(backend.PermissionRequest{Metadata: m}); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %q", kind, got)
+		}
+	}
+}
+
+// A call that runs no command carries its arguments whole, and is decided as before.
+func TestAskMetadataCarriesTheInput(t *testing.T) {
+	for _, c := range []struct {
+		kind, key string
+		raw       any
+		want      any
+	}{
+		{"other", "acp_other", map[string]any{"a": []any{1.0}}, map[string]any{"a": []any{1.0}}},
+		{"fetch", "webfetch", map[string]any{"url": "https://a.b"}, map[string]any{"url": "https://a.b"}},
+		{"other", "acp_other", "text", "text"},
+		{"other", "acp_other", map[string]any{}, nil},
+		{"other", "acp_other", nil, nil},
+		{"execute", "bash", map[string]any{"command": "ls"}, nil},
+	} {
+		m := askMetadata(map[string]any{"kind": c.kind, "rawInput": c.raw})
+		if got := m["acp"].(map[string]any)["input"]; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s %v: input %v", c.kind, c.raw, got)
+		}
+		if key, _ := (&Backend{}).NormalizeAsk(backend.PermissionRequest{Metadata: m}); key != c.key {
+			t.Errorf("%s %v: key %q", c.kind, c.raw, key)
+		}
 	}
 }

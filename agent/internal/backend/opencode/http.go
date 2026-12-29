@@ -995,6 +995,10 @@ func (b *Backend) Models(ctx context.Context, workspaceDir string) ([]backend.Mo
 		}
 		if limit := getMap(mm, "limit"); limit != nil {
 			model.ContextWindow = getInt(limit, "context")
+			// A prompt cap below the window is what fills up first.
+			if in := getInt(limit, "input"); in > 0 && in < model.ContextWindow {
+				model.ContextWindow = in
+			}
 			newLimits[id] = model.ContextWindow
 		}
 		// The model's own image claim: capabilities.input lists its input

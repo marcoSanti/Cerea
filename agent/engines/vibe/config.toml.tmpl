@@ -36,6 +36,9 @@ permission = "{{if .WebSearch}}ask{{else}}never{{end}}"
 
 [tools.{{.AskUserTool}}]
 permission = "always"
+
+[tools.{{.ShowUserTool}}]
+permission = "always"
 [[providers]]
 name = {{toml .ProviderID}}
 api_base = {{toml (printf "http://%s/v1" .ShimAddr)}}

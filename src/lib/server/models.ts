@@ -177,6 +177,8 @@ const listSchema = z
 				// The gateway's own window for the model (an alias carries it
 				// too). The HF router reports per-provider `context_length` instead.
 				context_window: z.number().nullish(),
+				// The longest prompt the gateway accepts, when an administrator set one.
+				max_input_tokens: z.number().nullish(),
 				// Pystino reports what surface a model serves. Absent on a
 				// generic OpenAI-compatible endpoint, which is why the filter
 				// below treats missing as chat rather than as unusable.
@@ -357,8 +359,11 @@ const toModelConfig = (
 	// Smallest window any provider offers, not the largest: with
 	// `provider: "auto"` the router picks, so a request sized for the
 	// roomiest provider would overflow whichever one actually serves it.
+	// The gateway's input cap counts too: it refuses a longer prompt, and it
+	// may be the only limit an administrator filled in.
 	const reportedContexts = [
 		m.context_window,
+		m.max_input_tokens,
 		...(m.providers ?? []).map((p) => p?.context_length),
 	].filter((n): n is number => typeof n === "number" && n > 0);
 	const contextLength = reportedContexts.length ? Math.min(...reportedContexts) : undefined;

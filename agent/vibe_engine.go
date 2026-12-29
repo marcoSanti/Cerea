@@ -59,6 +59,10 @@ var (
 // tool's name under its server's, joined with an underscore).
 const vibeAskUserTool = "galopin_ask_user"
 
+// vibeShowUserTool is show_user's. Like ask_user it changes nothing and never asks, on any
+// permission step: galopin itself refuses a secret file or one outside the workspace.
+const vibeShowUserTool = "galopin_show_user"
+
 // vibeHomeFor is the supervised vibe-acp's VIBE_HOME, beside the credentials.
 func vibeHomeFor(credsPath string) string { return vibeManifest.homeFor(credsPath) }
 

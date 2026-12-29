@@ -20,7 +20,7 @@ func TestModelsMapsTheImageClaimOffTheModelEntry(t *testing.T) {
 	  {"id":"vision-model","modelID":"vision-model","providerID":"pystino","name":"Vision Model","enabled":true,
 	   "capabilities":{"tools":true,"input":["text","image"],"output":["text"]},"limit":{"context":1048576,"output":16384},"variants":[]},
 	  {"id":"text-model","modelID":"text-model","providerID":"pystino","name":"Text Model","enabled":true,
-	   "capabilities":{"tools":true,"input":["text"],"output":["text"]},"variants":[]},
+	   "capabilities":{"tools":true,"input":["text"],"output":["text"]},"limit":{"context":200000,"input":150000,"output":16384},"variants":[]},
 	  {"id":"silent-model","modelID":"silent-model","providerID":"pystino","name":"Silent Model","enabled":true,
 	   "capabilities":{"tools":true,"input":[],"output":["text"]},"variants":[]},
 	  {"id":"off-model","modelID":"off-model","providerID":"pystino","name":"Off","enabled":false,
@@ -45,7 +45,12 @@ func TestModelsMapsTheImageClaimOffTheModelEntry(t *testing.T) {
 	}
 	byID := map[string]bool{}
 	def := ""
+	// The window the meter shows: a prompt cap below it is what fills up first.
+	windows := map[string]int{"pystino/vision-model": 1048576, "pystino/text-model": 150000}
 	for _, m := range models {
+		if want := windows[m.ID]; m.ContextWindow != want {
+			t.Errorf("%s window = %d, want %d", m.ID, m.ContextWindow, want)
+		}
 		byID[m.ID] = m.Images
 		if m.IsDefault {
 			def = m.ID

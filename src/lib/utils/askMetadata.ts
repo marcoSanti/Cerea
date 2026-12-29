@@ -24,6 +24,45 @@ export function acpPathsOf(metadata: Metadata): string[] {
 	return Array.isArray(paths) ? [...new Set(paths.flatMap((p) => str(p) ?? []))] : [];
 }
 
+/** The arguments of an ACP engine's call that runs no command, as the call has them. */
+export const acpInputOf = (metadata: Metadata): unknown => acpOf(metadata).input;
+
+const acpInputText = (metadata: Metadata, name: string): string | undefined => {
+	const input = acpInputOf(metadata);
+	return isRecord(input) ? str(input[name]) : undefined;
+};
+export const urlOf = (metadata: Metadata) => str(metadata.url) ?? acpInputText(metadata, "url");
+/** The search a call makes, unless it names an address too, which matters more. */
+export function queryOf(metadata: Metadata): string | undefined {
+	const input = acpInputOf(metadata);
+	if (isRecord(input) && "url" in input) return undefined;
+	return str(metadata.query) ?? acpInputText(metadata, "query");
+}
+
+/** Every text in a value, names included. */
+export function textsIn(value: unknown): string[] {
+	if (typeof value === "string") return value ? [value] : [];
+	if (Array.isArray(value)) return value.flatMap(textsIn);
+	return isRecord(value) ? Object.entries(value).flatMap(([k, v]) => [k, ...textsIn(v)]) : [];
+}
+
+/**
+ * The arguments to show for an ask that is not a command: an ACP call's own, or the metadata whole
+ * when it says anything they do not.
+ */
+export function shownArguments(metadata: Metadata): Metadata {
+	const { input, paths = [] } = acpOf(metadata);
+	const known = ["kind", "input", "paths"];
+	const more =
+		Object.entries(metadata).some(
+			([name, value]) =>
+				name !== "acp" && !(name === "query" && value === acpInputText(metadata, "query"))
+		) || Object.keys(acpOf(metadata)).some((name) => !known.includes(name));
+	if (more || !isRecord(input) || !Array.isArray(paths)) return metadata;
+	const named = textsIn(input);
+	return paths.every((path) => named.includes(path)) ? input : metadata;
+}
+
 /** The one file an ACP engine's ask names, or `undefined` when it names several or an odd one. */
 export function acpOnlyPathOf(metadata: Metadata): string | undefined {
 	const { paths } = acpOf(metadata);

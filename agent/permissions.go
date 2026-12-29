@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -224,7 +225,7 @@ func metadataText(meta map[string]any) string {
 	var b strings.Builder
 	var walk func(v any, depth int)
 	walk = func(v any, depth int) {
-		if b.Len() > 1<<20 || depth > 8 {
+		if b.Len() > 1<<20 || depth > 100 {
 			return
 		}
 		switch x := v.(type) {
@@ -235,13 +236,17 @@ func metadataText(meta map[string]any) string {
 			b.Write(x)
 			b.WriteByte('\n')
 		case map[string]any:
-			for _, e := range x {
+			for k, e := range x {
+				walk(k, depth+1)
 				walk(e, depth+1)
 			}
 		case []any:
 			for _, e := range x {
 				walk(e, depth+1)
 			}
+		case float64:
+			b.WriteString(strconv.FormatFloat(x, 'f', -1, 64))
+			b.WriteByte('\n')
 		}
 	}
 	walk(meta, 0)

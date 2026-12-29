@@ -1027,6 +1027,13 @@
 			}
 		}
 	],
+	"code.view.artifacts": "Artifacts",
+	"code.view.artifacts_title": "Files this agent showed you",
+	"code.view.artifacts_empty": "Nothing shown yet",
+	"code.view.artifacts_empty_detail": "Files the agent shows you appear here.",
+	"code.view.artifacts_download_instead": "This file cannot be opened here. Download it instead.",
+	"code.view.artifacts_partial": "Nothing in the messages loaded here",
+	"code.view.artifacts_partial_detail": "Earlier messages are not loaded yet, and files may have been shown there. Scroll up in the conversation to load them.",
 	"code.view.changes": "Changes",
 	"code.view.changes_label": "Agent changes",
 	"code.view.changes_title": "Files this agent changed, as diffs",
@@ -1576,6 +1583,7 @@
 	"chat.approval.title.run_generic": "Run a command",
 	"chat.approval.title.delete_path": "Delete {path}",
 	"chat.approval.title.delete_generic": "Delete a file or folder",
+	"chat.approval.title.move_generic": "Move a file or folder",
 	"chat.approval.title.edit_file": "Change {name}",
 	"chat.approval.title.edit_generic": "Change a file",
 	"chat.approval.title.search_project": "Search for \"{pattern}\"",

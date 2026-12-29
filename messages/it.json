@@ -1039,6 +1039,13 @@
 			}
 		}
 	],
+	"code.view.artifacts": "Artefatti",
+	"code.view.artifacts_title": "I file che questo agente ti ha mostrato",
+	"code.view.artifacts_empty": "Ancora nessun file mostrato",
+	"code.view.artifacts_empty_detail": "I file che l'agente ti mostra compaiono qui.",
+	"code.view.artifacts_download_instead": "Questo file non si può aprire qui. Scaricalo.",
+	"code.view.artifacts_partial": "Niente nei messaggi caricati qui",
+	"code.view.artifacts_partial_detail": "I messaggi precedenti non sono ancora caricati, e lì potrebbero esserci altri file. Scorri verso l'alto nella conversazione per caricarli.",
 	"code.view.changes": "Modifiche",
 	"code.view.changes_label": "Modifiche dell'agente",
 	"code.view.changes_title": "I file modificati da questo agente, come diff",
@@ -1596,6 +1603,7 @@
 	"chat.approval.title.run_generic": "Esegui un comando",
 	"chat.approval.title.delete_path": "Elimina {path}",
 	"chat.approval.title.delete_generic": "Elimina un file o una cartella",
+	"chat.approval.title.move_generic": "Sposta un file o una cartella",
 	"chat.approval.title.edit_file": "Modifica {name}",
 	"chat.approval.title.edit_generic": "Modifica un file",
 	"chat.approval.title.search_project": "Cerca \"{pattern}\"",

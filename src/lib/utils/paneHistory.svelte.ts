@@ -39,6 +39,7 @@ const HELD_THROUGH_RELOAD: ReadonlySet<SidePaneView> = new Set([
 	"agentSession",
 	"backgroundTask",
 	"library",
+	"artifacts",
 	"preview",
 	"artifact",
 ]);
