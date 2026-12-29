@@ -237,6 +237,47 @@ async function row(conversationId: ObjectId, waitsFor: string, extra: Body = {})
 	return id;
 }
 
+describe("a chat waiting to be picked up for an agent session (ADR 0106)", () => {
+	afterEach(() => collections.chatWakes.deleteMany({}));
+
+	const wake = async (conversationId: ObjectId) => {
+		const later = new Date(Date.now() + 3600_000);
+		await collections.chatWakes.insertOne({
+			_id: new ObjectId(),
+			userId: owner.user._id,
+			conversationId,
+			sessions: [],
+			state: "queued",
+			dueAt: later,
+			afterReply: true,
+			attempts: 0,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		});
+		return { later, due: async () => (await collections.chatWakes.findOne({}))?.dueAt };
+	};
+
+	it("is due when the reply ends", async () => {
+		const { _id, release } = await running();
+		const { due } = await wake(_id);
+		release();
+		await vi.waitFor(async () => expect((await due())?.getTime()).toBeLessThanOrEqual(Date.now()));
+	});
+
+	it("is left alone when the user stopped the reply", async () => {
+		const { _id, id, replyId } = await running();
+		const { due, later } = await wake(_id);
+		vi.mocked(deliver).mockClear();
+		await call(stop.POST as RequestHandler, owner, {
+			params: { id, messageId: replyId },
+			body: {},
+		});
+		await vi.waitFor(() => expect(vi.mocked(deliver)).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 200));
+		expect(await due()).toEqual(later);
+	});
+});
+
 describe("a message sent while a reply runs", () => {
 	it("waits, and goes when the reply ends: consecutive ones as one message, in order", async () => {
 		const { id, replyId, release } = await running();

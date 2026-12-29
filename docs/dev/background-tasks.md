@@ -35,6 +35,12 @@ durable record. Files:
   `task_read`, untrusted) and tells the model to present it in the conversation's
   current context. The turn continues the branch holding the task's origin
   (`wakeParent`). Same cap (20 per chat per hour) and same background-grant check.
+  **When it runs:** 2 s after the end (`aloneMs`) when nothing else of the chat's is at work, 20 s
+  (`debounceMs`) while a session or task of the chat still is, so that ends close together make one
+  turn; never later than 60 s after the first. A timer in the process that queued it runs it then,
+  and the 10 s tick finds what no timer ran (a restart). While a reply runs it waits, and
+  `generation/afterRun.ts` makes it due when the reply ends: after the user's own waiting messages,
+  and not after a Stop or when the reply only parked, where it looks again every 15 s.
 
 **Side view.** `GET .../tasks/:taskId` turns the stored raw thread into transcript entries on
 read (`view.ts`, the builder described in

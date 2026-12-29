@@ -708,6 +708,7 @@ describe("the wake", () => {
 			)
 		);
 		await until(async () => (await stateOf(id)) === "done");
+		expect(await wakeOf(conversationId)).toBeTruthy();
 		expect(await runDueWakes(new Date(Date.now() + 120_000))).toBe(1);
 		expect(flags.turn).toHaveBeenCalledTimes(1);
 		const turn = flags.turn.mock.calls[0][0] as Parameters<typeof driveTurn>[0];
@@ -727,6 +728,7 @@ describe("the wake", () => {
 			text(await start.execute({ task: "Find the sky colour" }, ctxFor(conversationId)))
 		);
 		await until(async () => (await stateOf(id)) === "done");
+		expect(await wakeOf(conversationId)).toBeTruthy();
 		await collections.backgroundTasks.updateOne(
 			{ _id: new ObjectId(id) },
 			{ $set: { state: "cancelled" } }

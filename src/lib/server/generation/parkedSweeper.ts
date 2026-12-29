@@ -73,7 +73,7 @@ import {
 	turnRunning,
 } from "./turnState";
 import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
-import { deliver } from "#lib/server/generation/waitingMessages.ts";
+import { afterRun } from "#lib/server/generation/afterRun.ts";
 import { saveTurnMessage } from "#lib/server/conversation/messageStore.ts";
 import { compressUpdatesForStorage } from "./compressUpdates";
 import {
@@ -867,7 +867,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 			}
 		}
 		// Messages the user sent meanwhile, unless the turn parked again.
-		void deliver(conv._id);
+		void afterRun(conv._id, message.id);
 		settleTurnCost({
 			conversationId: conv._id,
 			messageId: message.id,
