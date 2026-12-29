@@ -159,8 +159,12 @@ this schedule]`, a blank line (then the previous run's note and another, if the 
   the user's approval setting (checked on create, edit and again at run); `approvalStateFor`
   gives an Ask run manual policy and nothing pre-approved.
 - **A run that returns `sent` early** carries `outcome.settled`; the core rewrites the run
-  to `failed` and counts it when the late result fails. At most `chatRunConfig.maxConcurrent`
-  scheduled turns run in a process; more are skipped.
+  to `failed` and counts it when the late result fails. At most `chatRunConfig.maxConcurrent` (100)
+  scheduled and woken turns run in a process: a scheduled run past it is skipped, a wake is tried again
+  15 seconds later. The model server is meant to be the limit, not this number. Measured 2026-12-29 with a
+  stand-in model on 4 cores: 100 turns at once all finished, with one core busy at about 2,900 tokens a
+  second in total and 650 MB of memory. A chat waiting in the model server's queue still ends at the silence
+  limits (`CHAT_STREAM_IDLE_TIMEOUT_MS`, `CHAT_STREAM_TOOLCALL_IDLE_TIMEOUT_MS`) and the turn cap.
 - **The `schedule` tool** (`builtinTools/scheduleTool.ts`) is gated by `toolInvocation` like any
   acting tool: Ask a card, Allow runs, Auto the reviewer. A grant never covers it
   (`noStandingGrant`), a turn nobody started (`startedByNobody`, from `locals.forSchedule`) always

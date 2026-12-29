@@ -29,8 +29,11 @@ import { accessTokenFor, GrantMissingError, GrantRefusedError } from "./grants";
 /** How long a run waits for its turn before it reports `sent` and lets the turn carry on. */
 export const chatRunConfig = {
 	earlyWindowMs: 25_000,
-	/** Server-run chat turns in this process at once (scheduled or woken); a tick cannot start more. */
-	maxConcurrent: 4,
+	/**
+	 * Server-run chat turns in this process at once (scheduled or woken). High enough that the model
+	 * server is what limits them; it only stops a runaway from filling this process.
+	 */
+	maxConcurrent: 100,
 };
 
 let runningTurns = 0;

@@ -51,7 +51,7 @@ import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import type { TextGenerationContext } from "#lib/server/textGeneration/types.ts";
 import { AbortRegistry } from "#lib/server/abortRegistry.ts";
 import { markConversationRead } from "#lib/server/conversation/manage.ts";
-import { driveTurn } from "./chatTurn";
+import { driveTurn, releaseTurnSlot, takeTurnSlot } from "./chatTurn";
 
 const U = "11111111-1111-4111-8111-111111111111";
 const A = "22222222-2222-4222-8222-222222222222";
@@ -120,6 +120,22 @@ const run = (over: Partial<Parameters<typeof driveTurn>[0]> = {}) =>
 const stored = async () =>
 	(await collections.conversations.findOne({ _id: conversationId }))?.messages ?? [];
 const context = () => flags.generate.mock.calls[0][0] as TextGenerationContext;
+
+describe("the turn slots", () => {
+	it("lets 100 turns run at once and refuses the next until one ends", () => {
+		let taken = 0;
+		try {
+			while (taken <= 100 && takeTurnSlot()) taken += 1;
+			expect(taken).toBe(100);
+			releaseTurnSlot();
+			taken -= 1;
+			expect(takeTurnSlot()).toBe(true);
+			taken += 1;
+		} finally {
+			while (taken-- > 0) releaseTurnSlot();
+		}
+	});
+});
 
 describe("a turn nobody sends", () => {
 	it("says when its reply ended for a message sent meanwhile", async () => {
