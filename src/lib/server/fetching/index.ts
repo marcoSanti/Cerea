@@ -13,6 +13,7 @@
  * page was never built. Without a renderer, every fetch is direct only.
  */
 
+import { env } from "$env/dynamic/private";
 import { logger } from "#lib/server/logger.ts";
 import { FetchStatusError, SLASH_RETRY_STATUSES, toggleTrailingSlash } from "./status";
 import { isPermanentFetchFailure } from "./failure";
@@ -73,6 +74,15 @@ export function rendererConfigured(): boolean {
  */
 export function retiredFetchBackendSet(): boolean {
 	return (appConfig.FETCH_BACKEND || "").trim() !== "";
+}
+
+/**
+ * Whether the retired `FETCH_BACKEND` is set in the environment, where the
+ * administrator can remove it. A value only an older admin page saved is not
+ * reported on the screen: it has no effect and nothing there can remove it.
+ */
+export function retiredFetchBackendInEnv(): boolean {
+	return (env.FETCH_BACKEND || "").trim() !== "";
 }
 
 /** One warning at boot when the retired key is still set: its name, never its value. */

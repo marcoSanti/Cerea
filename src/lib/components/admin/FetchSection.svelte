@@ -74,10 +74,7 @@
 		{#if retiredSetting}
 			<p class={s.NOTICE_WARN}>
 				<Rich
-					parts={m["admin.fetch.retired_setting"].parts({
-						name: "FETCH_BACKEND",
-						endpoint: "PLAYWRIGHT_WS_ENDPOINT",
-					})}
+					parts={m["admin.fetch.retired_setting"].parts({ name: "FETCH_BACKEND" })}
 					tags={{ code }}
 				/>
 			</p>
