@@ -7,7 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
-- **Shorter text under Fetching a URL.** The **Web** admin page now says in one line what each part does, and that a leftover `FETCH_BACKEND` has no effect and can be ignored, or removed if it is in `.env`. No action needed on update.
+- **Shorter text under Fetching a URL.** The **Web** admin page now says in one line what each part does, and mentions a leftover `FETCH_BACKEND` only when it is set in the environment, where you can remove it. No action needed on update.
 
 ## v0.106.0 — 2026-12-29
 
