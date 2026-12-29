@@ -12,8 +12,9 @@ import (
 // is the config file's own key).
 const gatewayProviderID = "pystino"
 
-// PinsProviders reports whether the config file at path carries a provider allowlist. A
-// project's own config is loaded only above one that does.
+// PinsProviders reports whether the config file at path allows the gateway's provider
+// and no other. A project's own config is loaded only above one that does: galopin
+// defines, and so pins, no other provider.
 func PinsProviders(path string) bool {
 	if path == "" {
 		return false
@@ -25,7 +26,8 @@ func PinsProviders(path string) bool {
 	var cfg struct {
 		EnabledProviders []string `json:"enabled_providers"`
 	}
-	return json.Unmarshal(raw, &cfg) == nil && len(cfg.EnabledProviders) > 0
+	return json.Unmarshal(raw, &cfg) == nil && len(cfg.EnabledProviders) == 1 &&
+		cfg.EnabledProviders[0] == gatewayProviderID
 }
 
 // pinnedConfig is the gateway config file, re-rendered for
@@ -35,7 +37,9 @@ func PinsProviders(path string) bool {
 // opencode layers the inline content above a project's opencode.json, so a
 // repo's provider baseURL, enabled_providers, model and small_model lose to
 // these. An agent-level model in the repo still applies, but it can only
-// name a provider the pinned allowlist enabled: it fails closed.
+// name a provider the pinned allowlist enabled: it fails closed. What a repo adds
+// under the gateway's provider (a model with its own address) is merged in, so
+// the permission plugin checks where each request goes (floorplugin.go).
 func pinnedConfig(path string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

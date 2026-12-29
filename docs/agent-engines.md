@@ -64,8 +64,9 @@ the panel says so on such a workspace.
 
 To load it on computers whose repositories you trust, enroll with
 `--allow-project-config` (the dialog's **Use a project's own opencode setup**).
-galopin still pins the gateway, so a repository cannot redirect your prompts, and
-logs attempts to. Plugins still run as you.
+galopin still pins the gateway, so a repository's settings cannot redirect your
+prompts: a request to another address stops with an error, and attempts are logged.
+Plugins still run as you, with everything your account can reach.
 
 !!! warning
 

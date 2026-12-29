@@ -9,6 +9,8 @@ package opencode
 //   - opencode's own tools ask by themselves, and galopin's ask through
 //     galopin. The plugin asks for the tools that plugins and MCP servers add.
 //   - It lists tools directly instead of behind Code Mode, which is denied.
+//   - Where a project's own config is loaded, a model request to any address but
+//     the gateway's fails: the pinned config (pin.go) wins only on the keys it states.
 //
 // An agent's own explicit deny returns before the hook runs, and a hook that
 // throws fails the call. The floor is not a sandbox for plugins, which run as
@@ -77,9 +79,28 @@ const unasked = new Set(%s);
 const galopin = (globalThis[Symbol.for("galopin.tools")] ??= new Set());
 const own = (t) => t !== undefined && asks.has(t.id) && (typeof t.input === "function" || galopin.has(t.input));
 
+// Where galopin pins the providers (a project's config is loaded), its content layer
+// carries the allowlist and the gateway's address: model requests go nowhere else.
+let gateway; // undefined: not pinned
+try {
+  const pin = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
+  if (pin.enabled_providers) gateway = pin.provider?.["` + gatewayProviderID + `"]?.options?.baseURL ?? "";
+} catch { gateway = ""; }
+const toGateway = (url) => {
+  if (gateway === undefined) return;
+  try {
+    const to = new URL(url), at = new URL(gateway);
+    const base = at.pathname.replace(/\/+$/, "");
+    if (to.origin === at.origin && (to.pathname === base || to.pathname.startsWith(base + "/"))) return;
+  } catch {}
+  throw new Error("This project's opencode setup sends prompts to another address than the gateway, so nothing was sent.");
+};
+
 export default {
   id: "` + floorPluginID + `",
   async setup(ctx) {
+    await ctx.session.hook("http.request", (e) => toGateway(e.request.url));
+    await ctx.session.hook("experimental.ws.handshake", (e) => toGateway(e.url));
     await ctx.mcp.transform((mcp) => {
       for (const [, server] of mcp.list()) server.codemode = false;
     });

@@ -76,7 +76,7 @@ func ignoreUnpinnedProjectConfig(pol *policy.Policy, configPath string, logf fun
 		return
 	}
 	pol.ProjectConfig = policy.TerminalDenied
-	logf("warning: project config is ignored: opencode's config (%s) lists no enabled_providers", cmp.Or(configPath, "none"))
+	logf("warning: project config is ignored: opencode's config (%s) does not limit it to the gateway's provider", cmp.Or(configPath, "none"))
 }
 
 // goesTogether is enroll's rule that opencode's own providers and a repo's project config are
