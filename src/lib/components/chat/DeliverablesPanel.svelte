@@ -28,7 +28,11 @@
 	import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
 	import { agentSessionFinished, agentSessionGone } from "#lib/utils/agentSessionState.ts";
 	import { codeAsks, isAskOf } from "#lib/stores/codeAsks.svelte.ts";
-	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import {
+		codeDeviceList,
+		isComputerRemoved,
+		useCodeDevicePoll,
+	} from "#lib/stores/codeDeviceList.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
 		codeTreeCache,
@@ -118,10 +122,14 @@
 	}: Props = $props();
 	// A session archived or deleted from here (or just now, anywhere in this browser) leaves the
 	// section, as it leaves the /code list.
-	let listedSessions = $derived(
+	let keptSessions = $derived(
 		allAgentSessions.filter((s) => !agentSessionRemovals[removalKey(s.deviceId, s.sessionId)])
 	);
 	let sessionsLive = $derived(page.data.codeAgentsEnabled === true && !codeReauth.required);
+	// Nothing is left to do with a session whose computer was removed.
+	let listedSessions = $derived(
+		sessionsLive ? keptSessions.filter((s) => !isComputerRemoved(s.deviceId)) : keptSessions
+	);
 	/** The session whose Archive or Delete question is open: it stays where it is, as moving the
 	 * row would close the question. */
 	let asking = $state<{ key: string; completed: boolean } | null>(null);
@@ -363,8 +371,9 @@
 					.join(" ")
 			: ""
 	);
+	// Also for those left out: a newer list may hold their computer.
 	let watchSessions = $derived(
-		sessionsLive && sidePane.open && sidePane.view === "library" && listedSessions.length > 0
+		sessionsLive && sidePane.open && sidePane.view === "library" && keptSessions.length > 0
 	);
 	$effect(() => {
 		if (!watchSessions) return;
