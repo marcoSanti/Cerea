@@ -192,6 +192,16 @@ export async function updateUser(params: {
 	} catch {
 		// No ID token claims to read: the configured issuer is the one.
 	}
+	// When the person actually authenticated, read once here. A gateway preset refuses one older
+	// than the gateway's cut-off below, and the session keeps it for the terminal step-up rule.
+	let claimedAuthTime: number | undefined;
+	try {
+		const claimed = token.claims().auth_time;
+		if (typeof claimed === "number") claimedAuthTime = claimed;
+	} catch {
+		// No ID token claims to read: authTime stays undefined (stale for step-up).
+	}
+
 	// On a gateway preset (ADR 0093 §4.2-4.3) the gateway's own id is the
 	// person: `announce` runs first and fails the login closed, then
 	// resolution is by `gatewayUserId`, never by `(issuer, hfUserId)`. The
@@ -201,7 +211,8 @@ export async function updateUser(params: {
 	let pendingStrays: ObjectId[] = [];
 	if (isGatewayPreset()) {
 		try {
-			const resolved = await resolveGatewayLogin(token.access_token);
+			// `StaleSignInError` goes to the caller: nothing has been written yet.
+			const resolved = await resolveGatewayLogin(token.access_token, undefined, claimedAuthTime);
 			existingUser = resolved.user;
 			gatewayUserId = resolved.gatewayUserId;
 			pendingStrays = resolved.pendingStrays;
@@ -258,18 +269,10 @@ export async function updateUser(params: {
 	// Prepare OAuth token data for session storage
 	const oauthData = tokenSetToSessionOauth(token);
 
-	// The terminal step-up rule's input (ADR 0090 D6): when the person
-	// actually authenticated, read once here and never touched again by a
-	// later token refresh (`findUser`'s refresh path swaps the access token
-	// only). A provider that omits the claim leaves this undefined, which
-	// `sessionAuthFresh` (stepUp.ts) treats as stale rather than exempt.
-	let authTime: Date | undefined;
-	try {
-		const claimed = token.claims().auth_time;
-		if (typeof claimed === "number") authTime = new Date(claimed * 1000);
-	} catch {
-		// No ID token claims to read: authTime stays undefined (stale).
-	}
+	// The terminal step-up rule's input (ADR 0090 D6): never touched again by a later token refresh
+	// (`findUser`'s refresh path swaps the access token only). A provider that omits the claim leaves
+	// this undefined, which `sessionAuthFresh` (stepUp.ts) treats as stale rather than exempt.
+	const authTime = claimedAuthTime === undefined ? undefined : new Date(claimedAuthTime * 1000);
 
 	if (existingUser) {
 		// update existing user if any

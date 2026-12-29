@@ -36,6 +36,23 @@ export class GatewayLoginError extends Error {
 	}
 }
 
+/** The identity provider answered from a sign-in older than the gateway's `sessions_valid_after`. */
+export class StaleSignInError extends Error {
+	constructor() {
+		super("The sign-in is older than the gateway's sessions_valid_after.");
+		this.name = "StaleSignInError";
+	}
+}
+
+/**
+ * Whether a password typed at `authTime` (the ID token's `auth_time`, whole seconds) is older than
+ * the gateway's cut-off. An absent claim or cut-off says nothing, so it is not stale.
+ */
+function predatesCutOff(authTime: number | undefined, validAfter: string | null): boolean {
+	if (authTime === undefined || !validAfter) return false;
+	return authTime < Math.floor(Date.parse(validAfter) / 1000);
+}
+
 /**
  * `user: null` means genuinely new: no existing row matched and there was
  * nothing to adopt. The caller (`updateUser.ts`) creates the row — so it can
@@ -158,9 +175,11 @@ async function adopt(adopted: User, changes: Partial<User>): Promise<boolean> {
 /** Times a login looks again after another one changed the account it was adopting. */
 const LOGIN_ATTEMPTS = 3;
 
+/** Throws `StaleSignInError`, before writing anything, for an `authTime` older than the gateway's cut-off. */
 export async function resolveGatewayLogin(
 	accessToken: string | undefined,
-	options?: GatewayIdentityOptions
+	options?: GatewayIdentityOptions,
+	authTime?: number
 ): Promise<GatewayLoginResolution> {
 	if (!accessToken) {
 		throw new GatewayLoginError(
@@ -170,7 +189,7 @@ export async function resolveGatewayLogin(
 	}
 	// The gateway is asked again on each attempt: what changed the account may be a newer merge.
 	for (let attempt = 0; attempt < LOGIN_ATTEMPTS; attempt++) {
-		const resolution = await resolveOnce(accessToken, options);
+		const resolution = await resolveOnce(accessToken, options, authTime);
 		if (resolution) return resolution;
 	}
 	logger.warn({ attempts: LOGIN_ATTEMPTS }, "gateway_login_account_kept_changing");
@@ -183,7 +202,8 @@ export async function resolveGatewayLogin(
 /** One pass of `resolveGatewayLogin`; null when the account it was adopting changed meanwhile. */
 async function resolveOnce(
 	accessToken: string,
-	options?: GatewayIdentityOptions
+	options?: GatewayIdentityOptions,
+	authTime?: number
 ): Promise<GatewayLoginResolution | null> {
 	const result = await announce(accessToken, gatewayOptions(options));
 	if (!result.ok) {
@@ -200,6 +220,7 @@ async function resolveOnce(
 		);
 	}
 	const info = result.value;
+	if (predatesCutOff(authTime, info.sessions_valid_after)) throw new StaleSignInError();
 
 	let target = await findByGatewayUserId(collections.users, info.id);
 	let strays = await findStrays(collections.users, info.merged_from, info.identities);

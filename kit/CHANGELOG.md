@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Fixed: "sign out everywhere else" did not last in the chat.** A browser whose chat sign-in had been ended this way, or by an account being disabled and enabled again, could be signed back in without a password by the sign-in provider. It is now asked for the password again. If the provider does not ask, the sign-in is refused until the user signs out of the provider.
+
 ## v0.106.0 — 2026-12-29
 
 Pins: Cerea `0.106.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.
