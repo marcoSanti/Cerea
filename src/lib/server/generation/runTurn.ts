@@ -46,7 +46,7 @@ import { MetricsServer } from "#lib/server/metrics.ts";
 import { saveGeneratedTitle } from "#lib/server/conversationSettings.ts";
 import { findSettings } from "#lib/server/settingsStore.ts";
 import type { PreparedTurn } from "#lib/server/generation/startTurn.ts";
-import { deliver } from "#lib/server/generation/waitingMessages.ts";
+import { afterRun } from "#lib/server/generation/afterRun.ts";
 import { checkAnswerLinks } from "#lib/server/linkCheck/index.ts";
 import type { GivenText } from "#lib/server/textGeneration/types.ts";
 
@@ -366,7 +366,7 @@ export function createTurnRun(turn: PreparedTurn, options: TurnRunOptions): Turn
 
 		// What the user sent meanwhile goes now that the reply is over (ADR 0172): never awaited, and
 		// nothing where it only parked.
-		void deliver(convId, { ip });
+		void afterRun(convId, messageToWriteTo.id, { stopped: abortedByUser, sender: { ip } });
 	}
 
 	async function runToEnd() {

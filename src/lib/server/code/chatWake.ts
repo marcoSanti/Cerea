@@ -17,15 +17,18 @@
  *
  * **Queue.** The end becomes a row in `chatWakes`, the small persisted queue: at most one `queued`
  * row per chat, so sessions ending close together join it and make one wake. The row is due
- * `DEBOUNCE_MS` after the last end (never later than `MAX_DEBOUNCE_MS` after the first). A ticking
- * runner (`ChatWakeRunner`, started in `hooks/init.ts`) claims a due row by taking its lease, as
- * schedules do, so a restart between the event and the turn loses nothing (a row whose lease ran
- * out is claimed again, at most `MAX_ATTEMPTS` times) and two instances never run the same wake.
+ * `aloneMs` after the end when nothing else of the chat's is at work, and `debounceMs` after it when
+ * something is (`othersAtWork`), never later than `maxDebounceMs` after the first end. The process
+ * that queued it runs it when it is due (`runAt`). A ticking runner (`ChatWakeRunner`, started in
+ * `hooks/init.ts`) finds what no timer ran, after a restart for one. Both claim a due row by taking
+ * its lease, as schedules do, so a restart between the event and the turn loses nothing (a row whose
+ * lease ran out is claimed again, at most `maxAttempts` times) and no wake is run twice.
  *
  * **Run.** For a claimed row, in order: the sessions are asked again (one that is working or needs
  * the user again is dropped: its own end will wake the chat); a turn of the chat still generating
- * delays the wake until it ends; more than `WAKE_MAX_PER_HOUR` turns in the last hour makes the end
- * only a push, an unread mark and a card; no background sign-in grant does the same; otherwise the
+ * delays the wake until it ends (`wakeAfterReply`), and what the user sent meanwhile goes first;
+ * more than `WAKE_MAX_PER_HOUR` turns in the last hour makes the end only a push, an unread mark
+ * and a card; no background sign-in grant does the same; otherwise the
  * turn runs through the scheduled chat's pipeline (`schedules/chatTurn.ts`) on the user's grant,
  * its message a short header naming each session and how it ended (never the session's own text,
  * which the model reads with `agent_read`, whose output stays untrusted). Approvals in that turn
@@ -49,10 +52,12 @@ import {
 	writeOwnerKey,
 } from "#lib/server/identity/personKey.ts";
 import { claim, every, giveUp, keepAlive, lease, type JobFields } from "#lib/server/jobs/index.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
 import { runSignIn } from "#lib/server/appSignIn/runSignIn.ts";
 import { codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { schedulesEnabled } from "#lib/server/schedules/limits.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
+import { agentFeedStates } from "#lib/server/code/agentFeed.ts";
 import { sessionState } from "#lib/server/code/agentSessions.ts";
 import { startingChat } from "#lib/server/code/startingChat.ts";
 import { unownedExpiry } from "#lib/server/code/ownedSessions.ts";
@@ -69,6 +74,7 @@ import { notifyUser } from "#lib/server/push/notify.ts";
 import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
 	WAKE_MAX_PER_HOUR,
+	type AgentSessionChat,
 	type ChatWake,
 	type WakeOutcome,
 	type WakeSession,
@@ -85,12 +91,17 @@ function testMs(raw: string | undefined, fallback: number): number {
 	return parsed > 0 ? parsed : fallback;
 }
 
+const debounceMs = testMs(appConfig.CHAT_WAKE_DEBOUNCE_MS, 20_000);
+
 export const wakeConfig = {
-	/** Sessions ending within this of each other make one wake. */
-	debounceMs: testMs(appConfig.CHAT_WAKE_DEBOUNCE_MS, 20_000),
+	/** While others of the chat's still work, those ending within this of each other make one wake. */
+	debounceMs,
+	/** The wait when nothing else is at work: a session that starts again at once is not told. */
+	aloneMs: Math.min(2_000, debounceMs),
 	/** A burst of ends never delays the wake longer than this after the first. */
 	maxDebounceMs: 60_000,
-	/** How long a wake waits before looking again at a chat whose turn is still generating. */
+	/** How long a wake waits before looking again at a chat whose turn is still generating, where the
+	 * turn's end does not say so first. */
 	busyRetryMs: 15_000,
 	/** A wake still waiting after this (a turn that never ends) is dropped. */
 	maxWaitMs: 6 * 3600_000,
@@ -423,6 +434,48 @@ export async function forgetSession(
 
 // -- hear the end ------------------------------------------------------------------------------
 
+/**
+ * Whether something else this chat will be woken for is at work now: a background task, or a session
+ * by what its computer last said (`agentFeed.ts`). One that waits for the user may do so for hours,
+ * and one whose computer is offline cannot be heard: neither counts.
+ */
+async function othersAtWork(
+	userId: OwnerKey,
+	conversationId: ObjectId,
+	sessions: WakeSession[],
+	tasks: WakeTask[]
+): Promise<boolean> {
+	try {
+		const ended = new Set(sessions.map((s) => `${s.deviceId}:${s.sessionId}`));
+		const rows = await collections.agentSessionChats
+			.find(
+				{ userId: await ownerFilterValue(userId), conversationId, stopped: { $ne: true } },
+				{ projection: { deviceId: 1, sessionId: 1, conversationId: 1, startedIn: 1, answered: 1 } }
+			)
+			.toArray();
+		const working = rows.some(
+			(row) =>
+				!ended.has(`${row.deviceId}:${row.sessionId}`) &&
+				!alreadyTold(row) &&
+				agentFeedStates(row.deviceId).get(row.sessionId) === "running"
+		);
+		if (working) return true;
+		const running = await collections.backgroundTasks.countDocuments(
+			{
+				conversationId,
+				state: "running",
+				_id: { $nin: tasks.map((t) => new ObjectId(t.taskId)) },
+			},
+			{ limit: 1 }
+		);
+		return running > 0;
+	} catch (err) {
+		// The longer wait only groups more.
+		logger.warn({ err: String(err) }, "chat_wake_others_failed");
+		return true;
+	}
+}
+
 /** One chat's queued row gets this session; the row is made when there is none. */
 async function addToQueue(
 	userId: OwnerKey,
@@ -431,53 +484,62 @@ async function addToQueue(
 	now: Date,
 	tasks: WakeTask[] = []
 ): Promise<void> {
-	const dueAt = new Date(now.getTime() + wakeConfig.debounceMs);
-	const update = () =>
-		collections.chatWakes.updateOne({ conversationId, state: "queued" }, [
-			{
-				$set: {
-					// A session that ended again replaces its earlier entry.
-					sessions: {
-						$concatArrays: [
-							{
-								$filter: {
-									input: "$sessions",
-									cond: {
-										$not: [
-											{
-												$in: [
-													{ $concat: ["$$this.deviceId", ":", "$$this.sessionId"] },
-													{ $literal: sessions.map((s) => `${s.deviceId}:${s.sessionId}`) },
-												],
-											},
-										],
+	const others = await othersAtWork(userId, conversationId, sessions, tasks);
+	const dueAt = new Date(now.getTime() + (others ? wakeConfig.debounceMs : wakeConfig.aloneMs));
+	const join = async (): Promise<boolean> => {
+		const row = await collections.chatWakes.findOneAndUpdate(
+			{ conversationId, state: "queued" },
+			[
+				{
+					$set: {
+						// A session that ended again replaces its earlier entry.
+						sessions: {
+							$concatArrays: [
+								{
+									$filter: {
+										input: "$sessions",
+										cond: {
+											$not: [
+												{
+													$in: [
+														{ $concat: ["$$this.deviceId", ":", "$$this.sessionId"] },
+														{ $literal: sessions.map((s) => `${s.deviceId}:${s.sessionId}`) },
+													],
+												},
+											],
+										},
 									},
 								},
-							},
-							// A title is free text: `$literal` keeps one starting with "$" from being read as a field.
-							{ $literal: sessions },
-						],
-					},
-					// A task that ended again replaces its earlier entry.
-					tasks: {
-						$concatArrays: [
-							{
-								$filter: {
-									input: { $ifNull: ["$tasks", []] },
-									cond: {
-										$not: [{ $in: ["$$this.taskId", { $literal: tasks.map((t) => t.taskId) }] }],
+								// A title is free text: `$literal` keeps one starting with "$" from being read as a field.
+								{ $literal: sessions },
+							],
+						},
+						// A task that ended again replaces its earlier entry.
+						tasks: {
+							$concatArrays: [
+								{
+									$filter: {
+										input: { $ifNull: ["$tasks", []] },
+										cond: {
+											$not: [{ $in: ["$$this.taskId", { $literal: tasks.map((t) => t.taskId) }] }],
+										},
 									},
 								},
-							},
-							{ $literal: tasks },
-						],
+								{ $literal: tasks },
+							],
+						},
+						dueAt: { $min: [dueAt, { $add: ["$createdAt", wakeConfig.maxDebounceMs] }] },
+						afterReply: "$$REMOVE",
+						updatedAt: now,
 					},
-					dueAt: { $min: [dueAt, { $add: ["$createdAt", wakeConfig.maxDebounceMs] }] },
-					updatedAt: now,
 				},
-			},
-		]);
-	if ((await update()).matchedCount > 0) return;
+			],
+			{ returnDocument: "after", projection: { dueAt: 1 } }
+		);
+		if (row) runAt(conversationId, row.dueAt);
+		return row !== null;
+	};
+	if (await join()) return;
 	try {
 		await collections.chatWakes.insertOne({
 			_id: new ObjectId(),
@@ -491,12 +553,24 @@ async function addToQueue(
 			createdAt: now,
 			updatedAt: now,
 		});
+		runAt(conversationId, dueAt);
 	} catch (err) {
 		// Another instance made the row meanwhile (the unique index): join it.
 		if ((err as { code?: number }).code !== 11000) throw err;
-		await update();
+		await join();
 	}
 }
+
+/**
+ * A chat that did not start the session is told once per message. A row with no `startedIn` is from
+ * before the field.
+ */
+const alreadyTold = (
+	row: Pick<AgentSessionChat, "answered" | "startedIn" | "conversationId">
+): boolean =>
+	Boolean(row.answered) &&
+	row.startedIn !== undefined &&
+	!row.startedIn?.equals(row.conversationId);
 
 /**
  * A session of this user's machine ended. Returns true when a chat will be picked up for it (the
@@ -520,15 +594,7 @@ export async function onAgentSessionEnded(
 		stopped: { $ne: true },
 	});
 	if (!remembered) return false;
-	// A chat that did not start the session is told once per message. A row with no `startedIn` is
-	// from before the field.
-	if (
-		remembered.answered &&
-		remembered.startedIn !== undefined &&
-		!remembered.startedIn?.equals(remembered.conversationId)
-	) {
-		return false;
-	}
+	if (alreadyTold(remembered)) return false;
 	const conversation = await collections.conversations.findOne(
 		{ _id: remembered.conversationId, userId: await ownerFilterValue(userId) },
 		{ projection: { _id: 1 } }
@@ -830,17 +896,21 @@ async function finish(row: ChatWake, result: NonNullable<ChatWake["result"]>): P
 	);
 }
 
-/** Back in the queue, due later. The sessions join the chat's queued row when it has one. */
-async function requeue(row: ChatWake, dueAt: Date): Promise<void> {
+/**
+ * Back in the queue, due later. The sessions join the chat's queued row when it has one.
+ * `afterReply`: it waits for the chat's reply to end, and goes then if that is sooner.
+ */
+async function requeue(row: ChatWake, dueAt: Date, afterReply = false): Promise<void> {
 	try {
 		await lease.release(
 			collections.chatWakes,
 			WAKE,
 			{ _id: row._id },
 			{
-				set: { state: "queued", dueAt, updatedAt: new Date() },
+				set: { state: "queued", dueAt, afterReply, updatedAt: new Date() },
 			}
 		);
+		runAt(row.conversationId, dueAt);
 	} catch (err) {
 		if ((err as { code?: number }).code !== 11000) throw err;
 		// A newer end queued its own row meanwhile: they become one.
@@ -981,10 +1051,21 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		return finish(row, "no-access");
 	}
 
-	// A turn of this chat still generating: wait for it to end, then wake.
-	if (await conversationBusy(conversationId, now)) {
+	// A turn of this chat still generating, or a message of the user's about to start one: wait for
+	// it to end, then wake.
+	const busy = async (at: Date) =>
+		(await conversationBusy(conversationId, at)) ||
+		(await collections.waitingMessages.countDocuments(
+			{ conversationId, state: "sending" },
+			{ limit: 1 }
+		)) > 0;
+	if (await busy(now)) {
 		if (now.getTime() - row.createdAt.getTime() > wakeConfig.maxWaitMs) return finish(row, "gone");
-		return requeue({ ...row, sessions, tasks }, new Date(now.getTime() + wakeConfig.busyRetryMs));
+		const retryAt = new Date(now.getTime() + wakeConfig.busyRetryMs);
+		await requeue({ ...row, sessions, tasks }, retryAt, true);
+		// It ended before the row was back in the queue, where its end looks.
+		if (!(await busy(new Date()))) await bringForward(conversationId);
+		return;
 	}
 
 	// At most N automatic turns per chat per hour; past it the end is a push, a mark and a card.
@@ -1078,12 +1159,71 @@ export async function runDueWakes(
 	return claims.length;
 }
 
+/** The timers of this process's queued wakes, by chat. */
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+let started = false;
+
+/** Looks at the queue when this chat's wake is due, rather than at the next tick. */
+function runAt(conversationId: ObjectId, dueAt: Date): void {
+	if (!started) return;
+	const id = conversationId.toString();
+	clearTimeout(timers.get(id));
+	const timer = setTimeout(
+		() => {
+			timers.delete(id);
+			runDueWakes().catch((err) => logger.error({ err }, "[chat-wake] due pass failed"));
+		},
+		// A timer can fire a little before its time.
+		Math.max(0, dueAt.getTime() - Date.now()) + 5
+	);
+	timer.unref?.();
+	timers.set(id, timer);
+}
+
+/** The chat's wake that waits for its reply to end is due now. */
+async function bringForward(conversationId: ObjectId): Promise<void> {
+	const now = new Date();
+	const { matchedCount } = await collections.chatWakes.updateOne(
+		{ conversationId, state: "queued", afterReply: true },
+		{ $set: { dueAt: now, afterReply: false, updatedAt: now } }
+	);
+	if (matchedCount > 0) runAt(conversationId, now);
+}
+
+/**
+ * A reply of this chat is over: a wake that waited for it goes now. Not for one that only parked,
+ * which may go on in a moment: the wake looks again by itself. Never throws.
+ */
+export async function wakeAfterReply(conversationId: ObjectId, replyId: string): Promise<void> {
+	try {
+		const parked = await collections.turnStates.countDocuments(
+			{ conversationId, messageId: replyId, status: { $in: ["waiting", "awaiting_input"] } },
+			{ limit: 1 }
+		);
+		if (parked === 0) await bringForward(conversationId);
+	} catch (err) {
+		logger.warn({ err: String(err) }, "chat_wake_after_reply_failed");
+	}
+}
+
 export class ChatWakeRunner {
-	private static instance: ChatWakeRunner;
+	private static instance: ChatWakeRunner | undefined;
+	private readonly stopTicking: () => void;
 
 	private constructor() {
 		// A turn can take minutes: a pass does not wait for the one before. Claiming is atomic.
-		every(wakeConfig.tickMs, () => runDueWakes(), "[chat-wake] tick failed");
+		this.stopTicking = every(wakeConfig.tickMs, () => runDueWakes(), "[chat-wake] tick failed");
+		started = true;
+		onExit(() => this.stop());
+	}
+
+	/** No pass starts after this. */
+	public stop(): void {
+		this.stopTicking();
+		started = false;
+		for (const timer of timers.values()) clearTimeout(timer);
+		timers.clear();
+		ChatWakeRunner.instance = undefined;
 	}
 
 	public static getInstance(): ChatWakeRunner {
