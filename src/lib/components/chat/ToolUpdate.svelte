@@ -580,7 +580,7 @@
 								{m["chat.tool.input"]()}
 							</div>
 							<pre
-								class="rounded-lg bg-sunken p-2 font-mono text-xs break-all whitespace-pre-wrap">{formatInput(
+								class="rounded-lg bg-sunken px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap">{formatInput(
 									inputParameters
 								)}</pre>
 							{#if update.readOnlyNoAsk}
@@ -593,7 +593,7 @@
 								{m["chat.tool.error"]()}
 							</div>
 							<pre
-								class="rounded-lg bg-warn-subtle p-2 font-mono text-xs break-all whitespace-pre-wrap text-warn">{update.message}</pre>
+								class="rounded-lg bg-warn-subtle px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap text-warn">{update.message}</pre>
 						</div>
 					{:else if isMessageToolResultUpdate(update) && update.result.status === ToolResultStatus.Success && update.result.display}
 						<div class="space-y-1">
@@ -604,7 +604,7 @@
 								<div class="space-y-2">
 									{#if parsedOutput.text}
 										<pre
-											class="scrollbar-custom max-h-60 overflow-y-auto rounded-lg bg-sunken p-2 font-mono text-xs break-all whitespace-pre-wrap">{parsedOutput.text}</pre>
+											class="scrollbar-custom max-h-60 overflow-y-auto rounded-lg bg-sunken px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap">{parsedOutput.text}</pre>
 									{/if}
 
 									{#if parsedOutput.images.length > 0}

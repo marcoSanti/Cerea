@@ -239,7 +239,7 @@
 						<li class="min-w-0">
 							<a
 								href={sessionHref(row.machine.id, row.session)}
-								class="flex min-w-0 items-center gap-3 px-4 py-2 no-underline hover:bg-hover"
+								class="flex min-w-0 items-center gap-3 px-4 py-2.5 no-underline hover:bg-hover"
 								data-testid="agents-start-row"
 							>
 								<span class="min-w-0 flex-1">
@@ -349,7 +349,7 @@
 						{#each computer.workspaces as { workspace, sessions } (workspace.id)}
 							{@const label = workspaceLabel(workspace)}
 							{@const wsMenu = `${device.id}:${workspace.id}`}
-							<div class="px-2 py-1.5" data-testid="computer-workspace">
+							<div class="px-2.5 py-2" data-testid="computer-workspace">
 								<div class="flex min-h-8 min-w-0 items-center gap-2 px-2">
 									<LucideFolder class="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
 									<a
