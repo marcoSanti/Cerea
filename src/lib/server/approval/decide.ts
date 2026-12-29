@@ -8,6 +8,8 @@
  * for real effects), 0141 (code mode), 0143 (background tasks) and 0147 (read-only always runs, Ask,
  * Allow or Auto, scheduled runs never ask), and changes none of them. Where a place decided something
  * these ADRs do not say, the place keeps saying it, and the function takes it as a fact.
+ * One such: creating a schedule follows the policy and the reviewer, but no grant for the
+ * conversation covers it (`noStandingGrant`), and in a turn nobody started its card always confirms.
  *
  * | run kind    | a call that needs approval, after the reviewer (if any) sent it on          |
  * |-------------|------------------------------------------------------------------------------|
@@ -16,16 +18,24 @@
  * | subAgent    | a card through the parent turn when it has a relay, else refused             |
  * | background  | refused: the task ends `needs_user` with the tool named                      |
  * | scheduled   | refused, in words the model can act on; the turn goes on                      |
+ *
+ * An `agentSession` is a coding agent on a user's computer reaching its session's connectors (ADR
+ * 0166 step 4). The machine has already decided whether the call needs the person (ADR 0107), so
+ * nothing is asked here: a tool in the run's grant (`grants.approved`) runs, anything else is refused.
  */
 import { unattendedRefusalText } from "#lib/server/textGeneration/builtinTools/unattendedRefusal.ts";
 
-export type RunKind = "interactive" | "subAgent" | "background" | "scheduled" | "nestedCode";
+export type RunKind =
+	"interactive" | "subAgent" | "background" | "scheduled" | "nestedCode" | "agentSession";
 export type ToolApprovalPolicy = "always-allow" | "manual";
 /** The browser's Plan · Ask · Allow ceiling (ADR 0097); a chat has no Plan. */
 export type BrowserCeiling = "plan" | "ask" | "allow";
 
 /** What a refusal to a sub-agent starts with; the card and the callers key off it. */
 export const APPROVAL_REFUSAL_PREFIX = "This tool needs the person's approval";
+
+export const notInGrantText = (tool: string): string =>
+	`${tool} is not a tool this session is offered.`;
 
 export const BROWSER_UNATTENDED_REASON =
 	"This action needs the user's approval and nobody is here to give it.";
@@ -64,8 +74,13 @@ export interface ToolFacts {
 	pageOnly?: boolean;
 	/** The connector marks it read-only and not destructive (ADR 0147): it always runs. */
 	readOnly?: boolean;
-	/** Its card always confirms: no policy, grant or reviewer skips it (a schedule, an image the admin asked about). */
+	/**
+	 * Its card always confirms: no policy, grant or reviewer skips it (a schedule proposed in a turn
+	 * nobody started, an image the admin asked about).
+	 */
 	alwaysConfirm?: boolean;
+	/** A grant for the conversation never covers it: under Ask each call gets its own card (a schedule). */
+	noStandingGrant?: true;
 	/** The managed browser's own action: decided by class, site lists and ceiling, not by the policy. */
 	browser?: BrowserFacts;
 }
@@ -142,12 +157,16 @@ export function decide(
 	settings: ApprovalSettings,
 	grants: ApprovalGrants
 ): Decision {
+	if (runKind === "agentSession") {
+		return grants.approved ? RUN : { outcome: "refuse", message: notInGrantText(tool.tool) };
+	}
 	if (tool.browser) return decideBrowser(runKind, tool.browser, settings);
 	if (tool.ownGate || tool.pageOnly) return RUN;
 	let reviewable = false;
 	if (!tool.alwaysConfirm) {
 		// Allow is allow (0123); a granted tool is granted; a read-only tool always runs (0147).
-		if (settings.policy === "always-allow" || grants.approved || tool.readOnly) return RUN;
+		const granted = grants.approved && !tool.noStandingGrant;
+		if (settings.policy === "always-allow" || granted || tool.readOnly) return RUN;
 		reviewable = settings.reviewer === true;
 	}
 	const otherwise = unanswered(runKind, tool.tool, settings);

@@ -15,31 +15,34 @@ export async function withholdStoredFile(
 	sha: string,
 	withheld: WithheldByPrivacy
 ): Promise<void> {
+	const mark = {
+		$set: {
+			"metadata.withheldRule": withheld.rule,
+			...(withheld.pipeline ? { "metadata.withheldPipeline": withheld.pipeline } : {}),
+		},
+	};
 	await collections.blobStore.update(
 		"files",
 		{ filename: `${conversationId.toString()}-${sha}` },
+		mark
+	);
+	// A picture converted from these bytes for a document holds the same content.
+	await collections.blobStore.update(
+		"files",
+		{ "metadata.conversation": conversationId.toString(), "metadata.convertedFrom": sha },
+		mark
+	);
+	// Addressed by the file's hash, not by position: messages may be added or removed meanwhile.
+	await collections.conversations.updateOne(
+		{ _id: conversationId },
+		{ $set: { "messages.$[m].files.$[f].withheld": withheld } },
 		{
-			$set: {
-				"metadata.withheldRule": withheld.rule,
-				...(withheld.pipeline ? { "metadata.withheldPipeline": withheld.pipeline } : {}),
-			},
+			arrayFilters: [
+				{ "m.files.value": sha },
+				{ "f.type": "hash", "f.value": sha, "f.withheld": null },
+			],
 		}
 	);
-	const conversation = await collections.conversations.findOne(
-		{ _id: conversationId },
-		{ projection: { messages: 1 } }
-	);
-	const set: Record<string, WithheldByPrivacy> = {};
-	conversation?.messages.forEach((message, i) =>
-		message.files?.forEach((file, j) => {
-			if (file.type === "hash" && file.value === sha && !file.withheld) {
-				set[`messages.${i}.files.${j}.withheld`] = withheld;
-			}
-		})
-	);
-	if (Object.keys(set).length > 0) {
-		await collections.conversations.updateOne({ _id: conversationId }, { $set: set });
-	}
 }
 
 /** The files of a request that went to the model as pictures: images, and a scan's page images. */

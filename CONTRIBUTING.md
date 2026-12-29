@@ -137,7 +137,8 @@ there (MongoDB 5.0+ would die with `SIGILL`) and fetches the OpenSSL 1.1 that
 build links against into `~/.cache`. To use a real MongoDB instead, set
 **`TEST_MONGODB_URL`** (not `MONGODB_URL`, which the test setup ignores) and
 run the files serially, because they then share that database and their
-clean-up helpers would wipe each other's collections:
+clean-up helpers would wipe each other's collections. Each file starts by
+emptying every database named `*-test` on that server, so use a disposable one:
 
 ```sh
 docker run -d --name cerea-test-mongo -p 27017:27017 mongo:4.4
@@ -228,7 +229,7 @@ agent/packaging/bump-opencode.sh 2.4.1      # rewrites both places and prints th
 
 Run the printed commands (the full suite under that opencode, then the TypeScript
 spec), skim opencode's release notes for permission names or events the suite
-cannot see, update prose that names the release (`docs/agent-machines-reference.md`,
+cannot see, update prose that names the release (`docs/galopin.md`, `docs/agent-engines.md`,
 `agent/PROTOCOL.md`), and commit. Pystino's setup script names the same release
 (`opencode_pin` in its `opencode-install.sh`) and is **not** moved by this script:
 change it in the Pystino repository too.

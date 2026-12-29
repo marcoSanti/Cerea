@@ -92,6 +92,7 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	toolRuns: [target("toolRuns", "userId")],
 	projectDocuments: [target("projectDocuments", "addedByUserId")],
 	agentSessionChats: [target("agentSessionChats", "userId", "keep-target")],
+	agentSessionRemovals: [target("agentSessionRemovals", "userId", "keep-target")],
 	// ADR 0152's file registry and transfer collections.
 	fileRegistry: [
 		// The content-addressed blobs first: the transfer sweep deletes a blob that no registry row of
@@ -117,6 +118,7 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	transferTickets: [target("transferTickets", "userId", "none", { drop: true })],
 	transferChunks: [target("transferChunks", "userId", "none", { drop: true })],
 	chatWakes: [target("chatWakes", "userId")],
+	waitingMessages: [target("waitingMessages", "userId")],
 	backgroundTasks: [target("backgroundTasks", "userId")],
 	projects: [target("projects", "userId")],
 	knowledgeDocuments: [
@@ -142,6 +144,9 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	connectorSwitches: [target("connectorSwitches", "userId", "keep-target")],
 	codeSessionConnectors: [target("codeSessionConnectors", "userId", "keep-target")],
 	codeReviewMarks: [target("codeReviewMarks", "userId", "keep-target")],
+	codeRunTokens: [target("codeRunTokens", "userId")],
+	codeMessageOrigins: [target("codeMessageOrigins", "userId", "keep-target")],
+	codeApprovals: [target("codeApprovals", "userId", "keep-target")],
 	mcpTokens: [target("mcpTokens", "userId", "keep-target")],
 	codeDevices: [target("codeDevices", "userId", "keep-target")],
 	cloudEnvironments: [target("cloudEnvironments", "userId", "renumber-slot")],
@@ -181,9 +186,13 @@ export const PERSON_KEY_PLAN: Record<string, RekeyTarget[] | string> = {
 	parkedCalls: [target("parkedCalls", "userId")],
 	subAgentRuns: [target("subAgentRuns", "userId")],
 	nestedAgentCalls: "keyed by conversation id; carries no user",
+	subAgentTranscripts: "keyed by conversation id; carries no user",
+	messageSendClaims: "keyed by conversation id; carries no user",
 	abortedGenerations: "keyed by conversation id; carries no user",
 	// `userId` is an ObjectId or an anonymous session's id string; only the ObjectIds are rewritten.
 	messageEvents: [target("messageEvents", "userId")],
+	appSignInRequests: [target("appSignInRequests", "userId")],
+	appSignIns: [target("appSignIns", "userId")],
 	mcpOauthPending: [target("mcpOauthPending", "userId")],
 	localConnectorOauth: [target("localConnectorOauth", "userId")],
 	// A stringified user id (or an anonymous session id, which no user maps to and is left alone).

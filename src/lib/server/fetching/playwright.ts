@@ -26,6 +26,7 @@
  */
 
 import { FetchStatusError } from "./status";
+import { PermanentFetchError } from "./failure";
 import { discoverFeeds } from "./feed";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -43,8 +44,10 @@ import {
 import type { Page } from "playwright";
 import { readablePageText } from "./readable";
 import { extractMainLinks } from "./links";
+import { extractMainPictures } from "./pictures";
 import { handleConsent, prepareConsent } from "./consent";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 /**
  * Where the renderer listens, inside the compose network only. Empty means no
@@ -237,7 +240,9 @@ export function guardRedirectHops(page: Page): { assertClean: () => Promise<void
 		async assertClean() {
 			await Promise.all(checks);
 			if (blocked !== null) {
-				throw new Error("Blocked: the page redirected to an address that is not allowed.");
+				throw new PermanentFetchError(
+					"Blocked: the page redirected to an address that is not allowed."
+				);
 			}
 		},
 	};
@@ -262,7 +267,7 @@ export function guardRedirectHops(page: Page): { assertClean: () => Promise<void
  */
 async function withRenderedPage<T>(url: string, render: (page: Page) => Promise<T>): Promise<T> {
 	if (!isValidUrl(url, { blockInternalNetworks: true })) {
-		throw new Error("Invalid or unsafe URL (only HTTPS is supported).");
+		throw new PermanentFetchError("Invalid or unsafe URL (only HTTPS is supported).");
 	}
 
 	// Imported here rather than at module scope: a deployment that never selects
@@ -413,10 +418,11 @@ async function renderPage(url: string): Promise<FetchedPage> {
 			title: title.trim() || null,
 			...(feeds.length > 0 ? { feeds } : {}),
 			links,
+			pictures: extractMainPictures(whole, pageHandle.url()),
 			// Truncated after extraction, not before: truncating the raw page
 			// first can cut the content off before the article even begins, and
 			// extraction is what makes the truncation land somewhere useful.
-			content: content.length > MAX_CHARS ? content.slice(0, MAX_CHARS) : content,
+			content: content.length > MAX_CHARS ? safeSlice(content, 0, MAX_CHARS) : content,
 			contentType: "text/html",
 			backend: "playwright",
 			extracted,

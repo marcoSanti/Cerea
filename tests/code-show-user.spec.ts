@@ -16,7 +16,15 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import type { Page } from "playwright/test";
-import { test, expect, E2E_APP_BASE, E2E_APP_URL, MOCK_OIDC_ISSUER } from "./fixtures";
+import {
+	test,
+	expect,
+	E2E_APP_BASE,
+	E2E_APP_URL,
+	MOCK_OIDC_ISSUER,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures";
 import { seedUser } from "./machineHarness";
 import { FakeMachine } from "./fake-machine";
 import {
@@ -164,8 +172,8 @@ async function connectFakeMachine(sub: string, name: string, showUser: boolean) 
 
 async function pairAndStartSession(page: Page, name: string) {
 	await page.goto(`${E2E_APP_BASE}/code`);
-	await page.getByRole("button", { name: "Agents", exact: true }).click();
-	await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+	await openComputers(page);
+	await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 	await page.getByRole("button", { name: "Confirm this computer" }).click();
 	await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 	await page.getByLabel("Directory on the computer").fill("/repo");
@@ -292,7 +300,8 @@ test.describe("an agent shows the user a page", () => {
 		// subscription is up. A stream *response* does: the bridge answers only after
 		// it subscribed and read the snapshot. Push the live events after that one.
 		const live = page.waitForResponse(
-			(r) => r.url().includes(`/agents/${sessionId}/stream`) && r.status() === 200
+			(r) =>
+				r.url().includes(`/agents/events?`) && r.url().includes(sessionId) && r.status() === 200
 		);
 		await page.goto(`${E2E_APP_BASE}/code?device=${deviceId}&agent=${sessionId}`);
 		await live;

@@ -8,13 +8,16 @@
  * browser. The key is opened only by `bearerFor`, for the owner's own calls.
  */
 
-import { ObjectId } from "mongodb";
+import { ObjectId, type UpdateFilter } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { McpConnector } from "#lib/types/McpConnector.ts";
 import { listTools } from "./health";
 import { keyHeader } from "./selection";
 import { seal } from "./secretBox";
+import { signInAt } from "./signInRow.ts";
+import { ownedRow, withOwnerSet, writeOwnedRow } from "#lib/server/identity/ownedRow.ts";
+import type { McpToken } from "#lib/types/McpConnector.ts";
 
 /** How long saving a key waits for the tool listing that proves it works. */
 const SAVE_CHECK_MS = 10_000;
@@ -28,14 +31,18 @@ export async function storeUserKey(
 	key: string
 ): Promise<void> {
 	const now = new Date();
-	await collections.mcpTokens.updateOne(
-		{ connectorId: connector._id, userId },
-		{
-			$set: { accessTokenSealed: seal(key), updatedAt: now },
-			$unset: { refusedAt: "", refreshTokenSealed: "", expiresAt: "", scope: "" },
-			$setOnInsert: { _id: new ObjectId(), connectorId: connector._id, userId, createdAt: now },
-		},
-		{ upsert: true }
+	const update: UpdateFilter<McpToken> = {
+		// `signedInAt` tells the event feed that a key was replaced.
+		$set: { accessTokenSealed: seal(key), url: connector.url, signedInAt: now, updatedAt: now },
+		$unset: { refusedAt: "", refreshTokenSealed: "", expiresAt: "", scope: "" },
+		$setOnInsert: { _id: new ObjectId(), connectorId: connector._id, userId, createdAt: now },
+	};
+	await writeOwnedRow(
+		collections.mcpTokens,
+		userId,
+		{ connectorId: connector._id },
+		(filter, set) =>
+			collections.mcpTokens.updateOne(filter, withOwnerSet(update, set), { upsert: true })
 	);
 }
 
@@ -53,19 +60,20 @@ export async function checkUserKey(
 ): Promise<KeyOutcome> {
 	let result: Awaited<ReturnType<typeof listTools>>;
 	try {
-		result = await listTools(connector.url, keyHeader(connector, key), timeoutMs);
+		result = await listTools(connector.url, keyHeader(connector, key), timeoutMs, key);
 	} catch (err) {
 		logger.warn({ err: String(err), connector: connector.name }, "mcp_user_key_check_threw");
 		return "unchecked";
 	}
 	if (result.ok) {
+		const own = await ownedRow(collections.mcpTokens, userId, { connectorId: connector._id });
 		await collections.mcpTokens.updateOne(
-			{ connectorId: connector._id, userId },
+			{ ...own.filter, ...signInAt(connector.url) },
 			{ $unset: { refusedAt: "" } }
 		);
 		if (!connector.tools?.length) {
 			await collections.mcpConnectors.updateOne(
-				{ _id: connector._id, "tools.0": { $exists: false } },
+				{ _id: connector._id, url: connector.url, "tools.0": { $exists: false } },
 				{
 					$set: {
 						tools: result.tools.map(({ name, description }) => ({ name, description })),
@@ -77,8 +85,9 @@ export async function checkUserKey(
 		return "ok";
 	}
 	if (result.authRequired) {
+		const own = await ownedRow(collections.mcpTokens, userId, { connectorId: connector._id });
 		await collections.mcpTokens.updateOne(
-			{ connectorId: connector._id, userId },
+			{ ...own.filter, ...signInAt(connector.url) },
 			{ $set: { refusedAt: new Date() } }
 		);
 		return "refused";

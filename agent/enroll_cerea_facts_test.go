@@ -204,3 +204,57 @@ func TestFillFromCereaTakesTheDeploymentsSignInFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestFillFromCereaFindsChatWhenThePathIsLeftOut(t *testing.T) {
+	serve := func(root http.HandlerFunc) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/chat/galopin/enroll.json" {
+				_, _ = w.Write([]byte(factsBody))
+				return
+			}
+			root(w, r)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	for name, root := range map[string]http.HandlerFunc{
+		"not found":   http.NotFound,
+		"other JSON":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) },
+		"to the chat": func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/chat/", http.StatusFound) },
+		"same page": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/chat"+r.URL.Path, http.StatusFound)
+		},
+		"other sign-in": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://sso.example.org/", http.StatusFound)
+		},
+	} {
+		srv := serve(root)
+		opts := &enrollOptions{cerea: srv.URL + "/", clientID: defaultEnrollClientID}
+		if err := fillFromCerea(srv.Client(), opts, map[string]bool{"cerea": true}, yes); err != nil {
+			t.Fatal(err)
+		}
+		if opts.cerea != srv.URL+"/chat" || opts.issuer != "https://auth.example.org" {
+			t.Errorf("%s: %+v", name, opts)
+		}
+	}
+	// Nothing else is missing (signing in again): the typed address is still completed.
+	srv := serve(http.NotFound)
+	opts := &enrollOptions{cerea: srv.URL, issuer: "https://mine", gateway: "https://gw/v1", clientID: "mine", device: true}
+	_ = fillFromCerea(srv.Client(), opts, map[string]bool{"cerea": true}, yes)
+	if opts.cerea != srv.URL+"/chat" || opts.issuer != "https://mine" {
+		t.Errorf("not completed: %+v", opts)
+	}
+	// A typed path is the only one tried.
+	opts = &enrollOptions{cerea: srv.URL + "/other", clientID: defaultEnrollClientID}
+	_ = fillFromCerea(srv.Client(), opts, map[string]bool{"cerea": true}, yes)
+	if opts.cerea != srv.URL+"/other" || opts.issuer != "" {
+		t.Errorf("another path was tried: %+v", opts)
+	}
+	// A Cerea at the root stays there.
+	rootSrv := serve(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(factsBody)) })
+	opts = &enrollOptions{cerea: rootSrv.URL, clientID: defaultEnrollClientID}
+	_ = fillFromCerea(rootSrv.Client(), opts, map[string]bool{"cerea": true}, yes)
+	if opts.cerea != rootSrv.URL || opts.issuer == "" {
+		t.Errorf("moved: %+v", opts)
+	}
+}

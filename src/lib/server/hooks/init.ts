@@ -12,6 +12,8 @@ import { makeReviewTester } from "#lib/server/review/tester.ts";
 import { ScheduleRunner } from "#lib/server/schedules/scheduler.ts";
 import { BackgroundTaskRunner } from "#lib/server/backgroundTasks/runner.ts";
 import { ChatWakeRunner } from "#lib/server/code/chatWake.ts";
+import { startCloudRemovals } from "#lib/server/code/cloud/removals.ts";
+import { startSessionRemovals } from "#lib/server/code/sessionRemovals.ts";
 import { initExitHandler } from "#lib/server/exitHandler.ts";
 import { assertModelModeValid } from "#lib/server/modelMode.ts";
 import { assertOcrConfigValid } from "#lib/server/files/extractDocument.ts";
@@ -24,6 +26,7 @@ import { offeredEnvServers } from "#lib/server/mcp/deploymentModes.ts";
 import { AbortedGenerations } from "#lib/server/abortedGenerations.ts";
 import { GenerationReaper } from "#lib/server/generation/reaper.ts";
 import { ParkedCallSweeper } from "#lib/server/generation/parkedSweeper.ts";
+import { WaitingMessageSweeper } from "#lib/server/generation/waitingMessages.ts";
 import { OrphanSweeper } from "#lib/server/knowledge/orphanSweep.ts";
 import { failInterruptedIngests } from "#lib/server/knowledge/service.ts";
 import { backfillApprovalResumes } from "#lib/server/generation/roundJoin.ts";
@@ -94,7 +97,7 @@ export async function initServer(): Promise<void> {
 		MetricsServer.getInstance();
 	}
 
-	checkAndRunMigrations();
+	checkAndRunMigrations().catch((err) => logger.error(err, "[MIGRATIONS] The check failed"));
 	refreshConversationStats();
 
 	// Load MCP servers at startup
@@ -109,6 +112,7 @@ export async function initServer(): Promise<void> {
 	// Finalize generations whose pod died mid-run.
 	GenerationReaper.getInstance();
 	ParkedCallSweeper.getInstance();
+	WaitingMessageSweeper.getInstance();
 	// Deny-timeout for the tool-approval gate (ADR 0075): fails closed when
 	// nobody answers, rather than parking the turn forever.
 	ToolApprovalSweeper.getInstance();
@@ -126,6 +130,10 @@ export async function initServer(): Promise<void> {
 	ScheduleRunner.getInstance();
 	// A chat picks up when an agent session it started ends (ADR 0106 amendment).
 	ChatWakeRunner.getInstance();
+	// Cloud machines of erased or merged accounts that the manager has not removed yet.
+	startCloudRemovals();
+	// Sessions of deleted chats still to be deleted on their computers.
+	startSessionRemovals();
 	// Background tasks (ADR 0143): those running when the server stopped are interrupted, and their chats told.
 	BackgroundTaskRunner.getInstance();
 	// A restart strands in-flight background ingests with no token to re-drive

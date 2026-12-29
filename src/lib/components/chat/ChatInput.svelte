@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ApiV3Error } from "#lib/utils/apiV3.ts";
+	import { changeChat, refusalMessage } from "#lib/utils/chatApi.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 	import { MediaQuery } from "svelte/reactivity";
@@ -61,8 +63,10 @@
 	} from "#lib/utils/slashCommand.svelte.ts";
 	import { getCaretCoordinates } from "#lib/utils/caretCoordinates.ts";
 	import { page } from "$app/state";
-	import { base } from "#lib/utils/base.ts";
-	import { gwGet, GatewayError, type VectorStore } from "#lib/gateway.ts";
+	import { helpSpotlight } from "#lib/stores/helpSpotlight.svelte.ts";
+	import { apiV3All } from "#lib/utils/apiV3Pages.ts";
+	import type { z } from "zod";
+	import type { getKnowledgeBaseEndpoint } from "#lib/api/v3/knowledge.ts";
 	import { error as errorToast } from "#lib/stores/errors.ts";
 	import SlashCommandAutocomplete from "./SlashCommandAutocomplete.svelte";
 	import {
@@ -178,25 +182,12 @@
 		if (!page.params.id) return;
 
 		try {
-			const response = await fetch(`${base}/conversation/${page.params.id}`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ toolApprovalOverride: next ? "always-allow" : "manual" }),
-			});
-			if (!response.ok) {
-				let message: string = m["chat.input.setting_failed"]();
-				try {
-					message = ((await response.json()) as { message?: string }).message ?? message;
-				} catch {
-					// not JSON
-				}
-				throw new Error(message);
-			}
+			await changeChat(page.params.id, { toolApproval: next ? "always-allow" : "manual" });
 		} catch (err) {
 			// Home page has no PATCH to fail (returned above); this rollback
 			// is for the conversation-page PATCH only.
 			autoApproveTools = previous;
-			errorToast.set(err instanceof Error ? err.message : m["chat.input.setting_failed"]());
+			errorToast.set(refusalMessage(err, m["chat.input.setting_failed"]()));
 		}
 	}
 
@@ -304,10 +295,11 @@
 	const narrowViewport = new MediaQuery("(max-width: 767px)");
 
 	// Knowledge bases attachable to THIS conversation. The picker lists what
-	// the person can reach (`GET /api/v2/gateway/vector_stores` is already
+	// the person can reach (`GET /api/v3/knowledge-bases` is already
 	// filtered to the caller's own access server-side), fetched when the
 	// submenu opens so a base created moments ago is offered immediately.
-	let knowledgeStores = $state<VectorStore[] | null>(null);
+	type KnowledgeStore = z.output<typeof getKnowledgeBaseEndpoint.response>;
+	let knowledgeStores = $state<KnowledgeStore[] | null>(null);
 	let knowledgeStoresLoading = $state(false);
 	let knowledgeStoresFailed = $state(false);
 
@@ -331,11 +323,11 @@
 		knowledgeStoresFailed = false;
 		try {
 			// A project's past-chat index is never attachable: not offered.
-			knowledgeStores = (await gwGet<{ data: VectorStore[] }>("vector_stores")).data.filter(
-				(store) => !store.memory_of
+			knowledgeStores = (await apiV3All<KnowledgeStore>("/knowledge-bases", 500)).filter(
+				(store) => !store.project
 			);
 		} catch (err) {
-			if (err instanceof GatewayError) {
+			if (err instanceof ApiV3Error) {
 				// The bases list failing to load must not break the menu: it is the
 				// same judgement the project dialog makes ("not fatal"), and the
 				// submenu says so rather than pretending there is nothing.
@@ -352,7 +344,7 @@
 		return knowledgeBases.some((base) => base.id === id);
 	}
 
-	async function toggleKnowledgeBase(store: VectorStore, checked: boolean) {
+	async function toggleKnowledgeBase(store: KnowledgeStore, checked: boolean) {
 		const previous = knowledgeBases;
 		const next = checked
 			? [...knowledgeBases, { id: store.id, name: store.name }]
@@ -364,26 +356,19 @@
 		if (!page.params.id) return;
 
 		try {
-			const response = await fetch(`${base}/conversation/${page.params.id}`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ knowledgeBaseIds: next.map((base) => base.id) }),
-			});
-			if (!response.ok) {
-				let message: string = m["chat.input.knowledge_failed"]();
-				try {
-					message = ((await response.json()) as { message?: string }).message ?? message;
-				} catch {
-					// not JSON
-				}
-				throw new Error(message);
-			}
+			await changeChat(page.params.id, { knowledgeBaseIds: next.map((base) => base.id) });
 		} catch (err) {
 			// Roll back the optimistic toggle so the checkmark never claims an
 			// attachment the server refused; the turn's retrieval would silently
 			// miss the base otherwise.
 			knowledgeBases = previous;
-			errorToast.set(err instanceof Error ? err.message : m["chat.input.knowledge_failed"]());
+			// Past the contract's limit the server's sentence is not one for users.
+			const offContract = err instanceof ApiV3Error && err.fields.includes("body.knowledgeBaseIds");
+			errorToast.set(
+				offContract
+					? m["chat.input.knowledge_failed"]()
+					: refusalMessage(err, m["chat.input.knowledge_failed"]())
+			);
 		}
 	}
 
@@ -456,7 +441,20 @@
 				})
 			: Promise.resolve();
 
-	async function focusTextarea() {
+	/** A page that opens offers its message box, but not over a field the user is typing in. */
+	async function focusOnArrival() {
+		await focusTextarea(() => {
+			const field = document.activeElement;
+			return (
+				field !== textareaElement &&
+				(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+				// A dialog that navigates is closing: its fields are no longer typed in.
+				!field.closest("[role=dialog]")
+			);
+		});
+	}
+
+	async function focusTextarea(typingElsewhere: () => boolean = () => false) {
 		if (!textareaElement || textareaElement.disabled || isVirtualKeyboard()) return;
 		if (typeof document !== "undefined" && document.activeElement === textareaElement) return;
 
@@ -468,6 +466,7 @@
 		}
 
 		if (!textareaElement || textareaElement.disabled || isVirtualKeyboard()) return;
+		if (typingElsewhere()) return;
 
 		try {
 			textareaElement.focus({ preventScroll: true });
@@ -503,7 +502,7 @@
 	}
 
 	onMount(() => {
-		void focusTextarea();
+		void focusOnArrival();
 		if (typeof document !== "undefined") {
 			document.addEventListener("pagehide", flushDraftPersist);
 			return () => document.removeEventListener("pagehide", flushDraftPersist);
@@ -605,7 +604,7 @@
 		if (shallow && type === "goto") return;
 
 		cancelDictation();
-		void focusTextarea();
+		void focusOnArrival();
 	});
 
 	// Dictation with the browser's speech recognition. The button exists only
@@ -868,6 +867,15 @@
 			// caller runs it — the composer owns the routes — and a send-button
 			// submit bypasses this handler entirely, so the composer's own
 			// submit re-runs the same parse for that path.
+			const helpMatch = /^\/help(?:\s+([\s\S]*))?$/i.exec(value.trim());
+			if (helpMatch) {
+				const helpQuery = (helpMatch[1] ?? "").trim();
+				value = "";
+				clearDraft();
+				tick();
+				helpSpotlight.show({ query: helpQuery, autoAsk: helpQuery.length > 0 });
+				return;
+			}
 			const run = slashCommands ? matchSlashCommand(value, slashCommands) : null;
 			if (run && onslashcommand) {
 				onslashcommand(run.command, run.args);

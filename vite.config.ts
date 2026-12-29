@@ -15,6 +15,7 @@ import { config } from "dotenv";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { resolve } from "path";
+import { upgradeAddress } from "./src/lib/server/code/upgradeAddress.ts";
 
 config({ path: "./.env.local" });
 config({ path: "./.env" });
@@ -55,6 +56,34 @@ function loadTTFAsArrayBuffer() {
 			${new Uint8Array(await promises.readFile(id))}
 		  ]).buffer`;
 			}
+		},
+	};
+}
+
+// pdf.js ships its viewer's stylesheet written for a page of its own: `:root` variables (with a
+// `color-scheme` that would restyle the whole app) and bare class names such as `.dialog` and
+// `.page`. Every rule is nested under `.cerea-pdf`, the viewer's own element, so none of it reaches
+// the rest of the app. The file has no @keyframes or @font-face, which could not be nested.
+// Two variables must also be on the real `:root`: pdf.js's editors read them with
+// getComputedStyle(document.documentElement), and without `--freetext-padding` a text note is
+// placed and saved at NaN. Their values come from the stylesheet, so an upgrade follows.
+const PDF_ROOT_VARIABLES = ["--freetext-padding", "--outline-width"];
+
+function scopePdfViewerCss() {
+	return {
+		name: "cerea-scope-pdf-viewer-css",
+		enforce: "pre" as const,
+		transform(source: string, id: string) {
+			if (!id.split("?")[0].endsWith("/pdfjs-dist/legacy/web/pdf_viewer.css")) return null;
+			const root = PDF_ROOT_VARIABLES.map((name) => {
+				const value = new RegExp(`(?<![\\w-])${name}\\s*:\\s*([^;{}]+)`).exec(source)?.[1];
+				if (!value) throw new Error(`pdf_viewer.css no longer declares ${name}`);
+				return `\t${name}: ${value.trim()};\n`;
+			}).join("");
+			return {
+				code: `.cerea-pdf {\n${source.replaceAll(":root", "&")}\n}\n:root {\n${root}}\n`,
+				map: null,
+			};
 		},
 	};
 }
@@ -191,10 +220,16 @@ function machineLinkDevUpgrade() {
 		name: "machine-link-dev-upgrade",
 		configureServer(server) {
 			server.httpServer?.on("upgrade", (req, socket, head) => {
-				const pathname = new URL(req.url ?? "/", "http://internal").pathname;
+				const pathname = upgradeAddress(req.url)?.pathname;
+				if (pathname === undefined) {
+					socket.destroy();
+					return;
+				}
 				if (
 					pathname !== "/api/v2/code/machine" &&
+					pathname !== "/api/v2/code/browser" &&
 					pathname !== "/api/v2/code/terminal" &&
+					pathname !== "/api/v3/terminals/connect" &&
 					pathname !== "/api/transcribe/live"
 				)
 					return;
@@ -246,6 +281,7 @@ const clientTestDeps = [
 	"@xterm/addon-web-links",
 	"@xterm/xterm",
 	"pdfjs-dist/legacy/build/pdf.mjs",
+	"pdfjs-dist/legacy/web/pdf_viewer.mjs",
 	"bits-ui",
 	"bson-objectid",
 	"devalue",
@@ -336,13 +372,6 @@ export default defineConfig({
 				// handled in hooks.server.ts, because we can have multiple valid origins
 				trustedOrigins: ["*"],
 			},
-			csp: {
-				directives: {
-					...(process.env.ALLOW_IFRAME === "true"
-						? {}
-						: { "frame-ancestors": ["https://huggingface.co"] }),
-				},
-			},
 			// An open tab keeps running the client it loaded; polling lets it
 			// notice a deploy, and the root layout then makes its next navigation
 			// a full load, so fixes reach tabs left open across an upgrade.
@@ -350,6 +379,7 @@ export default defineConfig({
 		}),
 		Icons({ compiler: "svelte" }),
 		loadTTFAsArrayBuffer(),
+		scopePdfViewerCss(),
 		nodeWorkerSource(),
 		machineLinkDevUpgrade(),
 	],
@@ -420,6 +450,9 @@ export default defineConfig({
 				test: {
 					name: "server",
 					environment: "node",
+					// Vitest stubs style sheets out, `?raw` ones too; the browser extension's is
+					// bundled into the server as text (extensionZip.ts).
+					css: { include: [/\/extension\//] },
 					include: ["src/**/*.{test,spec}.{js,ts}"],
 					exclude: ["src/**/*.svelte.{test,spec}.{js,ts}", "src/**/*.ssr.{test,spec}.{js,ts}"],
 					setupFiles: ["./scripts/setups/vitest-setup-server.ts"],

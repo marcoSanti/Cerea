@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,6 +67,18 @@ type sessionState struct {
 	userText  string
 	echoSeen  bool
 	entryIDs  map[string]string
+	// lateReplay is set when a session/load was given up while the agent was still replaying:
+	// an old message can then arrive during a turn and look like the echo of its prompt, so
+	// no id is taken from an echo any more (learnEntryIDs asks instead).
+	lateReplay bool
+	// naming is non-nil while a session/load runs only to learn those ids (rewind.go
+	// learnEntryIDs): its replayed user messages are collected here and every other update is
+	// dropped, so nothing held or streamed changes.
+	naming *[]replayedUser
+	// deleted is set when the session is deleted through galopin: its id may be given out
+	// again (goose numbers a new session after the newest one left), so nothing that
+	// still holds this state may speak for that id (registry.delete).
+	deleted bool
 	// parentID is set for a subagent's session; children lists a session's own, in order.
 	parentID string
 	children []string
@@ -76,6 +89,8 @@ type sessionState struct {
 	draining bool
 	// rewinding is held for a whole rewind or fork: prompts queue behind it, commands wait.
 	rewinding bool
+	// previewing is non-nil while the rewind held is only a preview; closed when it is done.
+	previewing chan struct{}
 	// recentIDs are the clientMessageIds of prompts already sent (oldest first), so a retry
 	// of one is not sent twice.
 	recentIDs []string
@@ -88,7 +103,11 @@ type sessionState struct {
 	// (created, loaded or resumed since the agent last started); a listed or
 	// restart-orphaned session must be reopened before it can be prompted.
 	active bool
-	usage  *backend.Usage
+	// agentHolds is set when galopin dropped a session the agent process still holds
+	// (history.go trimReplays): its reload offers the same MCP endpoint, because the
+	// agent may ignore the servers of a session it has.
+	agentHolds bool
+	usage      *backend.Usage
 	// reasserting is non-nil while a hidden mode is being put back (modeguard.go);
 	// closed when it is done. Permission answers wait on it.
 	reasserting chan struct{}
@@ -202,6 +221,17 @@ func (s *sessionState) appendDelta(partID, text string) {
 	}
 }
 
+// toSession is st on the wire (st.mu held).
+func (b *Backend) toSession(st *sessionState) backend.Session {
+	sess := st.toSession(b.ID())
+	// A kept level the model does not offer is not what the agent runs on (effortTarget).
+	// The model is unknown until the session is opened.
+	if st.modelID != "" && !slices.Contains(b.offeredEfforts(st), st.effort) {
+		sess.Effort = ""
+	}
+	return sess
+}
+
 func (s *sessionState) toSession(backendID string) backend.Session {
 	return backend.Session{
 		ID: s.id, Backend: backendID, Title: s.title, Status: s.status,
@@ -213,6 +243,13 @@ func (s *sessionState) toSession(backendID string) backend.Session {
 func (s *sessionState) toTranscript() backend.Transcript {
 	tr := backend.Transcript{Status: s.status, Todos: append([]backend.Todo{}, s.todos...)}
 	tr.Messages = append(tr.Messages, s.messages...)
+	// An idle session whose last message failed reads as failed, as opencode's does.
+	// Only the last one: a later turn does not carry an older error.
+	if n := len(s.messages); tr.Status == backend.StatusIdle && n > 0 {
+		if m := s.messages[n-1].Message; m.Role == "assistant" && m.Error != "" {
+			tr.Status = backend.StatusError
+		}
+	}
 	for _, p := range s.pending {
 		tr.Permissions = append(tr.Permissions, p.request)
 	}
@@ -231,6 +268,8 @@ type registry struct {
 	// gone holds ids deleted through galopin: an agent without session/delete
 	// would otherwise list them again.
 	gone map[string]bool
+	// efforts is the stored thinking level a new state starts with (efforts.go).
+	efforts *effortStore
 
 	capsMu sync.Mutex
 	caps   map[string]workspaceCaps
@@ -259,6 +298,22 @@ func (r *registry) get(id string) (*sessionState, bool) {
 func (r *registry) getOrCreate(id, workspaceDir string) *sessionState {
 	r.sessionMu.Lock()
 	defer r.sessionMu.Unlock()
+	return r.getOrCreateLocked(id, workspaceDir)
+}
+
+// getOrCreateListed is getOrCreate for a session the agent listed: false for one
+// deleted through galopin, checked under the same lock so that a delete running
+// at the same time cannot bring it back.
+func (r *registry) getOrCreateListed(id, workspaceDir string) (*sessionState, bool) {
+	r.sessionMu.Lock()
+	defer r.sessionMu.Unlock()
+	if r.gone[id] {
+		return nil, false
+	}
+	return r.getOrCreateLocked(id, workspaceDir), true
+}
+
+func (r *registry) getOrCreateLocked(id, workspaceDir string) *sessionState {
 	if st, ok := r.sessions[id]; ok {
 		// A notification can arrive before session/new's answer (Vibe sends the
 		// command list first) and create the state with no workspace: the caller
@@ -273,6 +328,7 @@ func (r *registry) getOrCreate(id, workspaceDir string) *sessionState {
 		return st
 	}
 	st := newSessionState(id, workspaceDir)
+	st.effort = r.efforts.get(id)
 	r.sessions[id] = st
 	return st
 }
@@ -294,8 +350,39 @@ func (r *registry) isGone(id string) bool {
 	return r.gone[id]
 }
 
+// revive takes back an id the engine has just given to a new session, and says
+// whether it was another's: one deleted here, or one whose delete was never
+// confirmed, seen by a state that was opened or has messages. That state is
+// marked deleted and dropped. One holding only early notifications of the new
+// session stays.
+func (r *registry) revive(id string) bool {
+	r.sessionMu.Lock()
+	defer r.sessionMu.Unlock()
+	st, used := r.sessions[id], false
+	if st != nil {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		used = st.loaded || st.active || len(st.messages) > 0
+	}
+	if !r.gone[id] && !used {
+		return false
+	}
+	if st != nil {
+		st.deleted, st.queue = true, nil
+	}
+	delete(r.gone, id)
+	delete(r.sessions, id)
+	return true
+}
+
 func (r *registry) delete(id string) {
 	r.sessionMu.Lock()
+	if st := r.sessions[id]; st != nil {
+		st.mu.Lock()
+		st.deleted = true
+		st.queue = nil
+		st.mu.Unlock()
+	}
 	delete(r.sessions, id)
 	r.gone[id] = true
 	r.sessionMu.Unlock()
@@ -347,7 +434,7 @@ func (r *registry) ownCaps(workspaceDir string) workspaceCaps {
 func (r *registry) deactivateAll() {
 	for _, st := range r.all() {
 		st.mu.Lock()
-		st.active = false
+		st.active, st.agentHolds = false, false
 		st.mu.Unlock()
 	}
 }

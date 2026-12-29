@@ -12,6 +12,7 @@ import {
 	type DelegateModel,
 } from "./delegateTool";
 import { logger } from "#lib/server/logger.ts";
+import { APP_SIGNED_OUT, runSignIn } from "#lib/server/appSignIn/runSignIn.ts";
 import { startBackgroundTask, startedText } from "#lib/server/backgroundTasks/handoff.ts";
 import {
 	cancelTask,
@@ -27,12 +28,14 @@ import { abortRun, startRun } from "#lib/server/backgroundTasks/runner.ts";
 import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
 import {
 	BACKGROUND_TASK_PREPROMPT,
+	NO_TASKS_TEXT,
 	TASK_CANCEL_DESCRIPTION,
 	TASK_READ_DESCRIPTION,
 	TASK_SEND_DESCRIPTION,
 	TASK_START_DESCRIPTION,
 	TASKS_DESCRIPTION,
 } from "./backgroundTaskPrompt";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 /**
  * The chat's background tasks (ADR 0143): sub-agents that outlive the turn.
@@ -58,9 +61,10 @@ export const TASK_TOOL_NAMES: ReadonlySet<string> = new Set([
 const RESULT_CHARS = 14_000;
 const MAX_LISTED = 25;
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const clip = (text: string, max: number) =>
+	text.length > max ? `${safeSlice(text, 0, max)}…` : text;
 
-const STATE_WORDS: Record<BackgroundTask["state"], string> = {
+export const STATE_WORDS: Record<BackgroundTask["state"], string> = {
 	running: "working",
 	needs_user: "needs the user",
 	done: "done",
@@ -249,7 +253,7 @@ export function createBackgroundTaskTools(
 			const who = identity(ctx);
 			if ("error" in who) return who;
 			const tasks = await listTasks(who.userId, who.conversationId);
-			if (tasks.length === 0) return { resultText: "This conversation has no background tasks." };
+			if (tasks.length === 0) return { resultText: NO_TASKS_TEXT };
 			const shown = tasks.slice(-MAX_LISTED);
 			return { resultText: shown.map(line).join("\n") };
 		},
@@ -320,7 +324,7 @@ export function createBackgroundTaskTools(
 				return { error: `The message is too long (limit ${TASK_MAX_CHARS} characters).` };
 			}
 			if (task.state === "running") {
-				const queued = await queueMessage(task.userId, task._id, message);
+				const queued = await queueMessage(task, message, deps.appSession);
 				if (queued) {
 					return {
 						resultText: `Sent to task ${task._id.toString()}: it takes the message at its next step. You will be woken when it ends.`,
@@ -328,13 +332,25 @@ export function createBackgroundTaskTools(
 				}
 				// It ended meanwhile: carry on as for a task that is not running.
 			}
+			// Said now: a run would only end at once, and nothing would pick the chat up for it.
+			const userId = ctx.userId;
+			if (
+				task.appStarted &&
+				task.appSession &&
+				userId &&
+				!(await runSignIn(userId, task.appSession))
+			) {
+				return { error: APP_SIGNED_OUT };
+			}
 			// The tools it was started with, within what this turn offers now.
 			const tools = resolveSubAgentTools(deps, task.tools);
 			if ("error" in tools) return { error: tools.error };
 			const thread = compactThread([...task.thread, { role: "user", content: message }]);
 			let claimed: Awaited<ReturnType<typeof claimResume>>;
 			try {
-				claimed = await claimResume(task.userId, task._id, thread);
+				// An app's task stays its starter's; a web task goes to whoever prompts it now.
+				const hold = task.appStarted ? undefined : (deps.appSession ?? null);
+				claimed = await claimResume(task.userId, task._id, thread, hold);
 			} catch (err) {
 				if (err instanceof TaskLimitError) return { error: err.message };
 				logger.warn({ err: String(err) }, "[task] could not resume a background task");

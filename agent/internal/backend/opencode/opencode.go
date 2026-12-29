@@ -74,8 +74,8 @@ type Config struct {
 	TmpDir string
 	// ToolsDir, if set, is the directory galopin owns for its own opencode
 	// tools (session_list/session_spawn/session_send, tools.go): written at
-	// every start and exported as OPENCODE_CONFIG_DIR. Empty installs no
-	// tools and the agentTools capability is false.
+	// every start and named in OPENCODE_CONFIG_CONTENT (toolsConfig). Empty
+	// installs no tools and the agentTools capability is false.
 	ToolsDir string
 	// ProjectConfig is whether opencode may load a workspace's own config
 	// (opencode.json, .opencode/, AGENTS.md). False (the zero value) starts
@@ -103,6 +103,10 @@ type Config struct {
 	// the integration test overrides it rather than this package assuming
 	// every environment is warm.
 	StartupTimeout time.Duration
+	// BackgroundLimit is how long a background command is waited for (default
+	// 6h); Now is the clock it is measured with (default time.Now).
+	BackgroundLimit time.Duration
+	Now             func() time.Time
 	// Logf receives lifecycle-only messages: started, healthy, restarting,
 	// exited (R6 — never frame or response bodies).
 	Logf func(format string, args ...any)
@@ -138,10 +142,6 @@ type Backend struct {
 	cmd     *exec.Cmd
 	exited  chan struct{}
 	stopped bool
-	// deliberate is set by RestartForPolicy before it ends the process, so the
-	// supervise loop starts the next one at once instead of after the backoff
-	// a crash earns.
-	deliberate bool
 	// onStart is run at every start of the process (backend.RuleHost).
 	onStart func()
 
@@ -206,6 +206,9 @@ type Backend struct {
 	pendingClientMsg map[string]pendingClaim
 	pendingCmd       map[string]pendingCommand
 
+	// jobs is the background commands (jobs.go).
+	jobs jobState
+
 	// asm is the 2.x event adapter's state (v2.go); selMu guards the
 	// per-session record of the agent/model/variant last written to opencode
 	// and of the plan note's presence.
@@ -221,6 +224,9 @@ type Backend struct {
 	// can fill in ContextMax without a request per event.
 	modelsMu   sync.Mutex
 	modelLimit map[string]int
+	// modelsUnsettled is, per folder, the healthyAt of the server start on which
+	// a read waited for its models in vain (see modelsGaveUp).
+	modelsUnsettled map[string]int64
 	// healthyAt is when waitHealthy last saw the server answer: opencode 2.4
 	// answers /api/info before it has loaded its providers' models, so an empty
 	// model list in the first moments after this is "not loaded yet", not "none".
@@ -253,7 +259,12 @@ type Backend struct {
 }
 
 // appliedSel is the agent, model and variant last written to a session.
-type appliedSel struct{ agent, model, effort string }
+type appliedSel struct {
+	agent, model, effort string
+	// recheck: effort went out while the server did not list the model yet, so
+	// the next prompt checks it again.
+	recheck bool
+}
 
 type sessionOverlay struct {
 	// Name is the stand-in title of a session opencode has not named yet: the
@@ -306,6 +317,7 @@ func New(cfg Config) *Backend {
 		sessionUsage:     map[string]*backend.Usage{},
 		sessionModel:     map[string]string{},
 		commandMarkers:   map[string]backend.MessageCommand{},
+		jobs:             jobState{jobs: map[string]shellJob{}, dirs: map[string]string{}, sent: map[string]backend.BackgroundWork{}},
 	}
 	b.asm.isPreface = b.isPreface
 	b.port.Store(int32(cfg.Port))
@@ -425,6 +437,12 @@ func (b *Backend) Start(ctx context.Context) error {
 	if err := b.startTools(); err != nil {
 		return err
 	}
+	// Written again at every launch of the process; a failure here fails the start.
+	if b.cfg.Permissions != nil {
+		if _, err := writeFloorPlugin(b.cfg); err != nil {
+			return fmt.Errorf("opencode: %w", err)
+		}
+	}
 	b.mu.Lock()
 	b.lifecycle = ctx
 	b.mu.Unlock()
@@ -482,18 +500,6 @@ func (b *Backend) superviseLoop(ctx context.Context) {
 		default:
 		}
 		b.mu.Lock()
-		deliberate := b.deliberate
-		b.deliberate = false
-		b.mu.Unlock()
-		if deliberate {
-			// RestartForPolicy ended it: start the next one now, and forget
-			// the backoff a string of crashes had built.
-			b.cfg.Logf("opencode: restarting to apply a tightened policy")
-			delay = restartMinDelay
-			first = false
-			continue
-		}
-		b.mu.Lock()
 		tail, secrets := b.lastStderr, b.lastSecrets
 		b.mu.Unlock()
 		if tail != nil {
@@ -536,9 +542,9 @@ func (b *Backend) superviseLoop(ctx context.Context) {
 // variables) and the interactive one `galopin launch opencode` starts
 // (LaunchEnv): the machine's own opencode.json as OPENCODE_CONFIG, TMPDIR,
 // the project-config and background-subagent switches, and the permission
-// floor (plus the pinned gateway config when project config is loaded) as
-// OPENCODE_CONFIG_CONTENT. patch is the floor's per-agent patch.
-func childEnv(cfg Config, patch map[string]any) ([]string, error) {
+// floor (plus the pinned gateway config when project config is loaded) and its
+// permission plugin (written here, floorplugin.go) as OPENCODE_CONFIG_CONTENT.
+func childEnv(cfg Config) ([]string, error) {
 	env := cfg.Env
 	if env == nil {
 		env = os.Environ()
@@ -583,6 +589,7 @@ func childEnv(cfg Config, patch map[string]any) ([]string, error) {
 	// nothing to show without it); it asks for no permission and only edits the
 	// session's own list, so galopin opts in for every start.
 	fix = mergeConfig(todoToolConfig(), fix)
+	fix = mergeConfig(fix, automationsOffConfig())
 	if tools := toolsConfig(cfg.ToolsDir); tools != nil {
 		fix = mergeConfig(fix, tools)
 	}
@@ -600,10 +607,21 @@ func childEnv(cfg Config, patch map[string]any) ([]string, error) {
 		content = pinnedMap
 	}
 	if cfg.Permissions != nil || content != nil {
-		if fix != nil {
-			content = mergeConfig(fix, content)
+		// `plugins` is an array, so it is joined by hand: the pinned config's,
+		// galopin's tools, then the permission plugin.
+		plugins := []any{content["plugins"], fix["plugins"]}
+		if cfg.Permissions != nil {
+			dir, err := writeFloorPlugin(cfg)
+			if err != nil {
+				return nil, err
+			}
+			plugins = append(plugins, []any{map[string]any{"package": dir}})
 		}
-		body, err := floorConfigFor(cfg, content, patch, fileDenies(cfg.ConfigPath))
+		content = mergeConfig(fix, content)
+		if joined := joinPlugins(plugins...); joined != nil {
+			content["plugins"] = joined
+		}
+		body, err := floorConfigFor(cfg, content, fileDenies(cfg.ConfigPath))
 		if err != nil {
 			return nil, fmt.Errorf("building the permission floor: %w", err)
 		}
@@ -630,10 +648,7 @@ func (b *Backend) runOnce(ctx context.Context) error {
 	// the one switch, and it also keeps a repo's .opencode/plugins from loading.
 	args := []string{"serve", "--hostname", b.cfg.Hostname, "--port", fmt.Sprint(b.port.Load())}
 	cmd := exec.Command(b.cfg.Bin, args...)
-	b.perm.floorMu.Lock()
-	patch := b.perm.floorPatch
-	b.perm.floorMu.Unlock()
-	env, err := childEnv(b.cfg, patch)
+	env, err := childEnv(b.cfg)
 	if err != nil {
 		return err
 	}
@@ -651,6 +666,7 @@ func (b *Backend) runOnce(ctx context.Context) error {
 	b.mu.Unlock()
 	setProcAttrs(cmd)
 
+	b.spawning()
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting opencode: %w", err)
 	}
@@ -743,6 +759,9 @@ func (b *Backend) Stop() error {
 	cmd, exited := b.cmd, b.exited
 	b.mu.Unlock()
 
+	b.stopWatching()
+	b.forgetJobs("") // stops the age timer
+
 	if stopCh != nil {
 		close(stopCh)
 	}
@@ -830,7 +849,16 @@ func toolsConfig(toolsDir string) map[string]any {
 }
 
 // todoToolConfig is the config fragment that turns on opencode 2's todowrite
-// tool (`experimental.todo`, off by default; verified against 2.5.1).
+// tool (`experimental.todo`, off by default; verified against 2.5.1), and on
+// `experimental.subagent_join` (verified against 2.6.0): a subagent reports to
+// its parent only when its own background commands are done, and the shell
+// tool takes `persistent: true` for one meant to outlive the task.
 func todoToolConfig() map[string]any {
-	return map[string]any{"experimental": map[string]any{"todo": true}}
+	return map[string]any{"experimental": map[string]any{"todo": true, "subagent_join": true}}
+}
+
+// automationsOffConfig turns off opencode's own scheduled automations: they act
+// without asking and run later with no one there (Cerea's schedules do that job).
+func automationsOffConfig() map[string]any {
+	return map[string]any{"automations": false}
 }

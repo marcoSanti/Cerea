@@ -9,9 +9,8 @@
 	be three steps to the same POST. There is no route from here to a list of
 	every project, deliberately: the row already points at the project.
 
-	The `+` on the header line is the one thing that is not about an existing
-	project, so it is the one thing on the header line, and it goes to
-	`/projects/new`. The page tells this tree when something changed
+	The header line is the way to the list of projects, which is also where a new
+	one is made. The page tells this tree when something changed
 	(`projectsRevision`), so a rename or a removed chat shows up here without a
 	reload.
 
@@ -32,6 +31,9 @@
 	every toggle.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
+	import { changeChat, createChat, deleteChat } from "#lib/utils/chatApi.ts";
+	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
@@ -43,7 +45,6 @@
 	import RowMenu from "./RowMenu.svelte";
 	import NavConversationItem from "../NavConversationItem.svelte";
 	import { regenerateChatTitle } from "#lib/utils/regenerateTitle.ts";
-	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { projectsRevision } from "#lib/stores/projectsRevision.ts";
 	import {
@@ -57,8 +58,15 @@
 	import { chatDrag } from "#lib/stores/chatDrag.svelte.ts";
 	import { useMoveConversation } from "#lib/utils/useMoveConversation.ts";
 	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
+	import { chatDeleted, chatRenamed, projectDeleted } from "#lib/stores/chatSync.ts";
 	import type { ConvSidebar } from "#lib/types/ConvSidebar.ts";
-	import type { ProjectView } from "#lib/types/Project.ts";
+	import { apiV3 } from "#lib/utils/apiV3.ts";
+	import {
+		deleteProject,
+		listProjects,
+		projectPath,
+		type Project,
+	} from "#lib/utils/projectsApi.ts";
 	import DeleteProjectModal from "../projects/DeleteProjectModal.svelte";
 	import LucideFolder from "~icons/lucide/folder";
 	import LucideSettings from "~icons/lucide/settings";
@@ -67,16 +75,19 @@
 	import { readProjectsTreeOpen, writeProjectsTreeOpen } from "#lib/utils/projectsTreeOpen.ts";
 
 	const settings = useSettingsStore();
-	const client = useAPIClient();
 	// A chat named by its first generation gets the title here too, live.
 	const convsStore = useConversationsStore();
 	const moveConversation = useMoveConversation();
 
+	const onProjects = $derived(
+		page.url.pathname === `${base}/projects` || page.url.pathname.startsWith(`${base}/projects/`)
+	);
+
 	const openProject = (id?: string) => goto(`${base}/projects/${id ?? "new"}`);
 
-	// The lists live in a module cache, not here: this branch unmounts whenever
-	// the Agents view is shown, and rows held in component state began on a
-	// loading row at every return to Chats.
+	// The lists live in a module cache, not here: the sidebar is remounted (the
+	// drawer, the desktop column), and rows held in component state would begin
+	// on a loading row every time.
 	bindProjectsCacheOwner(page.data.user?.id);
 	$effect(() => bindProjectsCacheOwner(page.data.user?.id));
 	const cache = projectsTreeCache;
@@ -99,9 +110,7 @@
 	async function loadProjects() {
 		const read = ++projectsRead;
 		try {
-			const response = await fetch(`${base}/api/v2/projects`);
-			if (!response.ok) throw new Error(String(response.status));
-			const listed = ((await response.json()) as { data: ProjectView[] }).data;
+			const listed = await listProjects();
 			if (read !== projectsRead) return;
 			// Folded in place: unchanged rows keep their objects, so nothing redraws.
 			const merged = reconcileById(cache.projects, listed);
@@ -172,7 +181,7 @@
 		else if (cache.open) void refreshVisible();
 	}
 
-	async function toggleFolder(project: ProjectView) {
+	async function toggleFolder(project: Project) {
 		const next = !cache.expanded[project.id];
 		cache.expanded = { ...cache.expanded, [project.id]: next };
 		rememberOpen();
@@ -184,17 +193,15 @@
 	async function loadChats(projectId: string) {
 		const read = (chatsRead[projectId] = (chatsRead[projectId] ?? 0) + 1);
 		try {
-			const response = await fetch(`${base}/api/v2/projects/${projectId}/conversations`);
-			if (!response.ok) throw new Error(String(response.status));
-			const listed = (await response.json()) as {
-				data: ProjectConversation[];
-				othersCount?: number;
-			};
+			// One page: the folder lists the latest 200 chats.
+			const listed = await apiV3<{ items: ProjectConversation[]; othersCount: number }>(
+				`${projectPath(projectId)}/conversations?limit=200`
+			);
 			if (read !== chatsRead[projectId]) return;
 			const prev = cache.chats[projectId];
-			const merged = prev ? reconcileById(prev, listed.data) : listed.data;
+			const merged = prev ? reconcileById(prev, listed.items) : listed.items;
 			if (merged !== prev) cache.chats[projectId] = merged;
-			const othersCount = listed.othersCount ?? 0;
+			const othersCount = listed.othersCount;
 			if (cache.others[projectId] !== othersCount) cache.others[projectId] = othersCount;
 			cache.chatsFetchedAt[projectId] = Date.now();
 			if (chatsFailed[projectId]) chatsFailed = { ...chatsFailed, [projectId]: false };
@@ -208,7 +215,7 @@
 	}
 
 	/** A sidebar chat was dropped on a project's row: move it in. */
-	async function dropOn(project: ProjectView) {
+	async function dropOn(project: Project) {
 		const dragged = chatDrag.current;
 		chatDrag.current = null;
 		if (!dragged || dragged.projectId === project.id) return;
@@ -233,7 +240,7 @@
 	 * The `+` beside a project means "chat with what this project knows", not
 	 * "change what this project is" — that stays with the `⋯` menu. The only
 	 * thing needed is creating the conversation *with the project attached*:
-	 * `/conversation` takes a projectId, and the project's instructions and
+	 * creation takes a projectId, and the project's instructions and
 	 * knowledge bases join every turn at generation time from `conv.projectId`
 	 * (ADR 0062), so there is nothing to copy in here. Which is why starting a
 	 * chat never needed the overlay at all — the overlay only created the
@@ -243,7 +250,7 @@
 	 * The model is the one a plain new chat would use: the person's active
 	 * model, or the first in the list.
 	 */
-	async function startChat(project: ProjectView) {
+	async function startChat(project: Project) {
 		if (starting) return;
 		const models: { id: string }[] = page.data.models ?? [];
 		if (models.length === 0) return;
@@ -252,21 +259,7 @@
 			: models[0].id;
 		starting = project.id;
 		try {
-			const response = await fetch(`${base}/conversation`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ model, projectId: project.id }),
-			});
-			if (!response.ok) {
-				let message: string = m["nav.projects.start_failed"]();
-				try {
-					message = ((await response.json()) as { message?: string }).message ?? message;
-				} catch {
-					// An HTML error page says the same thing less usefully.
-				}
-				throw new Error(message);
-			}
-			const { conversationId } = (await response.json()) as { conversationId: string };
+			const { id: conversationId } = await createChat({ model, projectId: project.id });
 			// The branch keeps its own lists, so put the new chat where the row
 			// will show it when this comes back: opened, counted, first in the
 			// folder. No refetch — the title arrives when the generation names it.
@@ -295,7 +288,8 @@
 			}
 			await goto(`${base}/conversation/${conversationId}`);
 		} catch (err) {
-			alert(err instanceof Error ? err.message : m["nav.projects.start_failed"]());
+			const failed = m["nav.projects.start_failed"]();
+			alert(errorSentence(err, failed, () => failed));
 		} finally {
 			starting = null;
 		}
@@ -317,7 +311,8 @@
 			),
 		};
 		try {
-			await client.conversations({ id: conversationId }).patch({ title }).then(handleResponse);
+			await changeChat(conversationId, { title });
+			chatRenamed(convsStore, conversationId, title);
 		} catch (err) {
 			console.error(err);
 			alert(m["nav.projects.rename_failed"]());
@@ -345,7 +340,11 @@
 	 * one on screen the app returns to the ordinary list, mirroring what
 	 * deleting from the flat Chats list does.
 	 */
-	async function destroyChat(projectId: string, conversationId: string) {
+	async function destroyChat(
+		projectId: string,
+		conversationId: string,
+		sessions: SessionsDecision
+	) {
 		const before = cache.chats[projectId] ?? [];
 		const index = before.findIndex((entry) => entry.id === conversationId);
 		const row = before[index];
@@ -359,7 +358,7 @@
 				: entry
 		);
 		try {
-			await client.conversations({ id: conversationId }).delete().then(handleResponse);
+			await deleteChat(conversationId, sessions.agents);
 		} catch (err) {
 			console.error(err);
 			// The server kept the chat (it is not the caller's, or the request
@@ -380,6 +379,8 @@
 			alert(m["nav.projects.delete_chat_failed"]());
 			return;
 		}
+		sessions.deleted();
+		chatDeleted(convsStore, conversationId);
 		if (page.params.id === conversationId) {
 			await goto(base);
 		}
@@ -390,19 +391,30 @@
 	 * what goes (its chats unless kept, notes, files, past-chats base) and what
 	 * is kept (attached knowledge bases, other members' chats).
 	 */
-	let deleting = $state<ProjectView | null>(null);
+	let deleting = $state<Project | null>(null);
 
-	async function destroy(project: ProjectView, keepChats: boolean) {
+	/** Whether the chat on screen is one of this project's. */
+	function openChatIn(projectId: string): boolean {
+		const open = page.params.id;
+		if (!open || !page.route.id?.startsWith("/conversation/")) return false;
+		// The list's row is kept current by a move; the page's own data may be older.
+		const listed = convsStore?.list.find((conv) => String(conv.id) === open);
+		if (listed) return listed.projectId === projectId;
+		return (
+			page.data.projectId === projectId || !!cache.chats[projectId]?.some((c) => c.id === open)
+		);
+	}
+
+	async function destroy(project: Project, keepChats: boolean, sessions: SessionsDecision) {
 		busy = true;
 		try {
-			const response = await fetch(
-				`${base}/api/v2/projects/${project.id}${keepChats ? "?keepChats=1" : ""}`,
-				{ method: "DELETE" }
-			);
-			if (!response.ok) throw new Error(String(response.status));
-			delete cache.chats[project.id];
+			await deleteProject(project.id, keepChats, sessions.agents);
+			const leaving = !keepChats && openChatIn(project.id);
 			delete cache.expanded[project.id];
 			rememberOpen();
+			projectDeleted(convsStore, project.id, keepChats);
+			// The chat on screen went with it: leave it, as deleting the chat does.
+			if (leaving) await goto(`${base}/`, { refreshAll: true });
 			await loadProjects();
 		} catch {
 			throw new Error(m["projects.page.delete.failed"]());
@@ -438,14 +450,14 @@
 <TreeBranch
 	label={m["nav.projects.title"]()}
 	href="{base}/projects"
+	prominent
 	badge={cache.loaded && !cache.failed ? cache.projects.length : undefined}
 	open={cache.open}
 	onactivate={toggleBranch}
-	onadd={() => openProject()}
-	addTitle={m["nav.projects.new_project"]()}
+	active={onProjects}
 >
 	{#snippet icon()}
-		<LucideFolder class="size-3.5 shrink-0" />
+		<LucideFolder class="size-4 shrink-0" />
 	{/snippet}
 
 	<SkeletonRegion loading={!cache.loaded} label={m["nav.projects.loading"]()}>
@@ -493,7 +505,7 @@
 									<LucideSettings class="size-3.5" />
 									{m["nav.projects.settings"]()}
 								</button>
-								{#if project.owned}
+								{#if project.role === "owner"}
 									<button
 										type="button"
 										role="menuitem"
@@ -552,7 +564,7 @@
 									conv={sidebarConv}
 									oneditConversationTitle={(payload) =>
 										renameChat(project.id, payload.id, payload.title)}
-									ondeleteConversation={(id) => destroyChat(project.id, id)}
+									ondeleteConversation={(id, sessions) => destroyChat(project.id, id, sessions)}
 									onregenerateTitle={(id) => regenerateChat(id)}
 								/>
 							{/each}
@@ -577,6 +589,6 @@
 	<DeleteProjectModal
 		project={target}
 		onclose={() => (deleting = null)}
-		ondelete={(keepChats) => destroy(target, keepChats)}
+		ondelete={(keepChats, sessions) => destroy(target, keepChats, sessions)}
 	/>
 {/if}

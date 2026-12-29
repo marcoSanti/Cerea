@@ -8,6 +8,9 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { page } from "vitest/browser";
 
 import Page from "./+page.svelte";
+import { openRow } from "#lib/components/__tests__/openRow.ts";
+import { saveNote } from "#lib/settings/saveNote.svelte.ts";
+import { topicItem } from "#lib/settings/topicItem.svelte.ts";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -53,6 +56,7 @@ let posts: Array<{ url: string; body: Record<string, unknown> }>;
 let putStatus = 200;
 
 beforeEach(() => {
+	saveNote.clear();
 	puts = [];
 	posts = [];
 	putStatus = 200;
@@ -83,6 +87,8 @@ beforeEach(() => {
 				return Response.json([...ENV, ...more]);
 			}
 			if (url.includes("/api/v2/mcp/connectors")) return Response.json({ data: [NOTION] });
+			if (url.includes("/api/v2/admin/mcp-apps") && !init?.method)
+				return Response.json({ mode: "all", configurable: true });
 			return Response.json({});
 		})
 	);
@@ -91,7 +97,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 let extraServers = 0;
 
-const rows = (root: HTMLElement) => [...root.querySelectorAll('[data-testid="env-server"]')];
+/** Opens an `.env` server's own screen and returns what it shows. */
+async function openEnv(root: HTMLElement, name: string): Promise<HTMLElement> {
+	await openRow(name);
+	return root.querySelector('[data-testid="env-server"]') as HTMLElement;
+}
 
 /**
  * Resolves once the stylesheet's web font (Inter, `font-display: swap`) is in use. Its file is
@@ -127,25 +137,32 @@ describe("admin MCP page", () => {
 	it("lists .env servers read-only next to the deployment connectors, off ones included", async () => {
 		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
-		const found = rows(screen.baseElement);
-		expect(found.map((r) => r.querySelector("p")?.textContent)).toEqual(["osm", "search"]);
+		const found = [...screen.baseElement.querySelectorAll('[data-testid="env-row"]')];
+		expect(found.map((r) => r.querySelector('[data-testid="row-name"]')?.textContent)).toEqual([
+			"osm",
+			"search",
+		]);
+		expect(found[0].textContent).toContain("Off");
 		expect(found[1].textContent).toContain("Set in the .env file");
-		// Read-only: the only Remove on the page is the added connector's.
-		const removes = [...screen.baseElement.querySelectorAll("button")].filter((b) =>
-			b.textContent?.includes("Remove")
-		);
-		expect(removes).toHaveLength(1);
 		expect(screen.baseElement.textContent).toContain("edit them there");
+		// Read-only: nothing to edit or remove on its screen.
+		const names = [...(await openEnv(screen.baseElement, "osm")).querySelectorAll("button")].map(
+			(b) => b.textContent?.trim()
+		);
+		expect(names).not.toContain("Edit");
+		expect(names).not.toContain("Remove");
 	});
 
 	it("shows each connector's mode, with a line saying what it means", async () => {
 		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
-		const [osm, search] = rows(screen.baseElement);
+		const osm = await openEnv(screen.baseElement, "osm");
 		expect(osm.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe("off");
 		expect(osm.querySelector('[data-testid="mode-hint"]')?.textContent).toContain(
 			"Not offered to anyone"
 		);
+		topicItem.leave();
+		const search = await openEnv(screen.baseElement, "search");
 		expect(search.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe("on");
 		expect(search.querySelector('[data-testid="mode-hint"]')?.textContent).toContain(
 			"switch it off"
@@ -155,7 +172,7 @@ describe("admin MCP page", () => {
 	it("changes a .env server's mode and an added connector's, on the server", async () => {
 		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
-		const [, search] = rows(screen.baseElement);
+		const search = await openEnv(screen.baseElement, "search");
 		search.querySelector<HTMLInputElement>('input[type="radio"][value="locked"]')?.click();
 		await vi.waitFor(() =>
 			expect(puts).toContainEqual({
@@ -169,6 +186,8 @@ describe("admin MCP page", () => {
 			)
 		);
 
+		topicItem.leave();
+		await openRow("Notion");
 		const notion = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
 		) as HTMLElement;
@@ -184,8 +203,8 @@ describe("admin MCP page", () => {
 	it("sets 'always loaded' with its own switch, and says what it costs", async () => {
 		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		const search = await openEnv(screen.baseElement, "search");
 		expect(screen.baseElement.textContent).toContain("keep big or rarely used connectors off");
-		const [, search] = rows(screen.baseElement);
 		search.querySelector<HTMLInputElement>('input[name="loaded-base-search"]')?.click();
 		await vi.waitFor(() =>
 			expect(puts).toContainEqual({
@@ -195,11 +214,31 @@ describe("admin MCP page", () => {
 		);
 	});
 
+	it("says that Apps from connectors was saved, and puts it back when the server is away", async () => {
+		const screen = await renderWithApp(Page, {} as never);
+		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		const select = page.getByLabelText("Apps from connectors");
+		await expect.element(select).toHaveValue("all");
+		await select.selectOptions("off");
+		await expect.poll(() => saveNote.visible).toBe(true);
+		saveNote.clear();
+
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => Promise.reject(new TypeError("Failed to fetch")))
+		);
+		await select.selectOptions("deployment");
+		await expect.poll(() => screen.baseElement.textContent).toContain("Could not change it.");
+		await expect.element(select).toHaveValue("off");
+		expect(screen.baseElement.textContent).not.toContain("Failed to fetch");
+		expect(saveNote.visible).toBe(false);
+	});
+
 	it("puts a mode back and says so when the server refuses it", async () => {
 		putStatus = 500;
 		const screen = await renderWithApp(Page, {} as never);
 		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
-		const [, search] = rows(screen.baseElement);
+		const search = await openEnv(screen.baseElement, "search");
 		search.querySelector<HTMLInputElement>('input[type="radio"][value="locked"]')?.click();
 		await expect.element(page.getByText("Could not change it. Try again.")).toBeInTheDocument();
 		expect(search.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe("on");
@@ -210,8 +249,8 @@ describe("admin MCP page", () => {
 		// scroller the page lives in. A tap on an option focuses its visually hidden radio,
 		// and a focused element is scrolled into view in every ancestor that can scroll,
 		// clipped ones included.
-		await page.viewport(412, 800);
-		extraServers = 10;
+		await page.viewport(412, 260);
+		extraServers = 4;
 		const shell = document.createElement("div");
 		shell.style.cssText =
 			"position:fixed;inset:0;overflow:hidden;display:grid;grid-template-rows:1fr";
@@ -222,14 +261,14 @@ describe("admin MCP page", () => {
 		try {
 			const screen = await renderWithApp(Page, {} as never, { baseElement: scroller });
 			await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
-			const card = rows(screen.baseElement).at(-3) as HTMLElement;
+			const card = await openEnv(screen.baseElement, "extra-3");
 			// The web font can arrive after "Notion" shows (see `fontsLoaded`), and a snapshot
 			// taken before the swap sees the browser's scroll anchoring move scrollTop to keep
 			// the card in place (CI: +34px), which is the page settling, not the tap. Wait for
 			// the font, then until the layout holds still for a few frames.
 			await settleLayout(scroller);
-			expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight + 300);
-			scroller.scrollTop = card.offsetTop - 200;
+			expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+			scroller.scrollTop = 40;
 			await settleLayout(scroller);
 			const scrollables = [scroller, shell, document.documentElement, document.body];
 			const snapshot = () => ({
@@ -250,16 +289,10 @@ describe("admin MCP page", () => {
 
 	it("edits an added connector: name, address, description and a new key, through the admin API", async () => {
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		await openRow("Notion");
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
 		) as HTMLElement;
-		// The .env servers are edited in .env: no Edit on them.
-		for (const row of rows(screen.baseElement)) {
-			expect([...row.querySelectorAll("button")].map((b) => b.textContent?.trim())).not.toContain(
-				"Edit"
-			);
-		}
 		[...card.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Edit")?.click();
 		const form = (await vi.waitFor(() => {
 			const found = card.querySelector('[data-testid="edit-connector"]');
@@ -306,7 +339,7 @@ describe("admin MCP page", () => {
 			})
 		);
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		await openRow("Notion");
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
 		) as HTMLElement;
@@ -334,7 +367,7 @@ describe("admin MCP page", () => {
 
 	it("shows N tools, 'not checked yet' or the error on every added card, and Check calls the admin API", async () => {
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		await openRow("Notion");
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
 		) as HTMLElement;
@@ -373,7 +406,7 @@ describe("admin MCP page", () => {
 	it("fits a phone: the edit form has no horizontal scroll at 390px", async () => {
 		await page.viewport(390, 800);
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		await openRow("Notion");
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
 		) as HTMLElement;
@@ -400,7 +433,7 @@ describe("admin MCP page", () => {
 			})
 		);
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		await openRow("Notion");
 		const card = screen.baseElement.querySelector(
 			'[data-testid="shared-connector"]'
 		) as HTMLElement;
@@ -433,7 +466,7 @@ describe("admin MCP page", () => {
 
 	it("does not offer app details to a connector that can already sign people in", async () => {
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("Notion", { exact: true })).toBeInTheDocument();
+		await openRow("Notion");
 		const names = [...screen.baseElement.querySelectorAll("button")].map((b) =>
 			b.textContent?.trim()
 		);

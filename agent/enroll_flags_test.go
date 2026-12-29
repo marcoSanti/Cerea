@@ -138,9 +138,9 @@ func defaultWord(e enrollFlagEntry) string {
 // other flag may be marked exposed, and none of those may be left out.
 func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 	want := []string{
-		"allow-free-models", "allow-opencode-provider", "allow-project-config", "default-group", "engine", "file-deny",
+		"allow-opencode-provider", "allow-project-config", "default-group", "engine", "file-deny",
 		"max-terminals", "no-agent-tools", "no-background-subagents", "no-command-shell",
-		"no-default-file-deny", "no-file-write", "no-files", "no-terminal",
+		"no-default-file-deny", "no-file-write", "no-files", "no-terminal", "no-vibe-search",
 		"workspace-root",
 	}
 	var got []string
@@ -165,6 +165,9 @@ func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 	}
 	if e := listed["allow-auto-accept"]; e.Exposed || !e.Retired {
 		t.Errorf("allow-auto-accept is retired and must not be exposed: %+v", e)
+	}
+	if e := listed["allow-free-models"]; e.Exposed || !e.Retired {
+		t.Errorf("allow-free-models is retired and must not be exposed: %+v", e)
 	}
 	d := loadEnrollFlags(t).DialogOnly
 	if len(d) != 1 || d[0].Control != "install-opencode" || !d[0].Exposed {

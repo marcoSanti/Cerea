@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright/test";
 import { paneButton } from "./codePanes";
-import { test, expect, E2E_APP_BASE } from "./fixtures";
+import { test, expect, E2E_APP_BASE, openComputers, sidebarComputer } from "./fixtures";
 import { opencodeAvailable, seedUser, startMachine, type Machine } from "./machineHarness";
 import type { Db } from "mongodb";
 
@@ -53,8 +53,8 @@ test.describe("the /code editor and git panel", () => {
 		git(repo, "commit", "-q", "-m", "first commit");
 
 		await page.goto(`${E2E_APP_BASE}/code`);
-		await page.getByRole("button", { name: "Agents", exact: true }).click();
-		await expect(page.getByText(started.name)).toBeVisible({ timeout: 60_000 });
+		await openComputers(page);
+		await expect(sidebarComputer(page, started.name)).toBeVisible({ timeout: 60_000 });
 		await page.getByRole("button", { name: "Confirm this computer" }).click();
 		await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 		await page.getByLabel("Directory on the computer").fill(repo);
@@ -67,7 +67,7 @@ test.describe("the /code editor and git panel", () => {
 		await expect(page.getByRole("combobox")).toBeEnabled({ timeout: 30_000 });
 
 		// The live stream is up once its first response arrives.
-		const streaming = page.waitForResponse((r) => r.url().includes("/files-events"), {
+		const streaming = page.waitForResponse((r) => r.url().includes("/workspaces/files/events"), {
 			timeout: 60_000,
 		});
 		await (await paneButton(page, "Files", false)).click();

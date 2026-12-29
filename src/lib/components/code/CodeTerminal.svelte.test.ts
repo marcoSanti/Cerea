@@ -1,4 +1,5 @@
-import CodeTerminal from "./CodeTerminal.svelte";
+import CodeTerminal, { forgetTerminalAddress } from "./CodeTerminal.svelte";
+import { terminalSocketUrl } from "#lib/codeApi.ts";
 import { render } from "vitest-browser-svelte";
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -35,17 +36,21 @@ class FakeWebSocket {
 	 * (which every send guards on) after the async ticket mint, so a test must
 	 * wait for the socket, not just for xterm's DOM, before typing. */
 	static constructed = 0;
+	/** The latest socket's listeners of every kind, so a test can open and drop it. */
+	static listeners: Record<string, Array<(event: unknown) => void>> = {};
 	/** The latest socket's message listeners, so a test can deliver output. */
 	static messageListeners: Array<(event: { data: unknown }) => void> = [];
 	constructor() {
 		FakeWebSocket.constructed += 1;
 		FakeWebSocket.messageListeners = [];
+		FakeWebSocket.listeners = {};
 	}
 	readyState = FakeWebSocket.OPEN;
 	binaryType = "arraybuffer";
 	addEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
-		/* open and close never fire, so the component cannot be knocked into a
-		 * reconnect here; only message listeners are kept, for `deliverOutput` */
+		/* open and close fire only when a test says so, so the component cannot be
+		 * knocked into a reconnect on its own */
+		(FakeWebSocket.listeners[type] ??= []).push(listener as unknown as (event: unknown) => void);
 		if (type === "message") {
 			FakeWebSocket.messageListeners.push(
 				listener as unknown as (event: { data: unknown }) => void
@@ -719,4 +724,176 @@ describe("CodeTerminal long-press selection on a phone", () => {
 		expect(screen.baseElement.querySelector('[data-testid="terminal-selection"]')).toBeNull();
 		expect(handle(screen.baseElement, "start")).toBeNull();
 	});
+});
+
+/** A socket that opens and closes only when the test says so. */
+class ScriptedSocket {
+	static OPEN = 1;
+	static all: ScriptedSocket[] = [];
+	readyState = 0;
+	binaryType = "arraybuffer";
+	private listeners = new Map<string, (event: unknown) => void>();
+	constructor() {
+		ScriptedSocket.all.push(this);
+	}
+	addEventListener(type: string, listener: (event: unknown) => void): void {
+		this.listeners.set(type, listener);
+	}
+	emit(type: "open" | "message" | "close"): void {
+		this.listeners.get(type)?.({ code: 1006, reason: "", data: "{}" });
+	}
+	send(): void {}
+	close(): void {}
+}
+
+describe("CodeTerminal reconnecting", () => {
+	const NOTICE = "The terminal can't be connected right now. Trying again.";
+	const last = () => ScriptedSocket.all[ScriptedSocket.all.length - 1];
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** Closes the latest socket and checks the next one comes after exactly `ms`. */
+	async function closeAndExpectRetryAfter(ms: number): Promise<void> {
+		const count = ScriptedSocket.all.length;
+		last().emit("close");
+		await vi.advanceTimersByTimeAsync(ms - 1);
+		expect(ScriptedSocket.all.length).toBe(count);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(ScriptedSocket.all.length).toBe(count + 1);
+	}
+
+	it("backs off while connections close before opening, says so, and starts over", async () => {
+		ScriptedSocket.all = [];
+		vi.stubGlobal("WebSocket", ScriptedSocket);
+		const screen = await render(CodeTerminal, { deviceId: "d1", terminalId: "t1" });
+		await vi.waitFor(() => expect(ScriptedSocket.all.length).toBe(1));
+		const shown = () => screen.baseElement.textContent ?? "";
+		vi.useFakeTimers();
+
+		await closeAndExpectRetryAfter(1_000);
+		await closeAndExpectRetryAfter(2_000);
+		expect(shown()).not.toContain(NOTICE);
+		await closeAndExpectRetryAfter(4_000);
+		expect(shown()).toContain(NOTICE);
+		for (const ms of [8_000, 16_000, 30_000, 30_000]) await closeAndExpectRetryAfter(ms);
+
+		last().emit("open");
+		last().emit("message");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shown()).not.toContain(NOTICE);
+		await closeAndExpectRetryAfter(1_000);
+		expect(shown()).not.toContain(NOTICE);
+	});
+
+	it.each([
+		["the browser is online again", () => window.dispatchEvent(new Event("online"))],
+		["the tab is shown again", () => document.dispatchEvent(new Event("visibilitychange"))],
+	])("reconnects at once when %s, and starts the delay over", async (_, happens) => {
+		ScriptedSocket.all = [];
+		vi.stubGlobal("WebSocket", ScriptedSocket);
+		await render(CodeTerminal, { deviceId: "d1", terminalId: "t1" });
+		await vi.waitFor(() => expect(ScriptedSocket.all.length).toBe(1));
+		vi.useFakeTimers();
+		for (const ms of [1_000, 2_000, 4_000]) await closeAndExpectRetryAfter(ms);
+
+		// Nothing is waiting: nothing to hurry.
+		happens();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ScriptedSocket.all.length).toBe(4);
+
+		last().emit("close");
+		happens();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ScriptedSocket.all.length).toBe(5);
+		// The wait that was running is gone.
+		await vi.advanceTimersByTimeAsync(8_000);
+		expect(ScriptedSocket.all.length).toBe(5);
+		await closeAndExpectRetryAfter(1_000);
+	});
+
+	it("backs off too while connections open and drop at once, until one lasts", async () => {
+		ScriptedSocket.all = [];
+		vi.stubGlobal("WebSocket", ScriptedSocket);
+		await render(CodeTerminal, { deviceId: "d1", terminalId: "t1" });
+		await vi.waitFor(() => expect(ScriptedSocket.all.length).toBe(1));
+		vi.useFakeTimers();
+
+		for (const ms of [1_000, 2_000, 4_000]) {
+			last().emit("open");
+			await closeAndExpectRetryAfter(ms);
+		}
+		last().emit("open");
+		await vi.advanceTimersByTimeAsync(5_000);
+		await closeAndExpectRetryAfter(1_000);
+	});
+});
+
+/** The addresses asked of `terminalSocketUrl`: the third argument says "the older one". */
+describe("CodeTerminal's socket address", () => {
+	const older = () => vi.mocked(terminalSocketUrl).mock.calls.map((call) => call[2]);
+	const emit = (type: string) =>
+		FakeWebSocket.listeners[type]?.forEach((listener) =>
+			listener({ code: 1006, reason: "", data: "{}" })
+		);
+	/** Drops the current socket and waits for the next one, past the retry delay. */
+	async function reconnect() {
+		const before = FakeWebSocket.constructed;
+		emit("close");
+		await vi.waitFor(() => expect(FakeWebSocket.constructed).toBe(before + 1), {
+			timeout: 8000,
+		});
+	}
+
+	beforeEach(() => {
+		forgetTerminalAddress();
+		vi.mocked(terminalSocketUrl).mockClear();
+	});
+
+	it("tries the older one when the first never opened, and keeps what opened", async () => {
+		await mountTerminal();
+		await reconnect();
+		expect(older()).toEqual([false, true]);
+		emit("open");
+		emit("message");
+		await reconnect();
+		expect(older()).toEqual([false, true, true]);
+	}, 20_000);
+
+	it("stays on the new one once it has opened", async () => {
+		await mountTerminal();
+		emit("open");
+		emit("message");
+		await reconnect();
+		expect(older()).toEqual([false, false]);
+	}, 20_000);
+
+	it("tries the other one after any socket that never opened, one that once opened or not", async () => {
+		await mountTerminal();
+		emit("open");
+		emit("message");
+		await reconnect();
+		await reconnect();
+		await reconnect();
+		expect(older()).toEqual([false, false, true, false]);
+	}, 40_000);
+
+	it("tries the other one after a socket that opened and dropped at once", async () => {
+		await mountTerminal();
+		emit("open");
+		await reconnect();
+		expect(older()).toEqual([false, true]);
+	}, 20_000);
+
+	it("starts a later mount on the address that opened", async () => {
+		const first = await mountTerminal();
+		await reconnect();
+		emit("open");
+		emit("message");
+		await first.unmount();
+		vi.mocked(terminalSocketUrl).mockClear();
+		await render(CodeTerminal, { deviceId: "d1", terminalId: "t1" });
+		await vi.waitFor(() => expect(older()).toEqual([true]));
+	}, 20_000);
 });

@@ -9,14 +9,22 @@
 	connectors machines paired themselves): a connectors machine arrives `paired` at its first
 	check-in with no Confirm, so a `pending` row here is a legacy one, and the Approve control stays
 	for it. **See what it offers**: each paired machine with its
-	servers and their states, and a revoke.
+	servers and their states, and a revoke (also for a computer that runs coding agents; not for a
+	cloud environment, which is deleted in the Agents panel).
 
-	The servers themselves are used from the MCP panel and the composer; a machine never appears
-	in the Agents panel.
+	The servers themselves are used from the MCP panel and the composer; a connectors machine never
+	appears in the Agents panel.
 -->
 <script lang="ts">
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
+	import { formatDate } from "#lib/i18n/format.ts";
+	import { dropCodeDevice, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { removeComputerText } from "#lib/code/removeComputerText.ts";
+	import { CodeApiError, setAgentUse } from "#lib/codeApi.ts";
+	import { dropCachedTree } from "#lib/stores/codeTreeCache.svelte.ts";
 	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
 	import { openBrowser, setBrowserDefault } from "#lib/browserApi.ts";
 	import { onMount } from "svelte";
@@ -24,12 +32,16 @@
 	import { base } from "#lib/utils/base.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
+	import { browser } from "$app/env";
+	import { isHandheld } from "#lib/utils/isHandheld.ts";
+	import { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 	import LocalConnectorCard from "#lib/components/mcp/LocalConnectorCard.svelte";
 	import { connectors, refreshConnectors } from "#lib/stores/mcpConnectors.ts";
 	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import { onAppResume } from "#lib/utils/appResume.ts";
-	import { buildConnectorsCommands, GALOPIN_BIN } from "#lib/codeEnrollCommand.ts";
+	import { buildConnectorsCommands } from "#lib/codeEnrollCommand.ts";
 	import {
 		LocalConnectorsApiError,
 		confirmLocalMachine,
@@ -37,6 +49,7 @@
 		revokeLocalMachine,
 	} from "#lib/localConnectorsApi.ts";
 	import type { LocalMachineView } from "#lib/types/LocalConnectors.ts";
+	import LucideGlobe from "~icons/lucide/globe";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";
@@ -73,17 +86,19 @@
 		page.data.localConnectorsDenied ?? null
 	);
 
-	/** Browser use (ADR 0116): the card that sets up a browser on a connectors computer. */
-	const BROWSER_DOCS_URL = "https://paoloviviani.github.io/Cerea/docs/browser-use/";
+	/** Browser use (ADR 0116): the card that offers the browser extension (ADR 0149). */
 	const showBrowserCard = $derived(Boolean(page.data.browserUseEnabled) && !denied);
-	const browserSetup = `${GALOPIN_BIN} browser setup`;
-	const browserEnable = `${GALOPIN_BIN} browser enable`;
+	const EXTENSION_DOCS_URL = "https://paoloviviani.github.io/Cerea/docs/browser-extension/";
+	const EXTENSION_DOWNLOAD = `${base}/api/v2/browser-extension/download`;
+	/** A phone or a tablet cannot load an extension, so the download is no use there. */
+	const handheld = browser && isHandheld(navigator);
 
 	let machines = $state<LocalMachineView[]>([]);
 	let loading = $state(true);
 	let failure = $state<string | null>(null);
 	let busy = $state<string | null>(null);
-	let needsFreshSignIn = $state(false);
+	/** Which action asked for a fresh sign-in, for the card's words. */
+	let needsFreshSignIn = $state<"approve" | "agents" | null>(null);
 
 	const toasts = useNotificationsStore();
 	let openingBrowser = $state<string | null>(null);
@@ -97,33 +112,37 @@
 			toasts?.pushMessage(m["workspace.local.browser.opened"]({ computer: machine.name }));
 		} catch (err) {
 			// i18n: server text (busy, offline)
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.open_failed"]();
+			failure = thrownSentence(err, m["workspace.local.browser.open_failed"]());
 		} finally {
 			openingBrowser = null;
 		}
 	}
 
 	/** One default per user: turning it on here turns it off on the others. */
-	async function toggleBrowserDefault(machine: LocalMachineView, on: boolean) {
+	async function toggleBrowserDefault(machine: LocalMachineView, box: HTMLInputElement) {
+		const on = box.checked;
 		failure = null;
+		saveNote.clear();
 		try {
 			await setBrowserDefault(on ? machine.id : null);
 			machines = machines.map((x) => ({
 				...x,
 				browserDefault: on && x.id === machine.id ? true : undefined,
 			}));
+			saveNote.show();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["workspace.local.browser.default_failed"]();
-			void refresh();
+			failure = thrownSentence(err, m["workspace.local.browser.default_failed"]());
+			// The box holds the tap; the list did not change, so nothing else puts it back.
+			box.checked = !on;
 		}
 	}
 
 	const pending = $derived(machines.filter((m) => m.status === "pending"));
 	const paired = $derived(machines.filter((m) => m.status === "paired"));
 	/** The how-to is the page until a connectors machine is paired. */
-	const hasMachine = $derived(paired.some((m) => m.mode === "connectors"));
+	const hasMachine = $derived(paired.some((m) => m.mode === "connectors" && !m.extension));
 	let showAdd = $state(false);
-	let showBrowserSetup = $state(false);
+	let showInstall = $state(false);
 	let showHowto = $state(false);
 
 	let epoch = 0;
@@ -136,8 +155,7 @@
 				failure = null;
 			}
 		} catch (err) {
-			if (mine === epoch)
-				failure = err instanceof Error ? err.message : m["workspace.local.could_not_load"]();
+			if (mine === epoch) failure = thrownSentence(err, m["workspace.local.could_not_load"]());
 		} finally {
 			loading = false;
 		}
@@ -156,15 +174,35 @@
 	async function approve(machine: LocalMachineView) {
 		busy = machine.id;
 		failure = null;
-		needsFreshSignIn = false;
+		needsFreshSignIn = null;
 		try {
 			await confirmLocalMachine(machine.id);
 			await refresh();
 		} catch (err) {
 			if (err instanceof LocalConnectorsApiError && err.code === "reauth_required") {
-				needsFreshSignIn = true;
+				needsFreshSignIn = "approve";
 			} else {
-				failure = err instanceof Error ? err.message : m["workspace.local.could_not_approve"]();
+				failure = thrownSentence(err, m["workspace.local.could_not_approve"]());
+			}
+		} finally {
+			busy = null;
+		}
+	}
+
+	/** Coding agents back on for a computer they were switched off for. */
+	async function useForAgents(machine: LocalMachineView) {
+		busy = machine.id;
+		failure = null;
+		needsFreshSignIn = null;
+		try {
+			await setAgentUse(machine.id, true);
+			void refreshCodeDevices();
+			await refresh();
+		} catch (err) {
+			if (err instanceof CodeApiError && err.status === 401) {
+				needsFreshSignIn = "agents";
+			} else {
+				failure = thrownSentence(err, m["workspace.local.could_not_use_for_agents"]());
 			}
 		} finally {
 			busy = null;
@@ -172,25 +210,34 @@
 	}
 
 	async function remove(machine: LocalMachineView, verb: "reject" | "revoke") {
-		if (
-			verb === "revoke" &&
-			!confirm(m["workspace.local.revoke_confirm"]({ name: machine.name }))
-		) {
-			return;
-		}
+		const { name } = machine;
+		const question = machine.extension
+			? m["workspace.local.extension.remove_confirm"]({ name })
+			: `${m["workspace.local.revoke_confirm"]({ name })}\n\n${removeComputerText({
+					agents: machine.mode === "agent" ? "on" : machine.canUseForAgents ? "off" : "never",
+					connectors: true,
+					desktopApp: machine.desktopApp === true,
+				})}`;
+		if (verb === "revoke" && !confirm(question)) return;
 		busy = machine.id;
 		failure = null;
 		try {
 			await revokeLocalMachine(machine.id);
+			if (machine.mode === "agent") {
+				// The sidebar lists it too: gone there now, then re-read as the sidebar does.
+				dropCodeDevice(machine.id);
+				dropCachedTree(machine.id);
+				void refreshCodeDevices();
+			}
 			machines = machines.filter((m) => m.id !== machine.id);
 			void refresh();
 		} catch (err) {
-			failure =
-				err instanceof Error
-					? err.message
-					: verb === "reject"
-						? m["workspace.local.could_not_reject"]()
-						: m["workspace.local.could_not_revoke"]();
+			failure = thrownSentence(
+				err,
+				verb === "reject"
+					? m["workspace.local.could_not_reject"]()
+					: m["workspace.local.could_not_revoke"]()
+			);
 		} finally {
 			busy = null;
 		}
@@ -239,6 +286,12 @@ WantedBy=default.target`;
 systemctl --user daemon-reload
 systemctl --user enable --now galopin
 loginctl enable-linger "$USER"`;
+	/** The connector of a computer whose own screen is open. */
+	const opened = $derived(
+		openConnector.current?.local
+			? $connectors.find((entry) => entry.id === openConnector.current?.id)
+			: undefined
+	);
 </script>
 
 {#snippet inlineCode(text: string)}<code class="font-mono">{text}</code>{/snippet}
@@ -246,12 +299,6 @@ loginctl enable-linger "$USER"`;
 {#snippet docsLink(text: string)}<a
 		class="text-accent hover:underline"
 		href={DOCS_URL}
-		target="_blank"
-		rel="noopener noreferrer">{text}</a
-	>{/snippet}
-{#snippet nodeLink(text: string)}<a
-		class="text-accent hover:underline"
-		href="https://nodejs.org/en/download"
 		target="_blank"
 		rel="noopener noreferrer">{text}</a
 	>{/snippet}
@@ -269,9 +316,9 @@ loginctl enable-linger "$USER"`;
 {/snippet}
 
 {#snippet step(n: number, title: string)}
-	<p class="{s.LABEL} mt-5 mb-2 flex items-center gap-2">
+	<p class="{s.LABEL} mt-5 mb-2 flex items-start gap-2">
 		<span
-			class="flex size-5 items-center justify-center rounded-full bg-accent-subtle text-xs font-semibold text-accent"
+			class="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-xs font-semibold text-accent"
 			>{n}</span
 		>
 		{title}
@@ -402,41 +449,54 @@ loginctl enable-linger "$USER"`;
 	<div class="rounded-lg border border-line bg-surface p-4 sm:p-6" data-testid="local-browser-card">
 		<h3 class="{s.CARD_TITLE} !whitespace-normal">{m["workspace.local.browser.title"]()}</h3>
 		<p class="{s.SUBTITLE} mt-1 break-words">{m["workspace.local.browser.intro"]()}</p>
+		<p class="mt-1 text-xs text-ink-muted">{m["workspace.local.browser.requires"]()}</p>
 
-		<button
-			type="button"
-			class="{s.SECONDARY} mt-3"
-			aria-expanded={showBrowserSetup}
-			data-testid="local-browser-toggle"
-			onclick={() => (showBrowserSetup = !showBrowserSetup)}
-		>
-			{showBrowserSetup ? m["workspace.local.hide"]() : m["workspace.local.browser.setup_show"]()}
-		</button>
-		{#if showBrowserSetup}
-			<div data-testid="local-browser-setup-steps">
-				{@render step(1, m["workspace.local.browser.step_install"]())}
-				{@render code(commands.install, "local-browser-install")}
-				{@render step(2, m["workspace.local.browser.step_enroll"]())}
-				{@render code(commands.enroll, "local-browser-enroll")}
-				<details class="mt-2 text-xs text-ink-muted" data-testid="local-browser-older">
-					<summary class="cursor-pointer">{m["code.pair.older_galopin"]()}</summary>
-					<p class="mt-2">{m["code.pair.older_galopin_note"]()}</p>
-					<div class="mt-2">{@render code(commands.enrollExplicit, "local-browser-explicit")}</div>
-				</details>
-				{@render step(3, m["workspace.local.browser.step_setup"]())}
-				{@render code(`${browserSetup}\n${browserEnable}`, "local-browser-setup")}
-				<p class="mt-1 text-xs text-ink-muted">
-					<Rich parts={m["workspace.local.browser.note_node"].parts()} tags={{ link: nodeLink }} />
-				</p>
-				{@render step(4, m["workspace.local.browser.step_run"]())}
-				{@render code(commands.run, "local-browser-run")}
-				<p class="mt-2 text-xs text-ink-muted">{m["workspace.local.browser.note_have"]()}</p>
+		{#if handheld}
+			<p class="mt-3 text-sm text-ink" data-testid="local-browser-handheld">
+				{m["workspace.local.browser.handheld"]()}
+			</p>
+		{/if}
+		<div class="mt-3 flex flex-wrap items-center gap-2">
+			{#if !handheld}
+				<a
+					class="{s.PRIMARY} !pl-3"
+					href={EXTENSION_DOWNLOAD}
+					download
+					data-sveltekit-reload
+					data-testid="local-browser-download"
+				>
+					{m["workspace.local.browser.download"]()}
+				</a>
+			{/if}
+			<button
+				type="button"
+				class={s.SECONDARY}
+				aria-expanded={showInstall}
+				data-testid="local-browser-toggle"
+				onclick={() => (showInstall = !showInstall)}
+			>
+				{showInstall ? m["workspace.local.hide"]() : m["workspace.local.browser.install_show"]()}
+			</button>
+		</div>
+		{#if showInstall}
+			<div data-testid="local-browser-install-steps">
+				{@render step(1, m["workspace.local.browser.step_unzip"]())}
+				{@render step(2, m["workspace.local.browser.step_extensions"]())}
+				<div class="space-y-2">
+					{@render code("chrome://extensions", "local-browser-chrome")}
+					{@render code("edge://extensions", "local-browser-edge")}
+				</div>
+				{@render step(3, m["workspace.local.browser.step_load"]())}
+				{@render step(4, m["workspace.local.browser.step_sign_in"]())}
+				{@render code(origin, "local-browser-address")}
+				<p class="mt-1 text-xs text-ink-muted">{m["workspace.local.browser.appears"]()}</p>
+				<p class="mt-4 text-xs text-ink-muted">{m["workspace.local.browser.note_update"]()}</p>
 				<p class="mt-1 text-xs">
 					<a
 						class="text-accent underline"
-						href={BROWSER_DOCS_URL}
+						href={EXTENSION_DOCS_URL}
 						target="_blank"
-						rel="noopener noreferrer">{m["workspace.local.browser.more"]()}</a
+						rel="noopener noreferrer">{m["workspace.local.browser.guide"]()}</a
 					>
 				</p>
 			</div>
@@ -444,223 +504,263 @@ loginctl enable-linger "$USER"`;
 	</div>
 {/snippet}
 
-<div class="space-y-5 pb-6" data-testid="local-connectors">
-	<header class="flex flex-wrap items-start justify-between gap-2">
-		<div class="min-w-0">
-			<h2 class={s.TITLE}>{m["workspace.local.title"]()}</h2>
-			<p class="{s.SUBTITLE} max-w-2xl">
-				<Rich parts={m["workspace.local.subtitle"].parts()} tags={{ link: docsLink }} />
-			</p>
-		</div>
-	</header>
+{#if opened?.local}
+	<LocalConnectorCard connector={opened} local={opened.local} screen />
+{:else}
+	<div class="space-y-5 pb-6" data-testid="local-connectors">
+		<header class="flex flex-wrap items-start justify-between gap-2">
+			<div class="min-w-0">
+				<h2 class={s.TITLE}>{m["workspace.local.title"]()}</h2>
+				<p class="{s.SUBTITLE} max-w-2xl">
+					<Rich parts={m["workspace.local.subtitle"].parts()} tags={{ link: docsLink }} />
+				</p>
+			</div>
+		</header>
 
-	{#if failure}
-		<div class={s.ERROR}>
-			<p class="flex items-center gap-1.5 font-medium">
-				<LucideTriangleAlert class="size-4" />
-				{failure}
-			</p>
-		</div>
-	{/if}
-	{#if needsFreshSignIn}
-		<div class={s.ERROR} role="alert" data-testid="local-reauth">
-			<p class="font-medium">{m["workspace.local.reauth_title"]()}</p>
-			<p class="mt-1 text-xs">
-				<Rich parts={m["workspace.local.reauth_detail"].parts()} tags={{ link: reauthLink }} />
-			</p>
-		</div>
-	{/if}
-
-	{#if denied}
-		<!-- Not the how-to: a machine enrolled now would be refused, so say why instead. -->
-		<div
-			class="rounded-lg border border-line bg-surface p-4 text-sm sm:p-6"
-			data-testid="local-denied"
-		>
-			{#if denied === "not_configured"}
-				{m["workspace.local.denied_not_configured"]()}
-			{:else}
-				{m["workspace.local.denied_not_granted"]()}
-			{/if}
-		</div>
-	{:else if loading}
-		<p class="text-sm text-ink-muted">{m["workspace.local.loading"]()}</p>
-	{:else}
-		{#if !hasMachine}
-			{@render instructions(true)}
+		{#if failure}
+			<div class={s.ERROR}>
+				<p class="flex items-center gap-1.5 font-medium">
+					<LucideTriangleAlert class="size-4" />
+					{failure}
+				</p>
+			</div>
 		{/if}
-		{#if showBrowserCard}
-			{@render browserCard()}
+		{#if needsFreshSignIn}
+			<div class={s.ERROR} role="alert" data-testid="local-reauth">
+				<p class="font-medium">
+					{needsFreshSignIn === "agents"
+						? m["workspace.local.reauth_agents_title"]()
+						: m["workspace.local.reauth_title"]()}
+				</p>
+				<p class="mt-1 text-xs">
+					<Rich
+						parts={needsFreshSignIn === "agents"
+							? m["workspace.local.reauth_agents_detail"].parts()
+							: m["workspace.local.reauth_detail"].parts()}
+						tags={{ link: reauthLink }}
+					/>
+				</p>
+			</div>
 		{/if}
 
-		{#if pending.length > 0}
-			<section aria-labelledby="local-pending-title">
-				<h3 id="local-pending-title" class={s.SECTION_TITLE}>
-					{m["workspace.local.pending_title_count"]({ count: pending.length })}
-				</h3>
-				<ul class="flex flex-col gap-2">
-					{#each pending as machine (machine.id)}
-						<li
-							class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3"
-							data-testid="local-pending-machine"
-						>
-							<LucideLaptop class="size-4 shrink-0 text-ink-muted" />
-							<span class="min-w-0 flex-1 truncate text-sm font-medium text-ink"
-								>{machine.name}</span
-							>
-							<span class="text-xs text-ink-muted">{m["workspace.local.pending_note"]()}</span>
-							<button
-								type="button"
-								class="flex h-8 items-center gap-1 rounded-lg bg-accent-solid px-3 text-xs font-medium text-white hover:bg-accent-solid-hover disabled:opacity-60"
-								disabled={busy === machine.id}
-								onclick={() => void approve(machine)}
-							>
-								<LucideCheck class="size-3.5" />
-								{m["workspace.local.approve"]()}
-							</button>
-							<button
-								type="button"
-								class="flex h-8 items-center gap-1 rounded-lg border border-line px-3 text-xs font-medium text-ink-muted hover:bg-sunken disabled:opacity-60"
-								disabled={busy === machine.id}
-								onclick={() => void remove(machine, "reject")}
-							>
-								<LucideX class="size-3.5" />
-								{m["workspace.local.reject"]()}
-							</button>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-
-		{#each paired as machine (machine.id)}
-			{@const mine = $connectors.filter((c) => c.local?.deviceId === machine.id)}
-			<section
-				class="rounded-lg border border-line bg-surface p-4"
-				aria-labelledby="local-machine-{machine.id}"
-				data-testid="local-machine"
+		{#if denied}
+			<!-- Not the how-to: a machine enrolled now would be refused, so say why instead. -->
+			<div
+				class="rounded-lg border border-line bg-surface p-4 text-sm sm:p-6"
+				data-testid="local-denied"
 			>
-				<div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-					<div class="flex min-w-0 items-start gap-2">
-						<LucideLaptop class="mt-0.5 size-4 shrink-0 text-ink-muted" />
-						<div class="min-w-0">
-							<h3 id="local-machine-{machine.id}" class="{s.SECTION_TITLE} !mb-0 break-words">
-								{machine.name}
-							</h3>
-							<p class="text-xs text-ink-muted">
-								{machine.mode === "connectors"
-									? m["workspace.local.mode_connectors"]()
-									: m["workspace.local.mode_agent"]()}
-							</p>
+				{#if denied === "not_configured"}
+					{m["workspace.local.denied_not_configured"]()}
+				{:else}
+					{m["workspace.local.denied_not_granted"]()}
+				{/if}
+			</div>
+		{:else if loading}
+			<p class="text-sm text-ink-muted">{m["workspace.local.loading"]()}</p>
+		{:else}
+			{#if !hasMachine}
+				{@render instructions(true)}
+			{/if}
+			{#if showBrowserCard}
+				{@render browserCard()}
+			{/if}
+
+			{#if pending.length > 0}
+				<section aria-labelledby="local-pending-title">
+					<h3 id="local-pending-title" class={s.SECTION_TITLE}>
+						{m["workspace.local.pending_title_count"]({ count: pending.length })}
+					</h3>
+					<ul class="flex flex-col gap-2">
+						{#each pending as machine (machine.id)}
+							<li
+								class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3"
+								data-testid="local-pending-machine"
+							>
+								<LucideLaptop class="size-4 shrink-0 text-ink-muted" />
+								<span class="min-w-0 flex-1 truncate text-sm font-medium text-ink"
+									>{machine.name}</span
+								>
+								<span class="text-xs text-ink-muted">{m["workspace.local.pending_note"]()}</span>
+								<button
+									type="button"
+									class="flex h-8 items-center gap-1 rounded-lg bg-accent-solid px-3 text-xs font-medium text-white hover:bg-accent-solid-hover disabled:opacity-60"
+									disabled={busy === machine.id}
+									onclick={() => void approve(machine)}
+								>
+									<LucideCheck class="size-3.5" />
+									{m["workspace.local.approve"]()}
+								</button>
+								<button
+									type="button"
+									class="flex h-8 items-center gap-1 rounded-lg border border-line px-3 text-xs font-medium text-ink-muted hover:bg-sunken disabled:opacity-60"
+									disabled={busy === machine.id}
+									onclick={() => void remove(machine, "reject")}
+								>
+									<LucideX class="size-3.5" />
+									{m["workspace.local.reject"]()}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#each paired as machine (machine.id)}
+				{@const mine = $connectors.filter((c) => c.local?.deviceId === machine.id)}
+				<section
+					class="rounded-lg border border-line bg-surface p-4"
+					aria-labelledby="local-machine-{machine.id}"
+					data-testid="local-machine"
+				>
+					<div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+						<div class="flex min-w-0 items-start gap-2">
+							{#if machine.extension}
+								<LucideGlobe class="mt-0.5 size-4 shrink-0 text-ink-muted" />
+							{:else}
+								<LucideLaptop class="mt-0.5 size-4 shrink-0 text-ink-muted" />
+							{/if}
+							<div class="min-w-0">
+								<h3 id="local-machine-{machine.id}" class="{s.SECTION_TITLE} !mb-0 break-words">
+									{machine.name}
+								</h3>
+								<p class="text-xs text-ink-muted">
+									{machine.extension
+										? m["workspace.local.extension.mode"]()
+										: machine.mode === "connectors"
+											? m["workspace.local.mode_connectors"]()
+											: m["workspace.local.mode_agent"]()}
+								</p>
+								<p class="text-xs text-ink-muted" data-testid="local-machine-added">
+									{m["workspace.local.added"]({ date: formatDate(machine.createdAt) })}
+								</p>
+							</div>
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="{s.PILL} {s.PILL_TONES[machine.online ? 'good' : 'neutral']} shrink-0">
+								{machine.online ? m["workspace.local.connected"]() : m["workspace.local.offline"]()}
+							</span>
+							{#if (machine.mode === "agent" || machine.cloud) && page.data.codeAgentsEnabled}
+								<a
+									class="text-xs text-accent hover:underline"
+									href="{base}/code"
+									data-testid="local-machine-managed"
+								>
+									{m["workspace.local.managed"]()}
+								</a>
+							{/if}
+							{#if machine.canUseForAgents}
+								<button
+									type="button"
+									class={s.CARD_ACTION}
+									disabled={busy === machine.id}
+									data-testid="local-machine-use-for-agents"
+									onclick={() => void useForAgents(machine)}
+								>
+									{m["workspace.local.use_for_agents"]()}
+								</button>
+							{/if}
+							{#if !machine.cloud}
+								<button
+									type="button"
+									class={s.CARD_DESTRUCTIVE}
+									disabled={busy === machine.id}
+									data-testid="local-machine-revoke"
+									onclick={() => void remove(machine, "revoke")}
+								>
+									<LucideTrash2 class="size-3" />
+									{machine.extension
+										? m["workspace.local.extension.remove"]()
+										: m["workspace.local.revoke"]()}
+								</button>
+							{/if}
 						</div>
 					</div>
-					<div class="flex items-center gap-2">
-						<span class="{s.PILL} {s.PILL_TONES[machine.online ? 'good' : 'neutral']} shrink-0">
-							{machine.online ? m["workspace.local.connected"]() : m["workspace.local.offline"]()}
-						</span>
-						{#if machine.mode === "connectors"}
-							<button
-								type="button"
-								class={s.CARD_DESTRUCTIVE}
-								disabled={busy === machine.id}
-								data-testid="local-machine-revoke"
-								onclick={() => void remove(machine, "revoke")}
-							>
-								<LucideTrash2 class="size-3" />
-								{m["workspace.local.revoke"]()}
-							</button>
-						{:else}
-							<a
-								class="text-xs text-accent hover:underline"
-								href="{base}/resources?tab=agents"
-								data-testid="local-machine-managed"
-							>
-								{m["workspace.local.managed"]()}
-							</a>
-						{/if}
-					</div>
-				</div>
 
-				{#if machine.browser}
-					<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-						<p class="text-xs text-ink-muted" data-testid="local-machine-browser">
-							{machine.browserRetired
-								? m["workspace.local.browser.line_old"]()
-								: machine.browser === "ready"
+					{#if machine.browser}
+						<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+							<p class="text-xs text-ink-muted" data-testid="local-machine-browser">
+								{machine.browser === "ready"
 									? m["workspace.local.browser.line_ready"]()
 									: machine.browser === "busy"
 										? m["workspace.local.browser.line_busy"]()
 										: machine.browser === "offline"
-											? m["workspace.local.browser.line_offline"]()
-											: m["workspace.local.browser.line_problem"]()}
-						</p>
-						{#if (machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled && !machine.browserRetired}
-							<button
-								type="button"
-								class={s.CARD_ACTION}
-								disabled={openingBrowser === machine.id || machine.browser === "busy"}
-								data-testid="local-machine-open-browser"
-								onclick={() => void openBrowserOn(machine)}
-							>
-								{openingBrowser === machine.id
-									? m["workspace.local.browser.opening"]()
-									: m["workspace.local.browser.open"]()}
-							</button>
-						{/if}
-						{#if ((machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled && !machine.browserRetired) || machine.browserDefault}
-							<!-- the choice stays visible (and removable) while the browser is not ready -->
-							<label class="flex items-center gap-1.5 text-xs text-ink-muted">
-								<input
-									type="checkbox"
-									checked={machine.browserDefault === true}
-									data-testid="local-machine-browser-default"
-									onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget.checked)}
-								/>
-								{m["workspace.local.browser.default_label"]()}
-							</label>
-						{/if}
-					</div>
-				{/if}
-
-				{#if !machine.online && mine.length > 0}
-					<p class="mt-3 text-xs text-ink-muted" data-testid="local-machine-offline-note">
-						{m["workspace.local.offline_note"]()}
-					</p>
-				{/if}
-				{#if mine.length > 0}
-					<div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-						{#each mine as connector (connector.id)}
-							{#if connector.local}
-								<LocalConnectorCard {connector} local={connector.local} />
+											? machine.extension
+												? m["workspace.local.extension.line_offline"]()
+												: m["workspace.local.browser.line_offline"]()
+											: machine.extension
+												? m["workspace.local.extension.line_unavailable"]()
+												: m["workspace.local.browser.line_problem"]()}
+							</p>
+							{#if (machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled}
+								<button
+									type="button"
+									class={s.CARD_ACTION}
+									disabled={openingBrowser === machine.id || machine.browser === "busy"}
+									data-testid="local-machine-open-browser"
+									onclick={() => void openBrowserOn(machine)}
+								>
+									{openingBrowser === machine.id
+										? m["workspace.local.browser.opening"]()
+										: m["workspace.local.browser.open"]()}
+								</button>
 							{/if}
-						{/each}
-					</div>
-				{:else if !machine.browser}
-					<p class="mt-3 text-xs text-ink-muted">
-						{machine.online
-							? m["workspace.local.no_servers_online"]()
-							: m["workspace.local.no_servers_offline"]()}
-					</p>
-				{/if}
-			</section>
-		{/each}
+							{#if ((machine.browser === "ready" || machine.browser === "busy") && machine.online && page.data.browserUseEnabled) || machine.browserDefault}
+								<!-- the choice stays visible (and removable) while the browser is not ready -->
+								<label class="flex items-center gap-1.5 text-xs text-ink-muted">
+									<input
+										type="checkbox"
+										checked={machine.browserDefault === true}
+										data-testid="local-machine-browser-default"
+										onchange={(e) => void toggleBrowserDefault(machine, e.currentTarget)}
+									/>
+									{m["workspace.local.browser.default_label"]()}
+								</label>
+							{/if}
+						</div>
+					{/if}
 
-		{#if hasMachine}
-			<section>
-				<button
-					type="button"
-					class={s.SECONDARY}
-					aria-expanded={showAdd}
-					onclick={() => (showAdd = !showAdd)}
-				>
-					{showAdd ? m["workspace.local.hide"]() : m["workspace.local.add_machine"]()}
-				</button>
-				{#if showAdd}
-					<div class="mt-3">
-						{@render instructions(false)}
-					</div>
-				{/if}
-			</section>
+					{#if !machine.online && mine.length > 0}
+						<p class="mt-3 text-xs text-ink-muted" data-testid="local-machine-offline-note">
+							{machine.extension
+								? m["workspace.local.extension.offline_note"]()
+								: m["workspace.local.offline_note"]()}
+						</p>
+					{/if}
+					{#if mine.length > 0}
+						<ul class="{ROWS} mt-3">
+							{#each mine as connector (connector.id)}
+								{#if connector.local}
+									<LocalConnectorCard {connector} local={connector.local} />
+								{/if}
+							{/each}
+						</ul>
+					{:else if !machine.browser}
+						<p class="mt-3 text-xs text-ink-muted">
+							{machine.online
+								? m["workspace.local.no_servers_online"]()
+								: m["workspace.local.no_servers_offline"]()}
+						</p>
+					{/if}
+				</section>
+			{/each}
+
+			{#if hasMachine}
+				<section>
+					<button
+						type="button"
+						class={s.SECONDARY}
+						aria-expanded={showAdd}
+						onclick={() => (showAdd = !showAdd)}
+					>
+						{showAdd ? m["workspace.local.hide"]() : m["workspace.local.add_machine"]()}
+					</button>
+					{#if showAdd}
+						<div class="mt-3">
+							{@render instructions(false)}
+						</div>
+					{/if}
+				</section>
+			{/if}
 		{/if}
-	{/if}
-</div>
+	</div>
+{/if}

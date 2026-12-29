@@ -2,14 +2,15 @@ import {
 	CloudApiError,
 	createEnvironment,
 	deleteEnvironment,
-	listEnvironments,
-	loadAvailability,
+	loadCloud,
 	renameEnvironment,
 	startEnvironment,
 	stopEnvironment,
 	type Availability,
 	type EnvironmentView,
 } from "#lib/cloudApi.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { error as errorToast } from "#lib/stores/errors.ts";
 import { cloudDefaultName } from "#lib/types/CloudEnvironment.ts";
 import { refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
 import { codeReauth, onCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
@@ -39,10 +40,10 @@ export interface CloudState {
 	pending: { key: string; name: string }[];
 	/** The action in flight per environment id. */
 	busy: Record<string, "stop" | "start" | "rename" | "delete">;
-	/** The last create or action that failed, in words for the panel; cleared by the next try. */
-	error: string | null;
-	/** The server said the background sign-in is gone: the one notice with its action. */
+	/** The server said the background sign-in is gone. */
 	signInAgain: boolean;
+	/** The user tried to create one while it was: the notice shows even with no environment yet. */
+	signInAsked: boolean;
 }
 
 export const cloud = $state<CloudState>({
@@ -55,8 +56,8 @@ export const cloud = $state<CloudState>({
 	environments: [],
 	pending: [],
 	busy: {},
-	error: null,
 	signInAgain: false,
+	signInAsked: false,
 });
 
 const FAST_MS = 2500;
@@ -67,6 +68,9 @@ let refCount = 0;
 let ticks = 0;
 let epoch = 0;
 let pendingSeq = 0;
+/** Reads not answered yet. A newer read discards an older one's answer, so a timer must not start
+ * one over another: a slow host would then never be heard. */
+let reading = 0;
 
 onCodeReauth(clearCloud);
 
@@ -79,8 +83,8 @@ export function clearCloud(): void {
 	cloud.environments = [];
 	cloud.pending = [];
 	cloud.busy = {};
-	cloud.error = null;
 	cloud.signInAgain = false;
+	cloud.signInAsked = false;
 	cloud.used = 0;
 }
 
@@ -106,26 +110,23 @@ function apply(env: EnvironmentView[] | undefined, limit: number | undefined) {
 export async function refreshCloud(opts: { availability?: boolean } = {}): Promise<void> {
 	if (codeReauth.required) return;
 	const mine = ++epoch;
+	reading += 1;
 	try {
-		if (opts.availability || !cloud.loaded) {
-			const a = await loadAvailability();
-			if (mine !== epoch) return;
-			// Not an availability answer at all: leave the feature hidden.
-			if (typeof a?.enabled !== "boolean") return;
-			cloud.enabled = a.enabled;
-			cloud.reason = a.reason;
-			cloud.gatewayAccess = a.gatewayAccess;
-			cloud.signInAgain = a.enabled && a.gatewayAccess.reason === "sign_in_again";
-			cloud.limit = a.limit;
-			cloud.used = a.used;
-			if (!a.enabled) {
-				apply(a.environments, a.limit);
-				return;
-			}
-		}
-		if (!cloud.enabled) return;
-		const list = await listEnvironments();
+		const full = opts.availability || !cloud.loaded;
+		if (!full && !cloud.enabled) return;
+		const list = await loadCloud();
 		if (mine !== epoch) return;
+		if (full) {
+			// Not an availability answer at all: leave the feature hidden.
+			if (typeof list?.enabled !== "boolean") return;
+			cloud.enabled = list.enabled;
+			cloud.reason = list.reason;
+			cloud.gatewayAccess = list.gatewayAccess;
+			cloud.signInAgain = list.enabled && list.gatewayAccess.reason === "sign_in_again";
+			if (!cloud.signInAgain) cloud.signInAsked = false;
+			cloud.limit = list.limit;
+			cloud.used = list.used;
+		}
 		apply(list.environments, list.limit);
 	} catch (err) {
 		// A refusal (the feature is off for this account, or no coding agents): hide it quietly.
@@ -137,6 +138,7 @@ export async function refreshCloud(opts: { availability?: boolean } = {}): Promi
 		}
 		// Anything else is transient: keep what is shown; the next tick asks again.
 	} finally {
+		reading -= 1;
 		if (mine === epoch) cloud.loaded = true;
 	}
 }
@@ -148,6 +150,7 @@ export function useCloudPoll(): () => void {
 		void refreshCloud({ availability: true });
 		ticks = 0;
 		stopPoll = visibleInterval(() => {
+			if (reading) return;
 			ticks += 1;
 			if (!cloud.enabled) {
 				if (ticks % SLOW_EVERY === 0) void refreshCloud({ availability: true });
@@ -168,18 +171,28 @@ export function useCloudPoll(): () => void {
 	};
 }
 
+/** Says what a create or an action ran into, in a message that goes away by itself. */
 function fail(err: unknown): void {
 	if (err instanceof CloudApiError && err.code === "sign_in_again") {
 		cloud.signInAgain = true;
-		cloud.error = null;
+		cloud.signInAsked = true;
 		return;
 	}
-	cloud.error = err instanceof Error ? err.message : String(err);
+	errorToast.set(err instanceof Error ? err.message : String(err));
 }
 
-/** Make an environment. Resolves with the new one, or null when it failed (the reason is in `cloud.error` / `signInAgain`). */
+/** Make an environment. Resolves with the new one, or null when it failed (the user has been told why). */
 export async function createCloud(name?: string): Promise<EnvironmentView | null> {
-	cloud.error = null;
+	if (cloud.signInAgain) {
+		cloud.signInAsked = true;
+		return null;
+	}
+	if (cloud.used >= cloud.limit) {
+		errorToast.set(
+			`${m["code.cloud.limit"]({ used: cloud.used, limit: cloud.limit })}. ${m["code.cloud.limit_hint"]()}`
+		);
+		return null;
+	}
 	const key = `pending-${++pendingSeq}`;
 	// The name it will get, so the card shows it from the first moment: the lowest free place.
 	const taken = new Set(cloud.environments.map((e) => e.slot));
@@ -188,7 +201,9 @@ export async function createCloud(name?: string): Promise<EnvironmentView | null
 	cloud.pending = [...cloud.pending, { key, name: name ?? cloudDefaultName(slot) }];
 	// The server inserts the row before it asks the manager: poll while the create is waiting, so
 	// the card moves on from "creating" the moment the container is up.
-	const poll = setInterval(() => void refreshCloud(), FAST_MS);
+	const poll = setInterval(() => {
+		if (!reading) void refreshCloud();
+	}, FAST_MS);
 	try {
 		const env = await createEnvironment(name);
 		await refreshCloud({ availability: true });
@@ -209,7 +224,6 @@ async function run(
 	call: () => Promise<unknown>
 ): Promise<boolean> {
 	if (cloud.busy[id]) return false;
-	cloud.error = null;
 	cloud.busy = { ...cloud.busy, [id]: kind };
 	try {
 		await call();

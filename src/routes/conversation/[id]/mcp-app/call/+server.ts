@@ -1,9 +1,8 @@
 import type { RequestHandler } from "./$types";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { collections } from "#lib/server/database.ts";
 import { requireSameOriginJson } from "#lib/server/mcp/apps/sameOrigin.ts";
-import { callToolFromPage } from "#lib/server/mcp/apps/pageCall.ts";
-import { MCP_APP_FILE_TOOL } from "#lib/server/execution/deliverables.ts";
+import { callFromCard } from "#lib/server/mcp/apps/cardRoutes.ts";
 import { error, json } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -34,7 +33,7 @@ export const POST: RequestHandler = async ({ params, locals, request, url }) => 
 	const conversationId = new ObjectId(params.id);
 
 	const conversation = await collections.conversations.findOne(
-		{ _id: conversationId, ...authCondition(locals) },
+		{ _id: conversationId, ...ownerCondition(locals) },
 		{ projection: { _id: 1, toolApprovalOverride: 1, approvedAppTools: 1 } }
 	);
 	if (!conversation) error(404, "Conversation not found");
@@ -42,26 +41,14 @@ export const POST: RequestHandler = async ({ params, locals, request, url }) => 
 	const parsed = bodySchema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) error(400, "Invalid tool call");
 
-	// The page's connector is one this conversation really holds a stored page of (recorded on the
-	// server when the tool answered), not whatever the browser names.
-	const held = await collections.codeExecutionOutputs.findOne({
-		conversationId,
-		tool: MCP_APP_FILE_TOOL,
-		appConnector: parsed.data.connector,
-	});
-	if (!held) error(403, "No page from that connector in this conversation");
-
-	const settings = await collections.settings.findOne(authCondition(locals));
-	const outcome = await callToolFromPage({
-		conversation,
-		settings,
-		userId: locals.user?._id,
+	const outcome = await callFromCard(locals, conversation, {
 		connector: parsed.data.connector,
 		tool: parsed.data.tool,
 		args: parsed.data.arguments,
 		approval: parsed.data.approval,
 		signal: request.signal,
 	});
+	if (!outcome) error(403, "No page from that connector in this conversation");
 	if (outcome.ok) return json({ ok: true, result: outcome.result });
 	return json(
 		{ ok: false, code: outcome.code, message: outcome.message, approval: outcome.approval },

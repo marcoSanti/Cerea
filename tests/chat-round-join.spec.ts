@@ -104,7 +104,8 @@ const AGENT_START = {
 	name: "agent_start",
 	arguments: JSON.stringify({
 		prompt: "x",
-		deviceId: "ffffffffffffffffffffffff",
+		// Paired but never online: the card opens, and the call is refused after the click.
+		deviceId: "a-paired-box",
 		workspaceId: "w",
 	}),
 };
@@ -156,7 +157,7 @@ test.describe("an approval is applied by the server", () => {
 		await send(page, "start the agent");
 		// Reload only once the server has the answer; a reload mid-POST drops it (see the next test).
 		const answered = page.waitForResponse(
-			(r) => r.url().includes("/elicitation") && r.request().method() === "POST"
+			(r) => r.url().includes("/approvals/") && r.request().method() === "POST"
 		);
 		await lastAssistant(page).getByRole("button", { name: "Allow once" }).click();
 		expect((await answered).status()).toBe(200);
@@ -178,7 +179,7 @@ test.describe("an approval is applied by the server", () => {
 		// 400, and the card simply stays open for the user to click again). What is under test is
 		// that the server applies an answer it HAS with no tab to drive it.
 		const answered = page.waitForResponse(
-			(r) => r.url().includes("/elicitation") && r.request().method() === "POST"
+			(r) => r.url().includes("/approvals/") && r.request().method() === "POST"
 		);
 		await lastAssistant(page).getByRole("button", { name: "Allow once" }).click();
 		expect((await answered).status()).toBe(200);
@@ -191,8 +192,13 @@ test.describe("an approval is applied by the server", () => {
 		await page.goto(url);
 		await waitForHydration(page);
 		await expect(lastAssistant(page)).toContainText("Approval round done.");
-		const row = await db.collection("mcpElicitations").findOne({ status: "resolved" });
-		expect(row?.consumedAt).toBeTruthy();
+		// Marked just after the turn has ended, so the finished text can be on screen before it.
+		await expect
+			.poll(
+				async () =>
+					(await db.collection("mcpElicitations").findOne({ status: "resolved" }))?.consumedAt
+			)
+			.toBeTruthy();
 	});
 
 	test("Deny shows the denial and the turn continues once", async ({ page, mockOpenAI }) => {
@@ -216,6 +222,13 @@ test.describe("an approval is applied by the server", () => {
 		await expect(lastAssistant(page).getByRole("button", { name: "Allow once" })).toBeVisible();
 		const conversationId = /conversation\/([a-f0-9]{24})/.exec(page.url())?.[1];
 		const convOid = new ObjectId(conversationId);
+		// The run that asked lives on for a moment after its card shows. Stopped then, it ends the turn
+		// itself, as "done"; this test is about a turn that only waits for the answer.
+		await expect
+			.poll(() =>
+				db.collection("generations").countDocuments({ conversationId: convOid, status: "running" })
+			)
+			.toBe(0);
 		const stopped = await page.request.post(
 			`${E2E_APP_URL}/conversation/${conversationId}/stop-generating`,
 			{ headers: { origin: E2E_APP_URL, "content-type": "application/json" }, data: {} }

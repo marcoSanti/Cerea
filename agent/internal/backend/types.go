@@ -67,9 +67,12 @@ type Session struct {
 	// ChildSummary counts a session's subagents, for a parent row in a list:
 	// nil for a session that spawned none.
 	ChildSummary *ChildSummary `json:"childSummary,omitempty"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	UpdatedAt    time.Time     `json:"updatedAt"`
-	Usage        *Usage        `json:"usage,omitempty"`
+	// Background is the session's own commands running in the background
+	// (PROTOCOL.md §6): nil when there are none.
+	Background *BackgroundWork `json:"background,omitempty"`
+	CreatedAt  time.Time       `json:"createdAt"`
+	UpdatedAt  time.Time       `json:"updatedAt"`
+	Usage      *Usage          `json:"usage,omitempty"`
 }
 
 // ChildSummary is what a list row needs about a session's subagents
@@ -79,6 +82,14 @@ type ChildSummary struct {
 	Children int `json:"children"`
 	Running  int `json:"running"`
 	Waiting  int `json:"waiting"`
+}
+
+// BackgroundWork counts a session's own background commands: Running ones are
+// waited for, Persistent ones were left running on purpose (or are older than
+// anything waits for).
+type BackgroundWork struct {
+	Running    int `json:"running"`
+	Persistent int `json:"persistent"`
 }
 
 // Message is a normalized chat message (PROTOCOL.md §7).
@@ -91,6 +102,10 @@ type Message struct {
 	ModelID     string     `json:"modelId,omitempty"`
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 	Error       string     `json:"error,omitempty"`
+	// ErrorVerbatim: Error says what happened as it is, and is not a provider's refusal to
+	// be framed as one. ACP carries no HTTP status, so every ACP failure has it, except one
+	// whose text is a provider's HTTP answer.
+	ErrorVerbatim bool `json:"errorVerbatim,omitempty"`
 	// Aborted says the message was cut short by a Stop (opencode's
 	// MessageAbortedError): not an error, so Error stays empty. Lets a
 	// subagent that was cancelled be told from one that finished.
@@ -438,6 +453,9 @@ const (
 	// holding for a running turn (Capabilities.Queue), sent whenever it changes; an
 	// empty list means nothing is waiting.
 	EventQueue EventKind = "queue"
+	// EventBackground is a session's background command counts, sent whenever
+	// they change; both zero when none is left.
+	EventBackground EventKind = "background"
 	// EventResync is internal, never on the wire: the backend lost an event
 	// it could not read (an oversized SSE line) and asks the materializer to
 	// re-read the session's transcript and re-announce what changed.
@@ -503,6 +521,9 @@ type Event struct {
 
 	// queue: the prompts waiting for the running turn to end, oldest first
 	Queued []QueuedPrompt
+
+	// background: the session's counts
+	Background BackgroundWork
 
 	// question.resolved (QuestionRequestID above names the request;
 	// QuestionDecision carries "answered" | "rejected")
@@ -606,3 +627,11 @@ func LiftPresented(p *Part) {
 	pr := out.Presented
 	p.Presented = &pr
 }
+
+// What an error event says of a turn that the end of the agent process cut
+// short. The code lets the app keep the turn marked as failed through the idle
+// that follows.
+const (
+	ProcessRestartedCode    = "process_restarted"
+	ProcessRestartedMessage = "The agent process restarted before this turn ended."
+)

@@ -1,36 +1,19 @@
 <!--
-	Assistant: what the deployment decides about the assistant itself —
-	the instructions every chat starts from, whether it may hand work to
-	sub-agents, and how the composer offers dictation, the model that draws images, and the model that names chats. Stacked as sections of
-	one tab rather than three tabs; each keeps its own loading and saving.
+	The Assistant was one page of stacked sections, each with an anchor, and is now a screen per
+	section. An old address still finds its screen; without an anchor it is the list. Done here
+	because the anchor never reaches the server.
 -->
 <script lang="ts">
-	import { m } from "#lib/paraglide/messages.js";
-	import InstructionsSection from "#lib/components/admin/InstructionsSection.svelte";
-	import SubAgentsSection from "#lib/components/admin/SubAgentsSection.svelte";
-	import CodeModeSection from "#lib/components/admin/CodeModeSection.svelte";
-	import BrowserSection from "#lib/components/admin/BrowserSection.svelte";
-	import SlidesSection from "#lib/components/admin/SlidesSection.svelte";
-	import VoiceSection from "#lib/components/admin/VoiceSection.svelte";
-	import ChatToolApprovalSection from "#lib/components/admin/ChatToolApprovalSection.svelte";
-	import ImagesSection from "#lib/components/admin/ImagesSection.svelte";
-	import TitleModelSection from "#lib/components/admin/TitleModelSection.svelte";
-	import StartersSection from "#lib/components/admin/StartersSection.svelte";
-	import HiddenModelsSection from "#lib/components/admin/HiddenModelsSection.svelte";
+	import { onMount } from "svelte";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { base } from "#lib/utils/base.ts";
+	import { assistantAddress, isAssistantTopic } from "#lib/settings/adminMenu.ts";
+
+	onMount(() => {
+		const anchor = page.url.hash.slice(1);
+		void goto(isAssistantTopic(anchor) ? assistantAddress(anchor) : `${base}/admin`, {
+			replaceState: true,
+		});
+	});
 </script>
-
-<svelte:head><title>{m["admin.assistant.page_title"]()}</title></svelte:head>
-
-<div class="flex flex-col gap-6">
-	<InstructionsSection />
-	<SubAgentsSection />
-	<ChatToolApprovalSection />
-	<CodeModeSection />
-	<BrowserSection />
-	<VoiceSection />
-	<ImagesSection />
-	<SlidesSection />
-	<TitleModelSection />
-	<HiddenModelsSection />
-	<StartersSection />
-</div>

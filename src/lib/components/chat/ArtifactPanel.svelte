@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { onDestroy, untrack } from "svelte";
+	import { beforeNavigate } from "$app/navigation";
 	import DOMPurify from "isomorphic-dompurify";
 
 	import type { ArtifactKind, ArtifactRegistry, ArtifactVersion } from "#lib/utils/artifacts.ts";
@@ -58,6 +59,8 @@
 	import { base } from "#lib/utils/base.ts";
 
 	import ArtifactEditor from "./ArtifactEditor.svelte";
+	import { AgentEditRefused, agentEditMessage, type AgentEditHooks } from "#lib/utils/agentEdit.ts";
+	import type { EditFailure } from "#lib/utils/agentArtifactsApi.ts";
 	import { ArtifactEditLink } from "#lib/utils/artifactEditLink.svelte.ts";
 	import DocumentExportMenu from "./DocumentExportMenu.svelte";
 	import { showFileRefs } from "#lib/utils/documentFiles.ts";
@@ -78,6 +81,7 @@
 	import DeleteOlderVersionsModal from "./DeleteOlderVersionsModal.svelte";
 	import { deleteOlderVersions } from "#lib/utils/artifactVersions.ts";
 	import { prunedVersions } from "#lib/stores/prunedVersions.svelte.ts";
+	import { pdfDraft } from "#lib/stores/pdfDraft.svelte.ts";
 
 	import TypeTile from "#lib/components/artifacts/TypeTile.svelte";
 	import { artifactIcon, artifactTag, fileIcon, fileTag } from "#lib/utils/artifactIcons.ts";
@@ -85,6 +89,8 @@
 	import LucideChevronLeft from "~icons/lucide/chevron-left";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideCamera from "~icons/lucide/camera";
+	import { cachedFileBytes, fileBaseName } from "#lib/utils/execution/fileIdentity.ts";
+	import { triggerBrowserDownload } from "#lib/utils/fileBytes.ts";
 	import LucideDownload from "~icons/lucide/download";
 	import LucideShare2 from "~icons/lucide/share-2";
 	import LucidePencil from "~icons/lucide/pencil";
@@ -102,6 +108,8 @@
 		/** Everything the pane can show, for the cross-item nav in the header. */
 		items: PaneItem[];
 		loading?: boolean;
+		/** The last message of the branch shown, sent with a hand edit. */
+		leafId?: string;
 		/**
 		 * Live `artifact`-tool drafts for the message currently receiving
 		 * tokens (latest per tool call, stale ones already filtered out by the
@@ -135,14 +143,20 @@
 		 */
 		deleteOlder?: (identifier: string) => Promise<{ deleted: number; keptShared: number }>;
 		/**
-		 * Share link… for a file an agent showed (ADR 0150 item 3): the registry entry and digest of
+		 * Share link… for a file an agent showed (ADR 0150 item 3): the registry entry and id of
 		 * the version open (1-based), or undefined when Cerea holds no copy of that version (the
 		 * file as it is on the computer now). Its presence is what offers the button there.
 		 */
 		agentShare?: (
 			identifier: string,
 			version: number
-		) => { fileId: string; sha256: string; latest: number } | undefined;
+		) => { fileId: string; versionId: string; latest: number } | undefined;
+		/**
+		 * Editing a file an agent showed and writing it back to the computer (ADR 0150 item 4): the
+		 * Markdown editor and the table grid of the chat, saving through the agent view. Its presence
+		 * is what can offer Edit there, and only where it says so for the version open.
+		 */
+		agentEdit?: AgentEditHooks;
 	}
 
 	let {
@@ -150,6 +164,7 @@
 		fileRegistry,
 		items,
 		loading = false,
+		leafId,
 		drafts = [],
 		canScreenshot = false,
 		onsend,
@@ -157,6 +172,7 @@
 		fileUrlFor,
 		deleteOlder,
 		agentShare,
+		agentEdit,
 	}: Props = $props();
 
 	let artifact = $derived(
@@ -188,6 +204,34 @@
 			? fileArtifact.versions[fileDisplayVersionNumber - 1]
 			: undefined
 	);
+	// A PDF being edited stays on the pane: a newer version that arrives, or a gap while the
+	// conversation is fetched again, never takes its place (see `PdfViewer`).
+	let heldFile = $derived(
+		pdfDraft.held && pdfDraft.held.identifier === sidePane.identifier
+			? pdfDraft.held.version
+			: undefined
+	);
+	// The version on screen: what the labels and Download speak of.
+	let shownFileVersion = $derived(heldFile ?? fileVersion);
+	let shownFileNumber = $derived(heldFile?.version ?? fileDisplayVersionNumber);
+	let newerFile = $derived(
+		heldFile && fileVersion && fileVersion.sha256 !== heldFile.sha256
+			? fileVersion.sha256
+			: undefined
+	);
+	// Opening a file or stepping to a version is the user's doing: a document with nothing to
+	// lose gives way to what they asked for. Unsaved changes are never dropped without the
+	// question, which the side pane's guard asks (and then lets go of the document itself).
+	$effect(() => {
+		void sidePane.revealNonce;
+		void sidePane.version;
+		untrack(() => {
+			if (sidePane.artifactEditGuard?.dirty()) return;
+			if (pdfDraft.held && fileVersion && pdfDraft.held.version.sha256 !== fileVersion.sha256) {
+				pdfDraft.held = null;
+			}
+		});
+	});
 	let liveVersions = $derived(artifact?.versions.filter((v) => !v.deleted).length ?? 0);
 	// Only the newest version of a file opens in the Office editor for editing; an older one opens read-only.
 	let fileIsLatest = $derived(
@@ -220,8 +264,8 @@
 	// ----- preview source -----
 	// What the preview tab renders: a version — or, before the executed call
 	// has appended its canonical block, a tool-mode draft whose content has
-	// finished streaming. A complete draft's content is byte-identical to the
-	// block the call is about to append, so the preview carries over seamlessly
+	// finished streaming. A complete draft's content is what the call is about to
+	// append (but for pictures named by file, which the server stores as references), so the preview carries over seamlessly
 	// when the real version lands. `identity` keys the live-preview cadence: a
 	// new version (or the draft handover) gets an immediate first paint.
 	// The executed call's canonical block is itself typed in word by word, so a
@@ -305,8 +349,9 @@
 	$effect(() => {
 		if (sidePane.open && sidePane.view === "artifact" && sidePane.identifier && !artifact) {
 			// A file artifact with no text entry is a valid target, not a
-			// disappearance — and neither is a still-streaming tool-mode draft.
-			if (fileArtifact || pendingDraft || writingDraft) return;
+			// disappearance — and neither is a still-streaming tool-mode draft, nor a gap
+			// in the registry while a file is held for its editor.
+			if (fileArtifact || heldFile || pendingDraft || writingDraft) return;
 			const timer = setTimeout(() => sidePane.close(), 300);
 			return () => clearTimeout(timer);
 		}
@@ -908,7 +953,7 @@
 
 	/** The organisation logo, from its own small endpoint rather than the page data. */
 	function loadOrgLogo(): Promise<string | undefined> {
-		return cachedLogo("org", () => imageDataUrl(`${base}/api/v2/slides/logo`));
+		return cachedLogo("org", () => imageDataUrl(`${base}/api/v3/slides/logo`));
 	}
 
 	function download() {
@@ -938,7 +983,7 @@
 	$effect(() => {
 		if (!viewingOlder) return;
 		const back = () => {
-			sidePane.version = null;
+			if (sidePane.mayLeaveVersion()) sidePane.version = null;
 		};
 		sidePane.setViewBack(back);
 		return () => sidePane.clearViewBack(back);
@@ -960,6 +1005,13 @@
 	function gotoFileVersion(n: number) {
 		if (!fileArtifact) return;
 		const clamped = Math.max(1, Math.min(n, fileTotalVersions));
+		// Another version takes the place of the one shown: unsaved changes are asked about.
+		if (!sidePane.mayLeaveVersion()) return;
+		// Let go here: stepping up to the newest may leave `version` as it was (following it),
+		// and then nothing else would.
+		if (pdfDraft.held?.version.sha256 !== fileArtifact.versions[clamped - 1]?.sha256) {
+			pdfDraft.held = null;
+		}
 		sidePane.version = clamped >= fileTotalVersions ? null : clamped;
 	}
 
@@ -999,8 +1051,8 @@
 	let shareOpen = $state(false);
 	// A file an agent showed shares from its copy in Cerea, by the same dialog and route.
 	let agentRef = $derived(
-		agentShare && sidePane.identifier && (version || fileVersion)
-			? agentShare(sidePane.identifier, version ? displayVersionNumber : fileDisplayVersionNumber)
+		agentShare && sidePane.identifier && (version || shownFileVersion)
+			? agentShare(sidePane.identifier, version ? displayVersionNumber : shownFileNumber)
 			: undefined
 	);
 	let canShareAgent = $derived(
@@ -1008,7 +1060,7 @@
 			Boolean(page.data.user) &&
 			(page.data as { artifactSharingEnabled?: boolean }).artifactSharingEnabled === true &&
 			((version?.complete === true && !version.interrupted && !version.deleted) ||
-				(Boolean(fileVersion) && !fileVersion?.deleted))
+				(Boolean(shownFileVersion) && !shownFileVersion?.deleted))
 	);
 	let canShare = $derived(
 		canShareAgent ||
@@ -1017,7 +1069,7 @@
 				Boolean(page.data.user) &&
 				(page.data as { artifactSharingEnabled?: boolean }).artifactSharingEnabled === true &&
 				Boolean(conversationId) &&
-				((version?.complete === true && !version.interrupted) || Boolean(fileVersion)))
+				((version?.complete === true && !version.interrupted) || Boolean(shownFileVersion)))
 	);
 	// Delete older versions (C122): the owner's own chat, an artifact with more than one live version.
 	let olderCount = $derived(
@@ -1067,10 +1119,121 @@
 			!version.deleted &&
 			!fileVersion
 	);
+	// A file an agent showed (ADR 0150 item 4): the same editors, written back to the computer. The
+	// hooks say whether the version open may be edited (the newest copy, the machine allowing writes).
+	let agentEditKind = $derived(
+		agentEdit &&
+			version &&
+			!fileVersion &&
+			version.complete &&
+			!version.interrupted &&
+			!version.deleted
+			? agentEdit.canEdit(version.identifier, displayVersionNumber)
+			: null
+	);
+	let canEditAgentDoc = $derived(agentEditKind === "markdown" && version?.type === "markdown");
+	let canEditAgentTable = $derived(agentEditKind === "csv" && version?.type === "table");
+	/** Why the last write to the computer was refused, until the next try or another file. */
+	let agentEditFailure = $state<EditFailure | null>(null);
+	let agentReloads = $state(0);
+	/**
+	 * The editing session of a file an agent showed, from the moment its editor or grid opens to the
+	 * moment it closes. `base` is the copy the edit is of, taken then and never again: a copy that
+	 * arrives while the user types is a conflict at the write, not a base to overwrite. After each save
+	 * it is the version that save answered, for the session's next one. The session also keeps the
+	 * editor where it is when the copy it started from stops being the newest (it is the user's draft).
+	 */
+	let agentSession = $state<{ kind: "markdown" | "csv"; base: string } | null>(null);
+	/** A shown file with nothing to preview: a note takes the body's place, with none of its buttons. */
+	let presentedUnread = $derived(
+		(version?.presented?.state === "error" || version?.presented?.state === "offline") &&
+			!agentSession
+	);
+	let agentTableOn = $derived(canEditAgentTable || agentSession?.kind === "csv");
+	let gridRef = $state<ReturnType<typeof TableGrid>>();
+	function beginAgentSession(kind: "markdown" | "csv"): boolean {
+		if (!agentEdit || !version) return false;
+		const base = agentEdit.baseVersion(version.identifier, displayVersionNumber);
+		if (!base) return false;
+		agentSession = { kind, base };
+		return true;
+	}
+	function agentGridEditing(on: boolean) {
+		if (on) {
+			if (agentSession?.kind !== "csv") beginAgentSession("csv");
+		} else if (agentSession?.kind === "csv") agentSession = null;
+	}
+	async function saveToComputer(content: string, session: string) {
+		if (!agentEdit || !version || !agentSession) throw new AgentEditRefused("failed");
+		agentEditFailure = null;
+		try {
+			agentSession.base = await agentEdit.save(
+				version.identifier,
+				content,
+				session,
+				agentSession.base
+			);
+		} catch (err) {
+			agentEditFailure = err instanceof AgentEditRefused ? err.reason : "failed";
+			throw err;
+		}
+	}
+	/** An editor or grid of a file on the computer holds changes that were not written. */
+	function agentEditDirty(): boolean {
+		if (!agentEdit || !agentSession) return false;
+		return (agentSession.kind === "markdown" ? editorRef : gridRef)?.hasUnsaved() === true;
+	}
+	const leaveText = () => confirm(m["code.files.edit.leave_confirm"]());
+	async function showCurrentFile() {
+		if (!agentEdit || !version) return;
+		// The draft is the only copy of what the user typed: dropping it is their call.
+		if (agentEditDirty() && !leaveText()) return;
+		editing = false;
+		agentSession = null;
+		// A grid still holding the draft of a file that moved on starts over on the current one.
+		agentReloads += 1;
+		await agentEdit.reload(version.identifier);
+		agentEditFailure = null;
+		sidePane.version = null;
+	}
+	// Leaving with unsaved changes asks first: showing another artifact or view, closing the pane
+	// (the side pane asks the guard) and navigating inside the app (below). Nothing is saved behind
+	// the user's back; a reload or a closed tab gets the browser's own question.
+	$effect(() => {
+		if (!agentEdit) return;
+		const guard = { dirty: agentEditDirty, confirm: leaveText };
+		sidePane.artifactEditGuard = guard;
+		return () => {
+			if (sidePane.artifactEditGuard === guard) sidePane.artifactEditGuard = null;
+		};
+	});
+	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === "goto") return;
+		if (!agentEditDirty()) return;
+		if (navigation.willUnload) {
+			navigation.cancel();
+			return;
+		}
+		if (!leaveText()) navigation.cancel();
+	});
+	$effect(() => {
+		void sidePane.identifier;
+		untrack(() => {
+			agentEditFailure = null;
+			agentSession = null;
+		});
+	});
+	// The editor closed (Done, Cancel): its session is over.
+	$effect(() => {
+		if (!editing && agentSession?.kind === "markdown") untrack(() => (agentSession = null));
+	});
 	let tableLink = $state<ArtifactEditLink>();
+	/** What the grid's editing session is of, taken as it opens (as `ArtifactEditor` does). */
+	let tableOpened: { messageId: string; leafId?: string; baseVersion: number } | undefined;
 	function tableEditing(on: boolean) {
 		if (on) {
 			if (!conversationId || !version) return;
+			tableOpened = { messageId: version.messageId, leafId, baseVersion: totalVersions };
 			tableLink?.stop();
 			tableLink = new ArtifactEditLink(conversationId, version.identifier);
 			tableLink.start();
@@ -1082,15 +1245,15 @@
 	}
 	async function saveTable(csv: string, session: string) {
 		const link = tableLink;
-		if (!link || !version) throw new Error("no editing session");
+		const opened = tableOpened;
+		if (!link || !opened) throw new Error("no editing session");
 		const edit = await link.save({
-			messageId: version.messageId,
-			baseVersion: totalVersions,
+			...opened,
 			content: csv,
 			session,
 			beforeAssistant: link.locked,
 		});
-		if (edit) clientArtifactEdits.add(version.messageId, edit);
+		if (edit) clientArtifactEdits.add(opened.messageId, edit);
 		if (link.locked) await link.ack();
 	}
 	// The assistant took the table: if the grid had nothing to save it says nothing, so acknowledge
@@ -1129,7 +1292,9 @@
 		}
 	}
 	function startEditing() {
-		if (!canEdit || loading) return;
+		if (!(canEdit || canEditAgentDoc) || loading) return;
+		agentEditFailure = null;
+		if (canEditAgentDoc && !beginAgentSession("markdown")) return;
 		sidePane.selectTab("preview");
 		editorSession += 1;
 		editing = true;
@@ -1167,7 +1332,8 @@
 			const result = await deleteOlderVersions({
 				conversationId,
 				identifier: artifact ? artifact.identifier : (fileArtifact?.name ?? ""),
-				leafMessageId: latest.messageId,
+				// A hand edit of one branch counts from a message of its own, not the one it is stored on.
+				leafMessageId: ("branchId" in latest ? latest.branchId : undefined) ?? latest.messageId,
 			});
 			prunedVersions.set(result.pruned);
 			deleteOlderNote =
@@ -1191,12 +1357,25 @@
 	});
 
 	let fileDownloadUrl = $derived(
-		fileVersion && fileUrlFor
-			? fileUrlFor(fileVersion)
-			: fileVersion && conversationId
-				? `${base}/conversation/${conversationId}/code-execution/output/${fileVersion.sha256}`
+		shownFileVersion && fileUrlFor
+			? fileUrlFor(shownFileVersion)
+			: shownFileVersion && conversationId
+				? `${base}/conversation/${conversationId}/code-execution/output/${shownFileVersion.sha256}`
 				: undefined
 	);
+	// This tab's own copy of the file: what there is to download before (or without) the store.
+	const keptFileBytes = () =>
+		shownFileVersion ? cachedFileBytes(shownFileVersion.sha256) : undefined;
+	let fileDownloadable = $derived(
+		(fileDownloadUrl !== undefined && shownFileVersion?.uploaded !== false) ||
+			keptFileBytes() !== undefined
+	);
+	function downloadKeptFile(event: MouseEvent, name: string) {
+		const bytes = keptFileBytes();
+		if (!bytes) return; // the link itself downloads it from the store
+		event.preventDefault();
+		triggerBrowserDownload(fileBaseName(name), bytes as Uint8Array<ArrayBuffer>);
+	}
 
 	const tabBase =
 		"rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
@@ -1207,7 +1386,7 @@
 
 	let panelTitle = $derived(
 		version?.title ??
-			fileVersion?.name ??
+			shownFileVersion?.name ??
 			pendingDraft?.title ??
 			pendingDraft?.identifier ??
 			sidePane.identifier
@@ -1267,7 +1446,7 @@
 				</span>
 			{:else if fileVersion && fileLiveVersions > 1}
 				<span class="flex-none rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-faint">
-					{m["chat.panel.version"]({ number: fileDisplayVersionNumber })}
+					{m["chat.panel.version"]({ number: shownFileNumber })}
 				</span>
 			{:else if liveVersions > 1}
 				<span class="flex-none rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-faint">
@@ -1299,7 +1478,7 @@
 			{/if}
 		</div>
 
-		{#if !fileVersion && !nativeDoc}
+		{#if !shownFileVersion && !nativeDoc}
 			<div class="flex flex-none items-center rounded-lg bg-sunken p-0.5">
 				<button
 					type="button"
@@ -1323,7 +1502,7 @@
 			{#if isDesktop.current}
 				<div class="mr-1 flex items-center gap-1">{@render editButtons()}</div>
 			{/if}
-			{#if canEdit && !editing}
+			{#if (canEdit || canEditAgentDoc) && !editing}
 				<button
 					type="button"
 					class="btn gap-1 rounded-md p-1.5 text-xs hover:bg-hover hover:text-ink disabled:opacity-40"
@@ -1367,7 +1546,7 @@
 						{conversationId}
 						identifier={version.identifier}
 						version={displayVersionNumber}
-						messageId={version.messageId}
+						messageId={version.branchId ?? version.messageId}
 						{loading}
 					/>
 				{/if}
@@ -1381,18 +1560,18 @@
 						<LucideMaximize2 />
 					</button>
 				{/if}
-			{:else if fileVersion && fileDownloadUrl}
-				{@const ext = fileVersion.name.includes(".")
-					? (fileVersion.name.split(".").pop() ?? "").toUpperCase()
-					: ""}
+			{:else if shownFileVersion && fileDownloadable}
+				{@const name = shownFileVersion.name}
+				{@const ext = name.includes(".") ? (name.split(".").pop() ?? "").toUpperCase() : ""}
 				{@const label = ext
 					? ext === "PDF"
-						? m["chat.panel.download_named"]({ name: fileVersion.name })
+						? m["chat.panel.download_named"]({ name })
 						: m["chat.panel.download_original"]({ ext })
-					: m["chat.panel.download_named"]({ name: fileVersion.name })}
+					: m["chat.panel.download_named"]({ name })}
 				<a
-					href={fileDownloadUrl}
-					download={fileVersion.name}
+					href={fileDownloadUrl ?? "#"}
+					download={name}
+					onclick={(event) => downloadKeptFile(event, name)}
 					class="btn gap-1 rounded-md p-1.5 text-xs hover:bg-hover hover:text-ink"
 					title={label}
 					aria-label={label}
@@ -1435,9 +1614,52 @@
 		</div>
 	{/if}
 
+	<!-- A write to the computer that did not land: say why; after a conflict the way on is the current file -->
+	{#if agentEditFailure && agentEdit}
+		<div
+			class="flex flex-none items-center gap-2 border-b border-warn bg-warn-subtle px-3 py-1.5 text-xs text-warn"
+			role="alert"
+			data-testid="agent-edit-failed"
+			data-reason={agentEditFailure}
+		>
+			<span class="min-w-0 flex-1">{agentEditMessage(agentEditFailure)}</span>
+			{#if agentEditFailure === "conflict" || agentEditFailure === "not_recorded"}
+				<button
+					type="button"
+					class="flex-none font-medium underline"
+					data-testid="agent-edit-reload"
+					onclick={() => void showCurrentFile()}
+				>
+					{m["code.present.edit.reload"]()}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
+	<!-- A table the grid cannot write back unchanged is read-only here: say why Edit is missing -->
+	{#if agentEdit && version && !fileVersion && version.type === "table" && agentEdit.editNote(version.identifier, displayVersionNumber) === "csv"}
+		<p
+			class="flex-none border-b border-line px-3 py-1.5 text-xs text-ink-muted"
+			data-testid="agent-edit-note"
+		>
+			{m["code.present.edit.csv_note"]()}
+		</p>
+	{/if}
+
 	<!-- body -->
 	<div class="relative min-h-0 flex-1 bg-surface">
 		<!-- A file the coding agent showed (/code): what the preview can't tell by itself -->
+		<!-- In place of a preview of nothing; never over an edit under way. -->
+		{#if presentedUnread}
+			<p
+				class="absolute inset-0 z-10 bg-surface p-4 text-sm text-ink-muted"
+				data-testid="presented-unreadable"
+			>
+				{version?.presented?.state === "offline"
+					? m["code.present.offline"]()
+					: m["code.present.unreadable"]()}
+			</p>
+		{/if}
 		{#if version?.presented && effectiveTab === "preview" && (version.presented.state === "changed" || version.presented.notKept || version.presented.notLoaded?.length)}
 			<div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 p-2">
 				{#if version.presented.state === "changed"}
@@ -1472,13 +1694,24 @@
 			</div>
 		{/if}
 		{#snippet previewBody()}
-			{#if previewedKind === "markdown" && previewedContent !== undefined && editing && version && conversationId}
+			{#if previewedKind === "markdown" && previewedContent !== undefined && editing && version && agentSession?.kind === "markdown"}
+				{#key editorSession}
+					<ArtifactEditor
+						bind:this={editorRef}
+						identifier={version.identifier}
+						content={version.content}
+						onclose={() => (editing = false)}
+						agentSave={(markdown, session) => saveToComputer(markdown, session)}
+					/>
+				{/key}
+			{:else if previewedKind === "markdown" && previewedContent !== undefined && editing && version && conversationId}
 				{#key editorSession}
 					<ArtifactEditor
 						bind:this={editorRef}
 						{conversationId}
 						identifier={version.identifier}
 						messageId={version.messageId}
+						{leafId}
 						baseVersion={totalVersions}
 						content={version.content}
 						{loading}
@@ -1511,14 +1744,18 @@
 				/>
 			{:else if previewedKind === "table" && previewedContent !== undefined}
 				<div bind:this={previewScrollEl} class="h-full overflow-hidden">
-					<TableGrid
-						content={previewedContent}
-						title={version?.title ?? ""}
-						editDisabled={loading}
-						onsave={canEditTable ? saveTable : undefined}
-						locked={tableLink?.locked ?? false}
-						onediting={tableEditing}
-					/>
+					{#key agentReloads}
+						<TableGrid
+							bind:this={gridRef}
+							content={previewedContent}
+							title={version?.title ?? ""}
+							editDisabled={loading}
+							onsave={canEditTable ? saveTable : agentTableOn ? saveToComputer : undefined}
+							locked={tableLink?.locked ?? false}
+							onediting={agentTableOn ? agentGridEditing : tableEditing}
+							saveOnLeave={!agentTableOn}
+						/>
+					{/key}
 				</div>
 			{:else if srcdoc}
 				<!-- Backing matches the panel theme so opening the preview doesn't flash
@@ -1560,13 +1797,14 @@
 					></div>
 				</div>
 			</div>
-		{:else if fileVersion}
+		{:else if shownFileVersion}
 			<FileArtifactView
-				version={fileVersion}
+				version={shownFileVersion}
+				newer={newerFile}
 				{conversationId}
 				editable={canPersistFiles && fileIsLatest}
 				ownFile={canPersistFiles}
-				fileUrl={fileUrlFor?.(fileVersion)}
+				fileUrl={fileUrlFor?.(shownFileVersion)}
 			/>
 		{:else if !version}
 			<div class="flex h-full items-center justify-center text-sm text-ink-faint">
@@ -1599,7 +1837,11 @@
 							></pre>
 					</div>
 					<!-- Floating so toggling them on/off never reflows the header tab switcher -->
-					<div class="absolute top-2 right-3 z-10 flex items-center gap-1">
+					<div
+						class="absolute top-2 right-3 z-10 flex items-center gap-1 {presentedUnread
+							? 'invisible'
+							: ''}"
+					>
 						{#if pythonCell && (page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false}
 							<ExecutionFiles />
 							<button
@@ -1660,6 +1902,21 @@
 		{/if}
 	</div>
 
+	<!-- A type whose short label is its word ("PDF", "HTML") is named once, by the label. -->
+	{#snippet footerType(
+		icon: ReturnType<typeof artifactIcon>,
+		tag: string | undefined,
+		word: string
+	)}
+		{#if tag && tag.toLowerCase() === word.toLowerCase()}
+			<TypeTile {icon} size="sm" />
+			<span>{tag}</span>
+		{:else}
+			<TypeTile {icon} {tag} size="sm" />
+			<span class="capitalize">{word}</span>
+		{/if}
+	{/snippet}
+
 	<!-- footer -->
 	<footer
 		class="@container flex h-10 flex-none items-center justify-between gap-2 border-t border-line px-3 text-xs text-ink-faint"
@@ -1693,43 +1950,41 @@
 				<button
 					type="button"
 					class="btn rounded-sm p-1 hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
-					disabled={stepVersion(fileArtifact.versions, fileDisplayVersionNumber, -1) ===
-						fileDisplayVersionNumber}
+					disabled={stepVersion(fileArtifact.versions, shownFileNumber, -1) === shownFileNumber}
 					title={m["chat.panel.previous_version"]()}
-					onclick={() =>
-						gotoFileVersion(stepVersion(fileArtifact.versions, fileDisplayVersionNumber, -1))}
+					onclick={() => gotoFileVersion(stepVersion(fileArtifact.versions, shownFileNumber, -1))}
 				>
 					<LucideChevronLeft />
 				</button>
 				<span class="whitespace-nowrap tabular-nums">
 					{m["chat.panel.version_of"]({
-						number: fileDisplayVersionNumber,
+						number: shownFileNumber,
 						total: fileTotalVersions,
 					})}
 				</span>
 				<button
 					type="button"
 					class="btn rounded-sm p-1 hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
-					disabled={stepVersion(fileArtifact.versions, fileDisplayVersionNumber, 1) ===
-						fileDisplayVersionNumber}
+					disabled={stepVersion(fileArtifact.versions, shownFileNumber, 1) === shownFileNumber}
 					title={m["chat.panel.next_version"]()}
-					onclick={() =>
-						gotoFileVersion(stepVersion(fileArtifact.versions, fileDisplayVersionNumber, 1))}
+					onclick={() => gotoFileVersion(stepVersion(fileArtifact.versions, shownFileNumber, 1))}
 				>
 					<LucideChevronRight />
 				</button>
 			{:else if version}
-				<TypeTile icon={artifactIcon(version.type)} tag={artifactTag(version.type)} size="sm" />
-				<span class="capitalize">
-					{version.type === "code"
+				{@render footerType(
+					artifactIcon(version.type),
+					artifactTag(version.type),
+					version.type === "code"
 						? (version.language ?? m["chat.panel.type.code"]())
-						: TYPE_LABELS[version.type]()}
-				</span>
-			{:else if fileVersion}
-				<TypeTile icon={fileIcon(fileVersion.name)} tag={fileTag(fileVersion.name)} size="sm" />
-				<span class="capitalize">
-					{fileKindLabel(fileVersion.name)}
-				</span>
+						: TYPE_LABELS[version.type]()
+				)}
+			{:else if shownFileVersion}
+				{@render footerType(
+					fileIcon(shownFileVersion.name),
+					fileTag(shownFileVersion.name),
+					fileKindLabel(shownFileVersion.name)
+				)}
 			{/if}
 			{#if canDeleteOlder}
 				<button
@@ -1752,7 +2007,11 @@
 				>
 			{:else if isStreamingVersion}
 				<span class="router-shimmer whitespace-nowrap">
-					{version?.op === "update" ? m["chat.panel.applying"]() : m["chat.panel.generating"]()}
+					{version?.presented
+						? m["code.present.reading"]()
+						: version?.op === "update"
+							? m["chat.panel.applying"]()
+							: m["chat.panel.generating"]()}
 				</span>
 			{:else if errors.length > 0 && onsend}
 				<button
@@ -1804,7 +2063,7 @@
 
 <!-- A tool-mode draft of a new artifact has no registry entry until its call
      runs; it still mounts the pane, so the preview streams in while it is written. -->
-{#if sidePane.open && sidePane.view === "artifact" && (artifact || fileArtifact || pendingDraft || writingDraft)}
+{#if sidePane.open && sidePane.view === "artifact" && (artifact || fileArtifact || heldFile || pendingDraft || writingDraft)}
 	<SidePane
 		label={m["chat.panel.label"]()}
 		mobileTitle={panelTitle ?? undefined}
@@ -1851,18 +2110,22 @@
 					title: version.title,
 					type: version.type,
 					version: version.version,
+					// A hand edit can count only from further down than the answer it is stored on.
+					messageId: version.branchId ?? version.messageId,
+					latestMessageId:
+						artifact?.versions.at(-1)?.branchId ?? artifact?.versions.at(-1)?.messageId,
 					latestVersion: agentRef?.latest ?? totalVersions,
 					content: version.content,
 				}
-			: fileVersion
+			: shownFileVersion
 				? {
 						kind: "file",
-						name: fileVersion.name,
-						sha256: fileVersion.sha256,
-						mime: fileVersion.name.includes(".")
-							? (fileVersion.name.split(".").pop() ?? "").toUpperCase()
+						name: shownFileVersion.name,
+						sha256: shownFileVersion.sha256,
+						mime: shownFileVersion.name.includes(".")
+							? (shownFileVersion.name.split(".").pop() ?? "").toUpperCase()
 							: "file",
-						size: fileVersion.size,
+						size: shownFileVersion.size,
 					}
 				: { kind: "file", name: "", sha256: "", mime: "", size: 0 }}
 		onclose={() => (shareOpen = false)}

@@ -67,23 +67,24 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 		logf("%s", w)
 	}
 	cfg := backendacp.Config{
-		Command:        cmd,
-		StartupTimeout: 90 * time.Second,
-		Tools:          pol.AgentToolsAllowed(),
-		Protect:        protect,
-		SessionMeta:    m.Flags.SessionMeta,
-		Usage:          m.Flags.Usage,
-		CompactCommand: m.Flags.CompactCommand,
-		Efforts:        m.Flags.Efforts,
-		EffortDefault:  m.Flags.EffortDefault,
-		MCPHTTP:        m.Flags.MCPHTTP,
-		Rewind:         m.Flags.Rewind,
-		Fork:           m.Flags.Fork,
-		Subagents:      m.Flags.Subagents,
-		HiddenCommands: m.Flags.HiddenCommands,
-		HiddenModes:    m.Modes.Hidden,
-		ForceMode:      m.Modes.Safe,
-		Logf:           func(format string, args ...any) { logf(format, args...) },
+		Command:         cmd,
+		StartupTimeout:  90 * time.Second,
+		Tools:           pol.AgentToolsAllowed(),
+		Protect:         protect,
+		SessionMeta:     m.Flags.SessionMeta,
+		Usage:           m.Flags.Usage,
+		CompactCommand:  m.Flags.CompactCommand,
+		Efforts:         m.Flags.Efforts,
+		EffortDefault:   m.Flags.EffortDefault,
+		MCPHTTP:         m.Flags.MCPHTTP,
+		Rewind:          m.Flags.Rewind,
+		Fork:            m.Flags.Fork,
+		DeleteExtension: m.Flags.DeleteExtension,
+		Subagents:       m.Flags.Subagents,
+		HiddenCommands:  m.Flags.HiddenCommands,
+		HiddenModes:     m.Modes.Hidden,
+		ForceMode:       m.Modes.Safe,
+		Logf:            func(format string, args ...any) { logf(format, args...) },
 	}
 	switch m.Wiring.Type {
 	case wiringConfigFile:
@@ -92,6 +93,7 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 			return nil, fmt.Errorf("galopin's %s config is missing under %s: re-run 'galopin enroll --engine %s'", m.DisplayName, home, m.ID)
 		}
 		cfg.Env = m.environ(home, os.Environ())
+		cfg.PlanPath = filepath.Join(home, planSessionsFile)
 		if err := m.prepare(&cfg, home, pol, protect, logf); err != nil {
 			return nil, err
 		}
@@ -103,6 +105,8 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 		if cfg.Env, err = m.wiringEnv(os.Environ(), creds); err != nil {
 			return nil, err
 		}
+		// No home of its own here: kept in galopin's state directory, one file per engine.
+		cfg.PlanPath = filepath.Join(filepath.Dir(credsPath), m.ID+"-"+planSessionsFile)
 	}
 	acpBackend := backendacp.New(cfg)
 	if err := acpBackend.Start(ctx); err != nil {
@@ -120,13 +124,24 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		// file's base URL is galopin's proxy) is a gateway model; one of any other
 		// provider is local, and the free-model gate refuses it.
 		cfg.ModelProvider = gooseModelProvider(home)
+		cfg.Models = func() []backend.Model { return gooseConfiguredModels(home) }
 	case "vibe-config-toml":
 		// Only a model whose config.toml entry names galopin's proxy as its provider is
 		// a gateway model (engine list and session-reported models alike).
 		cfg.ModelProvider = vibeModelProvider(home)
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
-		if pol.AllowEngineProviders {
+		// a skipped or failed model refresh leaves an older config.toml
+		if err := pinVibeShellTools(home); err != nil {
+			return fmt.Errorf("turning Vibe's managed shell tools off: %w", err)
+		}
+		if !pol.VibeSearchAllowed() {
+			if err := disableVibeSearch(home); err != nil {
+				return fmt.Errorf("turning Vibe's web search off: %w", err)
+			}
+		}
+		if pol.OwnProviders() {
 			cfg.ErrorHint = vibeErrorHint
+			cfg.ModelErrorHint = vibeModelErrorHint(home)
 		}
 	}
 	for _, e := range m.Extensions {
@@ -139,14 +154,21 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 			if err := linkGooseSessions(home); err != nil {
 				return err
 			}
+			// Only a guard against a rare hang: goose runs without it.
+			if err := blockGooseModelCatalog(home); err != nil {
+				logf("warning: goose may update its model catalogue at start: %v", err)
+			}
 		case "vibe-trust":
 			// Whatever else happened to the trust list, no folder is trusted for this run.
 			if err := resetVibeTrust(home); err != nil {
 				return err
 			}
+			// A sign-in choice Vibe guessed itself is guessed again, from the keyring.
+			removeInferredVibeAuth(home, logf)
 		case "vibe-efforts":
 			efforts := readVibeEfforts(home)
 			cfg.ModelEfforts = func() map[string][]string { return efforts }
+			cfg.EffortsPath = filepath.Join(home, vibeSessionEffortsFile)
 		case "vibe-instructions":
 			removeVibeInstructions(home, logf)
 			cfg.BeforeSession = vibeBeforeSession(home, pol.ProjectConfigAllowed(), protect, logf)

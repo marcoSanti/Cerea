@@ -20,7 +20,12 @@
 	import ScopesField from "#lib/components/mcp/ScopesField.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { onMount } from "svelte";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import { getMcpServerFaviconUrl, hostOf } from "#lib/utils/favicon.ts";
 	import { base } from "#lib/utils/base.ts";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
+	import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import LucideTrash2 from "~icons/lucide/trash-2";
@@ -145,8 +150,10 @@
 		target: { kind: "base"; name: string } | { kind: "connector"; id: string },
 		change: { mode?: ConnectorMode; alwaysLoaded?: boolean; appsAllowed?: boolean }
 	) {
-		const beforeEnv = envList;
-		const beforeShared = connectors;
+		const beforeEnv = envList.find((row) => target.kind === "base" && row.name === target.name);
+		const beforeShared = connectors.find(
+			(row) => target.kind === "connector" && row.id === target.id
+		);
 		const apply = <
 			T extends { mode?: ConnectorMode; alwaysLoaded?: boolean; appsAllowed?: boolean },
 		>(
@@ -163,6 +170,7 @@
 			connectors = connectors.map((row) => (row.id === target.id ? apply(row) : row));
 		}
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/admin/connector-modes`, {
 				method: "PUT",
@@ -170,10 +178,12 @@
 				body: JSON.stringify({ ...target, ...change }),
 			});
 			if (!response.ok) throw new Error(m["admin.connectors.mode.save_failed"]());
+			saveNote.show();
 		} catch (err) {
-			envList = beforeEnv;
-			connectors = beforeShared;
-			failure = err instanceof Error ? err.message : m["admin.connectors.mode.save_failed"]();
+			// This row alone: another one may have been changed, and kept, meanwhile.
+			envList = envList.map((row) => (row.name === beforeEnv?.name ? beforeEnv : row));
+			connectors = connectors.map((row) => (row.id === beforeShared?.id ? beforeShared : row));
+			failure = thrownSentence(err, m["admin.connectors.mode.save_failed"]());
 		}
 	}
 
@@ -212,7 +222,7 @@
 			connectors = listed.data;
 			if (env.ok) envList = (await env.json()) as MCPServer[];
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.load_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.load_failed"]());
 		} finally {
 			loading = false;
 		}
@@ -222,6 +232,8 @@
 	const APPS_OPTIONS = ["off", "deployment", "all"] as const;
 	type AppsMode = (typeof APPS_OPTIONS)[number];
 	let appsMode = $state<AppsMode>("all");
+	/** What the server has, to put the choice back to. */
+	let keptAppsMode: AppsMode = "all";
 	let appsConfigurable = $state(true);
 	const appsLabel = (mode: AppsMode) =>
 		mode === "off"
@@ -235,7 +247,7 @@
 			const response = await fetch(`${base}/api/v2/admin/mcp-apps`);
 			if (!response.ok) return;
 			const data = (await response.json()) as { mode: AppsMode; configurable: boolean };
-			appsMode = data.mode;
+			appsMode = keptAppsMode = data.mode;
 			appsConfigurable = data.configurable;
 		} catch {
 			// The setting stays at its default on screen; the next load tries again.
@@ -243,9 +255,9 @@
 	}
 
 	async function saveAppsMode(next: AppsMode) {
-		const before = appsMode;
 		appsMode = next;
 		failure = null;
+		saveNote.clear();
 		try {
 			const response = await fetch(`${base}/api/v2/admin/mcp-apps`, {
 				method: "PATCH",
@@ -256,11 +268,68 @@
 				const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
 				throw new Error(parsed?.message ?? m["admin.connectors.mode.save_failed"]());
 			}
+			keptAppsMode = next;
+			saveNote.show();
 		} catch (err) {
-			appsMode = before;
-			failure = err instanceof Error ? err.message : m["admin.connectors.mode.save_failed"]();
+			appsMode = keptAppsMode;
+			failure = thrownSentence(err, m["admin.connectors.mode.save_failed"]());
 		}
 	}
+
+	/** The connector whose own screen is open. One removed meanwhile is closed. */
+	let openId = $state<string | null>(null);
+	const opened = $derived.by(() => {
+		const own = shared.find((entry) => entry.id === openId);
+		if (own) return { kind: "shared", name: own.name };
+		const env = envServers.find((entry) => entry.id === openId);
+		return env ? { kind: "env", name: env.name } : null;
+	});
+	function closeItem() {
+		openId = null;
+		cancelEdit();
+		detailsFor = null;
+		rowClientId = "";
+		rowClientSecret = "";
+		rowScopes = "";
+		testKeys = {};
+		failure = null;
+	}
+	function openItem(id: string) {
+		failure = null;
+		openId = id;
+	}
+	/** Everything the edit form holds, to tell whether something was typed. */
+	const editText = () =>
+		JSON.stringify([
+			editName,
+			editUrl,
+			editDescription,
+			editToken,
+			editTokenHeader,
+			editKeyHelpText,
+			editKeyHelpUrl,
+			editScopes,
+			clearEditToken,
+		]);
+	let editStart = "";
+	offerItem(() =>
+		opened
+			? {
+					title: opened.name,
+					close: closeItem,
+					dirty:
+						(editing !== null && editText() !== editStart) ||
+						(detailsFor !== null && `${rowClientId}${rowClientSecret}${rowScopes}` !== ""),
+				}
+			: null
+	);
+	/** How it is offered, for its row: said only when it is not simply on. */
+	const offered = (mode: string | undefined) =>
+		mode === "off"
+			? { label: m["admin.connectors.mode.off"]() }
+			: mode === "locked"
+				? { label: m["mcp.card.locked"]() }
+				: null;
 
 	onMount(() => {
 		void loadAppsMode();
@@ -316,7 +385,7 @@
 			if (err instanceof ConnectorNameTakenError) {
 				nameError = m["mcp.connectors.error.name_taken"]({ name: name.trim() });
 			} else {
-				failure = err instanceof Error ? err.message : m["admin.connectors.add_failed"]();
+				failure = thrownSentence(err, m["admin.connectors.add_failed"]());
 			}
 		} finally {
 			busy = false;
@@ -338,6 +407,7 @@
 		editKeyHelpUrl = connector.keyHelpUrl ?? "";
 		editScopes = (connector.scopes ?? []).join("\n");
 		clearEditToken = false;
+		editStart = editText();
 		failure = null;
 		nameError = null;
 	}
@@ -400,7 +470,7 @@
 			if (err instanceof ConnectorNameTakenError) {
 				nameError = m["mcp.connectors.error.name_taken"]({ name: editName.trim() });
 			} else {
-				failure = err instanceof Error ? err.message : m["admin.connectors.edit_failed"]();
+				failure = thrownSentence(err, m["admin.connectors.edit_failed"]());
 			}
 		} finally {
 			busy = false;
@@ -430,14 +500,15 @@
 			detailsFor = null;
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.edit_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.edit_failed"]());
 		} finally {
 			busy = false;
 		}
 	}
 
 	/**
-	 * Check one connector. A shared-key or open one lists its tools again with its own key;
+	 * Check one connector. A shared-key one lists its tools again with its own key; an open one is
+	 * also asked whether it wants a sign-in now;
 	 * an OAuth one is asked again how it signs people in (`reprobe`), which is what repairs a
 	 * connector whose address changed or whose provider moved.
 	 */
@@ -458,7 +529,7 @@
 			testKeys[connector.id] = "";
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.check_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.check_failed"]());
 		} finally {
 			checking = null;
 		}
@@ -476,7 +547,7 @@
 			await api(`/connectors/${connector.id}?scope=deployment`, { method: "DELETE" });
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["admin.connectors.remove_failed"]();
+			failure = thrownSentence(err, m["admin.connectors.remove_failed"]());
 		} finally {
 			busy = false;
 		}
@@ -579,53 +650,52 @@
 	</div>
 {/snippet}
 
-<section class="flex flex-col gap-5 rounded-lg border border-line p-5">
-	<div class="flex items-start justify-between gap-3">
-		<div class="flex flex-col gap-1">
-			<h2 class="font-medium">{m["admin.connectors.title"]()}</h2>
-			<p class="text-xs text-ink-faint">
-				{m["admin.connectors.description"]()}
-			</p>
+<section class="flex max-w-3xl flex-col gap-5">
+	{#if !opened}
+		<div class="flex items-start justify-between gap-3 max-sm:flex-col">
+			<p class="text-sm text-ink-muted">{m["admin.connectors.description"]()}</p>
+			<button
+				type="button"
+				onclick={() => (adding = !adding)}
+				class="btn flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-solid py-1.5 pr-3 pl-2 text-sm font-medium text-white hover:bg-accent-solid-hover"
+			>
+				<LucidePlus class="size-4" />
+				{m["admin.connectors.add"]()}
+			</button>
 		</div>
-		<button
-			type="button"
-			onclick={() => (adding = !adding)}
-			class="btn flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-solid py-1.5 pr-3 pl-2 text-sm font-medium text-white hover:bg-accent-solid-hover"
-		>
-			<LucidePlus class="size-4" />
-			{m["admin.connectors.add"]()}
-		</button>
-	</div>
+	{/if}
 
 	{#if failure}
-		<p class="rounded-lg border border-danger/25 bg-danger-subtle p-3 text-sm text-danger">
+		<p class={s.ERROR}>
 			{failure}
 		</p>
 	{/if}
 
-	<div class="flex flex-col gap-1">
-		<label class="flex flex-wrap items-center gap-2 text-xs font-medium">
-			{m["admin.connectors.apps.label"]()}
-			<select
-				name="apps-mode"
-				aria-describedby="apps-mode-hint"
-				class={s.SELECT_NATIVE}
-				value={appsMode}
-				disabled={!appsConfigurable}
-				onchange={(event) => saveAppsMode(event.currentTarget.value as AppsMode)}
-			>
-				{#each APPS_OPTIONS as option (option)}
-					<option value={option}>{appsLabel(option)}</option>
-				{/each}
-			</select>
-		</label>
-		<p id="apps-mode-hint" class="text-xs text-ink-faint">
-			{m["admin.connectors.apps.hint"]()}
-			{#if !appsConfigurable}{m["admin.connectors.apps.env_only"]()}{/if}
-		</p>
-	</div>
+	{#if !opened}
+		<div class="flex flex-col gap-1">
+			<label class="flex flex-wrap items-center gap-2 text-xs font-medium">
+				{m["admin.connectors.apps.label"]()}
+				<select
+					name="apps-mode"
+					aria-describedby="apps-mode-hint"
+					class={s.SELECT_NATIVE}
+					value={appsMode}
+					disabled={!appsConfigurable}
+					onchange={(event) => saveAppsMode(event.currentTarget.value as AppsMode)}
+				>
+					{#each APPS_OPTIONS as option (option)}
+						<option value={option}>{appsLabel(option)}</option>
+					{/each}
+				</select>
+			</label>
+			<p id="apps-mode-hint" class="text-xs text-ink-faint">
+				{m["admin.connectors.apps.hint"]()}
+				{#if !appsConfigurable}{m["admin.connectors.apps.env_only"]()}{/if}
+			</p>
+		</div>
+	{/if}
 
-	{#if adding}
+	{#if adding && !opened}
 		<form class="space-y-2 rounded-lg border border-line p-3" onsubmit={add}>
 			<div class="flex flex-wrap gap-2">
 				<label class="flex flex-1 flex-col gap-1">
@@ -798,7 +868,7 @@
 		</form>
 	{/if}
 
-	{#if envServers.length > 0}
+	{#if envServers.length > 0 && (!opened || opened.kind === "env")}
 		<div class="flex flex-col gap-2" data-testid="env-servers">
 			<p class="text-xs text-ink-faint">
 				<Rich
@@ -809,14 +879,34 @@
 					tags={{ code }}
 				/>
 			</p>
+			{#if !opened}
+				<ul class={ROWS}>
+					{#each envServers as server (server.id)}
+						<ItemRow
+							title={server.name}
+							detail={hostOf(server.url)}
+							facts={[
+								!!server.tools?.length && m["mcp.card.tools_count"]({ count: server.tools.length }),
+								m["admin.connectors.env.badge"](),
+							]}
+							problem={server.errorMessage || server.status === "error"
+								? { label: m["admin.connectors.env.status.unreachable"](), tone: "bad" }
+								: null}
+							state={offered(server.mode)}
+							logoUrl={getMcpServerFaviconUrl(server.url)}
+							testid="env-row"
+							onclick={() => openItem(server.id)}
+						/>
+					{/each}
+				</ul>
+			{/if}
 			<ul class="flex flex-col gap-2">
-				{#each envServers as server (server.id)}
+				{#each envServers.filter((entry) => entry.id === openId) as server (server.id)}
 					<li data-testid="env-server" class="rounded-lg border border-line p-3">
 						<div
 							class="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch"
 						>
 							<div class="min-w-0">
-								<p class="truncate text-sm font-medium">{server.name}</p>
 								<p class="truncate text-xs text-ink-faint" title={server.url}>
 									{server.url}
 								</p>
@@ -878,12 +968,44 @@
 			{m["admin.connectors.none"]()}
 		</p>
 	{:else if shared.length > 0}
+		{#if !opened}
+			<ul class={ROWS}>
+				{#each shared as connector (connector.id)}
+					<ItemRow
+						title={connector.name}
+						detail={connector.description || hostOf(connector.url)}
+						facts={[
+							connector.auth === "oauth"
+								? m["admin.connectors.auth.oauth"]()
+								: connector.auth === "token"
+									? m["admin.connectors.auth.token"]()
+									: connector.auth === "user-key"
+										? m["admin.connectors.auth.user_key"]()
+										: null,
+							!!connector.tools?.length &&
+								m["mcp.card.tools_count"]({ count: connector.tools.length }),
+						]}
+						problem={connector.lastError
+							? {
+									label: connector.tools?.length
+										? m["mcp.card.status.problem"]()
+										: m["mcp.card.tools_failed"](),
+									tone: "bad",
+								}
+							: null}
+						state={offered(connector.mode)}
+						logoUrl={getMcpServerFaviconUrl(connector.url)}
+						testid="shared-row"
+						onclick={() => openItem(connector.id)}
+					/>
+				{/each}
+			</ul>
+		{/if}
 		<ul class="flex flex-col gap-2">
-			{#each shared as connector (connector.id)}
+			{#each shared.filter((entry) => entry.id === openId) as connector (connector.id)}
 				<li data-testid="shared-connector" class="rounded-lg border border-line p-3">
 					<div class="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
 						<div class="min-w-0">
-							<p class="truncate text-sm font-medium">{connector.name}</p>
 							<p class="truncate text-xs text-ink-faint" title={connector.url}>
 								{connector.url}
 							</p>

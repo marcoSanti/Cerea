@@ -42,7 +42,7 @@ export const OVERLAY_NARROW = "w-[600px]";
  */
 export const OVERLAY_PICKER = "w-[420px]";
 
-export const PANEL = "py-4 sm:p-6";
+export const PANEL = "pb-4 sm:p-6";
 
 /**
  * The manager as a workspace tab. Models, MCP servers and knowledge moved from
@@ -112,7 +112,6 @@ export const CARD_ACTION_DANGER =
 
 /** A section of cards, with its count in the heading. */
 export const SECTION_TITLE = "mb-3 text-sm font-medium text-ink";
-export const GRID = "grid grid-cols-1 gap-3 md:grid-cols-2";
 export const STACK = "space-y-5";
 
 /**
@@ -159,13 +158,17 @@ export const TIPS = "rounded-lg bg-sunken p-4";
 export const TIPS_TITLE = "mb-2 text-sm font-medium text-ink";
 export const TIPS_LIST = "space-y-1 text-xs text-ink-muted";
 
-/** Form controls, in the same idiom as the add-server form. */
+/**
+ * Form controls, in the same idiom as the add-server form. Focus is the field's own border in the
+ * accent colour, never a ring around it: a field as wide as its scrolling column gets the ring cut
+ * off at both sides.
+ */
 export const LABEL = "mb-1.5 block text-sm font-medium text-ink";
 export const INPUT =
-	"min-h-9 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong focus-visible:shadow-focus focus:outline-hidden disabled:opacity-60 max-sm:min-h-11";
+	"min-h-9 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-hidden disabled:opacity-60 max-sm:min-h-11";
 export const HINT = "mt-1 text-xs text-ink-faint";
 export const SEARCH =
-	"min-h-9 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-ink-faint focus:border-line-strong focus-visible:shadow-focus focus:outline-hidden max-sm:min-h-11";
+	"min-h-9 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-ink-faint focus:border-accent focus:outline-hidden max-sm:min-h-11";
 export const ERROR =
 	"rounded-lg border border-danger/25 bg-danger-subtle px-3 py-2 text-sm text-danger";
 export const NOTICE = "rounded-lg bg-hover px-3 py-2 text-xs text-ink-muted";
@@ -178,9 +181,11 @@ export const NOTICE_WARN =
  * elevation, a hairline border, items that highlight with the neutral hover fill. The same
  * classes shadcn-svelte ships for its dropdown, expressed through the tokens, so a menu looks
  * the same wherever it opens. Bits UI supplies the behaviour (focus, typeahead, keyboard,
- * dismissal); these only dress it.
+ * dismissal); these only dress it. `app-menu` marks a menu for the desktop's smaller text
+ * (`main.css`).
  */
-export const MENU_CONTENT = "z-50 rounded-lg border border-line bg-raised p-1 text-ink shadow-md";
+export const MENU_CONTENT =
+	"app-menu z-50 rounded-lg border border-line bg-raised p-1 text-ink shadow-md";
 export const MENU_ITEM =
 	"flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-ink select-none focus-visible:outline-hidden data-highlighted:bg-hover data-disabled:cursor-default data-disabled:text-ink-faint sm:min-h-8";
 export const MENU_SUBTRIGGER = `${MENU_ITEM} data-[state=open]:bg-hover`;
@@ -194,16 +199,14 @@ export const SEGMENT =
 export const SEGMENT_ON = "bg-surface text-ink shadow-sm dark:bg-raised";
 
 /**
- * Page chrome for Settings, Resources, Tools and Admin: one header, one tab strip, one section
- * rhythm, so the four read as the same product. The page title is `text-lg` semibold (never the
- * old 29px `text-xl`); the tabs are an underline strip on desktop (the section switcher takes over
- * on a phone); a section is a calm card with a sentence-case title and one muted line.
+ * Page chrome: one header and one section rhythm. Settings, Resources, Administration and Tools
+ * draw theirs in `SettingsFrame`. The page title is `text-lg` semibold (never the old 29px
+ * `text-xl`); a section is a calm card with a sentence-case title and one muted line.
  */
 export const PAGE_FRAME =
 	"mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-5 px-4 py-5 sm:px-6";
 export const PAGE_TITLE = "text-lg font-semibold text-ink";
 export const PAGE_SUBTITLE = "text-sm text-ink-muted";
-export const PAGE_BODY = "scrollbar-custom min-h-0 flex-1 overflow-y-auto";
 /** Section card: 16px padding, 12px between its rows. */
 export const SECTION_CARD = "rounded-lg border border-line bg-surface p-4";
 export const SECTION_HEADING = "text-sm font-medium text-ink";
@@ -224,7 +227,7 @@ export const TAB_OFF = "border-transparent text-ink-muted hover:text-ink";
 
 /** A select (Bits UI `Select`): the trigger reads as an input, the popup is a menu. */
 export const SELECT_TRIGGER =
-	"flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-left text-sm text-ink focus-visible:shadow-focus focus-visible:outline-hidden disabled:opacity-60 data-placeholder:text-ink-faint max-sm:min-h-11";
+	"flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-left text-sm text-ink focus-visible:border-accent focus-visible:outline-hidden disabled:opacity-60 data-placeholder:text-ink-faint max-sm:min-h-11";
 export const SELECT_CONTENT = `${MENU_CONTENT} max-h-72 min-w-(--bits-select-anchor-width) overflow-y-auto`;
 export const SELECT_ITEM = `${MENU_ITEM} justify-between data-selected:font-medium`;
 
@@ -234,7 +237,7 @@ export const SELECT_ITEM = `${MENU_ITEM} justify-between data-selected:font-medi
  * Bits UI `Select` recipe above is for a popup that needs content a native one cannot hold.
  */
 export const SELECT_NATIVE =
-	"min-h-9 max-w-full appearance-none rounded-lg border border-line bg-surface bg-[url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2716%27%20height=%2716%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27%23808080%27%20stroke-width=%271.75%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27m6%209%206%206%206-6%27/%3E%3C/svg%3E)] bg-position-[right_0.75rem_center] bg-no-repeat py-1.5 pr-9 pl-3 text-sm text-ink focus-visible:shadow-focus focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 max-sm:min-h-11 max-sm:w-full";
+	"min-h-9 max-w-full appearance-none rounded-lg border border-line bg-surface bg-[url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2716%27%20height=%2716%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27%23808080%27%20stroke-width=%271.75%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27m6%209%206%206%206-6%27/%3E%3C/svg%3E)] bg-position-[right_0.75rem_center] bg-no-repeat py-1.5 pr-9 pl-3 text-sm text-ink focus-visible:border-accent focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 max-sm:min-h-11 max-sm:w-full";
 
 /** A switch (Bits UI `Switch`): 36x20 track, neutral off, accent on, white thumb. */
 export const SWITCH_ROOT =

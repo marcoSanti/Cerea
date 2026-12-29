@@ -3,12 +3,13 @@
  * plus the typed request/response layer (`MachineLink`) and the event
  * fan-out the SSE bridge subscribes to.
  *
- * Nothing here is a capability at rest — the registry is a plain in-memory
- * `Map`, lost on restart, and the only thing a Mongo dump of `codeDevices`
- * yields is names and ids (review C4). A `MachineLink` for an offline
- * machine still constructs and still answers every call: instantly, with an
- * `unavailable` rejection, never a hang (R1) — the registry is checked
- * first, and nothing here ever attempts a connection outward.
+ * The registry is a plain in-memory `Map`, lost on restart: nothing in a Mongo
+ * dump of `codeDevices` can reach a machine (review C4). The row's sealed
+ * `signIn` is kept only to end a removed computer's sign-in (`endSignIn.ts`).
+ * A `MachineLink` for an offline machine still constructs and still answers
+ * every call: instantly, with an `unavailable` rejection, never a hang (R1) —
+ * the registry is checked first, and nothing here ever attempts a connection
+ * outward.
  */
 
 import { revokeDeviceTickets } from "#lib/server/transfer/tickets.ts";
@@ -17,7 +18,18 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
+import {
+	browserServerList,
+	closeBrowserChannel,
+	handleBrowserFrame,
+	openBrowserChannel,
+	sendBrowserMessage,
+	stopBrowserProcess,
+} from "#lib/server/browser/extensionHost.ts";
+import { PLAYWRIGHT_BROWSER_SERVER } from "#lib/server/browser/contract.ts";
+import { browserEnabled } from "#lib/server/browser/settings.ts";
 import { consumeAppPairing } from "#lib/server/code/appPairing.ts";
+import { retrySignInEnds, sealedSignIn, storeSignIn } from "#lib/server/code/endSignIn.ts";
 import { logger } from "#lib/server/logger.ts";
 import { ownerKeysForUserId, windowWriteKeyForUserId } from "#lib/server/identity/personKey.ts";
 import {
@@ -36,6 +48,7 @@ import {
 	encodeBinaryFrame,
 	machineMode,
 	mcpOpenResultSchema,
+	BROWSER_PIPE_VERSION,
 	mcpLoginResultSchema,
 	parseMcpList,
 	type McpClosedReason,
@@ -77,8 +90,23 @@ import {
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import { resolveUpgradeOnHello } from "#lib/galopinUpgrade.ts";
 import { observeMachineEvent, safely } from "#lib/server/push/watch.ts";
-import { handleMachineCall, MACHINE_CALL_FEATURES } from "#lib/server/code/machineCalls.ts";
+import {
+	agentFeedEvent,
+	agentFeedNewWorkspace,
+	agentFeedSession,
+	closeAgentFeed,
+	openAgentFeed,
+} from "#lib/server/code/agentFeed.ts";
+import {
+	handleMachineCall,
+	MACHINE_CALL_FEATURES,
+	RUN_TOOLS_CALL_FEATURE,
+} from "#lib/server/code/machineCalls.ts";
 import { codeAgentsEnabled, localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
+import { ringComputers } from "#lib/server/bus/channels.ts";
+import { ringReverted } from "#lib/server/code/reverted.ts";
+import { every } from "#lib/server/jobs/index.ts";
+import { stopAgentWork, type StopOp } from "#lib/server/code/stopAgentWork.ts";
 
 const HELLO_TIMEOUT_MS = 10_000;
 const PING_INTERVAL_MS = 20_000;
@@ -147,6 +175,10 @@ interface ConnectionState {
 	workspaceNoticeListeners: Map<string, Set<(notice: Notice) => void>>;
 	/** `hello.machine.mode` (§10.2): a connectors machine runs no coding agent. */
 	mode: MachineMode;
+	/** The computer's own hello says it runs coding agents, whatever `mode` it is held to. */
+	runsAgents: boolean;
+	/** A pass stopping the work of agents that were switched off is running on this connection. */
+	stopping: boolean;
 	/** `hello.machine.capabilities`: what this build can do (relayed coordination among it). */
 	machineCapabilities: Record<string, boolean>;
 	/** One listener per open MCP channel (§10.3), by channel id. */
@@ -200,11 +232,38 @@ function closeMcpChannels(state: ConnectionState, detail: string): void {
 	}
 }
 
+/** One event of an MCP channel to its listener, or held until it registers. */
+function deliverMcpEvent(state: ConnectionState, channelId: string, event: McpChannelEvent): void {
+	const listener = state.mcpChannels.get(channelId);
+	if (!listener) {
+		holdEarlyMcpEvent(state, channelId, event);
+		return;
+	}
+	if (event.kind === "closed") state.mcpChannels.delete(channelId);
+	listener(event);
+}
+
+/** A browser extension's connection (§10.9): it runs no MCP server, Cerea runs its browser. */
+function isBrowserConnection(state: ConnectionState): boolean {
+	return state.machineCapabilities.browserPipe === true;
+}
+
+/** Whether a connected machine is a browser extension. */
+export function isBrowserExtensionOnline(deviceId: string): boolean {
+	const state = registry.get(deviceId);
+	return !!state && isBrowserConnection(state);
+}
+
 /** deviceId (the codeDevices row's hex _id) → its one live connection. */
 const registry = new Map<string, ConnectionState>();
 
 export function isMachineOnline(deviceId: string): boolean {
 	return registry.has(deviceId);
+}
+
+/** The latest token a connected computer presented (`endSignIn.ts`). */
+export function liveMachineToken(deviceId: string): string | undefined {
+	return registry.get(deviceId)?.token;
 }
 
 /** Listeners of one device's online/offline transitions — what lets the
@@ -275,6 +334,7 @@ function closeConnection(state: ConnectionState, code: number, reason: string): 
 		pending.reject(new OpError("unavailable", "The machine link closed.", { linkLost: true }));
 	}
 	state.pending.clear();
+	if (isBrowserConnection(state)) stopBrowserProcess(state.deviceId, state);
 	closeMcpChannels(state, "The machine link closed.");
 	try {
 		state.ws.close(code, reason);
@@ -287,13 +347,28 @@ function closeConnection(state: ConnectionState, code: number, reason: string): 
 	// not tell the terminal relay the machine went offline when it did not.
 	if (registry.get(state.deviceId) === state) {
 		registry.delete(state.deviceId);
+		closeAgentFeed(state.deviceId);
 		notifyConnectionChange(state.deviceId, false);
+		ringComputers(state.principal.userId);
 	}
 }
 
+/** When a computer's link was last dropped on purpose (removed, or its agent use switched), so a
+ * hello that began before the drop is not registered after it (`onHello`). In process, like the
+ * registry. */
+const linkDrops = new Map<string, number>();
+let linkDropCount = 0;
+
 export function dropMachineConnection(deviceId: string, code: number, reason: string): void {
+	linkDrops.set(deviceId, ++linkDropCount);
 	const state = registry.get(deviceId);
 	if (state) closeConnection(state, code, reason);
+}
+
+/** Drop a computer's link after its agent use was switched, so it comes back in the new mode. 1012
+ * ("service restart") is an ordinary close to galopin: it dials again and nothing is revoked. */
+export function dropForAgentUseSwitch(deviceId: string): void {
+	dropMachineConnection(deviceId, 1012, "agent use changed; reconnect");
 }
 
 /** Revoke one device (§4.7: a fresh `galopin enroll` is required even once
@@ -381,6 +456,8 @@ export async function revalidateLiveMachineConnections(): Promise<void> {
 					"machine link: capability lost for this machine kind; closing (not revoking)"
 				);
 				closeConnection(state, 4404, refusal);
+			} else if (device?.agentsOffAt) {
+				startStopPass(state);
 			}
 		} else if (resolution.refused) {
 			// ADR 0095 / ADR 0096: the join gate or the code_agents gate
@@ -469,19 +546,25 @@ async function tokenVerdict(token: string): Promise<"valid" | "invalid" | "unkno
 	}
 }
 
-let revalidationInterval: ReturnType<typeof setInterval> | null = null;
+let stopRevalidation: (() => void) | null = null;
 
-/** Start the periodic tick above. Idempotent (a second call is a no-op) and
- * called once from `initServer()`, like the other background loops there —
- * not at module load, so it never starts before config/DB are ready and
- * never runs in a test that merely imports this module. */
+/** Start the periodic tick above, until exit. Idempotent (a second call is a
+ * no-op) and called once from `initServer()`, like the other background loops
+ * there — not at module load, so it never starts before config/DB are ready
+ * and never runs in a test that merely imports this module. */
 export function startMachineRevalidationLoop(): void {
-	if (revalidationInterval) return;
-	revalidationInterval = setInterval(() => {
-		revalidateLiveMachineConnections().catch((err) =>
-			logger.warn({ err }, "machine link: revalidation tick failed")
-		);
-	}, GATEWAY_REVALIDATION_INTERVAL_MS);
+	stopRevalidation ??= every(
+		GATEWAY_REVALIDATION_INTERVAL_MS,
+		() => Promise.all([revalidateLiveMachineConnections(), retrySignInEnds()]),
+		"machine link: revalidation tick failed"
+	);
+}
+
+/** The event feed follows the agents of a confirmed computer that runs them. */
+function followAgents(state: ConnectionState): void {
+	const { deviceId, status, mode, principal } = state;
+	if (status !== "paired" || mode === "connectors" || isBrowserConnection(state)) return;
+	openAgentFeed(deviceId, principal.userId, new MachineLink(deviceId));
 }
 
 /** Sent once the browser confirms a pending machine (spec §4). A no-op if
@@ -497,6 +580,8 @@ export function notifyDevicePaired(deviceId: string, expectedMode: MachineMode):
 	} catch (err) {
 		logger.warn({ err, deviceId }, "machine link: failed to push paired status");
 	}
+	// After that frame: until it hears it, the computer refuses every op.
+	followAgents(state);
 }
 
 function scheduleAuthDeadline(state: ConnectionState): void {
@@ -532,11 +617,41 @@ export function connectorsMachineMayCall(op: OpName): boolean {
 	return CONNECTORS_MACHINE_OPS.has(op);
 }
 
-function sendRequest<TResult>(state: ConnectionState, op: OpName, args: unknown): Promise<TResult> {
+/** How long past its deadline a request's answer is still looked for. */
+const LATE_ANSWER_MS = 30_000;
+
+/** Calls `cb` once: when the answer to `id` arrives after all, else after `LATE_ANSWER_MS`. */
+function awaitLate(state: ConnectionState, id: string, cb: () => void): void {
+	const done = () => {
+		clearTimeout(timer);
+		state.pending.delete(id);
+		cb();
+	};
+	const timer = setTimeout(done, LATE_ANSWER_MS);
+	timer.unref?.();
+	state.pending.set(id, {
+		resolve: done,
+		reject: (err) => {
+			// A link that closed cannot tell any more: the computer may still be at it.
+			if (err instanceof OpError && err.details?.linkLost) setTimeout(cb, LATE_ANSWER_MS).unref?.();
+			else done();
+		},
+		timer,
+	});
+}
+
+function sendRequest<TResult>(
+	state: ConnectionState,
+	op: OpName,
+	args: unknown,
+	/** After a deadline that passed: the computer may still carry the request out. */
+	onLate?: () => void
+): Promise<TResult> {
 	return new Promise((resolve, reject) => {
 		const id = randomUUID();
 		const timer = setTimeout(() => {
 			state.pending.delete(id);
+			if (onLate) awaitLate(state, id, onLate);
 			reject(
 				new OpError("unavailable", `Timed out waiting for ${op} to answer.`, { linkLost: true })
 			);
@@ -553,13 +668,44 @@ function sendRequest<TResult>(state: ConnectionState, op: OpName, args: unknown)
 }
 
 /**
+ * Stop the agent work of a computer switched off for agents (`agentUse.ts`), on this connection:
+ * straight through `sendRequest`, because `MachineLink` rightly refuses agent ops to a connection
+ * held as connectors. It runs at the hello and at every revalidation tick while agents are off, not
+ * once: a pass may fail, and galopin can start a session by itself long after it (a committee's
+ * saved deadline). Never two at once on one connection.
+ */
+function startStopPass(state: ConnectionState): void {
+	// A computer that itself says connectors-only runs no agents to stop.
+	if (!state.runsAgents || state.stopping) return;
+	const { deviceId } = state;
+	state.stopping = true;
+	void stopAgentWork(
+		<T>(op: StopOp, args: unknown) => sendRequest<T>(state, op, args),
+		() => registry.get(deviceId) === state
+	)
+		.catch((err) =>
+			logger.warn(
+				{ err, deviceId },
+				"machine link: could not stop a computer's agent work; will try again"
+			)
+		)
+		.finally(() => {
+			state.stopping = false;
+		});
+}
+
+/** A request that was never sent, so nothing was done (`linkLost` marks one that was). */
+const notConnected = (message: string) =>
+	new OpError("unavailable", message, { notConnected: true });
+
+/**
  * Typed methods, one per op in spec §6. A `MachineLink` is cheap to
  * construct for any deviceId — every method looks the live connection up in
  * the registry at call time, so a link built for an offline machine answers
  * every call with an instant `unavailable` `OpError` rather than a hang.
  */
 export class MachineLink {
-	constructor(private readonly deviceId: string) {}
+	constructor(readonly deviceId: string) {}
 
 	/** The Auto map as this machine reads it (see `autoClassesForMachine`): what a session on it
 	 * reports back, so a caller comparing against `Session.autoClasses` compares this. */
@@ -567,15 +713,21 @@ export class MachineLink {
 		return autoClassesForMachine(this.deviceId, map) ?? map;
 	}
 
-	private call<TResult>(op: OpName, args: unknown): Promise<TResult> {
+	private call<TResult>(op: OpName, args: unknown, onLate?: () => void): Promise<TResult> {
 		const state = registry.get(this.deviceId);
 		if (!state) {
-			return Promise.reject(new OpError("unavailable", "This machine is not connected."));
+			return Promise.reject(notConnected("This machine is not connected."));
 		}
 		// The browser routes already refuse an unpaired device; this is the same gate for the
 		// callers that start on the server (the reviewer, pushes), which have no browser to ask.
 		if (state.status !== "paired") {
-			return Promise.reject(new OpError("unavailable", "This machine is not confirmed yet."));
+			return Promise.reject(notConnected("This machine is not confirmed yet."));
+		}
+		// A browser extension answers no op at all (§10.9): its browser is run by Cerea.
+		if (isBrowserConnection(state)) {
+			return Promise.reject(
+				new OpError("forbidden", "That is a browser; it only offers its browser.")
+			);
 		}
 		// A connectors machine arrives paired without a Confirm, and its mode is the client's own
 		// claim: the server holds it to the ops a connectors machine answers (PROTOCOL.md §10.2), so
@@ -585,7 +737,13 @@ export class MachineLink {
 				new OpError("forbidden", "That computer only offers connectors, not coding agents.")
 			);
 		}
-		return sendRequest<TResult>(state, op, args);
+		return sendRequest<TResult>(state, op, args, onLate);
+	}
+
+	/** This machine's live connection when it is a browser extension. */
+	private browser(): ConnectionState | null {
+		const state = registry.get(this.deviceId);
+		return state && state.status === "paired" && isBrowserConnection(state) ? state : null;
 	}
 
 	workspaceList(): Promise<{ workspaces: Workspace[] }> {
@@ -641,12 +799,14 @@ export class MachineLink {
 	workspaceSuggest(args: { prefix: string }): Promise<{ directories: Directory[] }> {
 		return this.call("workspace.suggest", args);
 	}
-	workspaceCreate(args: {
+	async workspaceCreate(args: {
 		path?: string;
 		title?: string;
 		worktree?: { from: string; branch: string; base?: string };
 	}): Promise<{ workspace: Workspace }> {
-		return this.call("workspace.create", args);
+		const made = await this.call<{ workspace: Workspace }>("workspace.create", args);
+		agentFeedNewWorkspace(this.deviceId);
+		return made;
 	}
 	workspaceRename(args: { workspaceId: string; title: string }): Promise<{ workspace: Workspace }> {
 		return this.call("workspace.rename", args);
@@ -660,7 +820,7 @@ export class MachineLink {
 	}
 	sessionList(
 		args: { workspaceId?: string } = {}
-	): Promise<{ sessions: Session[]; complete?: boolean }> {
+	): Promise<{ sessions: Session[]; complete?: boolean; fromMemory?: boolean }> {
 		return this.call("session.list", args);
 	}
 	sessionGet(args: { sessionId: string }): Promise<{ session: Session }> {
@@ -673,7 +833,13 @@ export class MachineLink {
 		modeId?: string;
 		modelId?: string;
 	}): Promise<{ session: Session }> {
-		return this.call("session.create", args);
+		return this.announced(this.call("session.create", args));
+	}
+	/** An ACP engine sends no event for a session made here, so the event feed is told. */
+	private async announced(answer: Promise<{ session: Session }>): Promise<{ session: Session }> {
+		const made = await answer;
+		agentFeedSession(this.deviceId, made.session);
+		return made;
 	}
 	sessionPrompt(args: {
 		sessionId: string;
@@ -683,7 +849,7 @@ export class MachineLink {
 	}): Promise<Record<string, never>> {
 		return this.call("session.prompt", args);
 	}
-	sessionCancel(args: { sessionId: string }): Promise<Record<string, never>> {
+	sessionCancel(args: { sessionId: string; background?: boolean }): Promise<Record<string, never>> {
 		return this.call("session.cancel", args);
 	}
 	/** A native copy of the session up to the turn ending with `messageId` (capability `fork`). */
@@ -692,7 +858,7 @@ export class MachineLink {
 		messageId?: string;
 		title?: string;
 	}): Promise<{ session: Session }> {
-		return this.call("session.fork", args);
+		return this.announced(this.call("session.fork", args));
 	}
 	/** Withdraw a follow-up still waiting for the running turn to end (capability `queue`). */
 	sessionDequeue(args: { sessionId: string; id: string }): Promise<Record<string, never>> {
@@ -775,6 +941,7 @@ export class MachineLink {
 	permissionsPending(): Promise<{
 		permissions: import("#lib/types/machineProtocol.ts").PendingPermission[];
 		questions: import("#lib/types/machineProtocol.ts").PendingQuestion[];
+		complete?: boolean;
 	}> {
 		return this.call("permissions.pending", {});
 	}
@@ -1051,13 +1218,42 @@ export class MachineLink {
 	}): Promise<{ session: Session }> {
 		return this.call("session.setEffort", args);
 	}
+	/** A request that rewrites a session's history: whatever the answer, unless it was refused
+	 * outright or never sent, a partial or unanswered one may have rewritten it, so open streams read
+	 * again. */
+	private async rewrite(
+		op: "session.revert" | "session.unrevert",
+		args: { sessionId: string; messageId?: string }
+	): Promise<Record<string, never>> {
+		const ring = () => ringReverted(this.deviceId, args.sessionId);
+		let refused = false;
+		try {
+			return await this.call<Record<string, never>>(op, args, ring);
+		} catch (err) {
+			refused =
+				err instanceof OpError &&
+				(["invalid", "unsupported", "not_found", "forbidden"].includes(err.code) ||
+					err.details?.notConnected === true);
+			throw err;
+		} finally {
+			if (!refused) ring();
+		}
+	}
 	/** Roll back to just before a user message (capability `revert`). */
 	sessionRevert(args: { sessionId: string; messageId: string }): Promise<Record<string, never>> {
-		return this.call("session.revert", args);
+		return this.rewrite("session.revert", args);
+	}
+	/** The files a revert to that message would restore, relative to the workspace (capability
+	 * `revertPreview`). Changes nothing. */
+	sessionRevertPreview(args: {
+		sessionId: string;
+		messageId: string;
+	}): Promise<{ files: string[] }> {
+		return this.call("session.revertPreview", args);
 	}
 	/** Undo the last rollback, before any new prompt. */
 	sessionUnrevert(args: { sessionId: string }): Promise<Record<string, never>> {
-		return this.call("session.unrevert", args);
+		return this.rewrite("session.unrevert", args);
 	}
 	sessionCompact(args: { sessionId: string }): Promise<Record<string, never>> {
 		return this.call("session.compact", args);
@@ -1100,17 +1296,38 @@ export class MachineLink {
 	/** The machine's MCP servers (PROTOCOL.md §10.3). `unsupported` from a machine without
 	 * an `mcp.json`. */
 	async mcpList(): Promise<McpServer[]> {
+		if (this.browser()) return browserServerList();
 		return parseMcpList(await this.call("mcp.list", {}));
 	}
 	/** A new channel to one of the machine's servers (§10.3). `not_found`, `forbidden` (disabled,
 	 * invalid, needs sign-in) and `unavailable` carry the machine's reason. */
 	async mcpOpen(server: string): Promise<{ channelId: string }> {
+		const state = this.browser();
+		if (state) {
+			if (server !== PLAYWRIGHT_BROWSER_SERVER) {
+				throw new OpError("not_found", "A browser only offers its browser.");
+			}
+			return openBrowserChannel({
+				deviceId: this.deviceId,
+				userId: state.principal.userId.toString(),
+				link: {
+					connection: state,
+					send: (frame) => state.ws.send(JSON.stringify(frame)),
+					bufferedAmount: () => state.ws.bufferedAmount,
+				},
+				sink: (channelId, event) => deliverMcpEvent(state, channelId, event),
+			});
+		}
 		const parsed = mcpOpenResultSchema.safeParse(await this.call("mcp.open", { server }));
 		if (!parsed.success)
 			throw new OpError("backend", "The machine answered mcp.open without a channel.");
 		return parsed.data;
 	}
 	mcpClose(channelId: string): Promise<Record<string, never>> {
+		if (this.browser()) {
+			closeBrowserChannel(this.deviceId, channelId);
+			return Promise.resolve({});
+		}
 		return this.call("mcp.close", { channelId });
 	}
 	/** Start a local http server's OAuth sign-in (§10.5); the tokens stay on the machine. */
@@ -1197,7 +1414,11 @@ export function registerMcpChannel(
  * when the machine is not connected or the socket refuses it. */
 export function sendMcpMessage(deviceId: string, channelId: string, message: unknown): void {
 	const state = registry.get(deviceId);
-	if (!state) throw new OpError("unavailable", "This machine is not connected.");
+	if (!state) throw notConnected("This machine is not connected.");
+	if (isBrowserConnection(state)) {
+		sendBrowserMessage(deviceId, channelId, message);
+		return;
+	}
 	try {
 		state.ws.send(JSON.stringify({ type: "mcp", channelId, message }));
 	} catch (err) {
@@ -1372,7 +1593,9 @@ export function acceptMachineConnection(
 	ws: WebSocket,
 	_req: IncomingMessage,
 	principal: MachinePrincipal,
-	token: string
+	token: string,
+	/** The endpoint: the browser extension's (§10.9) or galopin's. */
+	endpoint: "machine" | "browser" = "machine"
 ): void {
 	let helloReceived = false;
 	const helloTimer = setTimeout(() => {
@@ -1407,6 +1630,12 @@ export function acceptMachineConnection(
 		} catch {
 			return; // malformed JSON: ignored, not fatal (forward-compat rule)
 		}
+		// §10.9: a browser sends no policy (it has none) and no credential state; read as empty.
+		const hello = parsed as Record<string, unknown> | null;
+		if (endpoint === "browser" && !helloReceived && hello?.type === "hello") {
+			hello.policy ??= { workspaceRoots: [], allowFreeModels: false };
+			hello.credential ??= { state: "ok" };
+		}
 		const frame = parseMachineFrame(parsed);
 		if (!frame && state && isCallShaped(parsed)) {
 			// A call that fails validation still gets an answer, so the machine's
@@ -1437,6 +1666,16 @@ export function acceptMachineConnection(
 			}
 			helloReceived = true;
 			clearTimeout(helloTimer);
+			// §10.9: `browserPipe` is accepted only on the browser endpoint, which accepts nothing
+			// else; a browser is a connectors machine with no coding agent.
+			const piped = frame.machine?.capabilities?.browserPipe === true;
+			if (
+				piped !== (endpoint === "browser") ||
+				(piped && (machineMode(frame.machine) !== "connectors" || frame.backends.length > 0))
+			) {
+				ws.close(4000, "this hello does not belong on this endpoint");
+				return;
+			}
 			void onHello(ws, principal, frame, token).then(
 				(created) => {
 					state = created;
@@ -1451,6 +1690,14 @@ export function acceptMachineConnection(
 
 		if (!state) return; // hello still being processed; frames before that are dropped
 		switch (frame.type) {
+			case "ping": {
+				if (endpoint === "browser") ws.send(JSON.stringify({ type: "pong" }));
+				return;
+			}
+			case "browser": {
+				if (endpoint === "browser") handleBrowserFrame(state.deviceId, frame);
+				return;
+			}
 			case "res": {
 				const pending = state.pending.get(frame.id);
 				if (!pending) return;
@@ -1486,8 +1733,10 @@ export function acceptMachineConnection(
 				const owner = state;
 				// An unconfirmed machine's events start nothing here: no reviewer run, no token
 				// minted, no push (its own agent already refuses every op until it is paired).
-				if (owner.status === "paired" && owner.mode !== "connectors")
+				if (owner.status === "paired" && owner.mode !== "connectors") {
 					safely(() => observeMachineEvent(owner.principal.userId, owner.deviceId, envelope));
+					safely(() => agentFeedEvent(owner.deviceId, envelope));
+				}
 				if ((!listeners || listeners.size === 0) && treeListeners.size === 0) return;
 				if (listeners) for (const listener of listeners) listener(envelope);
 				for (const listener of treeListeners) listener(envelope);
@@ -1511,13 +1760,9 @@ export function acceptMachineConnection(
 						? { kind: "message", message: frame.message }
 						: null;
 				if (!event) return;
-				const listener = state.mcpChannels.get(frame.channelId);
-				if (!listener) {
-					holdEarlyMcpEvent(state, frame.channelId, event);
-					return;
-				}
-				if (event.kind === "closed") state.mcpChannels.delete(frame.channelId);
-				listener(event);
+				// A browser's channels are Cerea's own (§10.9): it has no `mcp` frames to send.
+				if (endpoint === "browser") return;
+				deliverMcpEvent(state, frame.channelId, event);
 				return;
 			}
 			case "credential": {
@@ -1540,12 +1785,22 @@ export function acceptMachineConnection(
 				return;
 			}
 			case "auth": {
-				void revalidateMachineAuth(frame.token, state.principal.sub, state.principal.machineId)
+				void revalidateMachineAuth(frame.token, state.principal.sub, state.principal.machineId, {
+					userId: state.principal.userId,
+					cloud: endpoint !== "browser",
+				})
 					.then((validated) => {
 						if (!state) return;
 						state.principal = { ...state.principal, exp: validated.exp, iss: validated.iss };
 						state.token = frame.token;
 						scheduleAuthDeadline(state);
+						if (
+							registry.get(state.deviceId) === state &&
+							!state.principal.cloudEnvironmentId &&
+							!isBrowserConnection(state)
+						) {
+							void storeSignIn(new ObjectId(state.deviceId), frame.token);
+						}
 					})
 					.catch((err) => {
 						logger.warn({ err, deviceId: state?.deviceId }, "machine link: auth renewal rejected");
@@ -1571,9 +1826,12 @@ export function acceptMachineConnection(
 				clearTimeout(pending.timer);
 				pending.reject(new OpError("unavailable", "The machine link closed.", { linkLost: true }));
 			}
+			if (isBrowserConnection(state)) stopBrowserProcess(state.deviceId, state);
 			closeMcpChannels(state, "The machine link closed.");
 			registry.delete(state.deviceId);
+			closeAgentFeed(state.deviceId);
 			notifyConnectionChange(state.deviceId, false);
+			ringComputers(state.principal.userId);
 		}
 	});
 
@@ -1588,16 +1846,32 @@ async function onHello(
 	hello: import("#lib/types/machineProtocol.ts").HelloFrame,
 	token: string
 ): Promise<ConnectionState | null> {
+	const helloMode = machineMode(hello.machine);
+	const dropsAtStart = linkDropCount;
+	// ADR 0161: while the person-key re-key is running a machine's row may sit under either key
+	// (the old `ObjectId` or the person id), and a hello must never insert a second one beside it.
+	// Both are looked up; a row under the new key wins; a revoked row under either stays revoked.
+	// Outside the window these are `[principal.userId]` and `undefined`, the lookup it always was.
+	const ownerKeysForHello = await ownerKeysForUserId(principal.userId);
+	const helloRows = () =>
+		collections.codeDevices
+			.find({ userId: { $in: ownerKeysForHello }, machineId: principal.machineId } as never)
+			.toArray();
+	const rowOfHello = (rows: CodeDevice[]) =>
+		rows.find((row) => typeof (row.userId as unknown) === "string") ?? rows[0] ?? null;
+	// A computer the user switched coding agents off for is a connectors machine whatever its hello
+	// says, so the gates below judge that mode: it needs `local_connectors`, not `code_agents`.
+	const mode: MachineMode =
+		helloMode === "agent" && rowOfHello(await helloRows())?.agentsOffAt ? "connectors" : helloMode;
+
 	// The deployment's switches decide which kind of machine it serves: a connectors machine
 	// needs LOCAL_CONNECTORS_ENABLED, a coding-agent machine CODE_AGENTS_ENABLED, each on its
 	// own. 4404: the machine retries, nothing is revoked, so turning the switch on later brings
 	// it in without a re-enroll.
-	if (
-		machineMode(hello.machine) === "connectors" ? !localConnectorsEnabled() : !codeAgentsEnabled()
-	) {
-		const connectors = machineMode(hello.machine) === "connectors";
+	if (mode === "connectors" ? !localConnectorsEnabled() : !codeAgentsEnabled()) {
+		const connectors = mode === "connectors";
 		logger.info(
-			{ machineId: principal.machineId, mode: machineMode(hello.machine) },
+			{ machineId: principal.machineId, mode },
 			"machine link: this kind of machine is not enabled on this deployment"
 		);
 		try {
@@ -1607,6 +1881,17 @@ async function onHello(
 					? "local connectors are not enabled on this deployment"
 					: "coding agents are not enabled on this deployment"
 			);
+		} catch {
+			/* already gone */
+		}
+		return null;
+	}
+
+	// A browser extension is browser use: the browser's own switch applies to it as well.
+	const isBrowser = hello.machine?.capabilities?.browserPipe === true;
+	if (isBrowser && !browserEnabled()) {
+		try {
+			ws.close(4404, "browser use is not enabled on this deployment");
 		} catch {
 			/* already gone */
 		}
@@ -1632,10 +1917,10 @@ async function onHello(
 		return null;
 	}
 	if (resolved?.ok) {
-		const refusal = machineCapabilityRefusal(resolved.capabilities, machineMode(hello.machine));
+		const refusal = machineCapabilityRefusal(resolved.capabilities, mode);
 		if (refusal) {
 			logger.info(
-				{ machineId: principal.machineId, mode: machineMode(hello.machine) },
+				{ machineId: principal.machineId, mode },
 				"machine link: the account lacks the capability for this kind of machine"
 			);
 			try {
@@ -1648,36 +1933,69 @@ async function onHello(
 	}
 
 	const now = new Date();
-	const helloMode = machineMode(hello.machine);
+	// Kept so that removing the computer can end its sign-in. It goes in the hello's own write, so
+	// a removal cannot fall between the two.
+	let signIn: CodeDevice["signIn"];
+	if (!principal.cloudEnvironmentId && !isBrowser) {
+		try {
+			signIn = sealedSignIn(token);
+		} catch (err) {
+			logger.warn({ err }, "machine link: failed to keep the computer's sign-in");
+		}
+	}
+	// What is stored and held as the machine: the effective mode, not the claimed one.
+	const machine =
+		mode === helloMode
+			? hello.machine
+			: { capabilities: {}, ...hello.machine, mode: "connectors" as const };
 	// A connectors computer's hello uses up the one-time record the desktop app minted for it
 	// (appPairing.ts). It decides nothing but how the row is labelled (`pairedVia`).
 	const appExpected =
-		!principal.cloudEnvironmentId && helloMode === "connectors"
+		!principal.cloudEnvironmentId && helloMode === "connectors" && !isBrowser
 			? await consumeAppPairing(principal.userId, principal.machineId, now)
 			: false;
+	const selfPairedVia = isBrowser
+		? ("extension" as const)
+		: appExpected
+			? ("app" as const)
+			: ("hello" as const);
 
 	let deviceId = "";
 	let status: CodeDevice["status"] = "pending";
 	let settled = false;
+	/** This computer is switched off for agents, whatever its hello says. */
+	let agentsOff = false;
 	// Read, decide, write: the write is pinned to the status and mode the decision used, so two
 	// hellos of one machine (a connectors one and an agent one) cannot interleave into a row that is
 	// paired with an agent mode and no Confirm. A write that finds the row changed starts over.
-	// ADR 0161: while the person-key re-key is running a machine's row may sit under either key
-	// (the old `ObjectId` or the person id), and a hello must never insert a second one beside it.
-	// Both are looked up; a row under the new key wins; a revoked row under either stays revoked.
-	// Outside the window these are `[principal.userId]` and `undefined`, the lookup it always was.
-	const ownerKeysForHello = await ownerKeysForUserId(principal.userId);
 	const helloWriteKey = await windowWriteKeyForUserId(principal.userId);
 	for (let attempt = 0; attempt < HELLO_WRITE_ATTEMPTS && !settled; attempt++) {
-		const rows = await collections.codeDevices
-			.find({ userId: { $in: ownerKeysForHello }, machineId: principal.machineId } as never)
-			.toArray();
-		const existing =
-			rows.find((row) => typeof (row.userId as unknown) === "string") ?? rows[0] ?? null;
+		const rows = await helloRows();
+		const existing = rowOfHello(rows);
 
 		if (rows.some((row) => row.status === "revoked")) {
 			try {
 				ws.close(4403, "this machine was revoked");
+			} catch {
+				/* already gone */
+			}
+			return null;
+		}
+
+		// A browser never becomes a computer, nor a computer a browser (ADR 0149 decision 7).
+		if (existing && (existing.machine?.capabilities?.browserPipe === true) !== isBrowser) {
+			try {
+				ws.close(4000, "this machine id belongs to another kind of machine");
+			} catch {
+				/* already gone */
+			}
+			return null;
+		}
+
+		// Agent use was switched since the gates above judged the mode: they must run again.
+		if (helloMode === "agent" && Boolean(existing?.agentsOffAt) !== (mode === "connectors")) {
+			try {
+				ws.close(1013, "try again");
 			} catch {
 				/* already gone */
 			}
@@ -1696,7 +2014,7 @@ async function onHello(
 				existing.status === "paired" &&
 				!existing.cloudEnvironmentId &&
 				machineMode(existing.machine) === "connectors" &&
-				helloMode === "agent";
+				mode === "agent";
 			// A connectors machine that was waiting for a Confirm from before connectors machines
 			// paired themselves stops waiting. Decided on this hello's own mode, so a hello that says
 			// agent never promotes anything, whatever the row says; a pending agent row keeps its
@@ -1712,7 +2030,7 @@ async function onHello(
 				...(gainsAgents ? { pairedAt: "", pairedVia: "" } : {}),
 				// A hello with no `machine` block (a galopin from before it) is an agent machine:
 				// the stored mode always matches the latest hello.
-				...(hello.machine ? {} : { machine: "" }),
+				...(machine ? {} : { machine: "" }),
 				// A galopin that reports no capability (an older one) must not keep a stale one.
 				...(hello.agent.upgrade ? {} : { agentUpgrade: "" }),
 				// Same for how it is kept running: an older galopin reports none.
@@ -1725,6 +2043,8 @@ async function onHello(
 						status: existing.status,
 						// `null` matches a missing field and a stored null alike.
 						"machine.mode": existing.machine?.mode ?? null,
+						// A switch that lands between the read and this write is not overwritten.
+						agentsOffAt: existing.agentsOffAt ?? { $exists: false },
 					},
 					{
 						$set: {
@@ -1735,7 +2055,7 @@ async function onHello(
 								? {
 										status: "paired" as const,
 										pairedAt: now,
-										pairedVia: appExpected ? ("app" as const) : ("hello" as const),
+										pairedVia: selfPairedVia,
 									}
 								: {}),
 							name: principal.machineName,
@@ -1744,12 +2064,14 @@ async function onHello(
 							enrolledIssuer: principal.iss,
 							backends: hello.backends,
 							agentVersion: hello.agent.version,
+							agentOs: hello.agent.os.slice(0, 32),
 							agentContainer: hello.agent.container === true,
-							...(hello.machine ? { machine: hello.machine } : {}),
+							...(machine ? { machine } : {}),
 							policy: hello.policy,
 							credentialState: hello.credential.state,
 							lastSeenAt: now,
 							updatedAt: now,
+							...(signIn && !existing.cloudEnvironmentId ? { signIn } : {}),
 							...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
 							...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
 						},
@@ -1765,6 +2087,7 @@ async function onHello(
 			if (!written || written.matchedCount === 0) continue;
 			deviceId = existing._id.toHexString();
 			status = nextStatus;
+			agentsOff = Boolean(existing.agentsOffAt);
 			settled = true;
 			// The upgrade started from here: this hello finishes it, or clears a finished one. Written
 			// only when it changed, and only if the run is still the one read: a start (or another
@@ -1788,9 +2111,7 @@ async function onHello(
 			const pairedVia = principal.cloudEnvironmentId
 				? ("cloud" as const)
 				: connectorsOnly
-					? appExpected
-						? ("app" as const)
-						: ("hello" as const)
+					? selfPairedVia
 					: undefined;
 			try {
 				const inserted = await collections.codeDevices.insertOne({
@@ -1811,12 +2132,14 @@ async function onHello(
 					enrolledIssuer: principal.iss,
 					backends: hello.backends,
 					agentVersion: hello.agent.version,
+					agentOs: hello.agent.os.slice(0, 32),
 					agentContainer: hello.agent.container === true,
 					...(hello.agent.upgrade ? { agentUpgrade: hello.agent.upgrade } : {}),
 					...(hello.agent.runMode ? { agentRunMode: hello.agent.runMode } : {}),
 					...(hello.machine ? { machine: hello.machine } : {}),
 					policy: hello.policy,
 					credentialState: hello.credential.state,
+					...(signIn ? { signIn } : {}),
 					lastSeenAt: now,
 					createdAt: now,
 					updatedAt: now,
@@ -1833,6 +2156,17 @@ async function onHello(
 	}
 	if (!settled) {
 		logger.warn({ machineId: principal.machineId }, "machine link: hello write kept losing a race");
+		try {
+			ws.close(1013, "try again");
+		} catch {
+			/* already gone */
+		}
+		return null;
+	}
+
+	// Dropped while this hello was being written: it would be held as it was before the drop. The
+	// next hello reads the row as it is now.
+	if ((linkDrops.get(deviceId) ?? 0) > dropsAtStart) {
 		try {
 			ws.close(1013, "try again");
 		} catch {
@@ -1868,7 +2202,9 @@ async function onHello(
 		terminalChannels: new Map(),
 		terminalNoticeListeners: new Map(),
 		workspaceNoticeListeners: new Map(),
-		mode: machineMode(hello.machine),
+		mode,
+		runsAgents: helloMode === "agent",
+		stopping: false,
 		machineCapabilities: hello.machine?.capabilities ?? {},
 		mcpChannels: new Map(),
 		mcpEarly: new Map(),
@@ -1890,16 +2226,26 @@ async function onHello(
 				status,
 				// A connectors machine makes no machine call (`handleMachineCall` refuses them), so it is
 				// offered none; galopin treats an absent list as "none".
-				...(state.mode === "connectors"
-					? {}
-					: { features: { machineCalls: MACHINE_CALL_FEATURES } }),
+				...(isBrowserConnection(state)
+					? { features: { machineCalls: [], browserPipe: BROWSER_PIPE_VERSION } }
+					: state.mode === "connectors"
+						? {}
+						: {
+								features: {
+									machineCalls: state.machineCapabilities.runTools
+										? [...MACHINE_CALL_FEATURES, RUN_TOOLS_CALL_FEATURE]
+										: MACHINE_CALL_FEATURES,
+								},
+							}),
 			})
 		);
 	} catch (err) {
 		logger.warn({ err, deviceId }, "machine link: failed to send welcome");
 	}
 	registry.set(deviceId, state);
+	followAgents(state);
 	notifyConnectionChange(deviceId, true);
+	ringComputers(principal.userId);
 	scheduleAuthDeadline(state);
 	state.pingInterval = setInterval(() => {
 		if (Date.now() - state.lastPongAt > PONG_DEAD_AFTER_MS) {
@@ -1913,5 +2259,7 @@ async function onHello(
 			/* socket already going away */
 		}
 	}, PING_INTERVAL_MS);
+	// Behind the hello: the welcome is out, and nothing waits for the pass.
+	if (agentsOff) startStopPass(state);
 	return state;
 }

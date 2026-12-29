@@ -16,6 +16,4 @@
 
 <svelte:head><title>{m["admin.skills.page_title"]()}</title></svelte:head>
 
-<div class="rounded-lg border border-line">
-	<SkillsManager admin />
-</div>
+<SkillsManager admin />

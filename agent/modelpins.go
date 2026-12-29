@@ -18,8 +18,9 @@ import (
 // detects the pins, warns loudly, and records them where the panel can show
 // them.
 
-// ModelPin is one pinned model whose provider is not Pystino (nor opencode
-// when free models are allowed): the file and the key that pins it.
+// ModelPin is one pinned model whose provider is outside what the machine allows
+// (not Pystino, nor opencode on a machine paired with free models allowed; none
+// with opencode's own providers kept): the file and the key that pins it.
 type ModelPin struct {
 	File  string
 	Key   string
@@ -42,9 +43,8 @@ var modelPinAgentDirs = []string{"agents", "agent"}
 // scanModelPins lists every model pin outside Pystino in opencode's global
 // config sources: the user's own config directory (which opencode loads even
 // though galopin sets OPENCODE_CONFIG and OPENCODE_CONFIG_DIR) and
-// OPENCODE_CONFIG_DIR itself when set. allowFreeModels additionally allows
-// the opencode provider's own models.
-func scanModelPins(allowFreeModels bool) []ModelPin {
+// OPENCODE_CONFIG_DIR itself when set.
+func scanModelPins(pol policy.Policy) []ModelPin {
 	var dirs []string
 	if user, err := os.UserConfigDir(); err == nil {
 		dirs = append(dirs, filepath.Join(user, "opencode"))
@@ -52,14 +52,14 @@ func scanModelPins(allowFreeModels bool) []ModelPin {
 	if env := os.Getenv("OPENCODE_CONFIG_DIR"); env != "" {
 		dirs = append(dirs, env)
 	}
-	return scanModelPinDirs(dirs, allowFreeModels)
+	return scanModelPinDirs(dirs, pol)
 }
 
-func scanModelPinDirs(dirs []string, allowFreeModels bool) []ModelPin {
+func scanModelPinDirs(dirs []string, pol policy.Policy) []ModelPin {
 	var out []ModelPin
 	for _, dir := range dirs {
 		for _, f := range modelPinFiles {
-			out = append(out, jsonModelPins(filepath.Join(dir, f), allowFreeModels)...)
+			out = append(out, jsonModelPins(filepath.Join(dir, f), pol)...)
 		}
 		for _, sub := range modelPinAgentDirs {
 			entries, err := os.ReadDir(filepath.Join(dir, sub))
@@ -72,7 +72,7 @@ func scanModelPinDirs(dirs []string, allowFreeModels bool) []ModelPin {
 				}
 				path := filepath.Join(dir, sub, e.Name())
 				model, err := frontmatterModel(path)
-				if err != nil || model == "" || pinProviderAllowed(model, allowFreeModels) {
+				if err != nil || model == "" || pinProviderAllowed(model, pol) {
 					continue
 				}
 				out = append(out, ModelPin{File: path, Key: "model", Model: model})
@@ -85,7 +85,7 @@ func scanModelPinDirs(dirs []string, allowFreeModels bool) []ModelPin {
 // jsonModelPins reads one JSON(C) config file's model pins: the top-level
 // model and small_model keys and agent.<name>.model. An unreadable or
 // unparsable file contributes nothing.
-func jsonModelPins(path string, allowFreeModels bool) []ModelPin {
+func jsonModelPins(path string, pol policy.Policy) []ModelPin {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil
@@ -121,7 +121,7 @@ func jsonModelPins(path string, allowFreeModels bool) []ModelPin {
 	}
 	sort.Strings(keys) // a stable report order: equal configs report equal pins
 	for _, k := range keys {
-		if !pinProviderAllowed(pinned[k], allowFreeModels) {
+		if !pinProviderAllowed(pinned[k], pol) {
 			out = append(out, ModelPin{File: path, Key: k, Model: pinned[k]})
 		}
 	}
@@ -169,12 +169,16 @@ func frontmatterModel(path string) (string, error) {
 	return "", nil
 }
 
-// pinProviderAllowed reports whether a pinned model stays inside the gateway:
+// pinProviderAllowed reports whether a pinned model stays inside what the user
+// allowed: any provider with opencode's own providers kept, else the gateway:
 // provider/model with a pystino provider (or the opencode provider's own
-// models when free models are allowed). A bare name counts as its own
+// models under an older policy that allows free models). A bare name counts as its own
 // provider (a bare "pystino" is the gateway's default model, not a bypass), so
 // IsGatewayModel sees the provider, not just the id's prefix.
-func pinProviderAllowed(model string, allowFreeModels bool) bool {
+func pinProviderAllowed(model string, pol policy.Policy) bool {
+	if pol.OwnProviders() {
+		return true
+	}
 	prov := model
 	if i := strings.Index(model, "/"); i >= 0 {
 		prov = model[:i]
@@ -182,7 +186,7 @@ func pinProviderAllowed(model string, allowFreeModels bool) bool {
 	if policy.IsGatewayModel(model, prov) {
 		return true
 	}
-	return allowFreeModels && prov == "opencode"
+	return pol.AllowFreeModels && prov == "opencode"
 }
 
 // reportModelPins logs, audits and files every pin (served from

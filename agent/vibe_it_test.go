@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ type vibeRig struct {
 	requests  func() [][]string
 	pol       policy.Policy
 	proxy     *shim
+	creds     *credentials
 }
 
 func vibeITBin(t *testing.T) string {
@@ -70,6 +72,12 @@ func newVibeRigPolicy(t *testing.T, pol policy.Policy) *vibeRig {
 // pol keeps the engine's own providers.
 func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	t.Helper()
+	return newVibeRigEfforts(t, pol, mistral, nil)
+}
+
+// newVibeRigEfforts is newVibeRigWith whose gateway model declares these thinking levels.
+func newVibeRigEfforts(t *testing.T, pol policy.Policy, mistral bool, declared []string) *vibeRig {
+	t.Helper()
 	vibeITBin(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -100,10 +108,10 @@ func newVibeRigWith(t *testing.T, pol policy.Policy, mistral bool) *vibeRig {
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(proxy.requireLocalAuth(proxy.handler))}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}}}, mistral, pol.AllowFreeModels); err != nil {
+	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, mistral, pol.VibeSearchAllowed()); err != nil {
 		t.Fatal(err)
 	}
-	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, stateDir: stateDir, mockURL: mock.URL}
+	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, creds: creds, stateDir: stateDir, mockURL: mock.URL}
 	r.start()
 	return r
 }
@@ -232,6 +240,31 @@ func TestVibeEngineModesAreGalopins(t *testing.T) {
 	}
 	if len(models) == 0 {
 		t.Error("no model offered")
+	}
+}
+
+// A model too small for Vibe's own prompt, first in the list and so the active one, does
+// not stop new sessions, also with as much of an AGENTS.md as a session gets.
+func TestVibeEngineOpensWithATinyFirstModel(t *testing.T) {
+	pol := policy.Default()
+	pol.ProjectConfig = policy.TerminalAllowed
+	r := newVibeRigPolicy(t, pol)
+	rules, err := os.ReadFile("../AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) < vibeInstructionsMax {
+		rules = []byte(strings.Repeat(string(rules)+"\n", vibeInstructionsMax/len(rules)+1))
+	}
+	if err := os.WriteFile(filepath.Join(r.work, "AGENTS.md"), rules, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeVibeEngineConfig(r.home, r.creds, []gatewayModel{{ID: "a-tiny", ContextWindow: 4000}, {ID: "mock-model", ContextWindow: 200000}}); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	if _, err := r.b.CreateSession(context.Background(), r.work, backend.CreateSessionOptions{Title: "it"}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -644,10 +677,11 @@ func TestVibeEngineEfforts(t *testing.T) {
 		t.Fatal("the efforts capability is off for Vibe")
 	}
 	setter := r.b.(backend.EffortSetter)
-	effortOfLast := func() string {
+	// a prompt that is the probe itself: Vibe's background title request only quotes it
+	effortOf := func(probe string) string {
 		log := r.requestLog()
 		for i := len(log) - 1; i >= 0; i-- {
-			if len(log[i].Prompts) > 0 && strings.Contains(strings.Join(log[i].Prompts, " "), "effort-probe") {
+			if slices.Contains(log[i].Prompts, probe) {
 				return log[i].Headers["x-body-reasoning-effort"]
 			}
 		}
@@ -673,7 +707,7 @@ func TestVibeEngineEfforts(t *testing.T) {
 		t.Fatalf("Cerea is offered %v", offered)
 	}
 	r.turn(sess.ID, "effort-probe default", backend.DecisionOnce)
-	if got := effortOfLast(); got != "" {
+	if got := effortOf("effort-probe default"); got != "" {
 		t.Fatalf("the default sent reasoning_effort %q", got)
 	}
 	got, err := setter.SetEffort(ctx, r.work, sess.ID, "high")
@@ -681,7 +715,7 @@ func TestVibeEngineEfforts(t *testing.T) {
 		t.Fatalf("SetEffort: %v %+v", err, got)
 	}
 	r.turn(sess.ID, "effort-probe high", backend.DecisionOnce)
-	if got := effortOfLast(); got != "high" {
+	if got := effortOf("effort-probe high"); got != "high" {
 		t.Fatalf("reasoning_effort = %q, want high", got)
 	}
 	// Vibe keeps "high" for this model now: a new session still starts on the default
@@ -690,7 +724,7 @@ func TestVibeEngineEfforts(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.turn(other.ID, "effort-probe fresh", backend.DecisionOnce)
-	if got := effortOfLast(); got != "" {
+	if got := effortOf("effort-probe fresh"); got != "" {
 		t.Fatalf("a new session inherited reasoning_effort %q from another", got)
 	}
 	// back to the model's default on the first session
@@ -698,7 +732,7 @@ func TestVibeEngineEfforts(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.turn(sess.ID, "effort-probe cleared", backend.DecisionOnce)
-	if got := effortOfLast(); got != "" {
+	if got := effortOf("effort-probe cleared"); got != "" {
 		t.Fatalf("cleared effort sent %q", got)
 	}
 	if _, err := setter.SetEffort(ctx, r.work, sess.ID, "extreme"); err == nil {
@@ -706,10 +740,55 @@ func TestVibeEngineEfforts(t *testing.T) {
 	}
 }
 
+// A model declaring its levels offers exactly those, "max" reaches the wire, and a
+// level it lacks is refused.
+func TestVibeEngineDeclaredEfforts(t *testing.T) {
+	r := newVibeRigEfforts(t, policy.Default(), false, []string{"low", "high", "max"})
+	ctx := context.Background()
+	setter := r.b.(backend.EffortSetter)
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "declared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := r.b.Models(ctx, r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var offered []string
+	for _, m := range models {
+		if m.ID == "mock-model" {
+			offered = m.Efforts
+		}
+	}
+	if strings.Join(offered, ",") != "low,high,max" {
+		t.Fatalf("Cerea is offered %v", offered)
+	}
+	if _, err := setter.SetEffort(ctx, r.work, sess.ID, "medium"); err == nil {
+		t.Fatal("a level the model lacks was accepted")
+	}
+	for _, level := range []string{"low", "high", "max"} {
+		if _, err := setter.SetEffort(ctx, r.work, sess.ID, level); err != nil {
+			t.Fatal(err)
+		}
+		probe := "effort-probe " + level
+		r.turn(sess.ID, probe, backend.DecisionOnce)
+		got, found := "", false
+		for _, q := range r.requestLog() {
+			if slices.Contains(q.Prompts, probe) {
+				got, found = q.Headers["x-body-reasoning-effort"], true
+			}
+		}
+		if !found || got != level {
+			t.Fatalf("reasoning_effort = %q (request seen: %v), want %s", got, found, level)
+		}
+	}
+}
+
 // galopin's ask_user tool reaches a Vibe session over MCP: the model calls it, the person
 // gets a question card (question.asked), their answer comes back to the model as the
 // tool's result, and Vibe did not ask permission for the call first.
-// askUserProgram is how Vibe 3.1.3's model calls an MCP tool: a run_typescript program
+// askUserProgram is how Vibe 3.2.9's model calls an MCP tool: a run_typescript program
 // (MCP tools are "programmatic" there, found with search_tool_functions).
 var askUserProgram = func() string {
 	b, _ := json.Marshal(map[string]string{"code": "async function main() {\n  const r = await tools.mcp_galopin.ask_user({ questions: [{ question: 'Which database?', header: 'DB', options: [{ label: 'sqlite', description: 'simple' }, { label: 'postgres' }] }] });\n  return r;\n}"})
@@ -922,7 +1001,8 @@ func TestVibeEngineEffortDoesNotLeakBetweenLiveSessions(t *testing.T) {
 		r.turn(c.id, c.probe, backend.DecisionOnce)
 		got := "?"
 		for _, q := range r.requestLog() {
-			if strings.Contains(strings.Join(q.Prompts, " "), c.probe) {
+			// not the title request, which quotes the probe and may come after the answer
+			if slices.Contains(q.Prompts, c.probe) {
 				got = q.Headers["x-body-reasoning-effort"]
 			}
 		}
@@ -984,6 +1064,17 @@ func TestVibeEngineRevertRollsBackHistoryAndFiles(t *testing.T) {
 	users, _, _ := transcriptIDs(t, r, sess.ID)
 	if len(users) != 2 {
 		t.Fatalf("user messages before the rollback: %v (a Vibe echo must not duplicate them)", users)
+	}
+	// the preview names the file and changes nothing
+	files, err := r.b.(backend.RevertPreviewer).RevertPreview(ctx, r.work, sess.ID, users[1])
+	if err != nil || !slices.Equal(files, []string{"made-in-turn-two.txt"}) {
+		t.Fatalf("preview = %v %v", files, err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("the preview touched the file: %v", err)
+	}
+	if after, _, _ := transcriptIDs(t, r, sess.ID); !slices.Equal(after, users) {
+		t.Fatalf("the preview changed the transcript: %v, was %v", after, users)
 	}
 	rv := r.b.(backend.Reverter)
 	if err := rv.Revert(ctx, r.work, sess.ID, users[1]); err != nil {
@@ -1225,7 +1316,7 @@ func TestVibeEngineForkSupportsRevertAndForkOnCopiedMessages(t *testing.T) {
 func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	pol := policy.Default()
 	pol.AllowFreeModels = true
-	pol.AllowEngineProviders = true
+	pol.AllowEngineProviders = boolPtr(true)
 	r := newVibeRigWith(t, pol, true)
 	ctx := context.Background()
 
@@ -1237,7 +1328,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range models {
 		byID[m.ID] = m
 	}
-	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4", "mistral-medium-3.5": "Mistral Medium 3.5"} {
+	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4 (your Mistral account)", "mistral-medium-3.5": "Mistral Medium 3.5 (your Mistral account)", "own-account-mistral-5-flash": "Mistral 5 Flash (your Mistral account)", "own-account-mistral-5-nano": "Mistral 5 Nano (your Mistral account)"} {
 		m, ok := byID[id]
 		if !ok {
 			t.Fatalf("model %s is not offered: %+v", id, models)
@@ -1246,7 +1337,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 			t.Errorf("%s is stamped as a gateway model", id)
 		}
 		if m.Label != label {
-			t.Errorf("%s label = %q, want Vibe's own %q", id, m.Label, label)
+			t.Errorf("%s label = %q, want %q", id, m.Label, label)
 		}
 	}
 	if byID["mock-model"].ProviderID != policy.GatewayProviderID {
@@ -1270,7 +1361,7 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	for _, m := range reported {
 		got[m.ID] = m
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5"} {
+	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
 		m, ok := got[id]
 		if !ok {
 			t.Errorf("after CreateSession model %s is not reported: %+v", id, reported)
@@ -1312,5 +1403,271 @@ func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
 	if !strings.Contains(msg, "vibe --setup") {
 		t.Errorf("error = %q, want the pointer to Vibe's own sign-in", msg)
 	}
+	if strings.Contains(msg, "export MISTRAL_API_KEY") {
+		t.Errorf("error = %q advises a variable galopin strips", msg)
+	}
 	t.Logf("no sign-in: %s", msg)
+}
+
+// A delete is for good: after a restart of the agent the session is not listed. Covers a
+// live session with turns, a compacted one, one never prompted, one the new process does
+// not hold, and an id Vibe has never heard of.
+func TestVibeEngineDeletedSessionsStayDeleted(t *testing.T) {
+	r := newVibeRig(t)
+	ctx := context.Background()
+	create := func(title, prompt string) string {
+		s, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if prompt != "" {
+			if _, reply := r.turn(s.ID, prompt, backend.DecisionOnce); !strings.Contains(reply, "mock") {
+				t.Fatalf("%s: reply %q", title, reply)
+			}
+		}
+		return s.ID
+	}
+	listed := func() map[string]bool {
+		list, err := r.b.ListSessions(ctx, r.work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := map[string]bool{}
+		for _, s := range list {
+			ids[s.ID] = true
+		}
+		return ids
+	}
+	restart := func() {
+		if err := r.b.Stop(); err != nil {
+			t.Fatal(err)
+		}
+		r.start()
+	}
+	del := func(id string) {
+		if err := r.b.DeleteSession(ctx, r.work, id); err != nil {
+			t.Fatalf("delete %s: %v", id, err)
+		}
+	}
+
+	live := create("live", "say hello")
+	compacted := create("compacted", "say hello again")
+	if err := r.b.(backend.Compactor).Compact(ctx, r.work, compacted); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, r, compacted)
+	r.turn(compacted, "after compaction", backend.DecisionOnce)
+	empty := create("never prompted", "")
+	later := create("deleted after a restart", "say hi")
+
+	// Restart first so every one of them is saved and listed, then delete some live
+	// (reopened) and one the new process has not opened.
+	restart()
+	before := listed()
+	for _, id := range []string{live, compacted, later} {
+		if !before[id] {
+			t.Fatalf("%s not listed before the delete: %v", id, before)
+		}
+	}
+	for _, id := range []string{live, compacted} {
+		if _, err := r.b.Transcript(ctx, r.work, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	del(live)
+	del(compacted)
+	del(empty)
+	del(later)
+	del("0d3a1b7c-1111-2222-3333-444455556666")
+	restart()
+	after := listed()
+	for name, id := range map[string]string{"live": live, "compacted": compacted, "never prompted": empty, "not held": later} {
+		if after[id] {
+			t.Errorf("%s: %s is listed again", name, id)
+		}
+	}
+}
+
+// The same for sessions this process created and still holds, deleted without a restart in
+// between.
+func TestVibeEngineDeletingALiveSessionStaysDeleted(t *testing.T) {
+	r := newVibeRig(t)
+	ctx := context.Background()
+	var ids []string
+	for _, prompt := range []string{"say hello", ""} {
+		s, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if prompt != "" {
+			r.turn(s.ID, prompt, backend.DecisionOnce)
+		}
+		ids = append(ids, s.ID)
+	}
+	compacted, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.turn(compacted.ID, "remember 41", backend.DecisionOnce)
+	if err := r.b.(backend.Compactor).Compact(ctx, r.work, compacted.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, r, compacted.ID)
+	r.turn(compacted.ID, "still there", backend.DecisionOnce)
+	ids = append(ids, compacted.ID)
+	for _, id := range ids {
+		if err := r.b.DeleteSession(ctx, r.work, id); err != nil {
+			t.Fatalf("delete %s: %v", id, err)
+		}
+	}
+	if err := r.b.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	list, err := r.b.ListSessions(ctx, r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Errorf("listed again after deleting everything: %+v", list)
+	}
+}
+
+// A session prompted before anyone read it (galopin restarted, or dropped its transcript)
+// keeps its older messages, and a rollback to a message Vibe never recorded (a command Vibe
+// answers itself) is refused instead of hitting an older turn and its files.
+func TestVibeEnginePromptBeforeReadingKeepsTheHistory(t *testing.T) {
+	r := newVibeRig(t)
+	ctx := context.Background()
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "reopen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(r.work, "important.txt")
+	r.scenario(mockllm.Scenario{
+		ToolCalls:    []mockllm.ToolCall{{ID: "w1", Name: "write_file", Arguments: `{"path":"` + target + `","content":"keep me\n"}`}},
+		FinishReason: "tool_calls",
+		Routes:       []mockllm.Route{{Contains: "keep me", Scenario: mockllm.Scenario{Content: []string{"written"}, FinishReason: "stop"}}},
+	})
+	r.turn(sess.ID, "fix what /help says", backend.DecisionOnce)
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	r.turn(sess.ID, "beta", backend.DecisionOnce)
+
+	if err := r.b.Stop(); err != nil {
+		t.Logf("stop: %v", err)
+	}
+	r.start()
+	if _, err := r.b.ListSessions(ctx, r.work); err != nil {
+		t.Fatal(err)
+	}
+	r.turn(sess.ID, "/help", backend.DecisionOnce) // no one has read the transcript yet
+	users, _, _ := transcriptIDs(t, r, sess.ID)
+	if len(users) != 3 {
+		t.Fatalf("user messages after the reopen = %v, want the two older ones and the new one", users)
+	}
+	rv := r.b.(backend.Reverter)
+	if err := rv.Revert(ctx, r.work, sess.ID, users[2]); err == nil {
+		t.Error("a message Vibe does not list was rolled back")
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("the refused rollback touched an older turn's file: %v", err)
+	}
+	r.turn(sess.ID, "gamma", backend.DecisionOnce)
+	users, _, _ = transcriptIDs(t, r, sess.ID)
+	if err := rv.Revert(ctx, r.work, sess.ID, users[len(users)-1]); err != nil {
+		t.Errorf("rollback of the newest turn after a reopen: %v", err)
+	}
+	if left, _, _ := transcriptIDs(t, r, sess.ID); len(left) != 3 {
+		t.Errorf("user messages after the rollback = %v, want 3", left)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("rolling back the newest turn touched an older turn's file: %v", err)
+	}
+}
+
+// The link to Cerea drops while a reopened session's history is still arriving. The next
+// prompt repeats an older one word for word: its rollback is its own, never the older turn's.
+func TestVibeEngineALoadCutShortStillRollsBackTheRightTurn(t *testing.T) {
+	r := newVibeRig(t)
+	ctx := context.Background()
+	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "cut short"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	for i := range 12 {
+		r.turn(sess.ID, fmt.Sprintf("turn %d", i), backend.DecisionOnce)
+	}
+	target := filepath.Join(r.work, "important.txt")
+	r.scenario(mockllm.Scenario{
+		ToolCalls:    []mockllm.ToolCall{{ID: "w1", Name: "write_file", Arguments: `{"path":"` + target + `","content":"keep me\n"}`}},
+		FinishReason: "tool_calls",
+		Routes:       []mockllm.Route{{Contains: "keep me", Scenario: mockllm.Scenario{Content: []string{"written"}, FinishReason: "stop"}}},
+	})
+	r.turn(sess.ID, "fix the tests", backend.DecisionOnce)
+	r.scenario(mockllm.Scenario{Content: []string{"ok"}, FinishReason: "stop"})
+	r.turn(sess.ID, "beta", backend.DecisionOnce)
+
+	if err := r.b.Stop(); err != nil {
+		t.Logf("stop: %v", err)
+	}
+	r.start()
+	if _, err := r.b.ListSessions(ctx, r.work); err != nil {
+		t.Fatal(err)
+	}
+	cut, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if _, err := r.b.Transcript(cut, r.work, sess.ID); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the load was not cut short: %v", err)
+	}
+	r.turn(sess.ID, "fix the tests", backend.DecisionOnce)
+	users, _, _ := transcriptIDs(t, r, sess.ID)
+	if len(users) != 15 {
+		t.Fatalf("%d user messages after the reopen, want the 14 older ones and the new one", len(users))
+	}
+	if err := r.b.(backend.Reverter).Revert(ctx, r.work, sess.ID, users[14]); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if left, _, _ := transcriptIDs(t, r, sess.ID); len(left) != 14 {
+		t.Errorf("%d user messages after the rollback, want 14", len(left))
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("the rollback touched the older turn's file: %v", err)
+	}
+}
+
+// "Always allow" on a compound command is not asked again for the same line.
+func TestVibeEngineAlwaysOnACompoundCommandHolds(t *testing.T) {
+	r := newVibeRig(t)
+	mc, ws := vibeMachine(t, r)
+	s := sessionOf(t, vibeOp(t, mc, "session.create", map[string]any{"workspaceId": ws}))
+	const line = "mkdir -p sub && cd sub && touch ran.txt 2>&1"
+	ran := filepath.Join(r.work, "sub", "ran.txt")
+	for i, id := range []string{"call_first", "call_again"} {
+		r.scenario(mockllm.Scenario{ToolCalls: []mockllm.ToolCall{{ID: id, Name: "bash", Arguments: `{"command":"` + line + `"}`}},
+			Content: []string{"done"}, FinishReason: "tool_calls", ChunkDelayMs: 200})
+		vibeOp(t, mc, "session.prompt", map[string]any{"sessionId": s.ID, "text": "run it " + id})
+		asked, busy, deadline := 0, false, time.After(2*time.Minute)
+		for done := false; !done; {
+			for _, req := range mc.mat.PendingPermissionRequests(s.ID) {
+				if asked++; i == 0 {
+					vibeOp(t, mc, "permission.reply", map[string]any{"sessionId": s.ID, "requestId": req.ID, "decision": "always"})
+				} else {
+					t.Fatalf("asked again: %+v (stored %+v)", req.Metadata, r.b.(backend.RuleHost).Exceptions(s.ID))
+				}
+			}
+			st, _ := mc.mat.Status(s.ID)
+			busy = busy || st == backend.StatusBusy
+			done = busy && st != backend.StatusBusy
+			select {
+			case <-deadline:
+				t.Fatal("turn timed out")
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		if _, err := os.Stat(ran); err != nil || (i == 0 && asked != 1) {
+			t.Fatalf("turn %d: asked %d times, ran: %v", i, asked, err)
+		}
+		_ = os.Remove(ran)
+	}
 }

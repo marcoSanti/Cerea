@@ -1,3 +1,5 @@
+import { pdfNewsFor } from "#lib/server/pdfEditor/save.ts";
+import { markAppEditSeen } from "#lib/server/files/appEditNews.ts";
 import { fileTypeFromBuffer } from "file-type";
 import { maxAttachmentBytesFor } from "#lib/constants/mime.ts";
 import { downloadFile } from "#lib/server/files/downloadFile.ts";
@@ -237,6 +239,18 @@ export function createDocExtractBuiltin(params: DocExtractParams): BuiltinTool[]
 					};
 				}
 
+				// What the user changed in the PDF viewer since the assistant last read it goes first.
+				const news = /\.pdf$/i.test(file.name)
+					? await pdfNewsFor(conversationId, file.name, file.sha256, branch).catch(() => null)
+					: null;
+				const withNews = async (result: ReturnType<typeof render>) => {
+					if (!("resultText" in result)) return result;
+					await markAppEditSeen(conversationId, file.name, file.sha256);
+					if (!news) return result;
+					await news.markSeen();
+					return { resultText: `${news.text}\n\n${result.resultText}` };
+				};
+
 				const conv = conversationId.toString();
 				const label = `${file.name}${file.version === file.currentVersion ? "" : ` (version ${file.version})`}`;
 				const token = params.token;
@@ -250,17 +264,19 @@ export function createDocExtractBuiltin(params: DocExtractParams): BuiltinTool[]
 							.then((stored) => Buffer.from(stored.value, "base64").toString("utf-8"))
 							.catch(() => undefined);
 						if (uploaded?.trim()) {
-							return render({
-								label,
-								body: uploaded,
-								offset,
-								scope: "the whole text",
-								reader: (attachment as { readerModel?: string }).readerModel,
-								origin: "read when it was uploaded, no new call",
-								note: parsed.pages
-									? " `pages` was ignored: the upload's text has no page boundaries; use `offset`."
-									: "",
-							});
+							return withNews(
+								render({
+									label,
+									body: uploaded,
+									offset,
+									scope: "the whole text",
+									reader: (attachment as { readerModel?: string }).readerModel,
+									origin: "read when it was uploaded, no new call",
+									note: parsed.pages
+										? " `pages` was ignored: the upload's text has no page boundaries; use `offset`."
+										: "",
+								})
+							);
 						}
 					}
 				}
@@ -374,17 +390,19 @@ export function createDocExtractBuiltin(params: DocExtractParams): BuiltinTool[]
 						? "already read, no new call"
 						: "read now; extraction may be billed per page";
 				if (merged.text !== undefined) {
-					return render({
-						label,
-						body: merged.text,
-						offset,
-						scope: "the whole text",
-						reader: merged.readerModel,
-						origin,
-						note: parsed.pages
-							? " The reader returns this document as one text with no page boundaries, so `pages` was ignored; use `offset`."
-							: " The reader returns this document as one text with no page boundaries.",
-					});
+					return withNews(
+						render({
+							label,
+							body: merged.text,
+							offset,
+							scope: "the whole text",
+							reader: merged.readerModel,
+							origin,
+							note: parsed.pages
+								? " The reader returns this document as one text with no page boundaries, so `pages` was ignored; use `offset`."
+								: " The reader returns this document as one text with no page boundaries.",
+						})
+					);
 				}
 				const selected =
 					served.want ??
@@ -403,15 +421,17 @@ export function createDocExtractBuiltin(params: DocExtractParams): BuiltinTool[]
 					!parsed.pages && known && known > selected.length
 						? ` ${known - selected.length} more page${known - selected.length === 1 ? "" : "s"}: ask with \`pages\`.`
 						: "";
-				return render({
-					label,
-					body: text,
-					offset,
-					scope: `page${selected.length === 1 ? "" : "s"} ${pageRanges(selected)}${known ? ` of ${known}` : ""}`,
-					reader: merged.readerModel,
-					origin,
-					note: rest,
-				});
+				return withNews(
+					render({
+						label,
+						body: text,
+						offset,
+						scope: `page${selected.length === 1 ? "" : "s"} ${pageRanges(selected)}${known ? ` of ${known}` : ""}`,
+						reader: merged.readerModel,
+						origin,
+						note: rest,
+					})
+				);
 			},
 		},
 	];

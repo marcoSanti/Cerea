@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
 	readers: vi.fn(),
 	resolveExtractor: vi.fn(),
 	direct: vi.fn(),
+	speech: vi.fn(),
 }));
 vi.mock("#lib/server/transcription.ts", () => ({
 	probeTranscriptionModels: mocks.probe,
@@ -16,6 +17,7 @@ vi.mock("#lib/server/files/extractDocument.ts", () => ({
 	resolveExtractorModel: mocks.resolveExtractor,
 	directOcrConfigured: mocks.direct,
 }));
+vi.mock("#lib/server/speech.ts", () => ({ speechStatus: mocks.speech }));
 
 const { toolsStatus } = await import("./status");
 
@@ -26,11 +28,25 @@ beforeEach(() => {
 	mocks.resolveTranscription.mockResolvedValue({ model: "w1" });
 	mocks.readers.mockResolvedValue([{ id: "markitdown", local: true }]);
 	mocks.resolveExtractor.mockResolvedValue("markitdown");
+	mocks.speech.mockResolvedValue({
+		available: true,
+		reachable: true,
+		models: ["speech-a"],
+		default: "speech-a",
+		maxCharacters: 10_000,
+	});
 });
 
 describe("toolsStatus", () => {
 	it("lists the models and readers the user may pick and the defaults, with the limits", async () => {
 		expect(await toolsStatus("tok")).toEqual({
+			speech: {
+				available: true,
+				reachable: true,
+				models: ["speech-a"],
+				default: "speech-a",
+				maxCharacters: 10_000,
+			},
 			transcription: {
 				available: true,
 				reachable: true,
@@ -40,6 +56,7 @@ describe("toolsStatus", () => {
 			},
 			extraction: {
 				available: true,
+				reachable: true,
 				readers: [{ id: "markitdown", local: true }],
 				default: "markitdown",
 				pdfOnly: false,
@@ -55,7 +72,12 @@ describe("toolsStatus", () => {
 		mocks.resolveExtractor.mockResolvedValue(null);
 		const status = await toolsStatus("tok");
 		expect(status.transcription).toMatchObject({ available: false, reachable: false, models: [] });
-		expect(status.extraction).toMatchObject({ available: false, readers: [], default: null });
+		expect(status.extraction).toMatchObject({
+			available: false,
+			reachable: false,
+			readers: [],
+			default: null,
+		});
 	});
 
 	it("survives a failing lookup instead of failing the page", async () => {

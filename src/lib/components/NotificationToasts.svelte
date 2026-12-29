@@ -8,6 +8,24 @@
 
 	const notifications = useNotificationsStore();
 
+	/** At most two at once: a column of them covers the chat in a narrow panel. Errors go first,
+	 * then the newest of the rest. A hidden one keeps its own timer, so it comes back only if a
+	 * shown one goes first. Both lists draw their ids from one counter. */
+	const MAX_SHOWN = 2;
+	const shown = $derived(
+		new Set(
+			[
+				...notifications.messages.map((n) => ({ id: n.id, error: n.tone === "error" })),
+				...notifications.items.map((n) => ({ id: n.id, error: n.status === "error" })),
+			]
+				.sort((a, b) => Number(b.error) - Number(a.error) || b.id - a.id)
+				.slice(0, MAX_SHOWN)
+				.map((n) => n.id)
+		)
+	);
+	const messages = $derived(notifications.messages.filter((notice) => shown.has(notice.id)));
+	const items = $derived(notifications.items.filter((notice) => shown.has(notice.id)));
+
 	function label(status: GenerationStatus): string {
 		if (status === "completed") return m["app.notification.completed"]();
 		if (status === "interrupted") return m["app.notification.interrupted"]();
@@ -21,11 +39,14 @@
 	}
 </script>
 
+<!-- Bottom right only where a full-width notice clears the centred composer with the sidebar open.
+     Narrower than that, down to the browser extension's side panel, it took the clicks meant for
+     Send and Stop. -->
 <Portal>
 	<div
-		class="pointer-events-none fixed right-0 bottom-0 z-50 flex flex-col items-end gap-2 p-4 max-sm:text-sm"
+		class="pointer-events-none fixed right-0 bottom-0 z-50 flex flex-col items-end gap-2 p-4 max-[108rem]:top-[calc(4rem+env(safe-area-inset-top))] max-[108rem]:bottom-auto max-sm:text-sm"
 	>
-		{#each notifications.messages as message (message.id)}
+		{#each messages as message (message.id)}
 			<div
 				role="status"
 				transition:fade|global={{ duration: 200 }}
@@ -39,7 +60,7 @@
 				<span class="min-w-0">{message.text}</span>
 			</div>
 		{/each}
-		{#each notifications.items as item (item.id)}
+		{#each items as item (item.id)}
 			<a
 				href="{base}/conversation/{item.conversationId}"
 				transition:fade|global={{ duration: 200 }}

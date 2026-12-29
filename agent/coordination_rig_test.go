@@ -44,12 +44,21 @@ type coordBackend struct {
 	created []backend.CreateSessionOptions
 	// failList makes ListSessions fail, for the report retry test.
 	failList bool
+	// refuse holds what a session's prompts are refused with, tried counts
+	// them; blocked holds a session's Prompt until closed; checkErr is what
+	// CheckSend answers.
+	refuse   map[string]error
+	tried    map[string]int
+	blocked  map[string]chan struct{}
+	checkErr error
 	// ops records Cancel and DeleteSession in order ("cancel:id", "delete:id");
 	// failCancel and failDelete make one session's call fail (session_cleanup).
 	ops        []string
 	failCancel map[string]bool
 	failDelete map[string]bool
 	forgotten  []string
+	// onDelete, when set, is called as each DeleteSession starts.
+	onDelete func(id string)
 	// staleMarks are markers of sessions the backend no longer lists.
 	staleMarks map[string]backend.SpawnedBy
 }
@@ -89,9 +98,27 @@ func (c *coordBackend) GetSession(_ context.Context, _, id string) (backend.Sess
 	}
 	return s, nil
 }
-func (c *coordBackend) Prompt(_ context.Context, dir, id string, p backend.Prompt) error {
+func (c *coordBackend) CheckSend(context.Context, string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.checkErr
+}
+func (c *coordBackend) Prompt(_ context.Context, dir, id string, p backend.Prompt) error {
+	c.mu.Lock()
+	wait := c.blocked[id]
+	c.mu.Unlock()
+	if wait != nil {
+		<-wait
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.refuse[id]; err != nil {
+		if c.tried == nil {
+			c.tried = map[string]int{}
+		}
+		c.tried[id]++
+		return err
+	}
 	c.prompts = append(c.prompts, coordPrompt{dir, id, p})
 	return nil
 }
@@ -113,6 +140,9 @@ func (c *coordBackend) RenameSession(context.Context, string, string, string) (b
 	panic("not used")
 }
 func (c *coordBackend) DeleteSession(_ context.Context, _, id string) error {
+	if c.onDelete != nil {
+		c.onDelete(id)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.failDelete[id] {

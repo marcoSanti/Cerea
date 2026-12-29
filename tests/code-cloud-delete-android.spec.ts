@@ -17,7 +17,10 @@ test.beforeEach(async () => {
 	await control("reset");
 });
 
-const vis = (page: Page, id: string) => page.getByTestId(id).locator("visible=true").first();
+/** In the sidebar: the Computers page beside it shows the same states and menu. */
+const sidebar = (page: Page) => page.locator("nav.app-sidebar");
+const vis = (page: Page, id: string) =>
+	sidebar(page).getByTestId(id).locator("visible=true").first();
 
 /** A finger that stays down for a moment, as a real tap does. */
 async function tapHeld(page: Page, loc: Locator, holdMs = 120) {
@@ -42,7 +45,7 @@ test("a slow delete on a phone with taps leaves the page answering", async ({
 	page.on("pageerror", (e) => problems.push(`pageerror ${e}`));
 	try {
 		await page.goto(`${E2E_APP_BASE}/code`);
-		await page.getByRole("button", { name: "Open Agents panel" }).first().tap();
+		await page.getByRole("button", { name: "Show computers in the menu" }).first().tap();
 		await vis(page, "cloud-create").tap();
 		await expect(vis(page, "cloud-progress")).toHaveAttribute("data-step", "starting", {
 			timeout: 15_000,
@@ -56,7 +59,7 @@ test("a slow delete on a phone with taps leaves the page answering", async ({
 
 		await tapHeld(
 			page,
-			page.getByRole("button", { name: "Computer settings" }).locator("visible=true")
+			sidebar(page).getByRole("button", { name: "Computer settings" }).locator("visible=true")
 		);
 		await tapHeld(page, page.getByRole("menuitem", { name: "Delete cloud environment" }));
 		await tapHeld(

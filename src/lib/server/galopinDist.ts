@@ -111,8 +111,7 @@ function shellQuote(value: string): string {
  * an enrollment, stops the systemd user unit (or, with --stop, the user's own
  * foreground `galopin run`), backs up galopin's state and opencode's database,
  * installs the new binary (the old one stays as galopin.prev) and the pinned
- * opencode or goose when galopin's own copy differs, refreshes the browser
- * runtime, restarts the unit, and on a failure after the stop prints how to
+ * opencode or goose when galopin's own copy differs, restarts the unit, and on a failure after the stop prints how to
  * roll back:
  *
  *   curl -fsSL https://<origin><base>/galopin/install.sh | sh -s -- --upgrade
@@ -125,7 +124,7 @@ export function renderInstallScript(origin: string, opts: { enrollReady?: boolea
 		? `printf '\\nNext, pair this machine with %s.\\n\\nA coding agent computer:\\n\\n  galopin enroll --cerea %s%s\\n  galopin run\\n\\n' "$origin" "$origin" "$engineflag"
 printf 'A computer that only serves local connectors (no agent):\\n\\n  galopin enroll --connectors-only --cerea %s\\n  galopin run\\n\\n' "$origin"
 printf 'Then confirm it: an agent computer in the /code panel, a connectors computer under Resources, Connectors, On your computers.\\n'`
-		: `printf '\\nNext: open %s and follow "Pair a computer" (agents, in /code) or "Use the browser on your computer" / "On your computers" (connectors only, in Resources, Connectors). Cerea shows the exact command for your account.\\n' "$origin"`;
+		: `printf '\\nNext: open %s and follow "Pair a computer" (agents, in /code) or "Connect a computer" (connectors only, in Resources, Connectors). Cerea shows the exact command for your account.\\n' "$origin"`;
 	const gooseSums = Object.entries(GOOSE_SHA256)
 		.map(([name, sum]) => `\t\t${name}) want=${sum} ;;`)
 		.join("\n");

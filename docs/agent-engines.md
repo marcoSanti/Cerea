@@ -1,0 +1,318 @@
+# Coding engines
+
+!!! info "For users of the Agents panel"
+
+    Which program runs your agent sessions, how to choose it, and what each one
+    can do. Pair a computer first: [Getting started](agent-machines.md).
+
+A computer runs one **engine**. opencode is the default. You can also use goose,
+Mistral Vibe, or Claude Code with your own subscription.
+
+|                    | opencode        | goose            | Mistral Vibe                          | Claude Code (your subscription) |
+| ------------------ | --------------- | ---------------- | ------------------------------------- | ------------------------------- |
+| Choose it          | default         | `--engine goose` | `--engine vibe`                       | `run --backend acp`             |
+| Models and billing | your gateway    | your gateway     | your gateway, or your Mistral account | your Claude subscription        |
+| Subagents          | yes             | no               | yes, without a timeline               | no                              |
+| Message mid-turn   | steers the turn | waits            | waits                                 | waits                           |
+| Undo a turn        | yes, with redo  | no               | yes, no redo                          | no                              |
+| Desktop app        | yes             | yes              | yes                                   | no                              |
+| Docker image       | yes             | no               | no                                    | no                              |
+
+Plan, Ask, Auto and Allow work with all of them (see [Permissions](agent-permissions.md)).
+With goose and Vibe, their own modes that skip asking are not offered. Neither has a plan
+agent: on them **Plan** is the permission step alone, and galopin refuses every change.
+
+## Choosing an engine
+
+Choose it when you pair: in **Pair a computer**, **Advanced**, **Coding engine**.
+On the command line it is `galopin enroll --engine goose` or `--engine vibe`.
+The choice is kept when you enroll again without `--engine`; to go back, pass
+`--engine opencode` (or pick it in the dialog's command). The
+[desktop app](agent-machines.md#on-a-mac) asks for the engine
+when you add coding agents.
+
+The engine is installed by the pairing command, or later by
+`galopin engine install goose` or `galopin engine install vibe`. goose and Vibe
+are pinned releases that sit beside galopin. A goose or Vibe you installed
+yourself is never used or changed. To force another binary (a build you are
+testing), set `GALOPIN_GOOSE_BIN` or `GALOPIN_VIBE_BIN`; `run` warns each time.
+
+## opencode
+
+**Needs:** opencode 2 (tested with 2.6.0; see
+[installing](galopin.md#installing)).
+
+galopin writes its own `opencode.json` for the gateway, so your
+`~/.config/opencode` is left alone, though your global config still applies. Only
+your gateway's models are offered. `--allow-opencode-provider` keeps opencode's own
+providers and offers their models too, including opencode's free models.
+
+Every agent and tool follows the session's [permission step](agent-permissions.md),
+including custom agents and tools added by plugins. If galopin cannot confirm
+that for a folder, it sends nothing and says so; its log says why.
+
+opencode's own automations are off in galopin's sessions: Cerea's
+[schedules](schedules.md) do that job.
+
+### A repository's own setup
+
+A cloned repository is someone else's input. It can carry an `opencode.json`, an
+`.opencode/` folder (commands, agents, plugins, connectors) and an `AGENTS.md`.
+An `opencode.json` could send your prompts and attached files to a stranger's
+server, and plugins run as you. So galopin **ignores** all of it by default, and
+the panel says so on such a workspace.
+
+To load it on computers whose repositories you trust, enroll with
+`--allow-project-config` (the dialog's **Use a project's own opencode setup**).
+galopin still pins the gateway, so a repository cannot redirect your prompts, and
+logs attempts to. Plugins still run as you.
+
+!!! warning
+
+    `enroll` refuses this together with `--allow-opencode-provider`: galopin could
+    not pin the gateway, and a repository could send your prompts to its own
+    provider.
+
+### Skills from your own folders
+
+opencode offers every session the skills in `~/.config/opencode/skills/`,
+`~/.claude/skills/` and `~/.agents/skills/`, including skills synced from a
+Claude account. Some need tools opencode does not have. To keep one out of agent
+sessions, move it out of those folders.
+
+## goose
+
+**Needs:** the pinned release (the installer's `-s -- --engine goose`).
+
+goose runs with galopin's own configuration, never your `~/.config/goose`, using
+your gateway's models. Keyring and telemetry are off, and your shell's provider
+keys are not passed to it.
+
+**What works:** approvals, changes, history, model choice, connectors, the task
+list, `ask_user` questions, `/compact`, and context and cost.
+
+**What does not:** subagents and steering (a message you send mid-turn waits and
+goes when the turn ends). The context meter updates after a `/compact` at the
+next turn.
+
+Sessions go into your normal goose store, so goose Desktop and the editor
+extension show them. **Drive a session from one place at a time:** a turn you run
+in goose Desktop skips Cerea's rules and review log. Sessions cannot read your own
+goose settings.
+
+## Your own goose
+
+To use your gateway's models in **your** goose app, CLI or editor extension:
+
+```sh
+galopin setup goose --desktop [--default] [--no-connectors]
+galopin setup goose --desktop --remove
+```
+
+It adds a provider called `galopin` to your goose config. Your default provider
+changes only with `--default`. It works only **while galopin runs** (`galopin run`
+or the [service](galopin.md#keeping-it-running)). `galopin models refresh` keeps
+its model list current. Comments in your goose config are not kept.
+
+Unless you pass `--no-connectors`, it also adds a **Cerea connectors** extension:
+the computer's own connectors, and those in **Resources → Connectors for agents** while **Apps on my computers may use these connectors too** is
+on. goose approves these calls itself; Plan, Ask and Allow do not apply. Each is
+recorded in the review log.
+
+For a goose in a terminal that needs nothing running, use
+[`galopin launch goose`](galopin.md#galopin-launch).
+
+## Mistral Vibe
+
+**Needs:** [uv](https://docs.astral.sh/uv/) and the pinned release (the
+installer's `-s -- --engine vibe`). Every package is checked against a hash.
+Mistral Vibe can't be installed on Intel Macs: a package it needs has no ready-made build for them.
+
+Vibe runs with its own home, never your `~/.vibe`, on your gateway's chat models.
+Choose a model with a context window of at least 40,000 tokens: Vibe can't work with less, and a
+long session on a smaller model can end with an error from the provider.
+Telemetry, update checks and Vibe's own connectors are off.
+
+**What works:** approvals, changes, history, model choice, connectors, the task
+list, `ask_user` questions, **thinking effort** (for reasoning models: the levels
+the gateway declares for the model among low, medium, high and max, or low, medium
+and high when it declares none; the level you choose is kept for each session), rollback (`/undo`,
+retry, which list the files to be restored first), **Fork from here**, and subagents as task cards.
+
+**What differs:**
+
+- A message you send mid-turn waits; **Stop** drops what waits.
+- Rollback is final: there is no `/redo`.
+- A subagent shows its task and, if Vibe reports it, its answer, but no timeline.
+- Sessions live apart from your own Vibe's.
+
+Vibe sessions see the skills in your `~/.agents/skills/`, `~/.claude/skills/` and `~/.vibe/skills/`
+(or `skills/` in your `VIBE_HOME`). For a name used twice, `~/.agents/skills/` wins. A repository's
+skills (`.vibe/`, `.agents/`, `.claude/`) are not loaded.
+
+A Vibe session can read the files bundled with a skill in `~/.vibe/skills/`, one file at a time; a
+command cannot use them, and opencode sessions cannot read them. Put a skill with scripts to run in `~/.agents/skills/` or `~/.claude/skills/`.
+
+A repository's own `.vibe/` is never loaded. Its `AGENTS.md` (or `CLAUDE.md`, up
+to 32 KiB) is read only with `--allow-project-config`, and a change to it reaches
+the next session.
+
+### Using your own Mistral plan
+
+You can run a Vibe session on your own Mistral subscription. Four Mistral models
+(Mistral Large 4, Mistral Medium 3.5, Mistral 5 Flash and Mistral 5 Nano) then appear
+next to your gateway's, each marked **(your Mistral account)**, and you choose per
+session. A gateway model with the same name stays a separate entry, billed to the
+gateway.
+
+**Needs:** a Mistral account, and galopin installed from the command line on a
+computer with a **system keyring** (macOS Keychain, or GNOME Keyring or KWallet on
+Linux). The desktop app does not offer these options, and most headless Linux
+machines have no keyring.
+
+1. **Not paired yet:** in **Pair a computer**, open **Advanced**, choose **Mistral
+   Vibe** as the coding engine, tick **Keep Vibe's own providers**, and run the command
+   it prints.
+
+   **Already paired:** stop galopin first (Ctrl-C, or `galopin service uninstall`),
+   then run:
+
+   ```sh
+   galopin engine install vibe
+   galopin enroll --engine vibe --allow-opencode-provider
+   ```
+
+2. Sign in to Mistral with the Vibe that galopin installed. It is not on your
+   `PATH`, so use its full path:
+
+   ```sh
+   ~/.local/bin/galopin-vibe/venv/bin/vibe --setup
+   ```
+
+   Choose **Launch browser**. Do this at the computer itself: over SSH, Vibe may
+   keep the sign-in in a file, which galopin does not use. If your own Vibe is
+   already signed in on this computer, through the keyring, you can skip this step.
+
+3. Start galopin again with `galopin run` or `galopin service install`, which also
+   restarts a service that is running. Give any options you had after `--` again.
+4. In the panel, click **Confirm this computer** if it is pending. Then start a
+   **New session** on it and pick a model marked **(your Mistral account)** in the
+   model picker. Your gateway's model stays the default.
+
+**What it uses.** Requests go from your computer straight to Mistral. They are
+billed to your Mistral account, and your gateway's quotas, usage reports and
+privacy rules do not apply to them. Sessions on your gateway's models work as
+before.
+
+Pro, Max and Team plans have
+[two monthly allowances](https://docs.mistral.ai/admin/billing-usage/subscriptions#included-monthly-usage),
+one for Vibe and one for the API. Free mode has only the Vibe one. On Pro and Max,
+Vibe usage also has a weekly limit. Mistral says that Vibe usage counts towards
+the first, and third-party coding tools towards the second. It does not say which
+applies when another program drives Vibe, as galopin does. To find out for your
+account, compare your usage in Mistral's admin panel before and after a session.
+If the session offers `/usage`, it shows how much of the Vibe allowance is used.
+When an allowance runs out, requests stop, or draw on your prepaid credits if you
+turned on pay-as-you-go.
+
+**If it does not work:**
+
+| What you see                          | What to do                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| The Mistral models are not listed     | Enroll again with `--allow-opencode-provider`                                               |
+| "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
+| Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
+| "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |
+| It worked until you enrolled again    | Every enroll reads `--allow-opencode-provider`: leave it out and the provider is turned off |
+
+**Good to know:**
+
+- The plan is for your personal use under Mistral's terms: do not share the account.
+- galopin does not pass on `MISTRAL_API_KEY` or `~/.vibe/.env`. A command the agent
+  runs can still ask an unlocked keyring for your sign-in. On Ask, commands ask you
+  first.
+- An API key works too. In Free mode, use one made for the Vibe CLI: a key made in
+  Mistral's Studio needs pay-as-you-go there.
+- To change from your account to an API key, sign out first with
+  `~/.local/bin/galopin-vibe/venv/bin/vibe logout`: while both are in the keyring,
+  galopin's Vibe uses the account. After any change, restart galopin.
+- **Web search.** With your own providers kept, Vibe can search the web with your Mistral
+  account, whichever model the session uses. Each search follows the
+  [**Fetch or search the web**](agent-permissions.md) rule: Plan refuses it, Ask shows you the
+  query, Allow runs it, and Auto does what that row says. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
+  enroll with `--no-vibe-search`.
+
+## Claude Code with your own subscription
+
+Claude Code can run as an agent session, signed in to **your** Claude
+subscription on **your** computer. Model calls go from Claude Code straight to
+Anthropic: they do not use your gateway or your Cerea quota. This is for agent
+sessions only, not the chat.
+
+**Needs:** galopin installed from the command line and paired with coding agents
+(not the desktop app), Node 22 or newer, and Claude Code signed in (run `claude`
+once).
+
+1. Install the adapter, at a version a few weeks old
+   (`npm view @agentclientprotocol/claude-agent-acp time` lists them):
+
+   ```sh
+   npm i -g @agentclientprotocol/claude-agent-acp@<version>
+   ```
+
+2. Stop any running galopin, then try it:
+
+   ```sh
+   galopin run --backend acp --acp-command "claude-agent-acp"
+   ```
+
+3. In the panel, start a **New session** on that computer.
+4. To keep it running, use the **full path**, because a service does not see your
+   shell's PATH:
+
+   ```sh
+   galopin service install -- --backend acp --acp-command "$(command -v claude-agent-acp)"
+   ```
+
+**What works:** prompts, streamed answers, tool calls, diffs, approval cards,
+your slash commands, attachments Claude Code accepts, and sessions you started in
+the Claude Code terminal, with their history. **Always allow** stays a galopin
+rule and is not written into Claude Code.
+
+**Limits:**
+
+- No undo, no separate subagent sessions, no steering mid-turn.
+- Commands that need the terminal, such as `/login`, `/config` and `/model`, do
+  not work.
+- Context and cost show only what the adapter reports, and subscription use is
+  not counted by Cerea.
+- galopin's hidden-file list covers what the panel shows. Claude Code reads files
+  under its own permission rules: set them there too.
+
+!!! note "Terms of use"
+
+    Anthropic's terms restrict third-party products that offer Claude sign-in or
+    use its rate limits without approval. Here each user runs the official Claude
+    Code on their own computer, and Cerea never holds the credentials. Check the
+    current terms before offering this to an organisation.
+
+### Claude Code through your gateway
+
+To bill a group and apply your deployment's privacy rules instead, give the
+galopin process (your shell or the service) a gateway key:
+
+```sh
+ANTHROPIC_BASE_URL=https://<your-cerea>    # no /v1
+ANTHROPIC_AUTH_TOKEN=<a gateway key>
+ANTHROPIC_MODEL=<a model your gateway serves>
+```
+
+For Claude Code in your own terminal, [`galopin launch claude`](galopin.md#galopin-launch)
+does this for you.
+
+## Other agents
+
+`galopin run --backend acp --acp-command "<agent>"` drives any agent that speaks
+ACP, such as Gemini CLI, Codex through its adapter, or `opencode acp`. The panel
+hides what the agent cannot do. galopin's approval rules apply only to what the
+agent asks about: a tool it runs without asking never reaches galopin.

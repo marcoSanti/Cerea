@@ -137,7 +137,7 @@ describe("DeviceUpgrade", () => {
 		expect(screen.getByTestId("device-upgrade").element().querySelector("pre")).toBeNull();
 	});
 
-	it("shows an upgrade in progress, done and not completed", async () => {
+	it("shows an upgrade in progress and one not completed, and nothing once it is done", async () => {
 		await browserPage.viewport(1000, 900);
 		const run = {
 			startedAt: new Date(),
@@ -164,10 +164,8 @@ describe("DeviceUpgrade", () => {
 				upgrade: { ...run, state: "done", version: APP_VERSION },
 			})
 		);
-		await expect.element(done.getByTestId("device-upgrade-state")).toBeVisible();
-		expect(done.getByTestId("device-upgrade-state").element().textContent).toContain(
-			`Updated to ${APP_VERSION}`
-		);
+		expect(done.getByTestId("device-upgrade-state").elements()).toHaveLength(0);
+		expect(done.getByTestId("device-upgrade").elements()).toHaveLength(0);
 		await unmountRendered();
 
 		const failed = await mount(

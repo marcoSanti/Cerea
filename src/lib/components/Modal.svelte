@@ -38,7 +38,9 @@
 
 	function handleKeydown(event: KeyboardEvent) {
 		// close on ESC
-		if (event.key === "Escape") {
+		// A field with its own open list (`data-owns-escape`) closes that first.
+		const owned = event.target instanceof Element && event.target.hasAttribute("data-owns-escape");
+		if (event.key === "Escape" && !owned) {
 			event.preventDefault();
 			onclose?.();
 		}
@@ -80,7 +82,10 @@
 		tabindex="-1"
 		bind:this={backdropEl}
 		onclick={(e) => {
-			e.stopPropagation();
+			// A link's click must travel on to the router. The dialog sits on <body>, so where Svelte
+			// delegates its events there too (any mounted menu portal does), stopping it here turned a
+			// link in a dialog into a full page load.
+			if (!(e.target as Element).closest("a[href]")) e.stopPropagation();
 			handleBackdropClick(e);
 		}}
 		transition:fade|local={{ easing: cubicOut, duration: 300 }}

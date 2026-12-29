@@ -1,7 +1,7 @@
 import type { WithheldByPrivacy } from "./Message";
 import type { ObjectId } from "mongodb";
 import type { Conversation } from "./Conversation";
-import type { User } from "./User";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /**
  * One deliverable an `execute_code` tool run surfaced as output, persisted
@@ -20,7 +20,7 @@ export interface CodeExecutionOutput {
 	_id: ObjectId;
 	conversationId: Conversation["_id"];
 	/** Absent for a session-only (sessionId-based) chat, like other per-user rows. */
-	userId?: User["_id"];
+	userId?: OwnerKey;
 	/** SHA-256 of the raw bytes, computed server-side — never trusted from the client. */
 	sha256: string;
 	name: string;
@@ -69,6 +69,24 @@ export interface CodeExecutionOutput {
 	 */
 	supersededSha256?: string;
 	supersededVersion?: number;
+	/** A PDF viewer save: the browser's name for it, so a retry finds this version again. */
+	saveKey?: string;
+	/**
+	 * The saves of an app (`/api/v3`) that ended on this version, by the id the app gave each, with
+	 * the hash of what it uploaded: a repeat finds its answer instead of making a version.
+	 */
+	appSaves?: Array<{
+		key: string;
+		upload: string;
+		/** The bytes were the file's already: no version was made. */
+		unchanged?: true;
+		/** What the save was answered with; absent when it stopped before knowing. */
+		supersededVersionId?: string | null;
+	}>;
+	/** An earlier version of this name, or this one, is one an app saved (`APP_SAVED_NAME`). */
+	appSavedName?: true;
+	/** The model was told it has no tool to read this save (`pendingPdfEditsNote`). */
+	modelToldUnreadable?: boolean;
 	/** The assistant has read this version; a user's save the assistant has not read is news to it. */
 	modelSeen?: boolean;
 	/**

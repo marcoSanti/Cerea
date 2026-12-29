@@ -39,7 +39,7 @@
 	import IconSun from "#lib/components/icons/IconSun.svelte";
 	import IconMoon from "#lib/components/icons/IconMoon.svelte";
 	import { reloadApp } from "#lib/utils/appReload.ts";
-	import { useAPIClient, handleResponse } from "#lib/APIClient.ts";
+	import { apiV3 } from "#lib/utils/apiV3.ts";
 	import { formatCurrency, formatNumber } from "#lib/i18n/format.ts";
 	import { summariseQuota, type QuotaSummary } from "#lib/utils/quotaSummary.ts";
 	import type { UsageReport } from "#lib/types/UsageReport.ts";
@@ -58,8 +58,6 @@
 	}
 
 	let { user, gatewayIsAdmin = false }: Props = $props();
-
-	const client = useAPIClient();
 
 	const label = $derived(user?.username || user?.email || m["nav.footer.account"]());
 	// Two letters, because an avatar is not always there and a coloured disc
@@ -103,7 +101,7 @@
 		if (!usageEnabled || Date.now() - loadedAt < QUOTA_STALE_MS) return;
 		loadedAt = Date.now();
 		try {
-			const report = (await client.usage.get().then(handleResponse)) as UsageReport | null;
+			const report = await apiV3<UsageReport>("/usage");
 			quota = summariseQuota(report);
 		} catch {
 			quota = null;
@@ -136,7 +134,7 @@
 	});
 
 	const ITEM =
-		"flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink no-underline hover:bg-hover focus-visible:shadow-focus focus-visible:outline-hidden";
+		"flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm desk:h-8 text-ink no-underline hover:bg-hover focus-visible:shadow-focus focus-visible:outline-hidden";
 </script>
 
 <div class="relative" bind:this={root}>
@@ -196,12 +194,7 @@
 				<div class="mx-1 mb-1 border-t border-line"></div>
 			{/if}
 
-			<a
-				href="{base}/settings/application"
-				role="menuitem"
-				class={ITEM}
-				onclick={() => (open = false)}
-			>
+			<a href="{base}/settings" role="menuitem" class={ITEM} onclick={() => (open = false)}>
 				<LucideSettings class="size-4 shrink-0" />
 				{m["app.nav.settings"]()}
 			</a>

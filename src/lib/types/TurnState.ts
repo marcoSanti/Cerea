@@ -1,8 +1,8 @@
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { ObjectId } from "mongodb";
 import type { Conversation } from "./Conversation";
 import type { Message } from "./Message";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
 
 /**
  * The turn lifecycle. Exactly one of these is true of a turn at any moment,
@@ -46,7 +46,7 @@ export interface TurnState extends Timestamps {
 	messageId: Message["id"];
 
 	// Denormalised from the conversation so user-scoped queries need no join.
-	userId?: User["_id"];
+	userId?: OwnerKey;
 	sessionId?: string;
 
 	status: TurnStatus;
@@ -55,6 +55,8 @@ export interface TurnState extends Timestamps {
 	waitReason?: string;
 	/** The producer (generationId) that wrote the current status. */
 	producerId: string;
+	/** When that producer's id was made, where an older one must not take the turn back. */
+	producerAt?: Date;
 	endedAt?: Date;
 	error?: string;
 }

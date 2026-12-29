@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { fileTypeFromBuffer } from "file-type";
+import sharp from "sharp";
+import { SHARP_INPUT } from "#lib/server/endpoints/images.ts";
 import {
 	CREATE_FORMATS,
 	DOCUMENT_FORMATS,
@@ -43,9 +46,12 @@ import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types
 import { syncOpenEditor } from "#lib/server/euroOffice/commandService.ts";
 import { lockForAssistantTurn } from "#lib/server/documents/live/turnLock.ts";
 import { EDITOR_TOOL, editorNewsFor } from "#lib/server/euroOffice/store.ts";
+import { APP_EDIT_TOOL } from "#lib/utils/appEditTool.ts";
+import { pdfNewsFor } from "#lib/server/pdfEditor/save.ts";
 
 export const DOC_OUTLINE_TOOL_NAME = "doc_outline";
 import { DOC_READ_TOOL_NAME } from "./toolNames";
+import { safeSlice } from "#lib/utils/cutText.ts";
 export { DOC_READ_TOOL_NAME };
 export const DOC_EDIT_TOOL_NAME = "doc_edit";
 export const DOC_CREATE_TOOL_NAME = "doc_create";
@@ -103,7 +109,7 @@ export function cutAtLine(text: string, max: number): string {
 	const marker = "\n[spec cut]";
 	const room = max - marker.length;
 	const at = text.lastIndexOf("\n", room);
-	return text.slice(0, at > 0 ? at : room) + marker;
+	return safeSlice(text, 0, at > 0 ? at : room) + marker;
 }
 /** The tool result never grows past this many characters. */
 const MAX_RESULT_CHARS = 60_000;
@@ -539,7 +545,7 @@ type Loaded =
 	| {
 			ok: true;
 			file: Extract<ConversationFile, { ok: true }>;
-			/** News for the assistant: the user edited this file in the Office editor since it last read it. */
+			/** News for the assistant: the user edited this file (Office editor, PDF viewer) since it last read it. */
 			editorNews?: string;
 			/** Called when a result carrying the news is on its way: only then is the news used up. */
 			newsSeen?: () => Promise<void>;
@@ -591,9 +597,13 @@ async function loadDocument(
 	// What the user did in the editor since the assistant last read this file, said plainly once.
 	const news = ahead
 		? ahead.news
-		: file.origin === "output" && file.tool === EDITOR_TOOL
-			? await editorNewsFor(ctx.conversationId, file.name, file.sha256).catch(() => null)
-			: null;
+		: /\.pdf$/i.test(file.name)
+			? await pdfNewsFor(ctx.conversationId, file.name, file.sha256, await branchOfCall(ctx)).catch(
+					() => null
+				)
+			: file.origin === "output" && (file.tool === EDITOR_TOOL || file.tool === APP_EDIT_TOOL)
+				? await editorNewsFor(ctx.conversationId, file.name, file.sha256).catch(() => null)
+				: null;
 	return {
 		ok: true,
 		file,
@@ -601,8 +611,35 @@ async function loadDocument(
 	};
 }
 
+/** The longest side of a redrawn picture; uncompressed at this size it is under the service's 20 MiB. */
+const MAX_REDRAWN_PX = 2_000;
+
 type LoadedImages =
 	{ ok: true; images: Array<{ name: string; bytes: Buffer }> } | { ok: false; error: string };
+
+/**
+ * A picture as the document service takes it: PNG, JPEG and GIF as they are, WebP and AVIF (what
+ * many sites serve, and what an image model may return) redrawn as JPEG, or as PNG when they have
+ * transparency, at no more than `MAX_REDRAWN_PX` a side: a PNG can be ten times the size of its
+ * WebP, past what the service takes. Anything else goes as it is, for the service to refuse by name.
+ */
+async function officeImage(bytes: Buffer): Promise<Buffer> {
+	const mime = (await fileTypeFromBuffer(new Uint8Array(bytes)))?.mime;
+	if (mime !== "image/webp" && mime !== "image/avif") return bytes;
+	try {
+		const upright = sharp(bytes, SHARP_INPUT).rotate().resize({
+			width: MAX_REDRAWN_PX,
+			height: MAX_REDRAWN_PX,
+			fit: "inside",
+			withoutEnlargement: true,
+		});
+		const { hasAlpha } = await sharp(bytes, SHARP_INPUT).metadata();
+		return await (hasAlpha ? upright.png() : upright.jpeg({ quality: 90 })).toBuffer();
+	} catch (err) {
+		logger.warn({ err: String(err) }, "document_image_conversion_failed");
+		return bytes;
+	}
+}
 
 /** The image files a call names: attachments, files produced earlier, sandbox outputs. */
 async function loadImages(ctx: BuiltinToolContext, references: unknown): Promise<LoadedImages> {
@@ -619,7 +656,7 @@ async function loadImages(ctx: BuiltinToolContext, references: unknown): Promise
 			branch,
 		});
 		if (!image.ok) return { ok: false, error: image.error };
-		images.push({ name: bareName(reference), bytes: image.bytes });
+		images.push({ name: bareName(reference), bytes: await officeImage(image.bytes) });
 	}
 	return { ok: true, images };
 }
@@ -635,7 +672,7 @@ function withNews(news: string | undefined, value: unknown): unknown {
 function capped(value: unknown): string {
 	const text = JSON.stringify(value);
 	return text.length > MAX_RESULT_CHARS
-		? `${text.slice(0, MAX_RESULT_CHARS)}... [cut: ${text.length - MAX_RESULT_CHARS} more characters; ask for a narrower target]`
+		? `${safeSlice(text, 0, MAX_RESULT_CHARS)}... [cut: ${text.length - MAX_RESULT_CHARS} more characters; ask for a narrower target]`
 		: text;
 }
 
@@ -779,7 +816,8 @@ export function createDocumentBuiltins(
 						"The structure of a Word, Excel, PowerPoint or PDF file with stable ids and short text previews: " +
 						"Word paragraphs (p1...), tables (t1...) and images; Excel sheets, used ranges, tables and charts; " +
 						"PowerPoint slides, shapes, placeholders, images and notes; a PDF's pages (size and text lines with " +
-						"positions) and, when it has a form, its fields (name, type, page, current value, allowed values, " +
+						"positions), its notes (highlights with the words under them, comments, text and drawings added " +
+						"on the page: page, kind, text, author) and, when it has a form, its fields (name, type, page, current value, allowed values, " +
 						"flags, rect, label, table). PDF positions are points, origin at the page's bottom left. " +
 						"Call it first; the ids it " +
 						"gives are what doc_read and doc_edit take.",
@@ -954,7 +992,7 @@ export function createDocumentBuiltins(
 							images: {
 								type: "array",
 								description:
-									"Image files (PNG, JPEG or GIF) the operations use: names of images in the conversation. " +
+									"Image files (PNG, JPEG, GIF, WebP or AVIF) the operations use: names of images in the conversation. " +
 									"An operation's `image` property is the same name.",
 								items: { type: "string" },
 							},
@@ -1199,7 +1237,7 @@ export function createDocumentBuiltins(
 								images: {
 									type: "array",
 									description:
-										"Image files (PNG, JPEG or GIF) the spec uses: names of images in the conversation. " +
+										"Image files (PNG, JPEG, GIF, WebP or AVIF) the spec uses: names of images in the conversation. " +
 										"An image's `image` property is the same name.",
 									items: { type: "string" },
 								},
@@ -1329,7 +1367,7 @@ export function createDocumentBuiltins(
 							images: {
 								type: "array",
 								description:
-									"Image files (PNG, JPEG or GIF) the values use: names of images in the conversation.",
+									"Image files (PNG, JPEG, GIF, WebP or AVIF) the values use: names of images in the conversation.",
 								items: { type: "string" },
 							},
 						},

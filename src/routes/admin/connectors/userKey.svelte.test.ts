@@ -8,6 +8,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { page } from "vitest/browser";
 
 import Page from "./+page.svelte";
+import { openRow } from "#lib/components/__tests__/openRow.ts";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
@@ -94,7 +95,7 @@ describe("admin connectors: each user provides their own key", () => {
 
 	it("shows how many users added a key, never a key, and checks with a test key sent once", async () => {
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("GitHub", { exact: true })).toBeInTheDocument();
+		await openRow("GitHub");
 		await expect
 			.element(page.getByTestId("key-count"))
 			.toMatchTextContent("2 users have added a key");
@@ -116,7 +117,7 @@ describe("admin connectors: each user provides their own key", () => {
 
 	it("edits the header and help without offering a shared key", async () => {
 		const screen = await renderWithApp(Page, {} as never);
-		await expect.element(page.getByText("GitHub", { exact: true })).toBeInTheDocument();
+		await openRow("GitHub");
 		[...screen.baseElement.querySelectorAll("button")]
 			.find((b) => b.textContent?.trim() === "Edit")
 			?.click();

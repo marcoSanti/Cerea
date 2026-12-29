@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { devices } from "playwright/test";
 import type { Dialog, Page } from "playwright/test";
 import { paneButton } from "./codePanes";
-import { test, expect, E2E_APP_BASE } from "./fixtures";
+import { test, expect, E2E_APP_BASE, openComputers, sidebarComputer } from "./fixtures";
 import { opencodeAvailable, seedUser, startMachine, type Machine } from "./machineHarness";
 import type { Db } from "mongodb";
 
@@ -28,6 +28,10 @@ const PHONE = devices["Pixel 7"];
  * desktop's side panel (role "complementary") instead of the phone's dialog. The CI failure of the
  * changes test (backlog C268) shows exactly that: an "Agent changes" aside at 1280 px. So the override
  * is applied again after every load, and the call waits until the page really is that wide.
+ *
+ * The width changes before the app has drawn its phone layout. Until then the header still has the
+ * desktop's inline buttons: one looked up there is gone by the time it is clicked. So the call also
+ * waits for them to go.
  */
 async function becomePhone(page: Page) {
 	const cdp = await page.context().newCDPSession(page);
@@ -43,6 +47,7 @@ async function becomePhone(page: Page) {
 	await apply();
 	page.on("load", () => void apply().catch(() => undefined));
 	await expect.poll(() => page.evaluate(() => innerWidth)).toBe(PHONE.viewport.width);
+	await expect(page.getByTestId("pane-buttons")).toBeHidden();
 }
 
 /** How many history entries the pane holds right now. */
@@ -91,8 +96,8 @@ test.describe("the /code side pane on a phone", () => {
 		git(repo, "commit", "-q", "-m", "first commit");
 
 		await page.goto(`${E2E_APP_BASE}/code`);
-		await page.getByRole("button", { name: "Agents", exact: true }).click();
-		await expect(page.getByText(started.name)).toBeVisible({ timeout: 60_000 });
+		await openComputers(page);
+		await expect(sidebarComputer(page, started.name)).toBeVisible({ timeout: 60_000 });
 		await page.getByRole("button", { name: "Confirm this computer" }).click();
 		await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 		await page.getByLabel("Directory on the computer").fill(repo);

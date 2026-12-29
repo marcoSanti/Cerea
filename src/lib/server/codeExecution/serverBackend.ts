@@ -56,7 +56,7 @@ export interface ServerBackendDeps {
 	park: typeof parkCodeCall;
 }
 
-/** A scheduled run needed the browser, and nobody's browser is there to answer. */
+/** A run needed the browser, and no browser may or can answer it. */
 export class ServerSandboxUnavailable extends Error {
 	constructor(why: string) {
 		super(`the server sandbox is unavailable (${why}) and this run has no browser to fall back to`);
@@ -167,6 +167,8 @@ export async function buildOutcome(
 				bytes,
 				tool: "execute_code",
 				messageId: request.call.messageId,
+				// /mnt/data holds what the code wrote, so the store does too.
+				current: true,
 			})
 			.catch((err: unknown) => {
 				logger.warn({ err }, "[execute_code] storing a sandbox output failed");
@@ -267,8 +269,9 @@ export function createServerBackend(deps: ServerBackendDeps = defaultDeps): Exec
 		async startRun(request, emit: (update: MessageUpdate) => void) {
 			const sessions = deps.sessions();
 			const fallback = (why: string, code?: string) => {
-				// A scheduled run has nobody's page: the browser would never answer. Say so now.
-				if (request.unattended) throw new ServerSandboxUnavailable(why);
+				// A scheduled run has nobody's page, and some clients cannot run Python: the browser
+				// would never answer. Say so now.
+				if (request.unattended || request.noBrowser) throw new ServerSandboxUnavailable(why);
 				logger.warn(
 					{ conversationId: request.call.conversationId.toString(), why },
 					"[execute_code] the server sandbox is not usable: running this call in the browser"

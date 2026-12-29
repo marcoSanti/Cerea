@@ -1,9 +1,9 @@
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { ObjectId } from "mongodb";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { Conversation } from "./Conversation";
 import type { MessageSubAgentUpdate } from "./MessageUpdate";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
 
 /** One tool call a sub-agent made, as the loop hands it to the executor. */
 export interface PausedCall {
@@ -18,6 +18,11 @@ export interface PausedCall {
  * picked up by another process, hours later.
  */
 export interface PausedNestedRun {
+	/**
+	 * What the run's own tools keep (page reads used, pages that failed), by tool name. Optional:
+	 * a run paused before it existed starts these from zero.
+	 */
+	toolState?: Record<string, unknown>;
 	/** The thread so far, without the system message. The last message is the assistant's round of calls. */
 	thread: ChatCompletionMessageParam[];
 	/** The round (0-based) the calls belong to. */
@@ -27,6 +32,13 @@ export interface PausedNestedRun {
 	warned: boolean;
 	repetitionNudged: boolean;
 	lengthCutRetries: number;
+	/** Retries spent on tool calls cut off or written as text. Absent: none yet. */
+	truncatedCallRetries?: number;
+	leakedMarkupRetries?: number;
+	/** A final reply asked for again, returned if the run gets no further. */
+	keptAnswer?: string;
+	/** The cut retries spent when `keptAnswer` was kept. */
+	keptAnswerCuts?: number;
 	/** Repeat counts of every call so far, for the repetition check. */
 	callCounts: Array<[string, number]>;
 	/** Milliseconds the run has been working, not waiting: the run's own deadline counts these only. */
@@ -65,7 +77,7 @@ export interface SubAgentRun extends Timestamps {
 	/** The assistant message the parent turn writes into. */
 	messageId: string;
 	generationId?: string;
-	userId?: User["_id"];
+	userId?: OwnerKey;
 	sessionId?: string;
 	/** The parent's `delegate` or `research` call this run answers. */
 	toolUuid: string;

@@ -18,10 +18,21 @@
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { base } from "#lib/utils/base.ts";
+	import { ApiV3Error } from "#lib/utils/apiV3.ts";
+	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
+	import {
+		createCustomModel,
+		deleteCustomModel,
+		updateCustomModel,
+	} from "#lib/utils/customModelsApi.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { invalidateAll } from "$app/navigation";
+	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
+	import { Draft, offerDraft } from "#lib/settings/draft.svelte.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
+	import ConfirmDialog from "#lib/components/settings/ConfirmDialog.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import {
@@ -32,11 +43,8 @@
 		type CustomModelView,
 	} from "#lib/types/CustomModel.ts";
 	import LucideSparkles from "~icons/lucide/sparkles";
-	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucidePlus from "~icons/lucide/plus";
-	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTrash2 from "~icons/lucide/trash-2";
-	import LucideArrowLeft from "~icons/lucide/arrow-left";
 
 	interface ModelOption {
 		id: string;
@@ -79,36 +87,53 @@
 
 	let failure = $state<string | null>(null);
 	let busy = $state(false);
-	/** The row whose delete is awaiting its confirmation. */
+	/** The model whose delete is awaiting its confirmation. */
 	let confirmingId = $state<string | null>(null);
 
 	// ---- the global prompt --------------------------------------------------
 
-	let globalDraft = $state(untrack(() => $settings.globalSystemPrompt ?? ""));
-	let globalSaved = $state(false);
-	const globalDirty = $derived(globalDraft !== ($settings.globalSystemPrompt ?? ""));
-
+	const globalPrompt = new Draft(() => $settings.globalSystemPrompt ?? "");
 	async function saveGlobal() {
-		await settings.instantSet({ globalSystemPrompt: globalDraft.trim() });
-		globalDraft = globalDraft.trim();
-		globalSaved = true;
-		setTimeout(() => (globalSaved = false), 3000);
+		const before = notKept ? notKept.before : ($settings.globalSystemPrompt ?? "");
+		const settle = globalPrompt.sending();
+		const wanted = globalPrompt.value.trim();
+		savingGlobal = true;
+		const kept = await settings.instantSet({ globalSystemPrompt: wanted }).catch(() => false);
+		savingGlobal = false;
+		// The store shows it either way; until the server has it, the Save bar stays.
+		notKept = kept ? null : { before };
+		settle(true);
 	}
+	let savingGlobal = $state(false);
+	let notKept = $state.raw<{ before: string } | null>(null);
+	offerDraft(() => ({
+		dirty: globalPrompt.dirty || notKept !== null,
+		busy: savingGlobal,
+		save: () => void saveGlobal(),
+		discard: () => {
+			globalPrompt.reset();
+			if (notKept) {
+				void settings.instantSet({ globalSystemPrompt: notKept.before }).catch(() => undefined);
+				notKept = null;
+			}
+		},
+	}));
 
 	// ---- custom models ------------------------------------------------------
 
-	async function api<T>(
-		path: string,
-		init?: { method?: string; headers?: Record<string, string>; body?: string }
-	): Promise<T> {
-		const response = await fetch(`${base}/api/v2/custom-models${path}`, init);
-		if (!response.ok) {
-			const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(
-				parsed?.message ?? m["models.custom.error_status"]({ status: response.status })
-			);
+	/** The API names the field that failed, not what to do about it. */
+	const fieldSentences: Record<string, () => string> = {
+		"body.name": m["models.custom.form.name_required"],
+		"body.baseModelId": m["models.custom.form.base_required"],
+		"body.systemPrompt": m["models.custom.form.instructions_required"],
+		"body.description": m["models.custom.form.description_invalid"],
+	};
+
+	function sentence(err: unknown, fallback: string): string {
+		if (err instanceof ApiV3Error && err.code === "invalid_request" && err.fields.length > 0) {
+			return fieldSentences[err.fields[0]]?.() ?? fallback;
 		}
-		return response.status === 204 ? (undefined as T) : await response.json();
+		return errorSentence(err, fallback, (status) => m["models.custom.error_status"]({ status }));
 	}
 
 	function begin(model: CustomModelView | null) {
@@ -124,8 +149,27 @@
 	function backToList() {
 		view = "list";
 		editing = null;
+		confirmingId = null;
 		failure = null;
 	}
+
+	const typed = $derived(
+		name !== (editing?.name ?? "") ||
+			description !== (editing?.description ?? "") ||
+			systemPrompt !== (editing?.systemPrompt ?? "")
+	);
+	offerItem(() =>
+		view === "form"
+			? {
+					key: "custom-model",
+					title: editing
+						? m["models.custom.edit_title"]({ name: editing.name })
+						: m["models.custom.new_title"](),
+					close: backToList,
+					dirty: typed,
+				}
+			: null
+	);
 
 	const canSave = $derived(
 		name.trim().length > 0 && baseModelId !== "" && systemPrompt.trim().length > 0 && !busy
@@ -136,30 +180,25 @@
 		busy = true;
 		failure = null;
 		try {
-			const payload = JSON.stringify({
+			const payload = {
 				name: name.trim(),
 				baseModelId,
 				systemPrompt,
 				// Always sent so that clearing it on an edit clears it.
 				description: description.trim() || null,
-			});
-			const headers = { "Content-Type": "application/json" };
-			const body = editing
-				? await api<{ data: CustomModelView }>(`/${editing.id}`, {
-						method: "PATCH",
-						headers,
-						body: payload,
-					})
-				: await api<{ data: CustomModelView }>("", { method: "POST", headers, body: payload });
-			const saved = body.data;
+			};
+			const saved = editing
+				? await updateCustomModel(editing.id, payload)
+				: await createCustomModel(payload);
 			rows = editing
 				? rows.map((row) => (row.id === saved.id ? saved : row))
 				: [...rows, saved].sort((a, b) => a.name.localeCompare(b.name));
+			// The pickers read the layout's model list: reload it, before going back in the history,
+			// which would drop the answer.
+			await invalidateAll().catch(() => undefined);
 			backToList();
-			// The pickers read the layout's model list: reload it.
-			await invalidateAll();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["models.custom.save_failed"]();
+			failure = sentence(err, m["models.custom.save_failed"]());
 		} finally {
 			busy = false;
 		}
@@ -170,12 +209,12 @@
 		busy = true;
 		failure = null;
 		try {
-			await api<void>(`/${model.id}`, { method: "DELETE" });
+			await deleteCustomModel(model.id);
 			rows = rows.filter((row) => row.id !== model.id);
-			confirmingId = null;
-			await invalidateAll();
+			await invalidateAll().catch(() => undefined);
+			backToList();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["models.custom.delete_failed"]();
+			failure = sentence(err, m["models.custom.delete_failed"]());
 		} finally {
 			busy = false;
 		}
@@ -191,13 +230,7 @@
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
 		<div class={s.HEADER}>
-			<h2 class={s.TITLE}>
-				{view === "list"
-					? m["models.custom.title"]()
-					: editing
-						? m["models.custom.edit_title"]({ name: editing.name })
-						: m["models.custom.new_title"]()}
-			</h2>
+			{#if view === "list"}<h2 class={s.TITLE}>{m["models.custom.title"]()}</h2>{/if}
 			<p class={s.SUBTITLE}>
 				{#if view === "list"}
 					{m["models.custom.subtitle"]()}
@@ -212,28 +245,6 @@
 		{/if}
 
 		{#if view === "list"}
-			<div class="{s.STRIP} {rows.length > 0 ? s.STRIP_ACTIVE : s.STRIP_IDLE}">
-				<div class="flex items-center gap-3">
-					<div class="{s.STRIP_TILE} {rows.length > 0 ? '' : 'grayscale'}">
-						<LucideSparkles class="size-5 text-accent" />
-					</div>
-					<div>
-						<p class={s.STRIP_HEADLINE}>
-							{m["models.custom.count"]({ count: rows.length })}
-						</p>
-						<p class={s.STRIP_DETAIL}>
-							{($settings.globalSystemPrompt ?? "").trim()
-								? m["models.custom.global_set"]()
-								: m["models.custom.global_unset"]()}
-						</p>
-					</div>
-				</div>
-				<button type="button" class={s.PRIMARY} onclick={() => begin(null)}>
-					<LucidePlus class="size-4" />
-					{m["models.custom.new"]()}
-				</button>
-			</div>
-
 			<div class={s.STACK}>
 				{#if $settings.adminInstructions}
 					<div data-testid="admin-instructions">
@@ -256,28 +267,23 @@
 						class="{s.INPUT} min-h-32 font-mono text-xs"
 						placeholder={m["models.custom.global.placeholder"]()}
 						maxlength={GLOBAL_SYSTEM_PROMPT_MAX}
-						bind:value={globalDraft}
+						bind:value={globalPrompt.value}
 					></textarea>
-					<div class="mt-1 flex items-center justify-between gap-3">
-						<p class={s.HINT}>
-							{m["models.custom.global.hint"]()}
-						</p>
-						<div class="flex shrink-0 items-center gap-2">
-							{#if globalSaved && !globalDirty}
-								<span class="{s.PILL} {s.PILL_TONES.good}">
-									<LucideCircleCheck class="size-3" />
-									{m["models.custom.global.saved"]()}
-								</span>
-							{/if}
-							<button type="button" class={s.PRIMARY} disabled={!globalDirty} onclick={saveGlobal}>
-								{m["models.custom.global.save"]()}
-							</button>
-						</div>
-					</div>
+					<p class="{s.HINT} mt-1">{m["models.custom.global.hint"]()}</p>
 				</div>
 
 				<div>
-					<h3 class={s.SECTION_TITLE}>{m["models.custom.list_heading"]({ count: rows.length })}</h3>
+					<div class="mb-3 flex items-center justify-between gap-3">
+						<h3 class="text-sm font-medium text-ink">
+							{m["models.custom.list_heading"]({ count: rows.length })}
+						</h3>
+						{#if rows.length > 0}
+							<button type="button" class={s.PRIMARY} onclick={() => begin(null)}>
+								<LucidePlus class="size-4" />
+								{m["models.custom.new"]()}
+							</button>
+						{/if}
+					</div>
 					{#if rows.length === 0}
 						<div class={s.EMPTY}>
 							<LucideSparkles class={s.EMPTY_ICON} />
@@ -291,118 +297,63 @@
 							</button>
 						</div>
 					{:else}
-						<div class={s.GRID}>
+						<ul class={ROWS} data-testid="custom-models-list">
 							{#each rows as model (model.id)}
-								{@const isDefault = model.id === $settings.activeModel}
-								{@const available = baseName(model.baseModelId) !== null}
-								<div class={s.card(isDefault)} data-testid="custom-model-card">
-									<div class={s.CARD_BODY}>
-										<div class="mb-3 min-w-0">
-											<div class="mb-0.5 flex items-center gap-2">
-												<h4 class={s.CARD_TITLE}>{model.name}</h4>
-												{#if isDefault}
-													<LucideCircleCheck class="size-4 shrink-0 text-accent" />
-												{/if}
-											</div>
-											<p class={s.CARD_SUBTITLE}>
-												{model.description || model.systemPrompt}
-											</p>
-										</div>
-										<div class="mb-3 flex flex-wrap items-center gap-2">
-											<span class="{s.PILL} {available ? s.PILL_TONES.busy : s.PILL_TONES.bad}">
-												{available
-													? m["models.custom.card.based_on"]({
-															name: baseName(model.baseModelId) ?? "",
-														})
-													: m["models.custom.card.unavailable"]({ id: model.baseModelId })}
-											</span>
-											{#if isDefault}
-												<span class="{s.PILL} {s.PILL_TONES.good}"
-													>{m["models.custom.card.default"]()}</span
-												>
-											{/if}
-										</div>
-										{#if confirmingId === model.id}
-											<div class="flex flex-wrap items-center gap-2">
-												<p class="text-xs text-ink-muted">
-													{m["models.custom.card.delete_confirm"]({ name: model.name })}
-												</p>
-												<button
-													type="button"
-													class={s.CARD_DESTRUCTIVE}
-													disabled={busy}
-													onclick={() => remove(model)}
-												>
-													<LucideTrash2 class="size-3" />
-													{m["models.custom.card.delete"]()}
-												</button>
-												<button
-													type="button"
-													class={s.CARD_ACTION}
-													onclick={() => (confirmingId = null)}
-												>
-													{m["models.custom.card.cancel"]()}
-												</button>
-											</div>
-										{:else}
-											<div class="flex flex-wrap gap-1">
-												{#if isDefault}
-													<span class="{s.CARD_ACTION} cursor-default opacity-60">
-														<LucideCircleCheck class="size-3" />
-														{m["models.custom.card.is_default"]()}
-													</span>
-												{:else}
-													<button
-														type="button"
-														class={s.CARD_ACTION}
-														disabled={!available}
-														onclick={() => setDefault(model)}
-													>
-														<LucideCircleCheck class="size-3" />
-														{m["models.custom.card.set_default"]()}
-													</button>
-												{/if}
-												<button type="button" class={s.CARD_ACTION} onclick={() => begin(model)}>
-													<LucidePencil class="size-3" />
-													{m["models.custom.card.edit"]()}
-												</button>
-												<button
-													type="button"
-													class={s.CARD_DESTRUCTIVE}
-													onclick={() => (confirmingId = model.id)}
-												>
-													<LucideTrash2 class="size-3" />
-													{m["models.custom.card.delete"]()}
-												</button>
-											</div>
-										{/if}
-									</div>
-								</div>
+								{@const original = baseName(model.baseModelId)}
+								<ItemRow
+									title={model.name}
+									detail={original === null
+										? [
+												model.id === $settings.activeModel
+													? m["models.custom.card.default"]()
+													: null,
+												m["models.custom.card.unavailable"]({ id: model.baseModelId }),
+											]
+												.filter(Boolean)
+												.join(" · ")
+										: model.description || m["models.custom.card.based_on"]({ name: original })}
+									state={original === null
+										? { label: m["models.custom.card.not_available"](), tone: "bad" }
+										: model.id === $settings.activeModel
+											? { label: m["models.custom.card.default"](), tone: "accent" }
+											: null}
+									testid="custom-model-card"
+									onclick={() => begin(model)}
+								/>
 							{/each}
-						</div>
+						</ul>
 					{/if}
 				</div>
 
-				<div class={s.TIPS}>
-					<h4 class={s.TIPS_TITLE}>{m["models.custom.tips.title"]()}</h4>
-					<ul class={s.TIPS_LIST}>
-						<li>
-							<Rich parts={m["models.custom.tips.inherits"].parts({})} tags={{ strong }} />
-						</li>
-						<li>{m["models.custom.tips.private"]()}</li>
-						<li>{m["models.custom.tips.delete"]()}</li>
-					</ul>
-				</div>
+				<LearnMore>
+					<p><Rich parts={m["models.custom.tips.inherits"].parts({})} tags={{ strong }} /></p>
+					<p>{m["models.custom.tips.private"]()}</p>
+					<p>{m["models.custom.tips.delete"]()}</p>
+				</LearnMore>
 			</div>
 		{:else}
 			<div class={s.STACK}>
-				<div class="flex">
-					<button type="button" class={s.SECONDARY} onclick={backToList}>
-						<LucideArrowLeft class="size-4" />
-						{m["models.custom.form.all"]()}
-					</button>
-				</div>
-
+				{#if editing}
+					{@const model = editing}
+					{@const isDefault = model.id === $settings.activeModel}
+					<div class="{s.STRIP} {s.STRIP_IDLE} mb-0">
+						<p class={s.STRIP_HEADLINE}>
+							{isDefault
+								? m["models.manager.detail.is_default"]()
+								: m["models.manager.detail.not_default"]()}
+						</p>
+						{#if !isDefault}
+							<button
+								type="button"
+								class={s.SECONDARY}
+								disabled={baseName(model.baseModelId) === null}
+								onclick={() => setDefault(model)}
+							>
+								{m["models.custom.card.set_default"]()}
+							</button>
+						{/if}
+					</div>
+				{/if}
 				<div>
 					<label class={s.LABEL} for="custom-model-name">{m["models.custom.form.name"]()}</label>
 					<input
@@ -468,7 +419,38 @@
 						>{m["models.custom.form.cancel"]()}</button
 					>
 				</div>
+
+				{#if editing}
+					{@const model = editing}
+					<div class="border-t border-line pt-5">
+						<button
+							type="button"
+							class={s.CARD_ACTION_DANGER}
+							disabled={busy}
+							onclick={() => (confirmingId = model.id)}
+						>
+							<LucideTrash2 class="size-3" />
+							{m["models.custom.card.delete"]()}
+						</button>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
 </div>
+
+{#if editing && confirmingId === editing.id}
+	{@const model = editing}
+	<ConfirmDialog
+		title={m["models.custom.card.delete_title"]({ name: model.name })}
+		body={m["models.custom.card.delete_confirm"]()}
+		cancel={m["models.custom.card.cancel"]()}
+		confirm={m["models.custom.card.delete"]()}
+		testid="custom-model-delete"
+		oncancel={() => (confirmingId = null)}
+		onconfirm={() => {
+			confirmingId = null;
+			void remove(model);
+		}}
+	/>
+{/if}

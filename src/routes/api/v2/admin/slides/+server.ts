@@ -32,9 +32,10 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	}
 	const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 	if (!body || typeof body !== "object") {
-		error(400, "Send {font?, accent?, logo?}; empty values turn the default off.");
+		error(400, "Send {font?, accent?, logo?}; an empty value turns that default off.");
 	}
-	const clean = sanitizeOrgDefaults(body);
+	// A field that was not sent stays as it is.
+	const clean = sanitizeOrgDefaults({ ...slideDefaults(), ...body });
 	// A value that was sent but did not validate is an error, not a silent drop
 	for (const key of ["font", "accent", "logo"] as const) {
 		const sent = body[key];

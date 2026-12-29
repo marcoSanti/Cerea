@@ -33,6 +33,7 @@ type gooseRig struct {
 	events  <-chan backend.BackendEvent
 	work    string
 	env     []string // HOME and XDG_DATA_HOME, to run goose's own CLI against the same store
+	restart func()   // starts goose again over the same store
 	mock    *httptest.Server
 	mockURL string
 }
@@ -101,8 +102,23 @@ func newGooseRigVia(t *testing.T, via **shim) *gooseRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &gooseRig{t: t, b: b, events: events, work: t.TempDir(), mock: mock, mockURL: mock.URL,
+	r := &gooseRig{t: t, b: b, events: events, work: t.TempDir(), mock: mock, mockURL: mock.URL,
 		env: append(os.Environ(), "HOME="+home, "XDG_DATA_HOME="+filepath.Join(home, "data"), "XDG_CONFIG_HOME="+filepath.Join(home, "config"))}
+	r.restart = func() {
+		if err := r.b.Stop(); err != nil {
+			t.Fatal(err)
+		}
+		again, err := startGooseBackend(ctx, &runOptions{}, credsPath, stateDir, policy.Default(), nil, t.Logf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = again.Stop() })
+		if r.events, err = again.Subscribe(ctx); err != nil {
+			t.Fatal(err)
+		}
+		r.b = again
+	}
+	return r
 }
 
 func (r *gooseRig) scenario(sc mockllm.Scenario) {
@@ -600,5 +616,85 @@ func TestGooseQueuesFollowUps(t *testing.T) {
 	}
 	if !sawQueue {
 		t.Error("no queue event")
+	}
+}
+
+// A delete is for good: after a restart goose does not list the session again.
+func TestGooseEngineDeletedSessionsStayDeleted(t *testing.T) {
+	r := newGooseRig(t)
+	ctx := context.Background()
+	listed := func() map[string]bool {
+		list, err := r.b.ListSessions(ctx, r.work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := map[string]bool{}
+		for _, s := range list {
+			ids[s.ID] = true
+		}
+		return ids
+	}
+	var ids []string
+	for i := 0; i < 3; i++ {
+		s, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.turn(s.ID, "say hello", backend.DecisionOnce)
+		ids = append(ids, s.ID)
+	}
+	// ids[0] is deleted while held, ids[1] by a process that never opened it, ids[2] stays.
+	if err := r.b.DeleteSession(ctx, r.work, ids[0]); err != nil {
+		t.Fatalf("delete a held session: %v", err)
+	}
+	r.restart()
+	if got := listed(); got[ids[0]] || !got[ids[1]] || !got[ids[2]] {
+		t.Fatalf("after the first restart: %v", got)
+	}
+	if err := r.b.DeleteSession(ctx, r.work, ids[1]); err != nil {
+		t.Fatalf("delete a listed session: %v", err)
+	}
+	// goose's answer for a session it does not have counts as done.
+	if err := r.b.DeleteSession(ctx, r.work, ids[1]); err != nil {
+		t.Errorf("delete it again: %v", err)
+	}
+	r.restart()
+	if got := listed(); got[ids[0]] || got[ids[1]] || !got[ids[2]] {
+		t.Errorf("after the second restart: %v", got)
+	}
+}
+
+// goose numbers a new session after the newest one left, so deleting that one gives
+// its id to the next; it must work like any other new session.
+func TestGooseEngineANewSessionUnderADeletedIDWorks(t *testing.T) {
+	r := newGooseRig(t)
+	ctx := context.Background()
+	before, err := r.b.Models(ctx, r.work)
+	if err != nil || len(before) != 1 || before[0].ID != "mock-model" || before[0].ProviderID == "" {
+		t.Fatalf("models before any session = %+v, %v", before, err)
+	}
+	first, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.turn(first.ID, "say hello", backend.DecisionOnce)
+	if err := r.b.DeleteSession(ctx, r.work, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	second, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID {
+		t.Logf("goose gave a new id (%s after %s)", second.ID, first.ID)
+	}
+	if second.ModeID != "approve" || second.ModelID != "mock-model" {
+		t.Errorf("new session: mode %q, model %q", second.ModeID, second.ModelID)
+	}
+	if tr, err := r.b.Transcript(ctx, r.work, second.ID); err != nil || len(tr.Messages) != 0 {
+		t.Errorf("a new session's transcript = %+v, %v", tr.Messages, err)
+	}
+	if _, reply := r.turn(second.ID, "say hello again", backend.DecisionOnce); reply == "" {
+		t.Error("the prompt did not reach the model")
 	}
 }

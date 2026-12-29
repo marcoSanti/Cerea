@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -257,6 +258,7 @@ func TestWatchDropAllAndLimits(t *testing.T) {
 	write(t, root, "a/x", "1")
 	sk := newSink()
 	w := NewWatcher(New(nil), sk.emit)
+	w.deb = 2 * time.Second // a slow runner must not reach its end before DropAll
 	for i := 0; i < MaxWatchLeases; i++ {
 		if _, err := w.Watch("ws1", root, "", []string{"a"}); err != nil {
 			t.Fatal(err)
@@ -269,10 +271,45 @@ func TestWatchDropAllAndLimits(t *testing.T) {
 		t.Errorf("one folder shared by every lease counts once: %d", w.Dirs())
 	}
 	write(t, root, "a/x", "2")
-	time.Sleep(50 * time.Millisecond)
+	for deadline := time.Now().Add(1500 * time.Millisecond); ; time.Sleep(time.Millisecond) {
+		w.mu.Lock()
+		waiting := len(w.pend)
+		w.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the change never reached the watcher")
+		}
+	}
 	w.DropAll() // the link ended, with an event still in the debounce
 	if w.Leases() != 0 || w.Dirs() != 0 {
 		t.Fatalf("leases=%d dirs=%d", w.Leases(), w.Dirs())
 	}
-	sk.none(t, 500*time.Millisecond)
+	sk.none(t, 2500*time.Millisecond)
+}
+
+func TestWatchLeavesOutItsOwnTempFiles(t *testing.T) {
+	root := t.TempDir()
+	sk := newSink()
+	w := NewWatcher(New(nil), sk.emit)
+	defer w.DropAll()
+	if _, err := w.Watch("ws1", root, "", []string{"."}); err != nil {
+		t.Fatal(err)
+	}
+	var own []string
+	for _, base := range []string{"a.txt", strings.Repeat("n", 250)} {
+		name, err := tempName(base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, root, name, "x")
+		own = append(own, name)
+	}
+	// Someone else's files that look like them are announced.
+	others := []string{".a.txt.galopin-nothex.tmp", "a.galopin-0123456789ab.tmp", ".galopin-0123456789ab.tmp.bak"}
+	for _, name := range others {
+		write(t, root, name, "x")
+	}
+	sk.collect(t, others, own...)
 }

@@ -22,6 +22,7 @@ vi.mock("#lib/server/customModels.ts", () => ({
 vi.mock("#lib/server/visibleModels.ts", () => ({
 	isSelectableCatalogueId: () => true,
 	modelsFor: async () => [],
+	askedModelsFor: async () => [],
 }));
 
 const script = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ import { collections, ready } from "#lib/server/database.ts";
 import { cleanupTestData } from "#lib/server/api/__tests__/testHelpers.ts";
 import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { POST } from "./+server";
+import { POST as stopGenerating } from "./stop-generating/+server";
 
 beforeAll(async () => {
 	await ready;
@@ -121,6 +123,15 @@ async function run(sessionId: string, onId?: (id: ObjectId) => void) {
 	return _id;
 }
 
+/**
+ * The content a turn's save writes into its message. The writer's periodic materialise writes
+ * content too; only the turn's save carries the answer's `interrupted` flag.
+ */
+const savedContent = (update: unknown) => {
+	const set = (update as { $set?: Record<string, unknown> }).$set;
+	return set && "messages.$.interrupted" in set ? set["messages.$.content"] : undefined;
+};
+
 const stored = async (_id: ObjectId) =>
 	(await collections.conversations.findOne({ _id }))?.messages.find((m) => m.id === NA);
 
@@ -156,11 +167,11 @@ describe("the turn's end follows its content", () => {
 		};
 		const carrying = (calls: unknown[][], _id: ObjectId) =>
 			calls.filter(([filter, update]) => {
-				const messages = (update as { $set?: { messages?: { id: string; content: string }[] } })
-					.$set?.messages;
+				const target = filter as { _id: unknown; "messages.id"?: unknown };
 				return (
-					String((filter as { _id: unknown })._id) === String(_id) &&
-					messages?.some((m) => m.id === NA && m.content === "before the park")
+					String(target._id) === String(_id) &&
+					target["messages.id"] === NA &&
+					savedContent(update) === "before the park"
 				);
 			}).length;
 		const writes = vi.spyOn(collections.conversations, "updateOne");
@@ -181,6 +192,79 @@ describe("the turn's end follows its content", () => {
 		expect(total).toBe(atCas);
 	});
 
+	it("a Stop leaves nothing the turn had asked for open, and its helper's card says stopped", async () => {
+		let conversationId = new ObjectId();
+		script.run = async function* () {
+			yield {
+				type: MessageUpdateType.SubAgent,
+				uuid: "d1",
+				title: "A job",
+				model: "m",
+				status: "waiting",
+				steps: [],
+			};
+			await stopGenerating({
+				params: { id: conversationId.toString() },
+				locals: { sessionId: "order-5" },
+				request: new Request("http://localhost", { method: "POST" }),
+			} as never);
+			// Asked after the stop's own pass, as a helper does that has not seen it yet.
+			const state = await collections.turnStates.findOne({ conversationId });
+			const ask = (elicitationId: string, generationId?: string) => ({
+				_id: new ObjectId(),
+				elicitationId,
+				conversationId,
+				generationId,
+				status: "pending",
+				request: {},
+				pending: { kind: "tool-approval", messageId: NA },
+				createdAt: t,
+				updatedAt: t,
+			});
+			await collections.mcpElicitations.insertMany([
+				ask("mine", state?.producerId),
+				ask("a-newer-turns", "another-generation"),
+			] as never);
+			const helper = (runId: string, generationId?: string) => ({
+				_id: new ObjectId(),
+				runId,
+				conversationId,
+				messageId: NA,
+				generationId,
+				toolUuid: runId,
+				status: "waiting",
+				card: { title: "A job", model: "m", steps: [] },
+				createdAt: t,
+				updatedAt: t,
+			});
+			await collections.subAgentRuns.insertMany([
+				helper("mine", state?.producerId),
+				helper("a-newer-turns", "another-generation"),
+			] as never);
+			await collections.turnStates.updateOne(
+				{ conversationId },
+				{ $set: { status: "awaiting_input" } }
+			);
+		};
+		conversationId = await run("order-5", (id) => (conversationId = id));
+
+		const statusOf = async (elicitationId: string) =>
+			(await collections.mcpElicitations.findOne({ conversationId, elicitationId }))?.status;
+		const runStatus = async (runId: string) =>
+			(await collections.subAgentRuns.findOne({ conversationId, runId }))?.status;
+		expect((await collections.turnStates.findOne({ conversationId }))?.status).toBe("done");
+		expect(await statusOf("mine")).toBe("resolved");
+		expect(await runStatus("mine")).toBe("abandoned");
+		// Only what this run asked: a newer turn's are its own.
+		expect(await statusOf("a-newer-turns")).toBe("pending");
+		expect(await runStatus("a-newer-turns")).toBe("waiting");
+		expect((await stored(conversationId))?.updates).toContainEqual(
+			expect.objectContaining({ type: MessageUpdateType.SubAgent, uuid: "d1", status: "stopped" })
+		);
+		await collections.mcpElicitations.deleteMany({ conversationId });
+		await collections.subAgentRuns.deleteMany({ conversationId });
+	});
+
 	it("a first save that rejects ends the turn failed, never done, and still finishes the writer", async () => {
 		script.run = async function* () {
 			yield { type: MessageUpdateType.FinalAnswer, text: "unsaved answer", interrupted: false };
@@ -192,8 +276,7 @@ describe("the turn's end follows its content", () => {
 			update: unknown,
 			...rest: unknown[]
 		) => {
-			const messages = (update as { $set?: { messages?: { content: string }[] } }).$set?.messages;
-			if (rejected === 0 && messages?.some((m) => m.content === "unsaved answer")) {
+			if (rejected === 0 && savedContent(update) === "unsaved answer") {
 				rejected++;
 				return Promise.reject(new Error("db down"));
 			}

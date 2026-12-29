@@ -33,6 +33,7 @@
 					"questions": true,
 					"revert": true,
 					"revertFiles": true,
+					"revertPreview": true,
 					"unrevert": true,
 					"fork": false,
 					"efforts": true,
@@ -44,6 +45,7 @@
 					"permissions": true,
 					"coordinationGrant": false,
 					"scheduleTools": true,
+					"scheduleAgain": true,
 					"showUser": true,
 					"gatewayTools": true,
 					"historyPaging": true
@@ -60,6 +62,7 @@
 				"fileUpload": true,
 				"fileDownload": true,
 				"fileTransfer": true,
+				"sharedFileSave": true,
 				"fileDelete": true,
 				"folderDownload": true,
 				"browserStage": true,
@@ -67,8 +70,10 @@
 				"delegateProfiles": true,
 				"mcp": true,
 				"relayedCoordination": true,
+				"relayedByRule": true,
 				"sessionChanges": true,
-				"secretRules": true
+				"secretRules": true,
+				"runTools": true
 			},
 			"mode": "agent"
 		},

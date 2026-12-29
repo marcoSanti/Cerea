@@ -1,10 +1,12 @@
 import { randomUUID } from "crypto";
+import { isDeepStrictEqual } from "node:util";
 import { ObjectId } from "mongodb";
+import { m } from "#lib/paraglide/messages.js";
 import type { Client } from "@modelcontextprotocol/client";
 import { collections } from "#lib/server/database.ts";
-import { queueApprovalResume } from "#lib/server/generation/roundJoin.ts";
+import { answeredPending, queueApprovalResume } from "#lib/server/generation/roundJoin.ts";
 import { logger } from "#lib/server/logger.ts";
-import type { McpElicitation, PendingMcpCall } from "#lib/types/McpElicitation.ts";
+import type { McpElicitation, PendingCall, PendingMcpCall } from "#lib/types/McpElicitation.ts";
 import type {
 	ElicitationAction,
 	ElicitationRequestPayload,
@@ -262,29 +264,92 @@ export async function handleElicitationRequest(
 
 export type SubmitResult =
 	| { ok: true; resume: boolean; messageId?: string }
-	| { ok: false; status: 400 | 404 | 409 | 500; error: string };
+	| {
+			ok: false;
+			status: 400 | 404 | 409 | 500;
+			error: string;
+			/** Which 409: somebody answered first, or nothing waits for an answer any more. */
+			reason?: "answered" | "closed";
+	  };
 
 export async function submitElicitationAnswer({
 	elicitationId,
 	conversationId,
 	action,
 	content,
+	serverResume,
+	answeredBy,
 }: {
 	elicitationId: string;
 	conversationId: ObjectId;
 	action: ElicitationAction;
 	content?: unknown;
+	/** The caller of `/api/v3`, for whom the server carries the turn on. */
+	serverResume?: NonNullable<McpElicitation["serverResume"]>;
+	/** The web page's session. Kept apart from `serverResume`: a web question resumes from the page. */
+	answeredBy?: NonNullable<McpElicitation["answeredBy"]>;
 }): Promise<SubmitResult> {
 	// Scoped by conversation: holding an id is not authority to answer someone else's prompt.
 	const doc = await collections.mcpElicitations.findOne({ elicitationId, conversationId });
 	if (!doc) return { ok: false, status: 404, error: "Unknown elicitation." };
-	if (doc.status !== "pending") return { ok: false, status: 409, error: "Already answered." };
-	if (doc.expiresAt && doc.expiresAt.getTime() <= Date.now()) {
-		return { ok: false, status: 409, error: "This request has expired." };
+	// Closed by Cerea (withdrawn, expired, the turn stopped) reads `cancel`; only an answer
+	// that somebody gave is "already answered".
+	const closed = () => ({
+		ok: false as const,
+		status: 409 as const,
+		error: m["chat.errors.no_longer_waiting"](),
+		reason: "closed" as const,
+	});
+	// The same answer again, from a client that cannot know the first one queued the turn.
+	const repeated = async (row: McpElicitation): Promise<SubmitResult | undefined> => {
+		if (!serverResume || !row.serverResume || row.stopped || row.action !== action) return;
+		if (action === "accept" && row.request.mode === "form") {
+			const again = validateElicitationContent(row.request.fields ?? [], content ?? {});
+			if (!again.ok || !isDeepStrictEqual(again.content, row.content)) return;
+		}
+		const pending = row.pending;
+		const live = pending?.kind === "tool-approval" && pending.codeRun;
+		if (!pending || live || row.consumedAt) {
+			return { ok: true, resume: false, ...(pending ? { messageId: pending.messageId } : {}) };
+		}
+		return carryOn(row, row.answeredBy ?? row.serverResume);
+	};
+	const carryOn = async (
+		row: McpElicitation,
+		by: McpElicitation["answeredBy"]
+	): Promise<SubmitResult> => {
+		const pending = row.pending as PendingCall;
+		if (pending.kind !== "tool-approval") {
+			return { ok: true, resume: true, messageId: pending.messageId };
+		}
+		await queueApprovalResume({
+			elicitationId,
+			conversationId,
+			...(row.generationId ? { generationId: row.generationId } : {}),
+			pending: answeredPending(
+				pending,
+				by?.sessionId
+					? { sessionId: by.sessionId, ...(by.authTime ? { authTime: by.authTime } : {}) }
+					: undefined
+			),
+		});
+		void import("#lib/server/generation/parkedSweeper.ts").then((sweeper) =>
+			sweeper.sweepParkedCalls().catch((err) => logger.error({ err }, "[approval] sweep failed"))
+		);
+		return { ok: true, resume: false, messageId: pending.messageId };
+	};
+	if (doc.status !== "pending") {
+		const again = await repeated(doc);
+		if (again) return again;
+		return doc.action === "cancel"
+			? closed()
+			: { ok: false, status: 409, error: "Already answered.", reason: "answered" };
 	}
+	if (doc.expiresAt && doc.expiresAt.getTime() <= Date.now()) return closed();
 
 	// An approval of a turn that ended (stopped, failed) is not answerable: nothing would apply it.
-	if (doc.pending?.kind === "tool-approval") {
+	// Where the server carries the turn on, the same holds for a question and a form.
+	if (doc.pending && (doc.pending.kind === "tool-approval" || serverResume)) {
 		const ended = await collections.turnStates.findOne(
 			{
 				conversationId,
@@ -293,7 +358,7 @@ export async function submitElicitationAnswer({
 			},
 			{ projection: { _id: 1 } }
 		);
-		if (ended) return { ok: false, status: 409, error: "This turn has ended." };
+		if (ended) return closed();
 	}
 
 	let validated: Record<string, ElicitationValue> | undefined;
@@ -315,10 +380,20 @@ export async function submitElicitationAnswer({
 				resolvedAt: new Date(),
 				updatedAt: new Date(),
 				...(validated ? { content: validated } : {}),
+				...(serverResume ? { serverResume } : {}),
+				...(answeredBy ? { answeredBy } : {}),
 			},
 		}
 	);
-	if (updated.matchedCount === 0) return { ok: false, status: 409, error: "Already answered." };
+	if (updated.matchedCount === 0) {
+		// Lost the race since the read above: to another answer, or to Cerea closing it.
+		const now = await collections.mcpElicitations.findOne({ elicitationId, conversationId });
+		const again = now && (await repeated(now));
+		if (again) return again;
+		return now?.action === "cancel"
+			? closed()
+			: { ok: false, status: 409, error: "Already answered.", reason: "answered" };
+	}
 
 	// A tool approval is applied by the server, not by the browser's next request: the approved
 	// call runs even if the tab is closed, and the turn resumes only when its round is complete.
@@ -326,18 +401,7 @@ export async function submitElicitationAnswer({
 		// A code run is waiting live for this answer (ADR 0141): it reads the row. No turn resumes.
 		return { ok: true, resume: false, messageId: doc.pending.messageId };
 	}
-	if (doc.pending?.kind === "tool-approval") {
-		await queueApprovalResume({
-			elicitationId,
-			conversationId,
-			...(doc.generationId ? { generationId: doc.generationId } : {}),
-			pending: { ...doc.pending, tool: doc.pending.tool },
-		});
-		void import("#lib/server/generation/parkedSweeper.ts").then((m) =>
-			m.sweepParkedCalls().catch((err) => logger.error({ err }, "[approval] sweep failed"))
-		);
-		return { ok: true, resume: false, messageId: doc.pending.messageId };
-	}
+	if (doc.pending?.kind === "tool-approval") return carryOn(doc, answeredBy ?? serverResume);
 
 	return {
 		ok: true,
@@ -457,7 +521,7 @@ export async function isServerResumed(
 ): Promise<boolean> {
 	const row = await collections.mcpElicitations.findOne(
 		{ elicitationId, conversationId },
-		{ projection: { pending: 1 } }
+		{ projection: { pending: 1, serverResume: 1 } }
 	);
-	return row?.pending?.kind === "tool-approval";
+	return row?.pending?.kind === "tool-approval" || Boolean(row?.pending && row.serverResume);
 }

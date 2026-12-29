@@ -48,6 +48,18 @@ export function readComposerDraft(key: string): string | null {
 	}
 }
 
+/** Drafts this tab knows to hold pasted or quoted text. */
+const heldPasted = new Set<string>();
+
+/**
+ * While `pasted`, every save of the draft under `key` writes its marker again: another tab on the
+ * same session may have removed it.
+ */
+export function holdDraftPasted(key: string, pasted: boolean): void {
+	if (pasted) heldPasted.add(key);
+	else heldPasted.delete(key);
+}
+
 /** Stores the draft, truncated to the cap. Never throws. */
 export function writeComposerDraft(key: string, text: string): void {
 	try {
@@ -59,10 +71,27 @@ export function writeComposerDraft(key: string, text: string): void {
 		const capped =
 			text.length > COMPOSER_DRAFT_MAX_CHARS ? text.slice(0, COMPOSER_DRAFT_MAX_CHARS) : text;
 		localStorage.setItem(key, capped);
+		if (heldPasted.has(key)) writeDraftPasted(key);
 	} catch {
 		// Quota or unavailable storage: the composer keeps working, the draft
 		// just does not survive a reload.
 	}
+}
+
+/** Beside a draft's key: the draft holds pasted or quoted text. Removed with the draft. */
+const PASTED_SUFFIX = "#pasted";
+
+export function writeDraftPasted(key: string): void {
+	try {
+		if (typeof localStorage === "undefined") return;
+		localStorage.setItem(`${key}${PASTED_SUFFIX}`, "1");
+	} catch {
+		// As for the draft itself.
+	}
+}
+
+export function readDraftPasted(key: string): boolean {
+	return readComposerDraft(`${key}${PASTED_SUFFIX}`) !== null;
 }
 
 /** Drops the stored draft, e.g. after a send landed. Never throws. */
@@ -70,9 +99,16 @@ export function clearComposerDraft(key: string): void {
 	try {
 		if (typeof localStorage === "undefined") return;
 		localStorage.removeItem(key);
+		localStorage.removeItem(`${key}${PASTED_SUFFIX}`);
 	} catch {
 		// Unavailable storage: nothing stored, nothing to clear.
 	}
+}
+
+/** Whether a draft is the sent text, which storage may have cut at the cap. */
+export function isSentDraft(draft: string, sent: string): boolean {
+	const whole = draft.trim();
+	return whole === sent.trim() || whole === sent.slice(0, COMPOSER_DRAFT_MAX_CHARS).trim();
 }
 
 /**
@@ -84,7 +120,7 @@ export function clearComposerDraft(key: string): void {
  */
 export function clearSentComposerDraft(key: string, sent: string): void {
 	const stored = readComposerDraft(key);
-	if (stored !== null && stored.trim() === sent.trim()) clearComposerDraft(key);
+	if (stored !== null && isSentDraft(stored, sent)) clearComposerDraft(key);
 }
 
 /**
@@ -94,6 +130,7 @@ export function clearSentComposerDraft(key: string, sent: string): void {
  * prefix (theme, MCP selections, …) are left alone.
  */
 export function clearAllComposerDrafts(): void {
+	heldPasted.clear();
 	try {
 		if (typeof localStorage === "undefined") return;
 		for (const key of Object.keys(localStorage)) {
@@ -120,10 +157,43 @@ export function restoresSendText(send: {
 }
 
 /**
- * Leaving the page before the server accepted a send aborts it, and the text has already left the
- * box. Keep it as the draft so it can be sent again, unless something newer was typed since.
+ * Leaving the chat before the server accepted a send aborts it, and the text has already left the
+ * box. Keep it as the draft, ahead of anything typed since (`typed`: the box's text when it is
+ * newer than the stored one). Keeping the same text twice adds nothing. Returns the draft.
  */
-export function keepUnsentSendAsDraft(key: string, sent: string): void {
-	if (!sent.trim() || readComposerDraft(key)) return;
-	writeComposerDraft(key, sent);
+export function keepUnsentSendAsDraft(
+	key: string,
+	sent: string,
+	typed = readComposerDraft(key) ?? ""
+): string {
+	if (!sent.trim()) return typed;
+	const already = typed === sent || typed.startsWith(`${sent}\n\n`);
+	const kept = already ? typed : typed.trim() ? `${sent}\n\n${typed}` : sent;
+	writeComposerDraft(key, kept);
+	return kept;
+}
+
+/**
+ * Takes a text kept by `keepUnsentSendAsDraft` out of the draft again, wherever it now stands as a
+ * whole block: others may have been put ahead of it since. Returns the draft.
+ */
+export function dropUnsentDraft(
+	key: string,
+	sent: string,
+	typed = readComposerDraft(key) ?? ""
+): string {
+	let rest = "";
+	if (!isSentDraft(typed, sent)) {
+		const blocks = `\n\n${typed}\n\n`;
+		const block = `\n\n${sent}\n\n`;
+		const at = blocks.indexOf(block);
+		if (at < 0) {
+			clearSentComposerDraft(key, sent);
+			return typed;
+		}
+		rest = `${blocks.slice(0, at)}\n\n${blocks.slice(at + block.length)}`.slice(2, -2);
+	}
+	if (rest) writeComposerDraft(key, rest);
+	else clearComposerDraft(key);
+	return rest;
 }

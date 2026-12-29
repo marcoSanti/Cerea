@@ -2,7 +2,7 @@
  * A chat picks up when an agent session it started ends (ADR 0106, amendment 2026-12-12),
  * hermetic and end to end: a real chat turn calls `agent_start` on a `FakeMachine` (the app's
  * real machine link), the machine reports the session busy and then idle, and the server wakes
- * the chat through the real conversation route (`driveTurn`) on the user's background grant.
+ * the chat with a real turn on the shared pipeline (`driveTurn`) on the user's background grant.
  * Only the model (the mock upstream, scripted per conversation) and the machine are stood in.
  *
  * The stack runs without a gateway preset, so no background grant is needed (`backgroundToken`
@@ -13,7 +13,15 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { Locator, Page } from "playwright/test";
-import { test, expect, E2E_APP_BASE, E2E_APP_URL, MOCK_OIDC_ISSUER } from "./fixtures";
+import {
+	test,
+	expect,
+	E2E_APP_BASE,
+	E2E_APP_URL,
+	MOCK_OIDC_ISSUER,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures";
 import type { MockOpenAIControl } from "./fixtures";
 import type { ScenarioSelector } from "./mock-openai";
 import { seedUser } from "./machineHarness";
@@ -83,8 +91,8 @@ test.describe("chat picks up when an agent session ends", () => {
 		fake = await connectFakeMachine(sub, name);
 
 		await page.goto(`${E2E_APP_BASE}/code`);
-		await page.getByRole("button", { name: "Agents", exact: true }).click();
-		await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+		await openComputers(page);
+		await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 		await page.getByRole("button", { name: "Confirm this computer" }).click();
 		await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 		await page.getByLabel("Directory on the computer").fill("/repo");
@@ -219,7 +227,7 @@ test.describe("chat picks up when an agent session ends", () => {
 			})
 			.toBeFalsy();
 
-		// The woken turn ran through the real route and handed the model the session's own read.
+		// The woken turn ran on the real pipeline and handed the model the session's own read.
 		const requests = (await mockOpenAI.requests()).filter(
 			(r) => r.path === "/v1/chat/completions" && r.conversationId === conversationId
 		);

@@ -85,17 +85,56 @@ describe("PreviewPane", () => {
 	});
 
 	it(
+		"offers Edit when the attachment arrives late, on the same viewer",
+		{ timeout: 60_000 },
+		async () => {
+			sidePane.openPreview({ kind: "pdf", title: "report.pdf", content: minimalPdfDataUrl(2) });
+			const screen = await render(PreviewPane, {});
+			const find = (selector: string) => screen.baseElement.querySelector(selector);
+			await vi.waitFor(() => expect(find(".page canvas")).not.toBeNull(), { timeout: 30_000 });
+			const viewer = find('[data-testid="pdf-viewer"]');
+			const canvas = find(".page canvas");
+			expect(find('[data-testid="pdf-edit"]')).toBeNull();
+			if (!sidePane.preview) throw new Error("no preview");
+			sidePane.preview.attachment = {
+				sha256: "a".repeat(64),
+				name: "report.pdf",
+				edit: {
+					conversationId: "c1",
+					version: {
+						name: "report.pdf",
+						sha256: "a".repeat(64),
+						version: 1,
+						messageId: "m1",
+						size: 0,
+					},
+					stillLatest: async () => true,
+				},
+			};
+			await vi.waitFor(() => expect(find('[data-testid="pdf-edit"]')).not.toBeNull(), {
+				timeout: 30_000,
+			});
+			// The document was not read or drawn again.
+			expect(find('[data-testid="pdf-viewer"]')).toBe(viewer);
+			expect(find(".page canvas")).toBe(canvas);
+		}
+	);
+
+	it(
 		"draws a pdf payload in the page with pdf.js, never in a frame",
 		{ timeout: 60_000 },
 		async () => {
 			sidePane.openPreview({ kind: "pdf", title: "report.pdf", content: minimalPdfDataUrl(2) });
 			const screen = await render(PreviewPane, {});
 			await vi.waitFor(
-				() => expect(screen.baseElement.querySelectorAll('canvas[role="img"]').length).toBe(2),
+				() => expect(screen.baseElement.querySelectorAll(".page canvas").length).toBe(2),
 				{ timeout: 30_000 }
 			);
 			expect(screen.baseElement.querySelector("iframe")).toBeNull();
-			expect(screen.baseElement.textContent).toContain("2 pages");
+			expect(screen.baseElement.querySelectorAll('[data-testid="pdf-page"]')).toHaveLength(2);
+			expect(screen.baseElement.querySelector('[data-testid="pdf-page-total"]')?.textContent).toBe(
+				"/ 2"
+			);
 			// The canvas holds real pixels: the page was drawn, not just allocated.
 			const canvas = screen.baseElement.querySelector("canvas") as HTMLCanvasElement;
 			const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -116,7 +155,7 @@ describe("PreviewPane", () => {
 			sidePane.openPreview({ kind: "pdf", title: "report.pdf", content: minimalPdfDataUrl(1) });
 			const screen = await render(PreviewPane, {});
 			await vi.waitFor(
-				() => expect(screen.baseElement.querySelectorAll('canvas[role="img"]').length).toBe(1),
+				() => expect(screen.baseElement.querySelectorAll(".page canvas").length).toBe(1),
 				{ timeout: 30_000 }
 			);
 			// Not the old dead end.

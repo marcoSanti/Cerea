@@ -26,10 +26,46 @@ export type Message = Partial<Timestamps> & {
 	content: string;
 	updates?: MessageUpdate[];
 
+	/**
+	 * Who wrote this user message, stamped by the conversation route when it writes it, never read
+	 * from a request and never inferred later (ADR 0156). `typed`: the signed-in user in the
+	 * composer (a new message or an edit). `schedule`: the run header and prompt of a scheduled chat
+	 * whose prompt a person wrote. `wake`: the header the server writes when agent sessions or
+	 * background tasks end. Absent on older messages and on anything a model or the server wrote
+	 * without a turn kind. Only `typed` and `schedule` count as the user's own words for the
+	 * reviewer (`review/context.ts`).
+	 */
+	origin?: "typed" | "schedule" | "wake";
+
+	/**
+	 * On an answer: the turn that wrote it was a scheduled run or a wake. A parked call resumed
+	 * later has no request to say so, and its token refresh must still honour the user having
+	 * stopped background access.
+	 */
+	scheduledTurn?: true;
+
+	/**
+	 * On an answer: what the client that asked for it can run (ADR 0169, section 9), kept so a
+	 * resumed turn has the same. Absent on older answers and headless runs.
+	 */
+	clientAbilities?: string[];
+
+	/**
+	 * On an answer: the asking user's timezone, kept for a resumed turn like `clientAbilities`.
+	 * Never sent to a client.
+	 */
+	timezone?: string;
+
 	// Optional server or client-side reasoning content (inside the think tag)
 	reasoning?: string;
 	score?: -1 | 0 | 1;
 
+	/**
+	 * On an answer: the `linkKey`s of its web links that nothing in the chat accounts for, decided
+	 * when the turn ends (`server/linkCheck`). `[]`: checked, nothing to mark. Absent: not checked.
+	 * A link left out was not verified: it only appeared somewhere in what the chat was given.
+	 */
+	unseenLinks?: string[];
 	/**
 	 * The run that produced this message. Absent on messages written before
 	 * generation events existed, which is how a reader tells the two apart.
@@ -56,6 +92,19 @@ export type Message = Partial<Timestamps> & {
 	 * message when it is edited; typing alone never sets it. Absent otherwise.
 	 */
 	dictated?: boolean | null;
+
+	/**
+	 * On an answer: it ended between two rounds of tools for a message the user sent meanwhile
+	 * (ADR 0172). `/api/v3` does not carry it; the older API and the export send the message as
+	 * stored, this included.
+	 */
+	madeWay?: true;
+
+	/**
+	 * On a user message: it waited for a reply that made way for it, so the model is told with it to
+	 * carry on (`prepareFiles.ts`). Set by the server alone, never from a request's body.
+	 */
+	sentWhileWorking?: true;
 
 	/**
 	 * The coding-agent panel's own id for this message, on the machine's own
@@ -98,6 +147,20 @@ export type Message = Partial<Timestamps> & {
 	stats?: TurnStats;
 
 	/**
+	 * Set on the last message a compaction summary covers (see `server/textGeneration/compaction`):
+	 * the summary stands, for the model only, for this message and all its ancestors. The user still
+	 * sees every message. Being on the message, it follows branches and goes with a deleted subtree.
+	 * Written only by `saveCompaction` (messageStore.ts).
+	 */
+	compaction?: {
+		summary: string;
+		/** Epoch milliseconds when the summary was made. */
+		at: number;
+		/** The files attached in the covered messages, as the summary's last line lists them. */
+		files?: string[];
+	};
+
+	/**
 	 * 2 on an answer created once the gateway usage tag named the conversation
 	 * (`turn:<conversation>:<message>`). Absent on older answers, whose tag was `turn:<message>`:
 	 * only those may be read under the legacy tag (turnCost.ts).
@@ -135,6 +198,8 @@ export type ArtifactEdit = {
 	content: string;
 	/** Saved because the assistant's turn is about to read or write the artifact. */
 	beforeAssistant?: true;
+	/** It counts only on a branch that contains this message; absent, on every branch below its host. */
+	branchId?: Message["id"];
 	/** The editing session that made it: a later save of the same session updates it. */
 	session?: string;
 	at: Date | string;

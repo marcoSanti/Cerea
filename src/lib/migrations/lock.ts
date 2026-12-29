@@ -11,8 +11,12 @@ import type { Semaphores } from "#lib/types/Semaphore.ts";
  * run migrations that is not worth making for the sake of sharing code.
  */
 
+/** How long a lock row lasts unless it is released or refreshed. */
+export const LOCK_LIFE_MS = 1000 * 60 * 3;
+
 /**
- * Returns the lock id if the lock was acquired, false otherwise
+ * Returns the lock id if the lock was acquired, false if another holds it. Any other database error
+ * is thrown: it says nothing about who holds the lock.
  */
 export async function acquireLock(key: Semaphores | string): Promise<ObjectId | false> {
 	try {
@@ -23,13 +27,14 @@ export async function acquireLock(key: Semaphores | string): Promise<ObjectId | 
 			key,
 			createdAt: new Date(),
 			updatedAt: new Date(),
-			deleteAt: new Date(Date.now() + 1000 * 60 * 3), // 3 minutes
+			deleteAt: new Date(Date.now() + LOCK_LIFE_MS),
 		});
 
 		return insert.acknowledged ? id : false; // true if the document was inserted
 	} catch (e) {
 		// unique index violation, so there must already be a lock
-		return false;
+		if ((e as { code?: number }).code === 11000) return false;
+		throw e;
 	}
 }
 

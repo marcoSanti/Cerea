@@ -87,10 +87,31 @@ function extras(collection: string, tag: string): Document {
 		case "mcpTokens":
 			return { connectorId: new ObjectId(), sealed: `sealed-${tag}` };
 		case "agentSessionChats":
+		case "agentSessionRemovals":
 		case "codeSessionConnectors":
 			return { deviceId: "dev", sessionId: `sess-${tag}`, conversationId: new ObjectId() };
 		case "codeReviewMarks":
 			return { deviceId: "dev", sessionId: "sess", turn: 1, path: `src/${tag}.ts` };
+		case "codeMessageOrigins":
+			return {
+				deviceId: "dev",
+				sessionId: "sess",
+				clientMessageId: `msg-${tag}`,
+				origin: "typed",
+				at: new Date(),
+			};
+		case "codeApprovals":
+			return {
+				deviceId: "dev",
+				sessionId: "sess",
+				rootId: "sess",
+				requestId: `req-${tag}`,
+				exact: "e",
+				shape: "s",
+				versions: [],
+				decision: "once",
+				at: new Date(),
+			};
 		case "fileRegistry":
 			return {
 				scope: { kind: "agentSession", deviceId: "dev", sessionId: "sess" },
@@ -150,6 +171,16 @@ function extras(collection: string, tag: string): Document {
 				name: "env",
 				status: "stopped",
 			};
+		case "codeRunTokens":
+			return {
+				tokenHash: `th-${tag}`,
+				runId: `run-${tag}`,
+				deviceId: "d",
+				sessionId: "s",
+				rootSessionId: "s",
+				createdAt: new Date(),
+				expireAt: new Date(Date.now() + 600_000),
+			};
 		case "cloudEnvTokens":
 			return { tokenHash: `th-${tag}`, environmentId: new ObjectId(), machineId: "m", exp: 1 };
 		case "mcpOauthPending":
@@ -190,6 +221,8 @@ function extras(collection: string, tag: string): Document {
 			return { parkedCallId: `pc-${tag}`, conversationId: new ObjectId() };
 		case "subAgentRuns":
 			return { runId: `run-${tag}`, conversationId: new ObjectId() };
+		case "waitingMessages":
+			return { conversationId: new ObjectId(), id: `waiting-${tag}` };
 		case "withheldDownloadTokens":
 			return { tokenHash: `wt-${tag}` };
 		case "vectorStores":
@@ -484,18 +517,21 @@ describe("a crash midway, and the resume", () => {
 });
 
 describe("running it again", () => {
-	it("returns at once once the record says done, and touches nothing", async () => {
+	it("returns at once once the record says done and no row is left, and reopens for a late one", async () => {
 		const conv = personKeyTargets().find((t) => t.id === "conversations:userId") as RekeyTarget;
 		await seedRow(conv, cast.a);
 		const first = await runPersonKeyMigration();
 		expect(first.state).toBe("done");
-		// A row an old build wrote under the old key after it finished is not touched again.
-		const late = await seedRow(conv, cast.a);
 		const visited: string[] = [];
 		const second = await runPersonKeyMigration({ afterBatch: (t) => void visited.push(t.id) });
-		expect(second.state).toBe("done");
+		expect(second).toEqual(first);
 		expect(visited).toEqual([]);
-		expect(((await rowByTag(conv, late)) as Document).userId).toEqual(cast.a);
+		// A row an old build wrote under the old key after it finished is moved by the next start.
+		const late = await seedRow(conv, cast.a);
+		const third = await runPersonKeyMigration({ afterBatch: (t) => void visited.push(t.id) });
+		expect(third.state).toBe("done");
+		expect(visited).toEqual([conv.id]);
+		expect(((await rowByTag(conv, late)) as Document).userId).toBe(GID_A);
 	});
 
 	it("is idempotent even when the record is lost: a second full pass finds nothing to rewrite", async () => {
@@ -541,10 +577,19 @@ describe("a collision on a unique index is a merge, by the collection's own rule
 			shared: () => ({ connectorId: new ObjectId("6a0000000000000000000001") }),
 		},
 		{ id: "agentSessionChats:userId", shared: () => ({ deviceId: "dev", sessionId: "same" }) },
+		{ id: "agentSessionRemovals:userId", shared: () => ({ deviceId: "dev", sessionId: "same" }) },
 		{ id: "codeSessionConnectors:userId", shared: () => ({ deviceId: "dev", sessionId: "same" }) },
 		{
 			id: "codeReviewMarks:userId",
 			shared: () => ({ deviceId: "dev", sessionId: "same", turn: 2, path: "src/same.ts" }),
+		},
+		{
+			id: "codeMessageOrigins:userId",
+			shared: () => ({ deviceId: "dev", sessionId: "same", clientMessageId: "same-msg" }),
+		},
+		{
+			id: "codeApprovals:userId",
+			shared: () => ({ deviceId: "dev", sessionId: "same", requestId: "same-req" }),
 		},
 		{ id: "codeDevices:userId", shared: () => ({ machineId: "same-machine" }) },
 		{
@@ -793,6 +838,50 @@ describe("the file registry and the transfer collections (ADR 0152)", () => {
 		expect(versions[0].sha256).toBe((5).toString(16).padStart(64, "0"));
 	});
 
+	it("deletes the share links of a folded entry and of the versions the fold trimmed (as the merge does)", async () => {
+		const { MAX_VERSIONS_PER_FILE } = await import("#lib/server/transfer/fileRegistry.ts");
+		const t = target("fileRegistry:userId");
+		const day = (n: number) => `2026-11-${String(n).padStart(2, "0")}T10:00:00Z`;
+		const digest = (n: number) => n.toString(16).padStart(64, "0");
+		const many = (from: number, n: number) =>
+			Array.from({ length: n }, (_, i) => version(digest(from + i), day(from + i)));
+		const mine = await seedRow(t, GID_A, { path: "shared.html", versions: many(1, 12) });
+		const old = await seedRow(t, cast.a, { path: "shared.html", versions: many(13, 12) });
+		const mineId = ((await rowByTag(t, mine)) as Document)._id as ObjectId;
+		const oldId = ((await rowByTag(t, old)) as Document)._id as ObjectId;
+		const link = async (owner: ObjectId | string, fileId: ObjectId, n: number) =>
+			(
+				await collections.sharedArtifacts.insertOne({
+					_id: new ObjectId(),
+					tokenHash: `tok-${fileId}-${n}-${String(owner)}`,
+					ownerId: owner,
+					ownerName: "n",
+					conversationTitle: "c",
+					artifactId: String(fileId),
+					agent: { fileId },
+					snapshot: { kind: "agent", type: "file", sha256: digest(n), size: 1, mime: "text/plain" },
+					audience: "anyone",
+					expiresAt: null,
+					revokedAt: null,
+					views: 0,
+					createdAt: new Date(),
+					updatedAt: new Date(),
+				} as never)
+			).insertedId;
+		const trimmedLink = await link(GID_A, mineId, 1); // version 1 is among the 4 the cap trims
+		const keptLink = await link(GID_A, mineId, 24); // the newest stays
+		const foldedLink = await link(cast.a, oldId, 24); // points at the entry that is deleted
+
+		await runPersonKeyMigration();
+
+		const versions = ((await rowByTag(t, mine)) as Document).versions as Document[];
+		expect(versions).toHaveLength(MAX_VERSIONS_PER_FILE);
+		expect(await rowByTag(t, old)).toBeNull();
+		expect(await collections.sharedArtifacts.findOne({ _id: trimmedLink })).toBeNull();
+		expect(await collections.sharedArtifacts.findOne({ _id: foldedLink })).toBeNull();
+		expect(await collections.sharedArtifacts.findOne({ _id: keptLink })).not.toBeNull();
+	});
+
 	it("drops the tickets and chunks of a mapped user, and leaves everyone else's", async () => {
 		const tickets = target("transferTickets:userId");
 		const chunks = target("transferChunks:userId");
@@ -917,6 +1006,15 @@ describe("the file registry and the transfer collections (ADR 0152)", () => {
 			{ _id: cast.c },
 			{ $set: { gatewayUserId: "gw-c", personKeyPending: true } }
 		);
+		// The run is over, so the sweep does mark blobs (it does not while the window is open).
+		await collections.personKeyMigration.insertOne({
+			_id: PERSON_KEY_MIGRATION_ID,
+			state: "done",
+			mode: "gateway",
+			startedAt: new Date(),
+			updatedAt: new Date(),
+			targets: {},
+		});
 
 		const swept = await sweepTransfer(new Date(Date.now() + 2 * CAS_PENDING_GRACE_MS));
 
@@ -1152,6 +1250,7 @@ describe("users the re-key cannot map yet", () => {
 	it("takes a per-user lock, and a second login at the same time does not run it twice", async () => {
 		const conv = target("conversations:userId");
 		const tag = await seedRow(conv, cast.c);
+		await collections.users.updateOne({ _id: cast.c }, { $set: { gatewayUserId: "gw-c" } });
 		const lock = await acquireLock(`person-key:${cast.c.toHexString()}`);
 		expect(lock).toBeTruthy();
 		expect(await rekeyUser({ _id: cast.c, gatewayUserId: "gw-c" })).toBe(false);
@@ -1202,12 +1301,19 @@ describe("registered with the runner", () => {
 
 	it("is not registered while it is switched off, so no migrationResults row is written", async () => {
 		const { activeMigrations } = await import("#lib/migrations/routines/index.ts");
-		expect(activeMigrations().map((m) => m._id)).not.toContainEqual(MIGRATION_PERSON_KEY_ID);
+		const { setPersonKeyMigrationEnabledForTests } = await import("./personKey");
+		try {
+			setPersonKeyMigrationEnabledForTests(false);
+			expect(activeMigrations().map((m) => m._id)).not.toContainEqual(MIGRATION_PERSON_KEY_ID);
+		} finally {
+			setPersonKeyMigrationEnabledForTests(undefined);
+		}
 	});
 
-	it("does nothing while it is not enabled (the constant is false in this change)", async () => {
-		const { PERSON_KEY_MIGRATION_ENABLED, personKeyMigrationEnabled } = await import("./personKey");
-		expect(PERSON_KEY_MIGRATION_ENABLED).toBe(false);
+	it("does nothing while it is switched off", async () => {
+		const { personKeyMigrationEnabled, setPersonKeyMigrationEnabledForTests } =
+			await import("./personKey");
+		setPersonKeyMigrationEnabledForTests(false);
 		expect(personKeyMigrationEnabled()).toBe(false);
 		const { personKeyMigrationUp } = await import("#lib/migrations/routines/rekeyPersonKey.ts");
 		const tag = await seedRow(target("conversations:userId"), cast.a);
@@ -1218,6 +1324,13 @@ describe("registered with the runner", () => {
 		);
 		const { ownerKeysForUserId } = await import("./personKey");
 		expect(await ownerKeysForUserId(cast.a)).toEqual([cast.a]);
+		setPersonKeyMigrationEnabledForTests(undefined);
+	});
+
+	it("is switched on by the constant", async () => {
+		const { PERSON_KEY_MIGRATION_ENABLED, personKeyMigrationEnabled } = await import("./personKey");
+		expect(PERSON_KEY_MIGRATION_ENABLED).toBe(true);
+		expect(personKeyMigrationEnabled()).toBe(true);
 	});
 
 	it("when enabled, a start after a failed one resumes from the record, though the runner has a failure row for it", async () => {

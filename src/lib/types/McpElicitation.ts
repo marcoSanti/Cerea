@@ -1,3 +1,4 @@
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import type { ObjectId } from "mongodb";
 import type { Conversation } from "./Conversation";
 import type { Timestamps } from "./Timestamps";
@@ -82,7 +83,12 @@ export interface ElicitationRequestPayload {
 	 * ordinary scope field (once / for the conversation) still validates and
 	 * persists through the existing elicitation-answer machinery.
 	 */
-	toolApproval?: { tool: string; args: Record<string, unknown> };
+	toolApproval?: {
+		tool: string;
+		args: Record<string, unknown>;
+		/** `web_fetch` only: a page listed this address as a picture, and it gave something else. */
+		notAPicture?: true;
+	};
 	/**
 	 * Set when the asker is a subagent rather than the watched session
 	 * itself: the child session id the reply must be forwarded to (the
@@ -114,6 +120,9 @@ export interface ElicitationRequestPayload {
 	readOnly?: boolean | null;
 	/** The call carries the value of this key from this local file (names only, C73): the card says so. */
 	secretValue?: { key: string; file: string };
+	/** An agent's card from the web's own stream: what it was drawn from, to answer it with
+	 * (`/api/v3/agents/approvals`). */
+	shown?: string;
 }
 
 /** What a browse approval card shows. Server-authored text, never markup. */
@@ -129,6 +138,8 @@ export interface BrowseApprovalPayload {
 	challenge?: boolean;
 	/** The card also offers "Allow on this site for this chat" (not for a hard commit). */
 	siteScope?: boolean;
+	/** The card also offers "Allow again in this task" (the same thing, until the run ends). */
+	taskScope?: boolean;
 	/** A small picture of the element, when the runtime returned one. */
 	screenshot?: { mime: string; base64: string };
 }
@@ -140,7 +151,7 @@ export interface McpElicitation extends Timestamps {
 	conversationId: Conversation["_id"];
 	generationId?: string;
 	/** Who the ask is for, stored by the browse approver so the inbox reads only the caller's rows. */
-	userId?: ObjectId;
+	userId?: OwnerKey;
 	status: "pending" | "resolved";
 	request: ElicitationRequestPayload;
 	action?: ElicitationAction;
@@ -153,6 +164,16 @@ export interface McpElicitation extends Timestamps {
 	 * the turn. Resolved is not consumed: until then the round it belongs to is still open.
 	 */
 	consumedAt?: Date;
+	/**
+	 * Answered through `/api/v3`: the server carries the turn on, as this session. A web answer of a
+	 * question or a connector's form has none, because the page asks for the reply to go on itself.
+	 */
+	serverResume?: { sessionId?: string; userId?: ObjectId; authTime?: Date };
+	/**
+	 * The web session that gave the answer, when the server carries the turn on for it: the call and
+	 * the rest of the turn are judged by it, not by the session that asked.
+	 */
+	answeredBy?: { sessionId?: string; authTime?: Date };
 	/** Closed because the user stopped the turn: cancelled, never applied. */
 	stopped?: boolean;
 	pending?: PendingCall;
@@ -224,6 +245,8 @@ export interface PendingToolApprovalCall extends PendingCallBase {
 	/** Who the turn belongs to, so the deny-timeout sweep can resume with no request to read an identity from. */
 	userId?: ObjectId;
 	sessionId?: string;
+	/** Set when a turn held to a sign-in asked: when that sign-in was made (`code/stepUp.ts`). */
+	authTime?: Date;
 }
 
 /** The helper a paused tool call belongs to. */

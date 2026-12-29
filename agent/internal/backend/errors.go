@@ -1,6 +1,9 @@
 package backend
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // ErrSessionBusy is returned by a backend whose Prompt cannot run while the
 // session is mid-turn (the ACP adapter: a second session/prompt would
@@ -9,6 +12,10 @@ import "errors"
 // next LLM step — never return it. dispatch.go maps it to the wire code
 // "invalid", the same code every other invalid-state refusal carries.
 var ErrSessionBusy = errors.New("the session is mid-turn; stop it before sending another prompt")
+
+// ErrSessionNotFound matches an engine's answer that it has no such session: one
+// deleted since it was listed. dispatch.go maps it to "not_found".
+var ErrSessionNotFound = errors.New("no such session")
 
 // ErrCommandNotFound is ResolveCommand's answer for a name the workspace
 // listing does not carry — a menu gone stale, never a server error.
@@ -55,4 +62,23 @@ type PartialRevertError struct{ Detail string }
 
 func (e *PartialRevertError) Error() string {
 	return "the session was rolled back, but some files could not be restored: " + e.Detail
+}
+
+// ErrNotSent matches a prompt or command refused before anything was sent to the
+// engine, because galopin could not confirm it would ask first. It can be sent
+// again later.
+var ErrNotSent = errors.New("nothing was sent")
+
+// NotSentError is such a refusal, with the sentence shown to the user.
+type NotSentError string
+
+func (e NotSentError) Error() string { return string(e) }
+
+// Is makes errors.Is(err, ErrNotSent) true.
+func (NotSentError) Is(target error) bool { return target == ErrNotSent }
+
+// SendChecker is a backend that can tell, before a session is created for a
+// prompt, whether that prompt would be refused with ErrNotSent.
+type SendChecker interface {
+	CheckSend(ctx context.Context, workspaceDir string) error
 }

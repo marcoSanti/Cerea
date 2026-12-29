@@ -67,7 +67,7 @@ const RESULT: PermissionRulesResult = {
 };
 
 function mount(
-	result: PermissionRulesResult | "404" | "stalled" = RESULT,
+	result: PermissionRulesResult | "unsupported" | "gone" | "stalled" = RESULT,
 	extra: {
 		policy?: Record<string, unknown>;
 		onreenroll?: () => void;
@@ -78,7 +78,10 @@ function mount(
 		device?: unknown;
 	} = {}
 ) {
-	if (result === "404") api.getPermissionRules.mockRejectedValue(new CodeApiError("gone", 404));
+	const refused = (code: string) => new CodeApiError("refused", 404, code);
+	if (result === "unsupported")
+		api.getPermissionRules.mockRejectedValue(refused("not_supported_by_computer"));
+	else if (result === "gone") api.getPermissionRules.mockRejectedValue(refused("not_found"));
 	else if (result === "stalled") api.getPermissionRules.mockRejectedValue(new Error("timed out"));
 	else api.getPermissionRules.mockResolvedValue(result);
 	return renderWithApp(PermissionsDialog, {
@@ -147,7 +150,7 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 		await expect
 			.element(cell(screen, "reason", "edit"))
-			.toMatchTextContent("Set in Resources, Agents");
+			.toMatchTextContent("Set in Resources, What Auto may do");
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Reviewed");
 		await expect.element(cell(screen, "outcome", "secrets")).toMatchTextContent("Comes to you");
 		await expect.element(cell(screen, "reason", "loop")).toMatchTextContent("Always comes to you");
@@ -155,7 +158,7 @@ describe("the Permissions sheet: what reaches you", () => {
 		expect(document.body.textContent).not.toMatch(/this machine's limit|older galopin|Refused/i);
 		await expect
 			.element(screen.getByTestId("permission-agents-link"))
-			.toHaveAttribute("href", "/workspace?tab=agents");
+			.toHaveAttribute("href", "/resources?tab=agents&topic=rules");
 	});
 
 	it("says what Plan, Ask and Allow mean in one sentence; the class rows are for Auto only", async () => {
@@ -217,15 +220,15 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect.element(screen.getByTestId("permissions-loading")).toBeVisible();
 	});
 
-	it("says the machine's agent is too old when the read 404s", async () => {
-		const screen = await mount("404");
+	it("says the machine's agent is too old when it has no such op", async () => {
+		const screen = await mount("unsupported");
 		await expect
 			.element(screen.getByTestId("permissions-unavailable"))
 			.toMatchTextContent("too old");
 	});
 
-	it("says the machine did not answer on any other failed read", async () => {
-		const screen = await mount("stalled");
+	it.each(["stalled", "gone"] as const)("does not call it old when the read is %s", async (how) => {
+		const screen = await mount(how);
 		await expect
 			.element(screen.getByTestId("permissions-unavailable"))
 			.toMatchTextContent("has not answered");
@@ -332,5 +335,29 @@ describe("Permissions dialog: no Coordination section", () => {
 			expect(document.body.textContent).not.toContain("Can find, read and message");
 			expect(document.body.textContent).not.toContain("Can start new sessions");
 		}
+	});
+});
+
+describe("the links in the sheet", () => {
+	it("close it when followed, and not when opened in a new tab", async () => {
+		const onclose = vi.fn();
+		const screen = await mount(RESULT, {
+			mode: "auto",
+			setup: { reviewerAvailable: true, perClass: {} },
+			onclose,
+		} as never);
+		await expect.element(screen.getByTestId("permission-agents-link")).toBeVisible();
+		for (const id of ["permission-agents-link", "permission-review-log-link"]) {
+			const link = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+			// The test page must not navigate.
+			link?.addEventListener("click", (event) => event.preventDefault());
+			link?.dispatchEvent(
+				new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })
+			);
+			const before = onclose.mock.calls.length;
+			link?.click();
+			expect(onclose.mock.calls.length).toBe(before + 1);
+		}
+		expect(onclose).toHaveBeenCalledTimes(2);
 	});
 });

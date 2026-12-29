@@ -46,6 +46,8 @@ export interface ExtractFileInput {
 	readerModel?: string | null;
 	/** A cap below the document limit. */
 	maxBytes?: number;
+	/** Aborted when the caller gives the read up: the call to the reader ends, and this throws. */
+	signal?: AbortSignal;
 }
 
 export type FileExtraction =
@@ -79,6 +81,8 @@ export type FileExtraction =
 			reason: string;
 			status: number;
 			withheld?: WithheldByPrivacy;
+			/** `reason` quotes the gateway or provider, which only the web interface may show. */
+			gatewayText?: boolean;
 	  };
 
 function fail(
@@ -101,9 +105,10 @@ export async function classifyDocument(bytes: Uint8Array, name: string): Promise
 /**
  * One document's text, as the user. Every failure comes back as `{ ok: false }` with a sentence
  * meant for the user: a missing credential, no reader, an unsupported type, too large, a page that
- * does not exist, a privacy rule, the reader failing, no text.
+ * does not exist, a privacy rule, the reader failing, no text. Only an aborted `signal` throws.
  */
 export async function extractDocumentForUser(input: ExtractFileInput): Promise<FileExtraction> {
+	input.signal?.throwIfAborted();
 	const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);
 	if (!input.token) {
 		return fail(
@@ -174,6 +179,7 @@ export async function extractDocumentForUser(input: ExtractFileInput): Promise<F
 		token: input.token,
 		readerModel: input.readerModel,
 		...(selects && pages ? { pages } : {}),
+		...(input.signal ? { signal: input.signal } : {}),
 	});
 	if (!read.ok) {
 		return {
@@ -182,6 +188,7 @@ export async function extractDocumentForUser(input: ExtractFileInput): Promise<F
 			reason: read.reason,
 			status: read.status,
 			...(read.withheld ? { withheld: read.withheld } : {}),
+			...(read.gatewayText ? { gatewayText: true } : {}),
 		};
 	}
 	const asked = input.pages?.length ? [...new Set(input.pages)].sort((a, b) => a - b) : undefined;

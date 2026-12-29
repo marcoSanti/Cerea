@@ -91,9 +91,13 @@ const BUILTIN_TABLE: Record<string, "external" | "internal"> = {
 	agent_sessions: "external",
 	agent_start: "internal",
 	agent_send: "internal",
+	agent_stop: "internal",
+	agent_delete: "internal",
 	// What a background task wrote from the web (ADR 0143); starting and cancelling only act.
 	task_read: "external",
 	tasks: "external",
+	// The same titles, with the chat's sub-agents; its changes are only the user's own to ask for.
+	helpers: "external",
 	task_start: "internal",
 	task_cancel: "internal",
 	task_send: "internal",

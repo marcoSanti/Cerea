@@ -44,7 +44,9 @@ describe("CommandPalette", () => {
 		});
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async () => Response.json({ data: [{ id: "p1", name: "Budget project" }] }))
+			vi.fn(async () =>
+				Response.json({ items: [{ id: "p1", name: "Budget project" }], nextCursor: null })
+			)
 		);
 	});
 
@@ -100,6 +102,20 @@ describe("CommandPalette", () => {
 		expect(appNavigation().goto).toHaveBeenLastCalledWith("/projects/p1");
 	});
 
+	it("lists a session once when its folder is registered twice on the computer", async () => {
+		const agent = { id: "a1", title: "Listed twice", workspaceId: "w1" };
+		codeTreeCache.trees = {
+			d1: { off: false, workspaces: [], agents: [agent, { ...agent, workspaceId: "w2" }] },
+		} as never;
+		await mount({ codeAgentsEnabled: true });
+		press("k", { ctrlKey: true });
+		await vi.waitFor(() =>
+			expect(options().filter((o) => o.kind === "agent")).toEqual([
+				{ text: expect.stringContaining("Listed twice"), kind: "agent" },
+			])
+		);
+	});
+
 	it("opens a chat with Enter on the best match", async () => {
 		await mount();
 		press("k", { ctrlKey: true });
@@ -128,6 +144,20 @@ describe("CommandPalette", () => {
 		await userEvent.clear(input);
 		await userEvent.type(input, "admin");
 		await vi.waitFor(() => expect(options()).toEqual([]));
+	});
+
+	it("finds the Speech page under Tools", async () => {
+		await mount();
+		press("k", { ctrlKey: true });
+		const input = (await vi.waitFor(() => {
+			const el = document.querySelector('[data-testid="palette-input"]');
+			expect(el).not.toBeNull();
+			return el;
+		})) as HTMLInputElement;
+		await userEvent.type(input, "speech");
+		await vi.waitFor(() => expect(options().map((o) => o.text)).toEqual(["Speech Tools"]));
+		await userEvent.keyboard("{Enter}");
+		expect(appNavigation().goto).toHaveBeenLastCalledWith("/tools/speech");
 	});
 
 	it("lists agent sessions from the machines' cache, only where agents are on", async () => {

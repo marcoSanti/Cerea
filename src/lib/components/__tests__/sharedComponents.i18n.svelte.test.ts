@@ -32,7 +32,11 @@ const hasStray = () => expect(unbracketedWords(DATA)).toEqual([]);
 describe("shared components, in the pseudo-locale", () => {
 	it("the chat dialogs", async () => {
 		const screens = [
-			await render(DeleteConversationModal, { open: true, title: "Holiday plans" }),
+			await render(DeleteConversationModal, {
+				open: true,
+				title: "Holiday plans",
+				conversationId: "a".repeat(24),
+			}),
 			await render(EditConversationModal, { open: true, title: "Holiday plans" }),
 			await render(ExternalLinkModal, { url: new URL("https://example.com/x") }),
 		];

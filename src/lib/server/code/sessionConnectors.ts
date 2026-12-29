@@ -32,8 +32,12 @@ import { localConnectorId, parseLocalConnectorId } from "#lib/server/mcp/localUr
 import { localDevicesOf, serversOf } from "#lib/server/mcp/local.ts";
 import { policyIn, loadPolicies, isLocalKey } from "#lib/server/mcp/deploymentModes.ts";
 import { compareConnectors, localServerLabel } from "#lib/server/mcp/connectorBlurb.ts";
+import { revokeRunTokens } from "#lib/server/runTools/runToken.ts";
 import { ownedDevice } from "#lib/server/code/agentSessions.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { findOwnedRow, writeOwnedRow } from "#lib/server/identity/ownedRow.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 export const MAX_SESSION_CONNECTORS = 200;
 
@@ -54,11 +58,10 @@ export interface AgentConnectorOption {
 /** The one reserved row that holds a user's list. */
 export const USER_LIST_DEVICE = "*";
 export const USER_LIST_SESSION = "local-agents";
-const userRow = (userId: ObjectId) => ({
-	userId,
+const userRow = {
 	deviceId: USER_LIST_DEVICE,
 	sessionId: USER_LIST_SESSION,
-});
+};
 
 /** Cerea's connectors a user could switch on, with why one cannot be used now. */
 async function cereaOptions(userId: ObjectId): Promise<AgentConnectorOption[]> {
@@ -141,7 +144,7 @@ function mergedOnce(): Promise<unknown> {
 
 export async function getUserList(userId: ObjectId): Promise<{ keys: string[]; appsToo: boolean }> {
 	await mergedOnce();
-	const row = await collections.codeSessionConnectors.findOne(userRow(userId));
+	const row = await findOwnedRow(collections.codeSessionConnectors, userId, userRow);
 	return { keys: row?.keys ?? [], appsToo: row?.appsToo !== false };
 }
 
@@ -174,15 +177,19 @@ export async function setUserList(
 	}
 	const appsToo = change.appsToo ?? current.appsToo;
 	const now = new Date();
-	await collections.codeSessionConnectors.updateOne(
-		userRow(userId),
-		{
-			$set: { keys, appsToo, savedAt: now },
-			$unset: { updatedAt: "", off: "" },
-			$setOnInsert: { createdAt: now },
-		},
-		{ upsert: true }
+	await writeOwnedRow(collections.codeSessionConnectors, userId, userRow, (filter, set) =>
+		collections.codeSessionConnectors.updateOne(
+			filter,
+			{
+				$set: { keys, appsToo, savedAt: now, ...set },
+				$unset: { updatedAt: "", off: "" },
+				$setOnInsert: { createdAt: now },
+			},
+			{ upsert: true }
+		)
 	);
+	// The opt-in changed: every live run token of the user is withdrawn (ADR 0166 Decision 6).
+	await revokeRunTokens(userId);
 	return { keys, appsToo };
 }
 
@@ -218,7 +225,10 @@ async function getSessionOff(
 	deviceId: string,
 	sessionId: string
 ): Promise<string[]> {
-	const row = await collections.codeSessionConnectors.findOne({ userId, deviceId, sessionId });
+	const row = await findOwnedRow(collections.codeSessionConnectors, userId, {
+		deviceId,
+		sessionId,
+	});
 	return row?.off ?? [];
 }
 
@@ -234,6 +244,19 @@ export async function getSessionConnectorKeys(
 	]);
 	const gone = new Set(off);
 	return options.filter((o) => !gone.has(o.key)).map((o) => o.key);
+}
+
+/** Forget what a session turned off: it is deleted, or has every connector on again. */
+export async function deleteSessionConnectors(
+	userId: OwnerKey,
+	deviceId: string,
+	sessionId: string
+): Promise<void> {
+	await collections.codeSessionConnectors.deleteMany({
+		userId: await ownerFilterValue(userId),
+		deviceId,
+		sessionId,
+	});
 }
 
 export class SessionConnectorsError extends Error {}
@@ -260,19 +283,26 @@ export async function setSessionConnectorKeys(
 	}
 	const off = inherited.filter((k) => !wanted.has(k));
 	if (off.length === 0) {
-		await collections.codeSessionConnectors.deleteOne({ userId, deviceId, sessionId });
+		await deleteSessionConnectors(userId, deviceId, sessionId);
 	} else {
 		const now = new Date();
-		await collections.codeSessionConnectors.updateOne(
-			{ userId, deviceId, sessionId },
-			{
-				$set: { off, updatedAt: now },
-				$unset: { keys: "" },
-				$setOnInsert: { createdAt: now },
-			},
-			{ upsert: true }
+		await writeOwnedRow(
+			collections.codeSessionConnectors,
+			userId,
+			{ deviceId, sessionId },
+			(filter, set) =>
+				collections.codeSessionConnectors.updateOne(
+					filter,
+					{
+						$set: { off, updatedAt: now, ...set },
+						$unset: { keys: "" },
+						$setOnInsert: { createdAt: now },
+					},
+					{ upsert: true }
+				)
 		);
 	}
+	await revokeRunTokens(userId, { deviceId, sessionId });
 	return inherited.filter((k) => wanted.has(k));
 }
 
@@ -329,7 +359,7 @@ export async function localAgentConnectorsNow(userId: ObjectId): Promise<Session
 export async function mergeConnectorLists(): Promise<number> {
 	const col = collections.codeSessionConnectors;
 	const old = col.find({ deviceId: { $ne: USER_LIST_DEVICE }, keys: { $exists: true } });
-	const byUser = new Map<string, { userId: ObjectId; keys: Set<string> }>();
+	const byUser = new Map<string, { userId: OwnerKey; keys: Set<string> }>();
 	for await (const row of old) {
 		const id = row.userId.toString();
 		const entry = byUser.get(id) ?? { userId: row.userId, keys: new Set<string>() };
@@ -337,19 +367,25 @@ export async function mergeConnectorLists(): Promise<number> {
 		byUser.set(id, entry);
 	}
 	for (const { userId, keys } of byUser.values()) {
-		const current = await col.findOne(userRow(userId));
+		const current = await findOwnedRow(col, userId, userRow);
 		const union = [...new Set([...(current?.keys ?? []), ...keys])];
 		const now = new Date();
-		await col.updateOne(
-			userRow(userId),
-			{
-				$set: { keys: union, savedAt: now },
-				$unset: { updatedAt: "" },
-				$setOnInsert: { createdAt: now },
-			},
-			{ upsert: true }
+		await writeOwnedRow(col, userId, userRow, (filter, set) =>
+			col.updateOne(
+				filter,
+				{
+					$set: { keys: union, savedAt: now, ...set },
+					$unset: { updatedAt: "" },
+					$setOnInsert: { createdAt: now },
+				},
+				{ upsert: true }
+			)
 		);
-		await col.deleteMany({ userId, deviceId: { $ne: USER_LIST_DEVICE }, keys: { $exists: true } });
+		await col.deleteMany({
+			userId: await ownerFilterValue(userId),
+			deviceId: { $ne: USER_LIST_DEVICE },
+			keys: { $exists: true },
+		});
 	}
 	// The old user row stamped `updatedAt`, which the collection's TTL would expire.
 	await col.updateMany(

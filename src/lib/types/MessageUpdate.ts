@@ -12,7 +12,13 @@ import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import type { AgentSessionCard } from "#lib/types/AgentSession.ts";
 import type { TurnStats } from "#lib/types/TurnStats.ts";
 
-export type MessageUpdate =
+/**
+ * Live only, never stored: on an update read from the public API, the number of the logged event
+ * it arrived with. What it draws is all from that event or earlier ones.
+ */
+export type MessageUpdate = AnyMessageUpdate & { eventNumber?: number };
+
+type AnyMessageUpdate =
 	| MessageStatusUpdate
 	| MessageTitleUpdate
 	| MessageToolUpdate
@@ -32,7 +38,8 @@ export type MessageUpdate =
 	| MessageTurnStateUpdate
 	| MessageBackgroundTaskUpdate
 	| MessageCodeExecutionUpdate
-	| MessageAgentSessionUpdate;
+	| MessageAgentSessionUpdate
+	| MessageCompactionUpdate;
 
 export enum MessageUpdateType {
 	Status = "status",
@@ -55,6 +62,7 @@ export enum MessageUpdateType {
 	BackgroundTask = "backgroundTask",
 	CodeExecution = "codeExecution",
 	AgentSession = "agentSession",
+	Compaction = "compaction",
 }
 
 /**
@@ -105,6 +113,8 @@ export interface MessageStreamUpdate {
 	token: string;
 	/** Length of the original token. Used for compressed/persisted stream markers where token is empty. */
 	len?: number;
+	/** Live only, never stored: the content from this offset on is replaced by `token`. */
+	replaceFrom?: number;
 	/** The backend part this token belongs to (the code agent's own streams):
 	 * a later token of the same part keeps extending its text block even when a
 	 * row (a permission card, a tool) arrived in between, so a row never splits
@@ -171,6 +181,11 @@ interface MessageToolUpdateBase<TSubtype extends MessageToolUpdateType> {
 
 export interface MessageToolCallUpdate extends MessageToolUpdateBase<MessageToolUpdateType.Call> {
 	call: ToolCall;
+	/**
+	 * The call went to one of Cerea's own tools, not a connector's of the same name: only then
+	 * may the card word it as Cerea's. Absent on calls stored before this field existed.
+	 */
+	builtin?: true;
 	/**
 	 * Reasoning that led to this round of calls (set on the round's first call
 	 * update). Lets history replay re-attach reasoning to the right assistant
@@ -579,11 +594,14 @@ export interface MessageMemoryUpdate {
  */
 export interface MessageBackgroundTaskUpdate {
 	type: MessageUpdateType.BackgroundTask;
-	/** The child session id. */
+	/** The child session id, or the background command's shell id. */
 	taskId: string;
+	/** Set on a background command's result: the command that ran. */
+	command?: string;
 	/** The parent's task tool call, when the frame is anchored on one. */
 	callId?: string;
-	state: "running" | "completed" | "error";
+	/** `cancelled` is a command's only. */
+	state: "running" | "completed" | "error" | "cancelled";
 	/** The `<summary>` line opencode composed ("Background task started…"). */
 	summary?: string;
 	/** The result text (completed/error), or the guidance text (running). */
@@ -600,4 +618,15 @@ export interface MessageBackgroundTaskUpdate {
  */
 export interface MessageAgentSessionUpdate extends AgentSessionCard {
 	type: MessageUpdateType.AgentSession;
+}
+
+/**
+ * Earlier messages are being summarised for the model before this answer (the user still sees them
+ * all). At the start of the answer that triggered it; a later one replaces the earlier in place.
+ */
+export interface MessageCompactionUpdate {
+	type: MessageUpdateType.Compaction;
+	status: "running" | "done" | "failed";
+	/** The summary, when `status` is "done". */
+	summary?: string;
 }

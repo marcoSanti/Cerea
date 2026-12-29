@@ -87,6 +87,12 @@ type Config struct {
 	Rewind bool
 	// Fork says the agent forks a session at a message (session/fork with message_id).
 	Fork bool
+	// DeleteExtension says the agent deletes a session with the _session/delete
+	// extension method when it does not advertise session/delete (Vibe 3.1.3; 3.2.1 and later
+	// advertise session/delete, which galopin then uses, and the extension is the fallback). Its
+	// delete closes a live session itself and removes what that session saved, so no
+	// session/close goes first.
+	DeleteExtension bool
 	// Subagents says the agent reports its subagents as tool calls with _meta.effect_kind
 	// "subagent" and a child_session_id (Vibe): they become child sessions with a card.
 	Subagents bool
@@ -101,6 +107,15 @@ type Config struct {
 	Efforts       bool
 	EffortDefault string
 	ModelEfforts  func() map[string][]string
+	// EffortsPath is the file galopin keeps each session's chosen level in, so that it
+	// survives a restart (efforts.go); "" keeps it in memory only.
+	EffortsPath string
+	// PlanPath is the file galopin keeps the sessions on Plan in, so that they stay on
+	// Plan after a restart (permissions.go); "" keeps them in memory only.
+	PlanPath string
+	// ModelErrorHint, when set, may add to a failed turn's message, knowing the model
+	// the session is on. "" keeps it. ErrorHint comes first.
+	ModelErrorHint func(modelID, message string) string
 	// ErrorHint, when set, may rewrite the message of an error the agent answered a prompt
 	// or a model change with, into one that says what the person can do (Vibe: a
 	// Mistral model picked with no sign-in stored). It returns the message unchanged, or
@@ -135,6 +150,10 @@ const (
 	stopGrace             = 3 * time.Second
 	rpcCallTimeout        = 20 * time.Second
 )
+
+// loadTimeout bounds a session/load: the agent replays the whole history before it answers
+// (a variable for the tests).
+var loadTimeout = 60 * time.Second
 
 // acpAgentCapabilities is initialize's agentCapabilities, read defensively
 // (sessionCapabilities' entries are small objects in practice, not bools —
@@ -225,13 +244,17 @@ func New(cfg Config) *Backend {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
-	return &Backend{
+	reg := newRegistry()
+	reg.efforts = loadEfforts(cfg.EffortsPath, cfg.Logf)
+	b := &Backend{
 		cfg:   cfg,
 		att:   attach.New(0),
-		reg:   newRegistry(),
+		reg:   reg,
 		diffs: filediff.New(cfg.Protect),
 		ready: make(chan struct{}),
 	}
+	b.sels.load(cfg.PlanPath, cfg.Logf)
+	return b
 }
 
 func (b *Backend) ID() string {
@@ -273,7 +296,7 @@ func (b *Backend) Capabilities() backend.Capabilities {
 		// Queue: a prompt sent mid-turn waits and is sent when the turn ends (queue.go).
 		Queue: true,
 		// Revert/Fork/Children: the engine's own rewind, fork and subagent reports (rewind.go).
-		Revert: b.cfg.Rewind, RevertFiles: b.cfg.Rewind, Fork: b.cfg.Fork, Children: b.cfg.Subagents,
+		Revert: b.cfg.Rewind, RevertFiles: b.cfg.Rewind, RevertPreview: b.cfg.Rewind, Fork: b.cfg.Fork, Children: b.cfg.Subagents,
 		Images: images, Files: embedded, Worktrees: false,
 		// Questions: galopin's ask_user tool (questions.go), so only where the agent has the tools.
 		Questions: tools,
@@ -286,7 +309,7 @@ func (b *Backend) Capabilities() backend.Capabilities {
 		ToolImages: true,
 		// galopin's coordination tools reach the agent as an MCP server per
 		// session (tools.go); the selector state they need is this backend's.
-		AgentTools: tools, ScheduleTools: tools, ShowUser: tools, GatewayTools: tools, CoordinationGrant: false,
+		AgentTools: tools, ScheduleTools: tools, ScheduleAgain: tools, ShowUser: tools, GatewayTools: tools, CoordinationGrant: false,
 	}
 }
 
@@ -430,11 +453,13 @@ func (b *Backend) serveConn(ctx context.Context, stdout io.Reader, stdin io.Writ
 		return err
 	}
 
+	// A new connection is a new agent process: what the old one asked is gone.
+	// Said before the connection is published, so that no prompt sent on it can
+	// be ended as one of the old process's.
+	b.processStarted()
 	b.mu.Lock()
 	b.conn = conn
 	b.mu.Unlock()
-	// A new connection is a new agent process: what the old one asked is gone.
-	b.processStarted()
 
 	b.readyOnce.Do(func() { close(b.ready) })
 
@@ -489,10 +514,34 @@ func (b *Backend) currentConn() (*rpcConn, error) {
 	return b.conn, nil
 }
 
-// Stop asks the supervise loop to stop restarting, then SIGTERMs the
-// current process (group), escalating to SIGKILL after stopGrace —
-// mirrors internal/backend/opencode.Backend.Stop exactly (same shutdown
-// contract, same reasoning).
+// stopGroup SIGTERMs the agent's process group and waits, at most grace, for all of it to
+// end, then SIGKILLs what is left. The agent's own exit is not enough: Vibe has a worker
+// process that finishes its job first (_background_worker.py), and until then it writes to
+// the home that the next agent opens.
+func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, grace time.Duration) {
+	signalGroupTerm(cmd)
+	deadline := time.After(grace)
+	select {
+	case <-exited:
+	case <-deadline:
+		signalGroupKill(cmd)
+		<-exited
+		return
+	}
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for groupAlive(cmd) {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			signalGroupKill(cmd)
+			return
+		}
+	}
+}
+
+// Stop asks the supervise loop to stop restarting, then stops the current
+// process group: SIGTERM, escalating to SIGKILL after stopGrace.
 func (b *Backend) Stop() error {
 	b.mu.Lock()
 	if b.stopped {
@@ -508,13 +557,7 @@ func (b *Backend) Stop() error {
 		close(stopCh)
 	}
 	if cmd != nil && cmd.Process != nil {
-		signalGroupTerm(cmd)
-		select {
-		case <-exited:
-		case <-time.After(stopGrace):
-			signalGroupKill(cmd)
-			<-exited
-		}
+		stopGroup(cmd, exited, stopGrace)
 	}
 	if doneCh != nil {
 		<-doneCh

@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { OwnerKey } from "./OwnerKey";
 import type { Timestamps } from "./Timestamps";
 
 export type ToolRunKind = "transcription" | "extraction";
@@ -37,13 +38,15 @@ export interface ToolRunResultRow {
  */
 export interface ToolRun extends Timestamps {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	tool: ToolRunKind;
 	name: string;
 	mime: string;
 	size: number;
 	sha256: string;
 	results: ToolRunResultRow[];
+	/** The results being made now, by key: see `claimToolResult`. */
+	running?: Record<string, { token: string; at: Date }>;
 }
 
 /** What the API shows of an entry. */

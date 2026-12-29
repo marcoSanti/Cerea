@@ -13,6 +13,7 @@
  * closed (`cancel`) and the card settles as expired.
  */
 
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
@@ -58,16 +59,32 @@ export interface ApprovalAsk {
 	screenshot?: { mime: string; base64: string };
 	/** Also offer "Allow on this site for this chat" (see `siteScope.ts`); never for a hard commit. */
 	siteScope?: boolean;
+	/** Also offer "Allow again in this task" (see `taskKey` in `siteScope.ts`). */
+	taskScope?: boolean;
 }
 
 export type ApprovalOutcome =
-	| { verdict: "approved"; id: string; scope?: "site" }
+	| {
+			verdict: "approved";
+			id: string;
+			scope?: "site" | "task";
+			/** The action will not run after all: the card and the row stop saying it was allowed. */
+			withdraw?: () => Promise<void>;
+	  }
 	| { verdict: "denied" }
 	| { verdict: "expired" }
 	| { verdict: "aborted" };
 
-/** What the loop calls. The production one is `createElicitationApprover`; tests script it. */
-export type Approver = (ask: ApprovalAsk, signal?: AbortSignal) => Promise<ApprovalOutcome>;
+/**
+ * What the loop calls. The production one is `createElicitationApprover`; tests script it.
+ * `signal` is the turn being stopped; `withdrawn` is whoever the action was for giving up on it
+ * (the card closes as withdrawn). Either one answers `aborted`.
+ */
+export type Approver = (
+	ask: ApprovalAsk,
+	signal?: AbortSignal,
+	withdrawn?: AbortSignal
+) => Promise<ApprovalOutcome>;
 
 export function createElicitationApprover(options: {
 	sink: ElicitationSink;
@@ -78,7 +95,7 @@ export function createElicitationApprover(options: {
 	timeoutMs?: number;
 }): Approver {
 	const { sink, toolUuid } = options;
-	return async (ask, signal) => {
+	return async (ask, signal, withdrawn) => {
 		const elicitationId = randomUUID();
 		const expiresAt = new Date(Date.now() + (options.timeoutMs ?? getElicitationTimeoutMs()));
 		const browse: BrowseApprovalPayload = {
@@ -88,6 +105,7 @@ export function createElicitationApprover(options: {
 			...(ask.reason ? { reason: ask.reason } : {}),
 			...(ask.challenge ? { challenge: true } : {}),
 			...(ask.siteScope && !ask.challenge ? { siteScope: true } : {}),
+			...(ask.taskScope && !ask.challenge ? { taskScope: true } : {}),
 			...(safeScreenshot(ask.screenshot) ? { screenshot: safeScreenshot(ask.screenshot) } : {}),
 		};
 		const request: ElicitationRequestPayload = {
@@ -115,6 +133,9 @@ export function createElicitationApprover(options: {
 									},
 								]
 							: []),
+						...(ask.taskScope && !ask.challenge
+							? [{ value: "task", label: "Allow again in this task" }]
+							: []),
 					],
 				},
 			],
@@ -131,7 +152,7 @@ export function createElicitationApprover(options: {
 				elicitationId,
 				conversationId: sink.conversationId,
 				...(sink.generationId ? { generationId: sink.generationId } : {}),
-				...(options.userId ? { userId: options.userId } : {}),
+				...(options.userId ? { userId: await writeOwnerKey(options.userId) } : {}),
 				status: "pending",
 				request,
 				expiresAt,
@@ -161,10 +182,25 @@ export function createElicitationApprover(options: {
 			}).catch(() => undefined);
 		}
 
-		const outcome = await awaitAnswer(elicitationId, {
+		let outcome = await awaitAnswer(elicitationId, {
 			deadlineAt: expiresAt.getTime(),
 			generation: signal,
+			server: withdrawn,
 		});
+		// Takes a saved Allow back, in the row (the caller says it on the card).
+		const withdrawRow = () =>
+			collections.mcpElicitations
+				.updateOne(
+					{ elicitationId },
+					{ $set: { action: "cancel", updatedAt: new Date() }, $unset: { content: "" } }
+				)
+				.catch((err) => logger.error({ err }, "[browse] failed to withdraw an approval"));
+		// The Allow was saved just before whoever it was for gave up: nothing will run, so neither
+		// the card nor the row may say it was allowed.
+		if (outcome.action === "accept" && withdrawn?.aborted) {
+			outcome = { action: "cancel", resolution: "withdrawn" };
+			await withdrawRow();
+		}
 		sink.emit({
 			type: MessageUpdateType.Elicitation,
 			subtype: MessageElicitationUpdateType.Resolved,
@@ -178,7 +214,20 @@ export function createElicitationApprover(options: {
 			return {
 				verdict: "approved",
 				id: elicitationId,
+				withdraw: async () => {
+					await withdrawRow();
+					sink.emit({
+						type: MessageUpdateType.Elicitation,
+						subtype: MessageElicitationUpdateType.Resolved,
+						elicitationId,
+						action: "cancel",
+						resolution: "withdrawn",
+					});
+				},
 				...(ask.siteScope && outcome.content?.scope === "site" ? { scope: "site" as const } : {}),
+				...(ask.taskScope && !ask.challenge && outcome.content?.scope === "task"
+					? { scope: "task" as const }
+					: {}),
 			};
 		}
 		if (outcome.resolution === "expired") return { verdict: "expired" };

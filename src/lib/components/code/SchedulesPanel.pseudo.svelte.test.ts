@@ -57,7 +57,7 @@ describe("Schedules, in the pseudo-locale", () => {
 		api.listSchedules.mockResolvedValue({ schedules: [schedule()], limit: 20 });
 		const screen = await renderWithApp(SchedulesPanel);
 		await expect
-			.element(screen.getByText(m["code.schedules.title"]({}, { locale: "en-XA" })))
+			.element(screen.getByText(m["code.schedules.new"]({}, { locale: "en-XA" })))
 			.toBeVisible();
 		await expect.element(screen.getByText(/Nightly check/)).toBeVisible();
 		expect(unbracketedText(document.body, DATA)).toEqual([]);
@@ -66,7 +66,7 @@ describe("Schedules, in the pseudo-locale", () => {
 	it("the editor owns every word it shows", async () => {
 		const screen = await renderWithApp(ScheduleEditor, { onsaved: () => {}, oncancel: () => {} });
 		await expect
-			.element(screen.getByText(m["code.schedule_editor.title_new"]({}, { locale: "en-XA" })))
+			.element(screen.getByText(m["code.schedule_editor.create"]({}, { locale: "en-XA" })))
 			.toBeVisible();
 		expect(unbracketedText(document.body, DATA)).toEqual([]);
 	});
@@ -85,10 +85,7 @@ describe("Schedules, in the pseudo-locale", () => {
 				},
 			],
 		});
-		const screen = await renderWithApp(ScheduleHistory, { scheduleId: "sch1", onback: () => {} });
-		await expect
-			.element(screen.getByText(m["code.schedule_history.all_schedules"]({}, { locale: "en-XA" })))
-			.toBeVisible();
+		const screen = await renderWithApp(ScheduleHistory, { scheduleId: "sch1" });
 		await expect
 			.element(screen.getByText(m["code.schedule.status.missed_offline"]({}, { locale: "en-XA" })))
 			.toBeVisible();

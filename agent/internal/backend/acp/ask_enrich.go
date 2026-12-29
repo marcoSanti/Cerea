@@ -12,7 +12,7 @@ package acp
 const maxTrackedCalls = 512
 
 // callMemoFields are the tool-call fields an ask may be missing.
-var callMemoFields = []string{"kind", "name", "title", "rawInput", "locations", "content"}
+var callMemoFields = []string{"kind", "name", "title", "rawInput", "locations", "content", "_meta"}
 
 // rememberCall merges a tool_call / tool_call_update's descriptive fields into
 // the session's memo for its toolCallId. st.mu must be held.

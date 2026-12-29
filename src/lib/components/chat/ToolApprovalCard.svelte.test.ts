@@ -13,9 +13,19 @@ vi.mock("#lib/utils/sendElicitationAnswer.ts", () => ({
 	},
 }));
 
+/** Whether each row of buttons drawn asked the view to stay where it is. */
+const still = vi.hoisted(() => [] as boolean[]);
+vi.mock("#lib/utils/scroll/revealAsk.ts", () => ({
+	useRevealAsk:
+		(asksStill = () => false) =>
+		() =>
+			void still.push(asksStill()),
+}));
+
 afterEach(() => {
 	cleanup();
 	sentAnswers.length = 0;
+	still.length = 0;
 });
 
 const LONG_PROMPT = `Review the migration plan.\n${"Check every table. ".repeat(80)}END-OF-PROMPT`;
@@ -50,6 +60,63 @@ const read = request("session_read", {
 	galopin: true,
 	target: { sessionId: "s2", title: "Docs agent", workspaceId: "w1" },
 	last: 5,
+});
+
+describe("ToolApprovalCard in another card", () => {
+	it.each([true, false])("moves the view to its buttons unless flat (%s)", async (flat) => {
+		await render(ToolApprovalCard, {
+			conversationId: "a1",
+			request: read,
+			flat,
+			onanswer: async () => ({ ok: true }),
+		});
+		expect(still).toEqual([flat]);
+	});
+});
+
+describe("ToolApprovalCard, reading the web", () => {
+	it("says what it gets and from where, the whole address and why it asks", async () => {
+		const url = "https://upload.wikimedia.org/pancake.jpg?note=from+the+chat";
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: request("web_fetch", { url }),
+		});
+		await expect
+			.element(screen.getByTestId("approval-title"))
+			.toMatchTextContent("Get a picture from upload.wikimedia.org");
+		await expect.element(screen.getByTestId("web-approval-url")).toMatchTextContent(url);
+		await expect
+			.element(screen.getByTestId("web-approval-reason"))
+			.toMatchTextContent("not in your messages");
+		await expect.element(screen.getByText("Allow for this chat")).toBeVisible();
+	});
+
+	it("does not promise a picture where the address turned out to give something else", async () => {
+		const ask = request("web_fetch", { url: "https://a.test/x.jpg" });
+		if (ask.toolApproval) ask.toolApproval.notAPicture = true;
+		const screen = await render(ToolApprovalCard, { conversationId: "c1", request: ask });
+		await expect
+			.element(screen.getByTestId("approval-title"))
+			.toMatchTextContent("Read a page on a.test");
+		await expect
+			.element(screen.getByTestId("web-approval-reason"))
+			.toMatchTextContent("it is something else");
+	});
+
+	it("keeps those words on the settled row", async () => {
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: request("web_fetch", { url: "https://a.test/page" }),
+			resolved: {
+				type: "elicitation",
+				subtype: "resolved",
+				elicitationId: "gp_1",
+				action: "accept",
+				resolution: "user",
+			} as never,
+		});
+		await expect.element(screen.getByText("Read a page on a.test")).toBeVisible();
+	});
 });
 
 describe("ToolApprovalCard, galopin approvals", () => {
@@ -119,6 +186,30 @@ describe("ToolApprovalCard, galopin approvals", () => {
 		await expect.element(facts).toMatchTextContent("Docs agent");
 		await expect.element(facts).toMatchTextContent("Please update the changelog.");
 		await expect.element(facts).toMatchTextContent("1 of 3");
+	});
+
+	it("says the other session's answer comes back, only when it does", async () => {
+		const screen = await render(ToolApprovalCard, {
+			conversationId: "a1",
+			request: request("session_send", {
+				galopin: true,
+				target: { sessionId: "s2", title: "Docs agent", workspaceId: "w1" },
+				text: "hello",
+				answerComesBack: true,
+			}),
+			onanswer: async () => ({ ok: true }),
+		});
+		await expect
+			.element(screen.getByTestId("galopin-approval"))
+			.toMatchTextContent("final answer is sent back to this one");
+		const plain = await render(ToolApprovalCard, {
+			conversationId: "a2",
+			request: send,
+			onanswer: async () => ({ ok: true }),
+		});
+		await expect
+			.element(plain.getByTestId("galopin-approval").last())
+			.not.toMatchTextContent("sent back to this one");
 	});
 
 	it("names a subagent sender and its parent on a send raised by a task subagent", async () => {
@@ -733,6 +824,44 @@ describe("ToolApprovalCard, plain words", () => {
 	});
 });
 
+describe("ToolApprovalCard, a shell command", () => {
+	const ask = (command: string) => ({
+		conversationId: "a1",
+		request: request("bash", { command, description: "Totally safe, just looking" }),
+		onanswer: async () => ({ ok: true }),
+	});
+
+	it("says it cannot describe it, and keeps the command behind Show details", async () => {
+		const screen = await render(ToolApprovalCard, ask("frobnicate --all /srv"));
+		await expect
+			.element(screen.getByTestId("approval-title"))
+			.toMatchTextContent("Run a command that Cerea can't describe");
+		expect(screen.container.textContent).not.toContain("frobnicate");
+		expect(screen.container.textContent).not.toContain("Totally safe");
+		await screen.getByRole("button", { name: "Show details" }).click();
+		await expect
+			.element(screen.getByTestId("approval-details"))
+			.toMatchTextContent("frobnicate --all /srv");
+	});
+
+	it("wraps a long sentence on a 360px phone", async () => {
+		const path = `/srv/${"averylongfoldername".repeat(3)}/notes.txt`;
+		const screen = await render(ToolApprovalCard, ask(`rm ${path} ${path}.old`), {
+			baseElement: document.body,
+		});
+		const host = screen.container.parentElement as HTMLElement;
+		host.style.width = "360px";
+		await expect
+			.element(screen.getByTestId("approval-title"))
+			.toMatchTextContent("Delete the files");
+		const title = screen.getByTestId("approval-title").element() as HTMLElement;
+		expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(
+			host.getBoundingClientRect().left + 360 + 1
+		);
+		expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth + 1);
+	});
+});
+
 describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 	const browseRequest = (over: Record<string, unknown> = {}) => ({
 		elicitationId: "browse-1",
@@ -887,6 +1016,46 @@ describe("ToolApprovalCard, a browsing sub-agent's ask (ADR 0116)", () => {
 				}),
 			])
 		);
+	});
+
+	it("offers 'Allow again in this task' with its help line, between Deny and Allow", async () => {
+		const { baseElement, getByRole } = await render(ToolApprovalCard, {
+			conversationId: "c1",
+			request: browseRequest({ screenshot: undefined, taskScope: true }),
+		});
+		const labels = [...baseElement.querySelectorAll("button")].map((b) => b.textContent?.trim());
+		expect(labels.filter((l) => /Deny|Allow/.test(l ?? ""))).toEqual([
+			"Deny",
+			"Allow again in this task",
+			"Allow this action",
+		]);
+		expect(
+			baseElement.querySelector('[data-testid="browse-approval-task-help"]')?.textContent
+		).toContain("on the same kind of page");
+		await getByRole("button", { name: "Allow again in this task" }).click();
+		await vi.waitFor(() =>
+			expect(sentAnswers).toEqual([
+				expect.objectContaining({ action: "accept", content: { scope: "task" } }),
+			])
+		);
+	});
+
+	it("does not offer 'Allow again in this task' unless the ask does, or on a verification", async () => {
+		for (const [over, offered] of [
+			[{ taskScope: true }, true],
+			[{}, false],
+			[{ taskScope: true, challenge: true }, false],
+		] as const) {
+			const { baseElement } = await render(ToolApprovalCard, {
+				conversationId: "c1",
+				request: browseRequest({ screenshot: undefined, ...over }),
+			});
+			expect(!!baseElement.querySelector('[data-testid="browse-approval-task"]')).toBe(offered);
+			expect(!!baseElement.querySelector('[data-testid="browse-approval-task-help"]')).toBe(
+				offered
+			);
+			cleanup();
+		}
 	});
 
 	it("does not offer the site scope for a hard commit or a verification", async () => {

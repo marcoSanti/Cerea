@@ -26,7 +26,8 @@
 				"terminal": false,
 				"delegateProfiles": false,
 				"mcp": true,
-				"browserStage": true
+				"browserStage": true,
+				"sharedFileSave": true
 			}
 		},
 		"policy": {

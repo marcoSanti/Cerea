@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildPresentedFileRegistry,
 	buildPresentedRegistry,
+	type PresentedLive,
 	copyKey,
 	presentedCardKey,
 	presentedIdentifier,
@@ -21,11 +22,14 @@ const shown = (over: Partial<PresentedFile> = {}): PresentedFile => ({
 });
 
 const version = (sha: string, over: Record<string, unknown> = {}) => ({
+	id: `v-${sha}`,
+	callIds: [],
+	files: [],
 	sha256: sha,
 	size: 5,
-	mime: "text/markdown",
+	type: "text/markdown",
 	author: "agent" as const,
-	at: "2026-12-20T10:00:00Z",
+	createdAt: "2026-12-20T10:00:00Z",
 	revision: "r1",
 	shownRevision: "r1",
 	callId: "call_1",
@@ -119,6 +123,23 @@ describe("the registry of what an agent showed", () => {
 		expect(v.complete).toBe(false);
 	});
 
+	it("says a copy whose text could not be read back is unreadable", () => {
+		const artifact: AgentArtifact = {
+			id: "f1",
+			path: "out/a.md",
+			versions: [version("a1", { changedSinceShown: true })],
+		};
+		const reg = buildPresentedRegistry(
+			[shown({ revision: "r1" })],
+			{},
+			kept(artifact, {
+				texts: { [copyKey("f1", artifact.versions[0].sha256)]: { text: "", failed: true } },
+			})
+		);
+		const [v] = reg.artifacts.get(presentedIdentifier("out/a.md"))?.versions ?? [];
+		expect(v).toMatchObject({ complete: true, presented: { state: "error" } });
+	});
+
 	it("offers the computer's current file after the copies only when it is not what the latest copy read", () => {
 		const artifact: AgentArtifact = {
 			id: "f1",
@@ -153,6 +174,34 @@ describe("the registry of what an agent showed", () => {
 		).toBeUndefined();
 	});
 
+	it("labels the user's own edit as theirs, not the agent's, and offers no second current file after it (ADR 0150 item 4)", () => {
+		const artifact: AgentArtifact = {
+			id: "f1",
+			path: "out/a.md",
+			versions: [
+				version("a1"),
+				version("u2", {
+					author: "user",
+					callId: undefined,
+					shownRevision: undefined,
+					revision: "r2",
+				}),
+			],
+		};
+		const reg = buildPresentedRegistry(
+			[shown()],
+			// the computer's file is what the user's save wrote
+			{ "out/a.md": { state: "ok", revision: "r2", text: "text u2" } },
+			kept(artifact)
+		);
+		const versions = reg.artifacts.get(presentedIdentifier("out/a.md"))?.versions ?? [];
+		expect(versions).toHaveLength(2);
+		expect(versions[0]).toMatchObject({ agentOn: "Studio" });
+		expect(versions[0].author).toBeUndefined();
+		expect(versions[1].author).toBe("user");
+		expect(versions[1].agentOn).toBeUndefined();
+	});
+
 	it("marks the file that could not be kept, for this call only", () => {
 		const live = { "out/a.md": { state: "ok" as const, revision: "r2", text: "now" } };
 		const reg = buildPresentedRegistry(
@@ -171,6 +220,33 @@ describe("the registry of what an agent showed", () => {
 		expect(
 			older.artifacts.get(presentedIdentifier("out/a.md"))?.versions[0].presented?.notKept
 		).toBeUndefined();
+	});
+});
+
+describe("a shown file with the computer offline", () => {
+	const version = (live: Record<string, PresentedLive>, offline: boolean) =>
+		buildPresentedRegistry([shown()], live, kept(undefined), offline).artifacts.get(
+			presentedIdentifier("out/a.md")
+		)?.versions[0];
+
+	it("says so when it was never read, rather than that it is being read", () => {
+		const cases: Record<string, PresentedLive>[] = [
+			{},
+			{ "out/a.md": { state: "ok", revision: "r1" } },
+		];
+		for (const live of cases) {
+			expect(version(live, true)).toMatchObject({
+				complete: true,
+				presented: { state: "offline" },
+			});
+		}
+		expect(version({ "out/a.md": { state: "ok", revision: "r1" } }, false)?.complete).toBe(false);
+	});
+
+	it("keeps what was read before", () => {
+		const read = version({ "out/a.md": { state: "ok", revision: "r1", text: "# A" } }, true);
+		expect(read?.content).toBe("# A");
+		expect(read?.presented?.state).not.toBe("offline");
 	});
 });
 

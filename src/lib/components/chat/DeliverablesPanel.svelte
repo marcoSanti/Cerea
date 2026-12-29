@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { formatDateTime, formatNumber } from "#lib/i18n/format.ts";
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 
@@ -15,12 +15,39 @@
 	import * as styles from "#lib/components/overlay/styles.ts";
 
 	import SidePane from "./SidePane.svelte";
-	import { agentSessionRemovals, removalKey } from "#lib/stores/agentSessionRemovals.svelte.ts";
+	import {
+		agentSessionRemovals,
+		markAgentSessionRemoved,
+		removalKey,
+	} from "#lib/stores/agentSessionRemovals.svelte.ts";
 	import AgentSessionRow from "./AgentSessionRow.svelte";
 	import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
+	import SubAgentRowItem from "./SubAgentRow.svelte";
+	import type { SubAgentRow } from "#lib/utils/subAgents.ts";
 	import BackgroundScheduleRow from "./BackgroundScheduleRow.svelte";
 	import type { ChatAgentSession } from "#lib/utils/agentSessions.ts";
-	import { cancelChatTask, listChatTasks } from "#lib/backgroundTasksApi.ts";
+	import { agentSessionFinished, agentSessionGone } from "#lib/utils/agentSessionState.ts";
+	import { codeAsks, isAskOf } from "#lib/stores/codeAsks.svelte.ts";
+	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
+	import {
+		codeTreeCache,
+		isCodeTreeFresh,
+		loadDeviceTree,
+		useCodeTreePoll,
+	} from "#lib/stores/codeTreeCache.svelte.ts";
+	import {
+		archiveChatTask,
+		archiveSubAgent,
+		cancelChatTask,
+		deleteChatTask,
+		deleteSubAgent,
+		listChatTasks,
+	} from "#lib/backgroundTasksApi.ts";
+	import { subAgentMarks } from "#lib/stores/subAgentMarks.svelte.ts";
+	import { loading } from "#lib/stores/loading.ts";
+	import { get } from "svelte/store";
+	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import { listSchedules } from "#lib/codeApi.ts";
 	import { taskIsLive } from "#lib/utils/backgroundWork.ts";
 	import type { BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
@@ -75,6 +102,8 @@
 		items?: PaneItem[];
 		/** The coding-agent sessions this chat started or prompted: part of its Background work. */
 		agentSessions?: ChatAgentSession[];
+		/** The sub-agents on the visible message path, newest first (`collectSubAgents`). */
+		subAgents?: SubAgentRow[];
 		/** Sends a message as the user (Resume asks the assistant to continue a task); false when it cannot now. */
 		onsend?: (text: string) => boolean;
 	}
@@ -84,19 +113,59 @@
 		registry,
 		items,
 		agentSessions: allAgentSessions = [],
+		subAgents: allSubAgents = [],
 		onsend,
 	}: Props = $props();
 	// A session archived or deleted from here (or just now, anywhere in this browser) leaves the
 	// section, as it leaves the /code list.
-	let agentSessions = $derived(
+	let listedSessions = $derived(
 		allAgentSessions.filter((s) => !agentSessionRemovals[removalKey(s.deviceId, s.sessionId)])
 	);
+	let sessionsLive = $derived(page.data.codeAgentsEnabled === true && !codeReauth.required);
+	/** The session whose Archive or Delete question is open: it stays where it is, as moving the
+	 * row would close the question. */
+	let asking = $state<{ key: string; completed: boolean } | null>(null);
+	// Only a finished one goes under Completed: one that works, waits, failed or whose state is not
+	// known stays in view.
+	function sessionCompleted(s: ChatAgentSession): boolean {
+		if (asking?.key === removalKey(s.deviceId, s.sessionId)) return asking.completed;
+		if (!sessionsLive || codeAsks.items.some((a) => isAskOf(a, s.deviceId, s.sessionId))) {
+			return false;
+		}
+		const device = codeDeviceList.devices.find((d) => d.id === s.deviceId);
+		return agentSessionFinished(device, codeTreeCache.trees[s.deviceId], s.sessionId);
+	}
+	let completedSessions = $derived(listedSessions.filter(sessionCompleted));
+	let agentSessions = $derived(listedSessions.filter((s) => !completedSessions.includes(s)));
+
+	// One moved to the background is already a row of Background work.
+	let listedSubAgents = $derived(
+		allSubAgents.filter((s) => s.phase !== "background" && !subAgentMarks.isDeleted(s.uuid))
+	);
+	let keptSubAgents = $derived(listedSubAgents.filter((s) => !subAgentMarks.isArchived(s.uuid)));
+	// Only what is done goes under Completed: one that failed, was stopped or waits stays in view.
+	let subAgents = $derived(keptSubAgents.filter((s) => s.phase !== "done"));
+	let completedSubAgents = $derived(keptSubAgents.filter((s) => s.phase === "done"));
+	let archivedSubAgents = $derived(listedSubAgents.filter((s) => subAgentMarks.isArchived(s.uuid)));
 
 	// Background work (ADR 0143): the chat's background tasks and schedules, read while the pane is
 	// open on this list, and again every few seconds while one task is working.
-	let tasks = $state<BackgroundTaskView[]>([]);
+	let allTasks = $state<BackgroundTaskView[]>([]);
+	let tasks = $derived(allTasks.filter((task) => !task.archived && task.state !== "done"));
+	let completedTasks = $derived(allTasks.filter((task) => !task.archived && task.state === "done"));
+	let archivedTasks = $derived(allTasks.filter((task) => task.archived));
+	let archivedCount = $derived(archivedSubAgents.length + archivedTasks.length);
+	let archivedOpen = $state(false);
+	let completedCount = $derived(
+		completedSubAgents.length + completedTasks.length + completedSessions.length
+	);
+	let completedOpen = $state(false);
+	let archiveError = $state<string | null>(null);
 	let schedules = $state<ScheduleView[]>([]);
 	let backgroundFailed = $state(false);
+	let nothingLoaded = $derived(
+		backgroundFailed && tasks.length === 0 && completedTasks.length === 0
+	);
 	let cancelling = $state<Record<string, boolean>>({});
 	let cancelError = $state(false);
 	const BACKGROUND_POLL_MS = 4_000;
@@ -105,7 +174,7 @@
 		try {
 			const next = await listChatTasks(id);
 			// A different chat opened while this was loading: its list is not this one's.
-			if (id === conversationId) tasks = next;
+			if (id === conversationId) allTasks = next;
 			backgroundFailed = false;
 		} catch {
 			backgroundFailed = true;
@@ -140,8 +209,68 @@
 		await loadTasks(conversationId);
 	}
 
+	/** Archive or bring back a helper or a task; what went wrong is said in the panel. */
+	async function archive(change: Promise<"ok" | "busy">, done: () => void): Promise<void> {
+		archiveError = null;
+		try {
+			if ((await change) === "ok") done();
+			else archiveError = m["chat.entries.busy"]();
+		} catch {
+			archiveError = m["chat.entries.archive_failed"]();
+		}
+	}
+
+	/** Delete one; the dialog shows what a rejection says. */
+	async function remove(change: Promise<"ok" | "busy">): Promise<void> {
+		let result: "ok" | "busy";
+		try {
+			result = await change;
+		} catch {
+			throw new Error(m["chat.entries.delete_failed"]());
+		}
+		if (result === "busy") throw new Error(m["chat.entries.busy"]());
+	}
+
+	function archiveHelper(uuid: string, archived: boolean): void {
+		if (!conversationId) return;
+		void archive(archiveSubAgent(conversationId, uuid, archived), () =>
+			subAgentMarks.markArchived(uuid, archived)
+		);
+	}
+
+	async function deleteHelper(uuid: string): Promise<void> {
+		if (!conversationId) return;
+		await remove(deleteSubAgent(conversationId, uuid));
+		subAgentMarks.markDeleted(uuid);
+	}
+
+	function archiveTask(task: BackgroundTaskView, archived: boolean): void {
+		if (!conversationId) return;
+		const id = conversationId;
+		void archive(archiveChatTask(id, task.id, archived), () => void loadTasks(id));
+	}
+
+	async function deleteTask(task: BackgroundTaskView): Promise<void> {
+		if (!conversationId) return;
+		await remove(deleteChatTask(conversationId, task.id));
+		allTasks = allTasks.filter((row) => row.id !== task.id);
+		if (task.movedFrom) subAgentMarks.markDeleted(task.movedFrom);
+	}
+
 	function resumeTask(task: BackgroundTaskView): void {
 		if (onsend?.(m["chat.background.resume_message"]({ title: task.title }))) sidePane.close();
+	}
+
+	/** A closed-by-default part at the end of the panel. */
+	interface FoldedGroup {
+		name: "completed" | "archived";
+		label: string;
+		toggle: string;
+		open: boolean;
+		ontoggle: () => void;
+		helpers: SubAgentRow[];
+		tasks: BackgroundTaskView[];
+		sessions: ChatAgentSession[];
 	}
 
 	interface DeliverableFile {
@@ -164,8 +293,12 @@
 	let unified = $derived(items !== undefined);
 	let paneList = $derived(items ?? []);
 	let fileByName = $derived(new Map(files.map((file) => [file.name, file])));
-	let showCount = $derived(unified || loadState === "ready");
 	let headerCount = $derived(unified ? paneList.length : files.length);
+	// No "0" over a list that holds only helpers or agent sessions.
+	let showCount = $derived(
+		(unified || loadState === "ready") &&
+			(headerCount > 0 || (keptSubAgents.length === 0 && listedSessions.length === 0))
+	);
 	let hasFileRows = $derived(paneList.some((item) => item.kind === "file"));
 
 	async function load(id: string): Promise<void> {
@@ -201,15 +334,77 @@
 		}
 	});
 
+	// Another chat starts with both parts closed; coming back from a transcript keeps them.
+	$effect(() => {
+		void conversationId;
+		completedOpen = false;
+		archivedOpen = false;
+	});
+
 	$effect(() => {
 		if (!(sidePane.open && sidePane.view === "library" && conversationId)) return;
 		const id = conversationId;
+		archiveError = null;
 		void loadTasks(id);
 		void loadSchedules(id);
 		const timer = setInterval(() => {
-			if (tasks.some((task) => taskIsLive(task.state))) void loadTasks(id);
+			if (allTasks.some((task) => taskIsLive(task.state))) void loadTasks(id);
 		}, BACKGROUND_POLL_MS);
 		return () => clearInterval(timer);
+	});
+
+	// A folded session has no row to keep its state current: while the list is open the panel reads
+	// the computers of its sessions, so one that starts working or waits comes back into view.
+	let sessionComputers = $derived(
+		sessionsLive && sidePane.open && sidePane.view === "library"
+			? [...new Set(listedSessions.map((s) => s.deviceId))]
+					.filter((id) => codeDeviceList.devices.some((d) => d.id === id && d.online))
+					.sort()
+					.join(" ")
+			: ""
+	);
+	let watchSessions = $derived(
+		sessionsLive && sidePane.open && sidePane.view === "library" && listedSessions.length > 0
+	);
+	$effect(() => {
+		if (!watchSessions) return;
+		return untrack(() => useCodeDevicePoll());
+	});
+	$effect(() => {
+		if (!sessionComputers) return;
+		const ids = sessionComputers.split(" ");
+		return untrack(() => {
+			for (const id of ids) if (!isCodeTreeFresh(id)) void loadDeviceTree(id);
+			return useCodeTreePoll(() => ids);
+		});
+	});
+
+	// A folded session has no row to notice that it was deleted elsewhere. Its computer had listed it,
+	// so a whole list without it says so: it goes now, rather than come back into view first.
+	const wasFolded = new Set<string>();
+	$effect(() => {
+		for (const s of completedSessions) wasFolded.add(removalKey(s.deviceId, s.sessionId));
+		for (const { deviceId, sessionId } of agentSessions) {
+			if (!wasFolded.has(removalKey(deviceId, sessionId))) continue;
+			const device = codeDeviceList.devices.find((d) => d.id === deviceId);
+			const tree = codeTreeCache.trees[deviceId];
+			if (agentSessionGone(device, tree, codeTreeCache.fetchedAt[deviceId], sessionId, 0)) {
+				markAgentSessionRemoved(deviceId, sessionId, "gone");
+			}
+		}
+	});
+
+	// Read the tasks again when a turn starts or ends: the assistant may have changed them
+	// (`helpers`). Opening the panel is the effect above.
+	let readAtLoading = get(loading);
+	$effect(() => {
+		if ($loading === readAtLoading) return;
+		readAtLoading = $loading;
+		untrack(() => {
+			if (sidePane.open && sidePane.view === "library" && conversationId) {
+				void loadTasks(conversationId);
+			}
+		});
 	});
 
 	function downloadUrl(sha256: string): string {
@@ -366,6 +561,61 @@
 					</li>
 				{/snippet}
 
+				{#snippet sessionRow(session: ChatAgentSession, completed: boolean)}
+					<AgentSessionRow
+						{session}
+						onasking={(open) => {
+							const key = removalKey(session.deviceId, session.sessionId);
+							if (open) asking = { key, completed };
+							else if (asking?.key === key) asking = null;
+						}}
+					/>
+				{/snippet}
+
+				<!-- Completed and Archived: closed until clicked. An archived task has no Resume. -->
+				{#snippet foldedEntries(group: FoldedGroup)}
+					<section class="mt-6" aria-label={group.label}>
+						<button
+							type="button"
+							class="flex items-center gap-1 text-xs text-ink-muted hover:text-ink"
+							aria-expanded={group.open}
+							data-testid="{group.name}-toggle"
+							onclick={group.ontoggle}
+						>
+							<LucideChevronRight
+								class="size-3.5 transition-transform duration-200 {group.open ? 'rotate-90' : ''}"
+							/>
+							{group.toggle}
+						</button>
+						{#if group.open}
+							<ul class="mt-2 space-y-2" data-testid="{group.name}-entries">
+								{#each group.helpers as subAgent (subAgent.uuid)}
+									<SubAgentRowItem
+										{subAgent}
+										archived={group.name === "archived"}
+										onopen={(uuid) => sidePane.openSubAgent(uuid)}
+										onarchive={archiveHelper}
+										ondelete={deleteHelper}
+									/>
+								{/each}
+								{#each group.tasks as task (task.id)}
+									<BackgroundTaskRow
+										{task}
+										onopen={(row) => sidePane.openBackgroundTask(row.id)}
+										onresume={group.name === "completed" && onsend ? resumeTask : undefined}
+										oncancel={cancelTask}
+										onarchive={archiveTask}
+										ondelete={deleteTask}
+									/>
+								{/each}
+								{#each group.sessions as session (`${session.deviceId}:${session.sessionId}`)}
+									{@render sessionRow(session, true)}
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				{/snippet}
+
 				{#if unified}
 					{@const list = paneList}
 					{#if list.length === 0 && loadState === "loading"}
@@ -395,8 +645,8 @@
 								{@render fileRow(file)}
 							{/each}
 						</ul>
-					{:else if list.length === 0 && agentSessions.length > 0}
-						<!-- Only agent sessions: the section below is the content. -->
+					{:else if list.length === 0 && (listedSessions.length > 0 || keptSubAgents.length > 0)}
+						<!-- Only helpers or agent sessions: the sections below are the content. -->
 					{:else if list.length === 0}
 						<div class={styles.EMPTY}>
 							<LucideFileText class={styles.EMPTY_ICON} />
@@ -545,12 +795,30 @@
 					</ul>
 				{/if}
 
-				{#if unified && (tasks.length > 0 || agentSessions.length > 0 || schedules.length > 0 || backgroundFailed)}
+				{#if unified && subAgents.length > 0}
+					<section class="mt-6" aria-label={m["chat.helpers.heading"]()}>
+						<p class={styles.SECTION_TITLE} data-testid="helpers-heading">
+							{m["chat.helpers.heading"]()}
+						</p>
+						<ul class="space-y-2">
+							{#each subAgents as subAgent (subAgent.uuid)}
+								<SubAgentRowItem
+									{subAgent}
+									onopen={(uuid) => sidePane.openSubAgent(uuid)}
+									onarchive={archiveHelper}
+									ondelete={deleteHelper}
+								/>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
+				{#if unified && (tasks.length > 0 || agentSessions.length > 0 || schedules.length > 0 || nothingLoaded)}
 					<section class="mt-6" aria-label={m["chat.background.heading"]()}>
 						<p class={styles.SECTION_TITLE} data-testid="background-work-heading">
 							{m["chat.background.heading"]()}
 						</p>
-						{#if backgroundFailed && tasks.length === 0}
+						{#if nothingLoaded}
 							<p class="mb-2 text-xs text-ink-muted" data-testid="background-work-failed">
 								{m["chat.background.load_failed"]()}
 							</p>
@@ -568,16 +836,46 @@
 									onopen={(row) => sidePane.openBackgroundTask(row.id)}
 									onresume={onsend ? resumeTask : undefined}
 									oncancel={cancelTask}
+									onarchive={archiveTask}
+									ondelete={deleteTask}
 								/>
 							{/each}
 							{#each agentSessions as session (`${session.deviceId}:${session.sessionId}`)}
-								<AgentSessionRow {session} />
+								{@render sessionRow(session, false)}
 							{/each}
 							{#each schedules as schedule (schedule.id)}
 								<BackgroundScheduleRow {schedule} />
 							{/each}
 						</ul>
 					</section>
+				{/if}
+
+				{#if unified && archiveError}
+					<p class="mt-4 text-xs text-danger" role="alert">{archiveError}</p>
+				{/if}
+				{#if unified && completedCount > 0}
+					{@render foldedEntries({
+						name: "completed",
+						label: m["chat.entries.completed_label"](),
+						toggle: m["chat.entries.completed"]({ count: completedCount }),
+						open: completedOpen,
+						ontoggle: () => (completedOpen = !completedOpen),
+						helpers: completedSubAgents,
+						tasks: completedTasks,
+						sessions: completedSessions,
+					})}
+				{/if}
+				{#if unified && archivedCount > 0}
+					{@render foldedEntries({
+						name: "archived",
+						label: m["chat.list.tab.archived"](),
+						toggle: m["chat.entries.archived"]({ count: archivedCount }),
+						open: archivedOpen,
+						ontoggle: () => (archivedOpen = !archivedOpen),
+						helpers: archivedSubAgents,
+						tasks: archivedTasks,
+						sessions: [],
+					})}
 				{/if}
 
 				<div class="mt-6 border-t border-line pt-4">

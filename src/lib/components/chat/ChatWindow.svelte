@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { ApiV3Error } from "#lib/utils/apiV3.ts";
+	import { changeChat } from "#lib/utils/chatApi.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import type { ProviderRecovery } from "#lib/utils/providerCredit.ts";
 	import { modelLabel, settingsModelId } from "#lib/utils/customModelEntries.ts";
 	import type { Message } from "#lib/types/Message.ts";
-	import { onDestroy, tick, untrack } from "svelte";
+	import { onDestroy, tick, untrack, setContext } from "svelte";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 
 	import ArtifactPanel from "./ArtifactPanel.svelte";
@@ -11,12 +13,15 @@
 	import TrackioPane from "./TrackioPane.svelte";
 	import DeliverablesPanel from "./DeliverablesPanel.svelte";
 	import BackgroundTaskPane from "./BackgroundTaskPane.svelte";
+	import SubAgentPane from "./SubAgentPane.svelte";
+	import { collectSubAgents, SUBAGENT_TRANSCRIPTS } from "#lib/utils/subAgents.ts";
 	import { collectArtifacts, splitArtifactSegments } from "#lib/utils/artifacts.ts";
 	import { MessageUpdateType, type MessageArtifactDraftUpdate } from "#lib/types/MessageUpdate.ts";
 	import { setArtifactsContext } from "#lib/utils/artifactsContext.ts";
 	import { collectTrackioDashboards } from "#lib/utils/trackio.ts";
 	import { trackioStatus } from "#lib/stores/trackioStatus.svelte.ts";
 	import { collectFileArtifacts, withLiveRunFiles } from "#lib/utils/fileArtifacts.ts";
+	import { setPdfAttachmentHost } from "#lib/utils/pdfAttachment.ts";
 	import { prunedVersions } from "#lib/stores/prunedVersions.svelte.ts";
 	import { clientArtifactEdits } from "#lib/stores/artifactEdits.svelte.ts";
 	import { runFiles } from "#lib/stores/runFiles.svelte.ts";
@@ -25,7 +30,6 @@
 	import { sidePane } from "#lib/stores/sidePane.svelte.ts";
 	import { DESKTOP_MEDIA_QUERY } from "#lib/utils/isDesktop.svelte.ts";
 
-	import IconArrowUp from "~icons/lucide/arrow-up";
 	import IconMic from "~icons/lucide/mic";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
 
@@ -43,6 +47,9 @@
 	import type { DictationAnchor } from "#lib/utils/dictation.ts";
 	import { DictationWriter } from "#lib/utils/liveDictation.ts";
 	import StopGeneratingBtn from "../StopGeneratingBtn.svelte";
+	import SendSplitButton from "./SendSplitButton.svelte";
+	import QueuedMessages from "../code/QueuedMessages.svelte";
+	import type { WaitingItem } from "#lib/utils/waitingMessages.svelte.ts";
 	import type { Model } from "#lib/types/Model.ts";
 	import FileDropzone from "./FileDropzone.svelte";
 	import { base } from "#lib/utils/base.ts";
@@ -61,7 +68,11 @@
 	import ChatIntroduction from "./ChatIntroduction.svelte";
 	import ChatStarters from "./ChatStarters.svelte";
 	import ComposerFileChips from "./ComposerFileChips.svelte";
-	import NeedsYouInbox from "#lib/components/code/NeedsYouInbox.svelte";
+	import AgentNeedsLine from "./AgentNeedsLine.svelte";
+	import AgentSessionPane from "./AgentSessionPane.svelte";
+	import { claimSessions } from "#lib/stores/codeNeedsYou.svelte.ts";
+	import { setAgentSessionChat } from "#lib/utils/agentSessionChat.ts";
+	import type { MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import { useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
 	import { agentSessionsOf } from "#lib/utils/agentSessionsOf.ts";
@@ -125,6 +136,21 @@
 		files?: File[];
 		onmessage?: (content: string, opts?: { dictated?: boolean }) => void;
 		onstop?: () => void;
+		/**
+		 * Sends a message while the reply runs: it waits for the reply to end. Without it, the
+		 * composer waits instead.
+		 */
+		onqueue?: (content: string, opts?: { dictated?: boolean }) => void;
+		/** Stops the reply, then sends this at once. */
+		onstopandsend?: (content: string, opts?: { dictated?: boolean }) => void;
+		/** The messages waiting for the reply to end. */
+		waiting?: WaitingItem[];
+		onwaitingedit?: (id: string) => void;
+		onwaitingcancel?: (id: string) => void;
+		/** A send is still taking the box's files: nothing more can wait behind it yet. */
+		queueBlocked?: boolean;
+		/** Some of the draft was spoken (see `Message.dictated`). */
+		dictated?: boolean;
 		onretry?: (payload: {
 			id: Message["id"];
 			content?: string;
@@ -133,6 +159,8 @@
 		}) => void;
 		onshowAlternateMsg?: (payload: { id: Message["id"] }) => void;
 		draft?: string;
+		/** The chat was deleted elsewhere: nothing more can be sent, edited or retried. */
+		deleted?: boolean;
 		/**
 		 * A fresh send's text, set by the page when the send fails: the
 		 * optimistic message sits in the thread with a retry, and the text
@@ -182,11 +210,19 @@
 		preprompt = undefined,
 		files = $bindable([]),
 		draft = $bindable(""),
+		deleted = false,
 		sendFailedText = $bindable<string | null>(null),
 		modelGoneMessage = $bindable<string | null>(null),
 		chatModelId,
 		onmessage,
 		onstop,
+		onqueue,
+		onstopandsend,
+		waiting = [],
+		onwaitingedit,
+		onwaitingcancel,
+		queueBlocked = false,
+		dictated = $bindable(false),
 		onretry,
 		onshowAlternateMsg,
 		knowledgeBases = $bindable([]),
@@ -225,6 +261,10 @@
 	}
 
 	let isReadOnly = $derived(!models.some((model) => model.id === currentModel.id));
+	/** A message typed while the reply runs can wait for it. */
+	let canQueue = $derived(!!onqueue && loading && !isReadOnly && !queueBlocked);
+	/** A reply runs and nothing can be sent meanwhile. */
+	let busy = $derived(loading && !canQueue);
 
 	// Unsent-text persistence for the composer below: one draft per
 	// conversation (`home` before one exists), kept on this device only.
@@ -297,8 +337,8 @@
 	let featureAnnouncement = $derived(
 		getActiveAnnouncement(publicConfig.PUBLIC_FEATURE_ANNOUNCEMENTS)
 	);
-	// The sessions this conversation started or prompted: their pending asks
-	// are pinned above the composer (answerable there), and the app-wide
+	// The sessions this conversation started or prompted: each one's newest card answers
+	// its asks, a thin line above the composer says one is waiting, and the app-wide
 	// Needs-you bar leaves them out. Only with /code on and a fresh sign-in.
 	let agentSessions = $derived(agentSessionsOf(messages));
 	let pinAsks = $derived(
@@ -309,6 +349,26 @@
 	);
 	$effect(() => {
 		if (pinAsks) return useCodeDevicePoll();
+	});
+	// Claimed while this chat is on screen, so no ask shows live buttons twice.
+	$effect(() => {
+		if (pinAsks) return claimSessions(agentSessions);
+	});
+	// The newest card of each session, the one that carries the buttons.
+	let latestSessionCards = $derived.by(() => {
+		const latest = new Map<string, MessageAgentSessionUpdate>();
+		for (const message of messages) {
+			for (const update of message.updates ?? []) {
+				if (update.type === MessageUpdateType.AgentSession) {
+					latest.set(`${update.deviceId}:${update.sessionId}`, update);
+				}
+			}
+		}
+		return latest;
+	});
+	setAgentSessionChat({
+		isLatest: (update) =>
+			latestSessionCards.get(`${update.deviceId}:${update.sessionId}`) === update,
 	});
 	let showFeatureAnnouncement = $derived(page.route.id === "/" && !messages.length && !loading);
 
@@ -388,10 +448,21 @@
 		collectFileArtifacts(withLiveRunFiles(messages, runFiles.all), prunedVersions.all)
 	);
 
+	// An attached PDF can be edited in the user's own chat (ADR 0168).
+	setPdfAttachmentHost({
+		conversationId: () =>
+			!isReadOnly && page.route.id === "/conversation/[id]" ? page.params.id : undefined,
+		answerMessageId: () => messages.findLast((message) => message.from === "assistant")?.id,
+		hasFile: (name) => fileRegistry.artifacts.has(name),
+	});
+
 	// One ordered list of everything the pane can show, so its next/previous walks
 	// artifacts and dashboards together instead of each view navigating only its
 	// own kind.
 	let chatAgentSessions = $derived(collectAgentSessions(messages));
+	let chatSubAgents = $derived(collectSubAgents(messages, loading));
+	// This is the owner's own chat (nobody else can load it), so its cards offer the transcript.
+	setContext(SUBAGENT_TRANSCRIPTS, true);
 	let paneItems = $derived(
 		collectPaneItems(messages, artifactRegistry, trackioDashboards, fileRegistry)
 	);
@@ -407,20 +478,37 @@
 
 	const handleSubmit = () => {
 		// Never while the microphone is live: the words are still arriving.
-		if (requireAuthUser() || loading || (!draft && !files.length) || isTranscribing || isRecording)
+		if (deleted || requireAuthUser() || (!draft && !files.length) || isTranscribing || isRecording)
 			return;
-		tap();
+		if (loading) {
+			if (canQueue) deliver(onqueue);
+			return;
+		}
 		column?.notifySend();
+		deliver(onmessage);
+	};
+
+	function deliver(to: Props["onmessage"]) {
+		tap();
 		lastSentDictated = dictated;
-		onmessage?.(draft, dictated ? { dictated: true } : undefined);
+		const text = draft;
+		const opts = dictated ? { dictated: true } : undefined;
+		// Emptied first: a callback that cannot take the message puts it back.
 		draft = "";
 		dictated = false;
-	};
+		to?.(text, opts);
+	}
+
+	function handleStopAndSend() {
+		if (deleted || requireAuthUser() || (!draft && !files.length) || isTranscribing || isRecording)
+			return;
+		column?.notifySend();
+		deliver(onstopandsend);
+	}
 
 	// Some of the draft was spoken (a model transcript or the browser's dictation):
 	// the message goes out marked. Kept when the text is edited; typing alone never
 	// sets it; an emptied box starts over.
-	let dictated = $state(false);
 	let lastSentDictated = false;
 	$effect(() => {
 		if (!draft) dictated = false;
@@ -519,9 +607,9 @@
 	// Preview "ask to fix" buttons (artifact panel footer, fullscreen preview
 	// modals) send their message directly instead of prefilling the composer.
 	// Bypasses the draft on purpose: a half-typed message must survive the click.
-	let canSendFix = $derived(!isReadOnly && !lastIsError);
+	let canSendFix = $derived(!isReadOnly && !deleted && !lastIsError);
 	function sendFixRequest(text: string): boolean {
-		if (requireAuthUser() || loading) return false;
+		if (deleted || requireAuthUser() || loading) return false;
 		tap();
 		column?.notifySend();
 		// Queued attachments belong to the user's next message, not to this
@@ -566,6 +654,8 @@
 	});
 
 	onDestroy(() => {
+		// A followed session belongs to this chat: leaving it closes the pane.
+		if (sidePane.view === "agentSession") sidePane.reset();
 		exportConversationStore.reset();
 	});
 
@@ -721,12 +811,10 @@
 			settings.instantSet({ activeModel: id });
 			return true;
 		}
-		const response = await fetch(`${base}/conversation/${convId}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ model: id }),
-		});
-		if (!response.ok) {
+		try {
+			await changeChat(convId, { model: id });
+		} catch (err) {
+			if (!(err instanceof ApiV3Error)) throw err;
 			error.set(m["chat.window.switch_failed"]());
 			return false;
 		}
@@ -747,12 +835,10 @@
 			settings.instantSet({ reasoningEffortOverrides: next });
 			return;
 		}
-		const response = await fetch(`${base}/conversation/${convId}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ reasoningEffort: value }),
-		});
-		if (!response.ok) {
+		try {
+			await changeChat(convId, { reasoningEffort: value });
+		} catch (err) {
+			if (!(err instanceof ApiV3Error)) throw err;
 			error.set(m["chat.window.effort_failed"]());
 			return;
 		}
@@ -764,7 +850,7 @@
 		[...messages].reverse().find((message) => message.from === "assistant")?.id
 	);
 	let providerRecovery = $derived<ProviderRecovery | undefined>(
-		isReadOnly
+		isReadOnly || deleted
 			? undefined
 			: {
 					modelName: modelLabel(currentModel),
@@ -930,11 +1016,13 @@
 		readOnly={isReadOnly}
 		showPlaceholder={showPendingPlaceholder}
 		conversationKey={page.params?.id}
-		{onretry}
-		onchangeeffort={changeEffort}
+		drawNewestOnly
+		onretry={deleted ? undefined : onretry}
+		onchangeeffort={deleted ? undefined : changeEffort}
 		{providerRecovery}
 		{onshowAlternateMsg}
 		centerIntroWhenEmpty
+		rail
 		bind:this={column}
 	>
 		{#snippet afterMessage(message)}
@@ -1029,11 +1117,11 @@
 			{#if showStarters}
 				<ChatStarters onstarter={pickStarter} />
 			{/if}
-			<ComposerFileChips bind:files hidden={loading} />
+			<ComposerFileChips bind:files hidden={busy} />
 
 			<div class="w-full">
 				{#if pinAsks}
-					<NeedsYouInbox sessions={agentSessions} />
+					<AgentNeedsLine sessions={chatAgentSessions} />
 				{/if}
 				{#if askQuestion}
 					<AskQuestion conversationId={askQuestion.conversationId} request={askQuestion.request} />
@@ -1086,6 +1174,21 @@
 						</button>
 					</div>
 				{/if}
+				<QueuedMessages
+					queued={waiting}
+					label={m["chat.waiting.label"]()}
+					waiting={m["chat.waiting.status"]()}
+					editLabel={m["chat.waiting.edit"]()}
+					cancelLabel={m["chat.waiting.cancel"]()}
+					filesLabel={(count) => m["chat.waiting.files"]({ count })}
+					onedit={(id) => onwaitingedit?.(id)}
+					oncancel={(id) => onwaitingcancel?.(id)}
+				/>
+				{#if deleted}
+					<p id="chat-deleted-reason" class="mb-2 px-1 text-sm text-ink-muted">
+						{m["chat.page.deleted_elsewhere"]()}
+					</p>
+				{/if}
 				<form
 					tabindex="-1"
 					aria-label={isFileUploadEnabled ? m["chat.window.dropzone"]() : undefined}
@@ -1098,11 +1201,15 @@
 						"opacity-30": isReadOnly,
 						"max-sm:mb-4": focused && isVirtualKeyboard(),
 					}}
-					style:--composer-actions-width={narrowViewport.current
-						? transcriptionEnabled && !loading
-							? "84px"
-							: "44px"
-						: "120px"}
+					style:--composer-actions-width={!loading
+						? transcriptionEnabled
+							? "5.25rem"
+							: "2.75rem"
+						: canQueue
+							? transcriptionEnabled
+								? "8.75rem"
+								: "6.25rem"
+							: "2.75rem"}
 				>
 					<!-- The pill row's own width cap (ChatInput.svelte) reserves
 					     this much for whatever trailingActions renders. Below `sm`
@@ -1136,7 +1243,7 @@
 										: isTranscribing
 											? m["chat.voice.transcribing"]()
 											: m["chat.window.ask"]()}
-									{loading}
+									loading={busy}
 									bind:value={draft}
 									bind:dictated
 									{draftKey}
@@ -1233,57 +1340,55 @@
 					     coincidence, and stranded below it as soon as the pill row
 					     wrapped to a second line or grew for any other reason (brief
 					     item 2). -->
-					{#if loading}
-						<StopGeneratingBtn
-							onClick={() => {
-								hapticError();
-								onstop?.();
-							}}
-							showBorder={true}
-							classNames="{pinned
-								? 'absolute right-2 bottom-2 size-8'
-								: 'size-8'} self-end rounded-full border border-line bg-surface transition-colors hover:bg-hover"
-						/>
-					{:else if !isRecording}
-						{#if transcriptionEnabled}
-							<button
-								type="button"
-								class="{pinned
-									? 'absolute right-10 bottom-2 mr-1.5 size-8'
-									: 'size-8'} btn self-end rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus"
-								disabled={isReadOnly || isTranscribing}
-								onclick={startRecording}
-								aria-label={isTranscribing
-									? m["chat.voice.transcribing"]()
-									: m["chat.window.record"]()}
-							>
-								{#if isTranscribing}
-									<LucideLoaderCircle class="size-4 animate-spin" />
-								{:else}
-									<IconMic class="size-4" />
-								{/if}
-							</button>
-							<span class="sr-only" role="status"
-								>{isTranscribing ? m["chat.voice.transcribing"]() : ""}</span
-							>
+					<!-- Pinned, the buttons share one cluster; inline they are siblings of the pills. -->
+					<span class={pinned ? "absolute right-2 bottom-2 flex items-end gap-1.5" : "contents"}>
+						{#if loading}
+							<StopGeneratingBtn
+								onClick={() => {
+									hapticError();
+									onstop?.();
+								}}
+								showBorder={true}
+								classNames="size-8 self-end rounded-full border border-line bg-surface transition-colors hover:bg-hover"
+							/>
 						{/if}
-						<button
-							class="{pinned
-								? 'absolute right-2 bottom-2 size-8'
-								: 'size-8'} btn self-end rounded-full transition-colors focus-visible:shadow-focus {(!draft &&
-								!files.length) ||
-							isReadOnly ||
-							isTranscribing
-								? 'bg-sunken text-ink-faint'
-								: 'bg-accent-solid text-white enabled:hover:bg-accent-solid-hover'}"
-							disabled={(!draft && !files.length) || isReadOnly || isTranscribing}
-							type="submit"
-							aria-label={m["chat.window.send"]()}
-							name="submit"
-						>
-							<IconArrowUp />
-						</button>
-					{/if}
+						{#if !busy && !isRecording}
+							{#if transcriptionEnabled}
+								<button
+									type="button"
+									class="btn size-8 self-end rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:shadow-focus"
+									disabled={isReadOnly || isTranscribing}
+									onclick={startRecording}
+									aria-label={isTranscribing
+										? m["chat.voice.transcribing"]()
+										: m["chat.window.record"]()}
+								>
+									{#if isTranscribing}
+										<LucideLoaderCircle class="size-4 animate-spin" />
+									{:else}
+										<IconMic class="size-4" />
+									{/if}
+								</button>
+								<span class="sr-only" role="status"
+									>{isTranscribing ? m["chat.voice.transcribing"]() : ""}</span
+								>
+							{/if}
+							<SendSplitButton
+								disabled={(!draft && !files.length) || isReadOnly || deleted || isTranscribing}
+								muted={(!draft && !files.length) || isReadOnly || deleted || isTranscribing}
+								label={m["chat.window.send"]()}
+								describedby={deleted ? "chat-deleted-reason" : undefined}
+								title={deleted
+									? m["chat.page.deleted_elsewhere"]()
+									: loading
+										? m["chat.waiting.send_title"]()
+										: undefined}
+								moreLabel={m["chat.waiting.more_send"]()}
+								stopAndSendLabel={m["chat.waiting.stop_and_send"]()}
+								onstopandsend={loading && onstopandsend ? handleStopAndSend : undefined}
+							/>
+						{/if}
+					</span>
 				{/snippet}
 				<!-- Only the caveat of a still-empty chat sits under the composer (desktop
 				     only). There is no "using tool…" line: the tool shows in the message
@@ -1304,6 +1409,7 @@
 		{fileRegistry}
 		items={paneItems}
 		{loading}
+		leafId={messages.at(-1)?.id}
 		drafts={artifactDrafts}
 		canScreenshot={!isReadOnly && mimeMatchesAllowlist("image/png", activeMimeTypes)}
 		canPersistFiles={!isReadOnly}
@@ -1316,9 +1422,12 @@
 		registry={artifactRegistry}
 		{fileRegistry}
 		agentSessions={chatAgentSessions}
+		subAgents={chatSubAgents}
 		onsend={canSendFix ? sendFixRequest : undefined}
 	/>
 	<BackgroundTaskPane />
+	<SubAgentPane subAgents={chatSubAgents} />
+	<AgentSessionPane />
 </div>
 
 <!-- Outside the composer's wrapper on purpose: that subtree is

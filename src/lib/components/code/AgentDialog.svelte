@@ -46,6 +46,7 @@
 	on a given engine.
 -->
 <script lang="ts">
+	import { findOfferedModel } from "#lib/utils/activeModel.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";
@@ -77,7 +78,7 @@
 	let providers = $state<Array<{ id: string; available: boolean }>>([]);
 	let provider = $state("");
 	// Plan · Ask · Auto · Allow, as in the session's own selector. The session starts on the
-	// plan or build agent; Auto and Allow set its permission word right after.
+	// plan or build agent; every step but Ask sets its permission word right after.
 	// It starts from the user's "Begin in" (Settings → Agents), Ask until that has loaded.
 	let posture = $state<"plan" | "ask" | "auto" | "allow">("ask");
 	let defaultModelId = $state<string | null>(null);
@@ -143,7 +144,8 @@
 			// The list is optional: without it the session uses the computer's default.
 		}
 		if (defaultModelId) {
-			if (models.some((x) => x.id === defaultModelId)) modelId = defaultModelId;
+			const offered = findOfferedModel(models, defaultModelId);
+			if (offered) modelId = offered.id;
 			else modelNote = models.length > 0;
 		}
 	}
@@ -159,14 +161,20 @@
 				...(title.trim() ? { title: title.trim() } : {}),
 				workspaceId: workspace.id,
 			});
-			if (posture === "auto" || posture === "allow") {
+			if (posture !== "ask") {
 				try {
-					await setPermissionMode(deviceId, created.agent.id, stepToWire(posture, undefined).mode, {
-						auto: posture === "auto",
-					});
+					await setPermissionMode(
+						deviceId,
+						created.agent.id,
+						stepToWire(posture === "plan" ? "deny" : posture, undefined).mode,
+						{
+							auto: posture === "auto",
+						}
+					);
 				} catch {
-					// The session exists and starts on Ask, the safe word; the selector
-					// inside it shows what it is and can change it.
+					// The session exists. One made on Plan already only reads (the create holds it so
+					// on an engine without a plan agent); any other starts on Ask, which changes
+					// nothing unasked. The selector inside shows what it is and can change it.
 				}
 			}
 			if (modelId) {

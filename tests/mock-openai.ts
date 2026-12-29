@@ -31,6 +31,7 @@ export const KNOWLEDGE_MODELS_FIXTURE = {
 		{ id: "mistral-ocr-4.1", kind: "ocr" },
 		{ id: "markitdown", kind: "ocr", local: true },
 		{ id: "mock-whisper", kind: "transcription" },
+		{ id: "mock-speech", kind: "speech" },
 	],
 };
 
@@ -104,6 +105,8 @@ export interface ScenarioScript {
 	streamError?: string;
 	/** Delay before the first chunk, ms. */
 	initialDelayMs?: number;
+	/** Send nothing until the test posts `/__control/release` (after this scenario was set). */
+	hold?: boolean;
 	/** Delay between chunks, ms. */
 	chunkDelayMs?: number;
 	/** Reasoning tokens, emitted before content. */
@@ -335,6 +338,25 @@ export interface MockOpenAI {
 	close(): Promise<void>;
 }
 
+/** Half a second of silence as a mono 8 kHz WAV: the mock speech model's answer. */
+function silentWav(): Buffer {
+	const data = Buffer.alloc(8000);
+	const header = Buffer.alloc(44);
+	header.write("RIFF", 0);
+	header.writeUInt32LE(36 + data.length, 4);
+	header.write("WAVEfmt ", 8);
+	header.writeUInt32LE(16, 16);
+	header.writeUInt16LE(1, 20);
+	header.writeUInt16LE(1, 22);
+	header.writeUInt32LE(8000, 24);
+	header.writeUInt32LE(16000, 28);
+	header.writeUInt16LE(2, 32);
+	header.writeUInt16LE(16, 34);
+	header.write("data", 36);
+	header.writeUInt32LE(data.length, 40);
+	return Buffer.concat([header, data]);
+}
+
 export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<MockOpenAI> {
 	/** conversation id (or "default") -> scenario */
 	const overrides = new Map<string, ScenarioScript>();
@@ -354,6 +376,15 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 		probability: 0.97,
 		rules: [] as Array<{ contains: string; probability: number }>,
 		mode: "ok" as "ok" | "error" | "refusal" | "malformed",
+	};
+
+	/** Answers waiting for `/__control/release` (`ScenarioScript.hold`). */
+	const held = new Set<() => void>();
+	let released = false;
+	const release = () => {
+		released = true;
+		for (const resume of held) resume();
+		held.clear();
 	};
 
 	const scenarioFor = (conversationId: string | null): ScenarioScript => {
@@ -386,7 +417,15 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 				key?: string;
 				scenario: ScenarioSelector;
 			};
-			overrides.set(parsed.key ?? DEFAULT_KEY, resolveScript(parsed.scenario));
+			const scenario = resolveScript(parsed.scenario);
+			if (scenario.hold) released = false;
+			overrides.set(parsed.key ?? DEFAULT_KEY, scenario);
+			json(res, 200, { ok: true });
+			return;
+		}
+
+		if (url.pathname === "/__control/release" && req.method === "POST") {
+			release();
 			json(res, 200, { ok: true });
 			return;
 		}
@@ -425,6 +464,7 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 			image.enabled = false;
 			image.mode = "ok";
 			live.enabled = false;
+			release();
 			overrides.clear();
 			recorded.length = 0;
 			tagUsage.clear();
@@ -606,6 +646,32 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 				language: "en",
 				usage: { audio_duration_seconds: 7 },
 			});
+			return;
+		}
+
+		// ── Text to speech — Pystino's `GET /v1/audio/voices` and `POST /v1/audio/speech`.
+		if (url.pathname === "/v1/audio/voices" && req.method === "GET") {
+			json(res, 200, {
+				voices: [
+					{ id: "alto", name: "Alto" },
+					{ id: "bass", name: null },
+				],
+				default_voice: "bass",
+			});
+			return;
+		}
+		if (url.pathname === "/v1/audio/speech" && req.method === "POST") {
+			const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+			recorded.push({
+				method: "POST",
+				path: url.pathname,
+				conversationId,
+				stream: false,
+				body: { ...body, authorization: req.headers.authorization ?? null },
+				at: Date.now(),
+			});
+			res.writeHead(200, { "content-type": "audio/wav" });
+			res.end(silentWav());
 			return;
 		}
 
@@ -817,6 +883,7 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 			};
 
 			if (script.initialDelayMs) await sleep(script.initialDelayMs);
+			if (script.hold && !released) await new Promise<void>((resume) => held.add(resume));
 			send(chunk(model, { role: "assistant", content: "" }));
 
 			const reasoningField = script.reasoningField ?? "reasoning";

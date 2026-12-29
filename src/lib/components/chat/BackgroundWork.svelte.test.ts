@@ -5,10 +5,13 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { settled } from "#lib/components/__tests__/settled.ts";
 import DeliverablesPanel from "./DeliverablesPanel.svelte";
 import BackgroundTaskPane from "./BackgroundTaskPane.svelte";
 import BackgroundTaskRow from "./BackgroundTaskRow.svelte";
+import { subAgentMarks } from "#lib/stores/subAgentMarks.svelte.ts";
 import { sidePane } from "#lib/stores/sidePane.svelte.ts";
+import { loading } from "#lib/stores/loading.ts";
 import { exportConversation } from "#lib/stores/exportConversation.ts";
 import type { BackgroundTaskDetail, BackgroundTaskView } from "#lib/types/BackgroundTask.ts";
 import type { ScheduleView } from "#lib/types/Schedule.ts";
@@ -18,11 +21,15 @@ const api = vi.hoisted(() => ({
 	getChatTask: vi.fn(),
 	cancelChatTask: vi.fn(),
 	listSchedules: vi.fn(),
+	archiveChatTask: vi.fn(),
+	deleteChatTask: vi.fn(),
 }));
 vi.mock("#lib/backgroundTasksApi.ts", () => ({
 	listChatTasks: api.listChatTasks,
 	getChatTask: api.getChatTask,
 	cancelChatTask: api.cancelChatTask,
+	archiveChatTask: api.archiveChatTask,
+	deleteChatTask: api.deleteChatTask,
 }));
 vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
@@ -59,13 +66,15 @@ const schedule = (over: Partial<ScheduleView> = {}): ScheduleView =>
 		...over,
 	}) as ScheduleView;
 
-const mount = (onsend?: (text: string) => boolean) => {
+const mount = async (onsend?: (text: string) => boolean) => {
 	sidePane.openLibrary();
-	return renderWithApp(
+	const screen = await renderWithApp(
 		DeliverablesPanel,
 		{ items: [], onsend },
 		{ page: { route: { id: "/conversation/[id]" }, params: { id: "conv123456" }, data: {} } }
 	);
+	await settled();
+	return screen;
 };
 
 beforeEach(() => {
@@ -110,13 +119,34 @@ describe("Background work in In this chat", () => {
 		await expect.element(screen.getByText("Working")).toBeVisible();
 		await expect.element(screen.getByText("3 steps")).toBeVisible();
 		await expect.element(screen.getByText("reading example.org/sky")).toBeVisible();
-		await expect.element(screen.getByText("Done")).toBeVisible();
+		// The one that is done is under Completed, closed at first, so its row is not there yet.
+		await expect.element(screen.getByText("Old read")).not.toBeInTheDocument();
+		await screen.getByRole("button", { name: "Completed (1)" }).click();
+		await expect.element(screen.getByText("Done", { exact: true })).toBeVisible();
 		await expect.element(screen.getByText("Run 2")).toBeVisible();
 		// Only this chat's schedule.
 		await expect.element(screen.getByText("Friday report")).toBeVisible();
 		await expect.element(screen.getByText("Scheduled")).toBeVisible();
 		await expect.element(screen.getByText("Another chat's")).not.toBeInTheDocument();
 		await expect.element(screen.getByText("A coding one")).not.toBeInTheDocument();
+		screen.unmount();
+	});
+
+	it("keeps failed, cancelled, interrupted and waiting tasks in view; a done one can be resumed", async () => {
+		api.listChatTasks.mockResolvedValue([
+			view({ id: "t1", title: "Done one", state: "done" }),
+			view({ id: "t2", title: "Failed one", state: "failed" }),
+			view({ id: "t3", title: "Cancelled one", state: "cancelled" }),
+			view({ id: "t4", title: "Interrupted one", state: "interrupted" }),
+			view({ id: "t5", title: "Waiting one", state: "needs_user" }),
+		]);
+		const onsend = vi.fn(() => true);
+		const screen = await mount(onsend);
+		await expect.element(screen.getByText("Waiting one")).toBeVisible();
+		expect(screen.getByTestId("background-task-row").elements()).toHaveLength(4);
+		await screen.getByRole("button", { name: "Completed (1)" }).click();
+		await screen.getByRole("button", { name: "Resume Done one" }).click();
+		expect(onsend).toHaveBeenCalledWith(expect.stringContaining("Done one"));
 		screen.unmount();
 	});
 
@@ -179,6 +209,7 @@ describe("Background work in In this chat", () => {
 	it("opens a task's side view from its row", async () => {
 		api.listChatTasks.mockResolvedValue([view({ state: "done" })]);
 		const screen = await mount();
+		await screen.getByRole("button", { name: "Completed (1)" }).click();
 		await screen.getByRole("button", { name: "Open Sky colour" }).click();
 		expect(sidePane.view).toBe("backgroundTask");
 		expect(sidePane.backgroundTaskId).toBe("t1");
@@ -215,9 +246,17 @@ describe("A background task's side view", () => {
 	const detail = (over: Partial<BackgroundTaskDetail> = {}): BackgroundTaskDetail => ({
 		...view({ state: "done", progress: { steps: 2 } }),
 		thread: [
-			{ kind: "user", text: "Find the colour of the sky." },
-			{ kind: "step", text: "search “sky colour”" },
-			{ kind: "assistant", text: "The sky is blue." },
+			{ kind: "asked", text: "Find the colour of the sky." },
+			{
+				kind: "call",
+				id: "c1",
+				tool: "web_search",
+				label: "search “sky colour”",
+				args: "{}",
+				outcome: "ok",
+				result: "Blue.",
+			},
+			{ kind: "wrote", text: "The sky is blue." },
 		],
 		result: "The sky is blue.",
 		...over,
@@ -274,6 +313,87 @@ describe("A background task's side view", () => {
 		api.getChatTask.mockRejectedValue(new Error("status 404"));
 		const screen = await mountPane();
 		await expect.element(screen.getByText("Background work could not be loaded.")).toBeVisible();
+		screen.unmount();
+	});
+});
+
+describe("archiving and deleting a background task", () => {
+	const done = (over: Partial<BackgroundTaskView> = {}) => view({ state: "done", ...over });
+
+	it("reads the tasks again when a turn ends, as the assistant may have changed them", async () => {
+		loading.set(true);
+		api.listChatTasks.mockReset().mockResolvedValue([done()]);
+		const screen = await mount();
+		await expect.element(screen.getByRole("button", { name: "Completed (1)" })).toBeInTheDocument();
+		// The assistant archived it during the turn; nothing is working, so nothing polls.
+		api.listChatTasks.mockResolvedValue([done({ archived: true })]);
+		loading.set(false);
+		await expect.element(screen.getByRole("button", { name: "Archived (1)" })).toBeInTheDocument();
+		// Once on opening, once when the turn ended.
+		expect(api.listChatTasks).toHaveBeenCalledTimes(2);
+		screen.unmount();
+	});
+
+	it("keeps an archive error, and leaves the schedules, when a turn ends", async () => {
+		loading.set(true);
+		api.listChatTasks.mockReset().mockResolvedValue([done()]);
+		api.archiveChatTask.mockReset().mockResolvedValue("busy");
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Completed (1)" }).click();
+		await screen.getByRole("button", { name: "Manage Sky colour" }).click();
+		await screen.getByTestId("entry-archive").click();
+		await expect.element(screen.getByRole("alert")).toBeVisible();
+		const [tasksRead, schedulesRead] = [api.listChatTasks, api.listSchedules].map(
+			(read) => read.mock.calls.length
+		);
+		loading.set(false);
+		await vi.waitFor(() => expect(api.listChatTasks).toHaveBeenCalledTimes(tasksRead + 1));
+		await settled();
+		await expect.element(screen.getByRole("alert")).toBeVisible();
+		expect(api.listSchedules).toHaveBeenCalledTimes(schedulesRead);
+		screen.unmount();
+	});
+
+	it("offers the menu once the task is not working", async () => {
+		api.listChatTasks.mockResolvedValue([view(), done({ id: "t2", title: "Old read" })]);
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Completed (1)" }).click();
+		await expect
+			.element(screen.getByRole("button", { name: "Manage Old read" }))
+			.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: /^Manage/ }).elements()).toHaveLength(1);
+		screen.unmount();
+	});
+
+	it("archives a task, and lists it under Archived without Resume", async () => {
+		api.listChatTasks
+			.mockResolvedValueOnce([done({ state: "failed" })])
+			.mockResolvedValue([done({ state: "failed", archived: true })]);
+		api.archiveChatTask.mockReset().mockResolvedValue("ok");
+		const screen = await mount(() => true);
+		await screen.getByRole("button", { name: "Manage Sky colour" }).click();
+		await screen.getByTestId("entry-archive").click();
+		expect(api.archiveChatTask).toHaveBeenCalledWith("conv123456", "t1", true);
+		await expect.element(screen.getByTestId("background-work-heading")).not.toBeInTheDocument();
+		await screen.getByRole("button", { name: "Archived (1)" }).click();
+		await expect.element(screen.getByTestId("background-task-row")).toBeInTheDocument();
+		await expect.element(screen.getByTestId("background-task-resume")).not.toBeInTheDocument();
+		screen.unmount();
+	});
+
+	it("deletes a task after the question", async () => {
+		api.listChatTasks.mockResolvedValue([done({ movedFrom: "card-1" })]);
+		api.deleteChatTask.mockReset().mockResolvedValue("ok");
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Completed (1)" }).click();
+		await screen.getByRole("button", { name: "Manage Sky colour" }).click();
+		await screen.getByTestId("entry-delete").click();
+		await screen.getByRole("button", { name: "Delete task" }).click();
+		expect(api.deleteChatTask).toHaveBeenCalledWith("conv123456", "t1");
+		await expect.element(screen.getByTestId("background-task-row")).not.toBeInTheDocument();
+		// The card it was moved from says that its transcript is gone.
+		expect(subAgentMarks.isDeleted("card-1")).toBe(true);
+		subAgentMarks.set();
 		screen.unmount();
 	});
 });

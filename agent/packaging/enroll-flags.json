@@ -6,7 +6,13 @@
 		{ "flag": "allow-remote-upgrade", "kind": "bool", "default": true, "exposed": false },
 		{ "flag": "no-remote-upgrade", "kind": "bool", "default": false, "exposed": false },
 		{ "flag": "allow-command-shell", "kind": "bool", "default": true, "exposed": false },
-		{ "flag": "allow-free-models", "kind": "bool", "default": false, "exposed": true },
+		{
+			"flag": "allow-free-models",
+			"kind": "bool",
+			"default": false,
+			"exposed": false,
+			"retired": true
+		},
 		{ "flag": "allow-opencode-provider", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "allow-project-config", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "default-group", "kind": "bool", "default": false, "exposed": true },
@@ -16,6 +22,7 @@
 		{ "flag": "max-terminals", "kind": "int", "default": 8, "exposed": true },
 		{ "flag": "connectors-only", "kind": "bool", "default": false, "exposed": false },
 		{ "flag": "no-agent-tools", "kind": "bool", "default": false, "exposed": true },
+		{ "flag": "no-vibe-search", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "no-background-subagents", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "no-command-shell", "kind": "bool", "default": false, "exposed": true },
 		{ "flag": "no-default-file-deny", "kind": "bool", "default": false, "exposed": true },

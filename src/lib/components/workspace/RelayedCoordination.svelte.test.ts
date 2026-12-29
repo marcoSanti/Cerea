@@ -25,11 +25,13 @@ async function mount(initial: Record<string, unknown>, data: Record<string, unkn
 }
 
 describe("the relayed-coordination switch (Resources, Agents)", () => {
-	it("is on when nothing was ever saved, and says what it does and that every use still asks", async () => {
+	it("is on when nothing was ever saved, and says what it does and that the permissions decide", async () => {
 		const { view } = await mount({});
 		const toggle = view.getByRole("checkbox");
 		await expect.element(toggle).toBeChecked();
-		await expect.element(view.getByText(/each use still asks/).first()).toBeVisible();
+		await expect
+			.element(view.getByText(/permissions follow agent coordination/).first())
+			.toBeVisible();
 		// The details are in a closed "How it works" section.
 		await view.getByText("How it works").click();
 		await expect.element(view.getByText(/read, message and start sessions/)).toBeVisible();

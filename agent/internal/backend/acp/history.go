@@ -82,6 +82,7 @@ func (b *Backend) trimReplays(keep string) {
 			st.mu.Unlock()
 			continue
 		}
+		st.agentHolds = st.agentHolds || st.active // the agent keeps it, and its MCP endpoint
 		st.messages, st.todos = nil, nil
 		st.msgIndex, st.partIndex, st.partOwner = map[string]int{}, map[string]int{}, map[string]int{}
 		st.loaded, st.replayed, st.active = false, false, false

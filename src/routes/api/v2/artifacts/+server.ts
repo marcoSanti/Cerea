@@ -10,7 +10,7 @@
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { listArtifacts } from "#lib/server/artifactsList.ts";
 import { codeAgentsAllowedFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import { projectAccess, viewerPrincipals } from "#lib/server/projects.ts";
@@ -31,7 +31,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	}
 	const result = await listArtifacts(
 		{
-			owner: authCondition(locals),
+			owner: ownerCondition(locals),
 			projectId,
 			...(locals.user ? { userId: locals.user._id } : {}),
 			// The files of agent sessions follow the same gate as their download route.

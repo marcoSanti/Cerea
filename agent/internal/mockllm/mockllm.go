@@ -32,7 +32,8 @@ type ToolCall struct {
 // Status, when set, answers the completion with that raw HTTP status and
 // Body instead of a completion — how a real provider refuses a request
 // (401 on an empty account, 429 on a rate limit), which is what the
-// provider-error tests drive opencode against.
+// provider-error tests drive opencode against. DelayMs holds the answer back,
+// for what a test must do between a prompt and the model's reply.
 type Scenario struct {
 	Content      []string   `json:"content"`
 	ChunkDelayMs int        `json:"chunkDelayMs"`
@@ -41,11 +42,15 @@ type Scenario struct {
 	Routes       []Route    `json:"routes"`
 	Status       int        `json:"status"`
 	Body         string     `json:"body"`
+	DelayMs      int        `json:"delayMs"`
 }
 
 // Route is one content-based override inside a Scenario.
 type Route struct {
-	Contains string   `json:"contains"`
+	Contains string `json:"contains"`
+	// LastUser matches the newest user message alone, for a turn that must not
+	// act on what is only in its history.
+	LastUser string   `json:"lastUser"`
 	Scenario Scenario `json:"scenario"`
 }
 
@@ -294,6 +299,12 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 
+	select {
+	case <-r.Context().Done():
+		return
+	case <-time.After(time.Duration(sc.DelayMs) * time.Millisecond):
+	}
+
 	// A scripted upstream failure: answer with the raw status and body, the
 	// way a real provider refuses a request, so the client sees the failure
 	// itself rather than a scripted completion.
@@ -372,7 +383,16 @@ func (sc Scenario) route(messages []map[string]any) (Scenario, bool) {
 	if err != nil {
 		return Scenario{}, false
 	}
+	var lastUser []byte
+	for _, m := range messages {
+		if m["role"] == "user" {
+			lastUser, _ = json.Marshal(m)
+		}
+	}
 	for _, r := range sc.Routes {
+		if r.LastUser != "" && strings.Contains(string(lastUser), r.LastUser) {
+			return r.Scenario, true
+		}
 		if r.Contains != "" && strings.Contains(string(raw), r.Contains) {
 			return r.Scenario, true
 		}

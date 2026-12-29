@@ -52,6 +52,12 @@ export type TurnStats = {
 	outputTokens?: number;
 	reasoningTokens?: number;
 	/**
+	 * Input plus output tokens of the turn's last main-model call, as the provider reported them:
+	 * how full the context window was at the end. Absent when not reported, when the history was
+	 * flattened, when the turn ended on a request without tools, and outside the tool flow.
+	 */
+	contextTokens?: number;
+	/**
 	 * `inputTokens`, `outputTokens` and `reasoningTokens` above are totals: the
 	 * main model plus the sub-agents (browse, delegates). These are the
 	 * sub-agents' share, present only when a sub-agent made a model call.
@@ -80,8 +86,11 @@ export type TurnStats = {
 	costCurrency?: string;
 	/** Epoch milliseconds when the turn started. */
 	at?: number;
-	/** Set when the turn's tool phase ended at a limit: its rounds, its time or its tokens. */
-	stoppedAt?: "rounds" | "time" | "tokens";
+	/**
+	 * Set when the turn's tool phase ended at a limit: its rounds, its time, its tokens or a full
+	 * context window.
+	 */
+	stoppedAt?: "rounds" | "time" | "tokens" | "context";
 	/** Present only when the gateway ran redaction for this turn. */
 	redaction?: TurnRedaction;
 };

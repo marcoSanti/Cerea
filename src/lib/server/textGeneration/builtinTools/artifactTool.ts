@@ -3,12 +3,14 @@ import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import type { Message } from "#lib/types/Message.ts";
 import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { pathTo } from "#lib/server/artifactEdits/branch.ts";
 import { artifactFileName, collectArtifacts, type ArtifactKind } from "#lib/utils/artifacts.ts";
 import { versionWriteFor } from "#lib/utils/turnVersions.ts";
 import { turnLockKey, withTurnLock } from "#lib/server/execution/turnRows.ts";
 import { lockForAssistantTurn } from "#lib/server/documents/live/turnLock.ts";
 import { withArtifactEdits } from "#lib/server/artifactEdits/rows.ts";
 import { artifactLockTarget } from "#lib/server/artifactEdits/lockTarget.ts";
+import { nameOldPictures, placePictures } from "#lib/server/artifactEdits/placePictures.ts";
 import { ARTIFACT_TOOL_GUIDANCE } from "../artifacts";
 import { markUntrustedResult } from "../untrusted";
 import type { BuiltinTool, BuiltinToolContext, BuiltinToolResult } from "./types";
@@ -67,7 +69,7 @@ export const artifactToolDefinition = {
 				content: {
 					type: "string",
 					description:
-						"The complete artifact content for create/rewrite, never truncated. Never wrap it in a markdown code fence, and never repeat it elsewhere in your reply.",
+						"The complete artifact content for create/rewrite, never truncated. Never wrap it in a markdown code fence, and never repeat it elsewhere in your reply. In markdown, ![alt](name) places a picture file of this chat (attached or made; never a web address); keep ![alt](cerea-file:HASH) references exactly, and name the file again to show its newer version.",
 				},
 				old_str: {
 					type: "string",
@@ -133,11 +135,7 @@ export function readArtifact(
 	if (identifierError)
 		return { ok: false, error: `${identifierError}. Retry with a corrected identifier.` };
 	const identifier = args.identifier as string;
-	const registry = collectArtifacts(
-		history.filter((m) => m.from === "assistant"),
-		undefined,
-		pruned
-	);
+	const registry = collectArtifacts(history, undefined, pruned);
 	const artifact = registry.artifacts.get(identifier);
 	if (!artifact || artifact.versions.length === 0) {
 		const known = [...registry.artifacts.keys()];
@@ -243,7 +241,7 @@ export function resolveArtifactOp(
 	}
 	const identifier = args.identifier as string;
 
-	const registry = collectArtifacts(history.filter((m) => m.from === "assistant"));
+	const registry = collectArtifacts(history);
 	const existing = registry.artifacts.get(identifier);
 	const latest = existing?.versions.at(-1);
 	// All of one answer's writes to an artifact are one version (ADR 0135): a further write
@@ -390,7 +388,7 @@ export function resolveArtifactOp(
 }
 
 /**
- * The conversation's artifact history as the tool sees it: the earlier assistant messages (with
+ * The conversation's artifact history as the tool sees it: the earlier messages of the branch (with
  * the owner's edits) plus the blocks this turn already appended, and the versions the owner
  * deleted. Shared with the knowledge-file tool, which stores an artifact's latest version.
  */
@@ -410,12 +408,15 @@ export async function artifactHistory(
 			ctx.conversationId,
 			conv?.messages ?? []
 		)) as HistoryMessage[];
+		// Only the branch this turn answers on has the versions the user sees.
+		const branch = (ctx.messageId ? pathTo(stored, ctx.messageId) : undefined) ?? stored;
 		// The message this turn writes into may already be stored with
 		// this turn's earlier blocks in it; those come from `turnBlocks`
 		// below instead, so they are counted once, and in order.
-		history = stored.filter((m) => m?.from === "assistant" && m.id !== ctx.messageId);
+		history = branch.filter((m) => m && m.id !== ctx.messageId);
 	}
-	if (turnBlocks.length > 0) {
+	// Also with no blocks yet: a hand edit can count from the message this turn writes.
+	if (ctx.messageId || turnBlocks.length > 0) {
 		history = [
 			...history,
 			{
@@ -441,11 +442,7 @@ export async function latestArtifactAsFile(
 	if (!ctx.conversationId)
 		return { ok: false, error: "There is no conversation to take an artifact from." };
 	const { history, pruned } = await artifactHistory(ctx, turnBlocks);
-	const registry = collectArtifacts(
-		history.filter((m) => m.from === "assistant"),
-		undefined,
-		pruned
-	);
+	const registry = collectArtifacts(history, undefined, pruned);
 	const latest = registry.artifacts.get(identifier)?.versions.at(-1);
 	if (!latest) {
 		const known = [...registry.artifacts.keys()];
@@ -539,11 +536,36 @@ export function createArtifactTool(params: { turnBlocks?: string[] } = {}): Buil
 			const read = readArtifact(history, pruned, data);
 			return read.ok ? { resultText: read.text } : { error: read.error };
 		}
-		const resolved = resolveArtifactOp(history, data, ctx.messageId ?? "current-turn");
+		const turnId = ctx.messageId ?? "current-turn";
+		const latest = collectArtifacts(history)
+			.artifacts.get(data.identifier ?? "")
+			?.versions.at(-1);
+		const markdown = (data.command === "create" ? data.type : latest?.type) === "markdown";
+		const files =
+			markdown && ctx.conversationId
+				? { conversationId: ctx.conversationId, messageId: ctx.messageId }
+				: undefined;
+		let args = data;
+		// old_str may name a picture the way the model placed it; the document holds its reference.
+		if (files && latest && data.command === "update" && data.old_str) {
+			args = { ...data, old_str: await nameOldPictures(latest.content, data.old_str, files) };
+		}
+		let resolved = resolveArtifactOp(history, args, turnId);
 		if (!resolved.ok) return { error: resolved.error };
+		let notes: string[] = [];
+		if (files) {
+			const placed = await placePictures(args, latest?.content, files);
+			if (!placed.ok) return { error: placed.error };
+			resolved = resolveArtifactOp(history, placed.args, turnId);
+			if (!resolved.ok) return { error: resolved.error };
+			// Only now that the call is accepted are the pictures' bytes stored.
+			const failed = await placed.store();
+			if (failed) return { error: failed };
+			notes = placed.notes;
+		}
 		turnBlocks.push(resolved.block);
 		return {
-			resultText: resolved.resultText,
+			resultText: [resolved.resultText, ...notes].join("\n"),
 			extraUpdates: [{ type: MessageUpdateType.Stream, token: `\n\n${resolved.block}` }],
 		};
 	}

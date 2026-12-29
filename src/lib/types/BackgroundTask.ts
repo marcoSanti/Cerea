@@ -1,6 +1,8 @@
 import type { ObjectId } from "mongodb";
+import type { OwnerKey } from "./OwnerKey.ts";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { Timestamps } from "./Timestamps";
+import type { TranscriptEntry } from "./SubAgentTranscript";
 
 /**
  * A background task (ADR 0143): a chat sub-agent whose run is not tied to the turn that started it.
@@ -22,22 +24,21 @@ export type BackgroundTaskState = (typeof BACKGROUND_TASK_STATES)[number];
 /** The states a wake is sent for: the task has something to tell the chat. */
 export type BackgroundTaskOutcome = "done" | "failed" | "needs_user" | "interrupted";
 
-export interface BackgroundTaskBudgets {
-	/** Rounds of tool calls one run may make. */
-	maxSteps: number;
-	/** Cumulative tokens one run may spend. */
-	maxTokens: number;
-	/** Wall-clock limit of one run, in ms. */
-	timeoutMs: number;
-}
-
 export interface BackgroundTask extends Timestamps {
 	_id: ObjectId;
 	/** Owner. Every read and write is scoped by it. */
-	userId: ObjectId;
+	userId: OwnerKey;
 	conversationId: ObjectId;
 	/** The assistant message the task was started in: the branch the result is reported to. */
 	originMessageId?: string;
+	/**
+	 * The `sessionId` of the app the task is held to (ADR 0169): its runs, and the turn their end
+	 * starts, get a token only while that sign-in lasts. The app that started it, or on a task the
+	 * web started the app that last prompted it; absent when the web did.
+	 */
+	appSession?: string;
+	/** An app started it: it stays held to that app, whoever prompts it later. */
+	appStarted?: true;
 	title: string;
 	/** The brief the first run started from. */
 	task: string;
@@ -47,7 +48,6 @@ export interface BackgroundTask extends Timestamps {
 	preset?: "research";
 	/** The tools it may use: names of the server-side tools and connector tools it was started with. */
 	tools: string[];
-	budgets: BackgroundTaskBudgets;
 	state: BackgroundTaskState;
 	/** The last run's answer (the partial one on `needs_user`). */
 	result?: string;
@@ -55,6 +55,8 @@ export interface BackgroundTask extends Timestamps {
 	error?: string;
 	/** Tools a run was refused for want of the user's approval. */
 	blocked?: string[];
+	/** The names that were Cerea's own tools in every run so far: how the thread's calls are worded. */
+	builtins?: string[];
 	/** The sub-agent's own messages, without its system message. */
 	thread: ChatCompletionMessageParam[];
 	/** Runs so far: the first, then one per `task_send`. */
@@ -64,8 +66,14 @@ export interface BackgroundTask extends Timestamps {
 	heartbeatAt?: Date;
 	/** Messages sent to a running task, taken at its next round. */
 	pending?: string[];
+	/** The app that sent the last of them: it becomes `appSession` when they are taken up. */
+	pendingAppSession?: string;
 	progress?: { steps: number; activity?: string };
 	finishedAt?: Date;
+	/** When the owner archived it: out of the list, restorable. A new run brings it back. */
+	archivedAt?: Date;
+	/** The uuid of the sub-agent's call it was moved from (`moveToBackground`). */
+	movedFrom?: string;
 }
 
 /** What the panel and the tools show of a task: never the thread. */
@@ -80,18 +88,14 @@ export interface BackgroundTaskView {
 	createdAt: string;
 	updatedAt: string;
 	finishedAt?: string;
+	archived?: true;
+	/** The uuid of the card it was moved from. */
+	movedFrom?: string;
 }
 
-/** One line of a task's thread, as the side view shows it. */
-export interface BackgroundTaskThreadEntry {
-	/** `user`: what the task was asked; `step`: a tool call it made; `assistant`: what it wrote. */
-	kind: "user" | "step" | "assistant";
-	text: string;
-}
-
-/** A task with what the side view needs: its thread as readable lines and how it ended. */
+/** A task with what the side view needs: its thread as a transcript and how it ended. */
 export interface BackgroundTaskDetail extends BackgroundTaskView {
-	thread: BackgroundTaskThreadEntry[];
+	thread: TranscriptEntry[];
 	result?: string;
 	error?: string;
 }

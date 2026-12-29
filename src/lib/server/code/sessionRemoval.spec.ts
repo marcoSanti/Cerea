@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { OpError } from "#lib/types/machineProtocol.ts";
-import { isSessionAlreadyGone, readableBackendMessage } from "./sessionRemoval";
+import { OpError, type Session } from "#lib/types/machineProtocol.ts";
+import { isSessionAlreadyGone, lookUpSession, readableBackendMessage } from "./sessionRemoval";
 
 describe("isSessionAlreadyGone", () => {
 	it("counts not_found as gone", () => {
@@ -10,6 +10,9 @@ describe("isSessionAlreadyGone", () => {
 		const raw =
 			'opencode DELETE /api/session/ses_1: status 404: {"_tag":"SessionNotFoundError","sessionID":"ses_1"}';
 		expect(isSessionAlreadyGone(new OpError("backend", raw))).toBe(true);
+	});
+	it("counts ACP's unknown session as gone", () => {
+		expect(isSessionAlreadyGone(new OpError("backend", 'acp: unknown session "ses_1"'))).toBe(true);
 	});
 	it("does not hide other errors", () => {
 		expect(
@@ -34,5 +37,95 @@ describe("readableBackendMessage", () => {
 	});
 	it("leaves other text alone", () => {
 		expect(readableBackendMessage("the computer is offline")).toBe("the computer is offline");
+	});
+});
+
+describe("lookUpSession", () => {
+	it("takes the engine's own word that a session is gone", async () => {
+		const gone = new OpError("not_found", "session not found", { reason: "session_gone" });
+		const looked = await lookUpSession(
+			{
+				sessionGet: () => Promise.reject(gone),
+				// An engine that did not list would otherwise leave it unknown.
+				sessionList: async () => ({ sessions: [], complete: false }),
+			},
+			"ses_1"
+		);
+		expect(looked).toEqual({ state: "gone" });
+	});
+
+	const untracked = () => Promise.reject(new OpError("not_found", "session not found"));
+	const session = { id: "ses_1" } as Session;
+	const link = (over: Partial<Parameters<typeof lookUpSession>[0]>) => ({
+		sessionGet: untracked,
+		sessionList: async () => ({ sessions: [] as Session[] }),
+		...over,
+	});
+
+	it("is unknown, not gone, when galopin could not list its sessions whole", async () => {
+		const found = await lookUpSession(
+			link({
+				sessionGet: () =>
+					Promise.reject(
+						new OpError("unavailable", "not all listed", { reason: "listing_incomplete" })
+					),
+			}),
+			"ses_1"
+		);
+		expect(found.state).toBe("unknown");
+	});
+
+	it("reads once more after a listing that is not whole", async () => {
+		let listed = false;
+		const found = await lookUpSession(
+			link({
+				sessionGet: () => (listed ? Promise.resolve({ session }) : untracked()),
+				sessionList: async () => {
+					listed = true;
+					return { sessions: [], complete: false };
+				},
+			}),
+			"ses_1"
+		);
+		expect(found.state).toBe("there");
+	});
+
+	it("finds a live session galopin only tracks again after a listing", async () => {
+		let listed = false;
+		const found = await lookUpSession(
+			link({
+				sessionGet: () => (listed ? Promise.resolve({ session }) : untracked()),
+				sessionList: async () => {
+					listed = true;
+					return { sessions: [session] };
+				},
+			}),
+			"ses_1"
+		);
+		expect(found).toEqual({ state: "there", session });
+	});
+
+	it("is gone only after a whole listing that does not have it", async () => {
+		expect((await lookUpSession(link({}), "ses_1")).state).toBe("gone");
+		expect(
+			(
+				await lookUpSession(
+					link({ sessionList: async () => ({ sessions: [], complete: false }) }),
+					"ses_1"
+				)
+			).state
+		).toBe("unknown");
+		expect(
+			(
+				await lookUpSession(
+					link({ sessionList: () => Promise.reject(new OpError("backend", "boom")) }),
+					"ses_1"
+				)
+			).state
+		).toBe("unknown");
+		expect(
+			(await lookUpSession(link({ sessionList: async () => ({ sessions: [session] }) }), "ses_1"))
+				.state
+		).toBe("unknown");
 	});
 });

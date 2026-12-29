@@ -45,10 +45,9 @@ test("an edited built-in skill is marked, and restoring clears the mark", async 
 	await installAdminSession(db, session.sessionId);
 	await page.goto(`${E2E_APP_BASE}/admin/skills`);
 
-	// Untouched seeds carry the Default label and no Changed here badge.
+	// Untouched seeds have no Changed here mark.
 	await expect(page.getByText("csv-shaping", { exact: true })).toBeVisible();
 	await expect(page.getByText("Changed here", { exact: true })).toHaveCount(0);
-	await expect(page.getByText("Default", { exact: true }).first()).toBeVisible();
 
 	// An administrator's edit, written the way the edit action writes it:
 	// content changes, the seed hash stays.
@@ -65,6 +64,10 @@ test("an edited built-in skill is marked, and restoring clears the mark", async 
 	);
 	await page.reload();
 	await expect(page.getByText("Changed here", { exact: true })).toHaveCount(1);
+	await page.getByRole("button", { name: "csv-shaping" }).click();
+	await expect(
+		page.getByTestId("settings-pane").getByText("Default", { exact: true })
+	).toBeVisible();
 	await expect(
 		page.getByText("Updates aren't installed for this skill because it was changed here.")
 	).toBeVisible();
@@ -76,8 +79,10 @@ test("an edited built-in skill is marked, and restoring clears the mark", async 
 	// Restore: confirm, then the badge is gone and the shipped text is back.
 	page.once("dialog", (dialog) => void dialog.accept());
 	await page.getByRole("button", { name: "Restore the shipped version" }).click();
-	await expect(page.getByText("Changed here", { exact: true })).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Restore the shipped version" })).toHaveCount(0);
+	await page.goBack();
+	await expect(page.getByRole("button", { name: "csv-shaping" })).toBeVisible();
+	await expect(page.getByText("Changed here", { exact: true })).toHaveCount(0);
 	if (SHOTS) {
 		await page.screenshot({ path: `${SHOTS}/admin-skills-restored.png`, fullPage: true });
 	}

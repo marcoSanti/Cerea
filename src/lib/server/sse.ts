@@ -16,7 +16,9 @@
  *   `closeOnReturn: false`, and register their teardown with `sse.onClose`.
  */
 
+import { onExit } from "#lib/server/exitHandler.ts";
 import { logger } from "#lib/server/logger.ts";
+import { wellFormedJson } from "#lib/server/wellFormedJson.ts";
 
 export interface SseFrame {
 	/** `event:` name. Omitted, the client sees the default `message` event. */
@@ -31,6 +33,8 @@ export interface SseFrame {
 	 * it today.
 	 */
 	raw?: boolean;
+	/** Write half a surrogate pair standing alone as U+FFFD (`wellFormedJson.ts`). */
+	wellFormed?: boolean;
 }
 
 /** An SSE field value may not hold a line break: it would end the field. */
@@ -44,12 +48,13 @@ function oneLine(value: string): string {
  * which never holds a raw line break; only `raw: true` sends a string as given,
  * one `data:` line per line of it.
  */
-export function sseFrame({ event, id, data, raw }: SseFrame): string {
+export function sseFrame({ event, id, data, raw, wellFormed }: SseFrame): string {
 	let out = "";
 	if (id !== undefined) out += `id: ${oneLine(String(id))}\n`;
 	if (event !== undefined) out += `event: ${oneLine(event)}\n`;
 	if (data !== undefined) {
-		const text = raw === true && typeof data === "string" ? data : (JSON.stringify(data) ?? "null");
+		let text = raw === true && typeof data === "string" ? data : (JSON.stringify(data) ?? "null");
+		if (wellFormed) text = wellFormedJson(text);
 		for (const line of text.split(/\r\n|\r|\n/)) out += `data: ${line}\n`;
 	}
 	return `${out}\n`;
@@ -71,6 +76,11 @@ export interface SseOptions {
 	 * own heartbeats (`sse.heartbeat()`).
 	 */
 	idleHeartbeat?: { afterMs: number; checkEveryMs?: number };
+	/**
+	 * `send` writes strings that strict JSON readers take. Not for a stream whose reader joins the
+	 * pieces of a text cut between a pair's halves, which this would replace.
+	 */
+	wellFormed?: boolean;
 	/** Close when `run` settles. Default true; false for a listener-driven stream. */
 	closeOnReturn?: boolean;
 }
@@ -79,6 +89,10 @@ export interface SseWriter {
 	readonly signal: AbortSignal;
 	/** True once the stream has been closed, by whatever. */
 	readonly closed: boolean;
+	/** True while more is queued than the reader has taken: hold back what a later frame replaces. */
+	readonly behind: boolean;
+	/** Run `fn` once, when the reader has caught up. Never runs on a closed stream. */
+	onDrain(fn: () => void): void;
 	/**
 	 * Write one frame, `data` as JSON (`undefined` is sent as `null`). Never
 	 * throws: a dead connection closes the writer.
@@ -102,6 +116,16 @@ export interface SseWriter {
 
 export const SSE_DEFAULT_CACHE_CONTROL = "no-cache, no-transform";
 
+/** More than this queued and the reader is behind. */
+export const SSE_BEHIND_BYTES = 64 * 1024;
+/**
+ * More than this queued and the stream is dropped, so that a reader that stopped cannot make the
+ * server hold its frames without end: the client reconnects from the last event it got. Meant to be
+ * well above what a long reply replays (its log is one document per event, so nothing else bounds
+ * it), so that a slow reader still finishes.
+ */
+export const SSE_MAX_QUEUED_BYTES = 32 * 1024 * 1024;
+
 /** The longest delay `setTimeout` accepts; larger values fire at once. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -112,7 +136,8 @@ export function sseResponse(
 ): Response {
 	const encoder = new TextEncoder();
 	let closeStream: () => void = () => undefined;
-	const stream = new ReadableStream({
+	const drained = new Set<() => void>();
+	const source: UnderlyingDefaultSource<Uint8Array> = {
 		start(controller) {
 			let closed = false;
 			let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
@@ -128,6 +153,7 @@ export function sseResponse(
 				for (const t of timers) clearTimeout(t);
 				timers.clear();
 				clearInterval(heartbeatTimer);
+				drained.clear();
 				for (const w of [...waiters]) w();
 				for (const fn of closers.splice(0)) {
 					try {
@@ -145,11 +171,21 @@ export function sseResponse(
 
 			closeStream = close;
 
+			const queued = () => SSE_BEHIND_BYTES - (controller.desiredSize ?? SSE_BEHIND_BYTES);
+
 			// The frame is built inside the try: a payload that cannot be encoded (a
 			// BigInt, a cycle) closes the stream instead of throwing into an emitter.
 			const write = (frame: () => string) => {
 				if (closed) return;
 				try {
+					// Checked before the frame: one large frame on an empty queue always goes.
+					if (queued() > SSE_MAX_QUEUED_BYTES) {
+						logger.warn({}, "SSE reader fell too far behind; dropping the stream");
+						// An error, not a close: it also throws away what is queued.
+						controller.error(new Error("The reader fell too far behind."));
+						close();
+						return;
+					}
 					controller.enqueue(encoder.encode(frame()));
 					lastWrite = Date.now();
 				} catch (err) {
@@ -163,7 +199,16 @@ export function sseResponse(
 				get closed() {
 					return closed;
 				},
-				send: (event, data, id) => write(() => sseFrame({ event, data: data ?? null, id })),
+				get behind() {
+					return !closed && queued() >= SSE_BEHIND_BYTES;
+				},
+				onDrain: (fn) => {
+					if (closed) return;
+					if (writer.behind) drained.add(fn);
+					else queueMicrotask(fn);
+				},
+				send: (event, data, id) =>
+					write(() => sseFrame({ event, data: data ?? null, id, wellFormed: options.wellFormed })),
 				sendFrame: (frame) => write(() => sseFrame(frame)),
 				comment: (text) => write(() => sseComment(text)),
 				heartbeat: () => write(() => sseComment("heartbeat")),
@@ -200,6 +245,9 @@ export function sseResponse(
 				close,
 			};
 
+			// A stream left open would hold the stopping server until its drain deadline.
+			closers.push(onExit(close, { last: true }));
+
 			const idle = options.idleHeartbeat;
 			if (idle) {
 				heartbeatTimer = setInterval(() => {
@@ -231,13 +279,24 @@ export function sseResponse(
 				return;
 			}
 			// A loop's own errors are its to handle; whatever escapes still closes the stream.
-			return Promise.resolve(result).then(close, close);
+			// Not returned: `pull` is not called before `start` settles.
+			void Promise.resolve(result).then(close, close);
+		},
+		pull() {
+			for (const fn of [...drained]) {
+				drained.delete(fn);
+				fn();
+			}
 		},
 		// The consumer went away (a proxy dropped it, the runtime cancelled the body).
 		cancel() {
 			closeStream();
 		},
-	});
+	};
+	const stream = new ReadableStream(
+		source,
+		new ByteLengthQueuingStrategy({ highWaterMark: SSE_BEHIND_BYTES })
+	);
 
 	return new Response(stream, {
 		headers: {

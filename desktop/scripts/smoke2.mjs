@@ -63,6 +63,7 @@ function launch(userData, env = {}) {
 	let out = "";
 	child.stdout.on("data", (b) => (out += b));
 	child.stderr.on("data", () => {});
+	const exited = new Promise((r) => child.once("exit", r));
 	const ready = (async () => {
 		for (let i = 0; i < 200; i++) {
 			if (/CEREA_DESKTOP_READY/.test(out)) return;
@@ -88,7 +89,7 @@ function launch(userData, env = {}) {
 			child.kill("SIGTERM");
 			setTimeout(() => child.kill("SIGKILL"), 8000).unref();
 		});
-	return { ready, hook, stop };
+	return { ready, hook, stop, exited };
 }
 const step = (s) => console.log(`ok  ${s}`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -358,14 +359,14 @@ try {
 			})
 		);
 		const mcp4 = join(cfg4, "mcp.json");
-		// A Playwright browser set up from the command line, in the folder the first profile shares with it.
-		const standalone = {
+		// The browser of another app install, by its own connect file.
+		const elsewhere = {
 			command: "node",
-			args: ["/somewhere/cli.js", "--user-data-dir", join(cfg4, "browser", "playwright-profile")],
+			args: ["browser", "mcp-launch", "--connect-file", "/somewhere/cdp-endpoint"],
 		};
 		writeFileSync(
 			mcp4,
-			JSON.stringify({ mcpServers: { notes: {}, "cerea-playwright": standalone } })
+			JSON.stringify({ mcpServers: { notes: {}, "cerea-playwright": elsewhere } })
 		);
 		// A galopin that answers the files commands from a file, and the real one for everything else.
 		const realGalopin = join(root, "resources", "galopin", "galopin");
@@ -398,14 +399,14 @@ try {
 		const open = async (app) => {
 			await app.hook("panelset " + JSON.stringify({ open: true, pane: "galopin" }));
 			for (let i = 0; i < 40; i++) {
-				const n = (await rows(app)).length;
-				if (n) return;
+				// the folder list comes after the other rows
+				if ((await rows(app)).some((x) => x.text.startsWith("Folders"))) return;
 				await wait(250);
 			}
 			throw new Error("the capability list never showed");
 		};
 
-		// 4a. the standalone browser is kept when the user says no, and the row says so
+		// 4a. another install's browser is kept when the user says no, and the row says so
 		{
 			const app = launch(ud4, env4);
 			await app.ready;
@@ -416,13 +417,13 @@ try {
 			assert.equal(by("Connectors").button, "Edit connectors\u2026", JSON.stringify(r));
 			assert.match(by("Coding agents").text, /Not added/);
 			assert.equal(by("Coding agents").button, "Add coding agents");
-			assert.match(by("Browser").text, /separate browser/);
+			assert.match(by("Browser").text, /another app profile or install/);
 			assert.equal(by("Browser").button, "Use this app's browser");
 			assert.match(by("Folders").text, /No folders shared yet/);
-			assert.equal(
-				JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-playwright"].args[1],
-				"--user-data-dir",
-				"the standalone browser was not replaced without a yes"
+			assert.deepEqual(
+				JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-playwright"].args,
+				elsewhere.args,
+				"the other browser was not replaced without a yes"
 			);
 			const hidden = await read(app, "return document.getElementById('g-tools').hidden");
 			assert.equal(hidden, true, "no coding tools on a connectors-only pairing");
@@ -431,10 +432,10 @@ try {
 			const info = await app.hook("galopininfo", "GINFO");
 			assert.equal(info.mode, "connectors");
 			assert.equal(info.codeAgents, "allowed");
-			assert.equal(info.browser.owner, "standalone");
+			assert.equal(info.browser.owner, "other");
 			await app.hook(`screenshot ${join(SHOTS, "this-computer-connectors.png")}`, "SHOT");
 			step(
-				"a connectors-only pairing lists its capabilities; a standalone browser is not the app's and is kept without a yes"
+				"a connectors-only pairing lists its capabilities; another install's browser is kept without a yes"
 			);
 
 			// 4b. shared folders: add, allow changes, remove
@@ -470,7 +471,7 @@ try {
 			await app.stop();
 		}
 
-		// 4c. a yes replaces the standalone browser with the app's; the row is then a check
+		// 4c. a yes replaces the other browser with this app's; the row is then a check
 		{
 			const app = launch(ud4, { ...env4, CEREA_DESKTOP_TEST_CONFIRM: "1" });
 			await app.ready;
@@ -483,7 +484,7 @@ try {
 			assert.equal(
 				owner,
 				"app",
-				`the app's browser replaced the standalone one: ${JSON.stringify(entry)}`
+				`the app's browser replaced the other one: ${JSON.stringify(entry)}`
 			);
 			assert.ok(entry.args.includes("--connect-file"));
 			await open(app);
@@ -495,16 +496,42 @@ try {
 			await app.stop();
 		}
 
-		// 4c2. the retired cerea-browser entry (ADR 0144) is replaced with no question: it is gone from Cerea
+		// 4c1. a server the user wrote under the browser's name is kept without a yes
+		{
+			const mine = { command: "node", args: ["/somewhere/mine.js"] };
+			writeFileSync(mcp4, JSON.stringify({ mcpServers: { notes: {}, "cerea-playwright": mine } }));
+			const app = launch(ud4, env4);
+			await app.ready;
+			await wait(2500);
+			await open(app);
+			const row = (await rows(app)).find((x) => x.text.startsWith("Browser"));
+			assert.match(row.text, /Your own cerea-playwright entry/);
+			assert.equal(row.button, "Use this app's browser");
+			assert.deepEqual(JSON.parse(readFileSync(mcp4, "utf8")).mcpServers["cerea-playwright"], mine);
+			step("a server written by hand under the browser's name is kept without a yes");
+			await app.stop();
+		}
+
+		// 4c2. a browser an older galopin ran by itself is replaced with no question
 		{
 			writeFileSync(
 				mcp4,
 				JSON.stringify({
 					mcpServers: {
 						notes: {},
+						"cerea-playwright": {
+							command: "node",
+							args: [
+								"/somewhere/cli.js",
+								"--user-data-dir",
+								join(cfg4, "browser", "playwright-profile"),
+							],
+						},
+						// galopin removes only what it says it wrote
 						"cerea-browser": {
 							command: "node",
-							args: ["/somewhere/runtime.mjs", "--state-dir", cfg4],
+							args: ["/somewhere/runtime.mjs"],
+							description: "Browser (managed by 'galopin browser')",
 						},
 					},
 				})
@@ -520,13 +547,11 @@ try {
 			assert.equal(
 				owner,
 				"app",
-				`the app's Playwright browser replaced the retired one: ${JSON.stringify(servers)} ${JSON.stringify(await app.hook("applog", "APPLOG"))}`
+				`the app's browser replaced the standalone one: ${JSON.stringify(servers)} ${JSON.stringify(await app.hook("applog", "APPLOG"))}`
 			);
 			assert.ok(!servers["cerea-browser"], "the retired entry is gone");
 			assert.ok(servers["cerea-playwright"].args.includes("--connect-file"));
-			step(
-				"the retired cerea-browser entry is replaced by the app's Playwright browser with no question"
-			);
+			step("a standalone browser of an older galopin is replaced by the app's with no question");
 			await app.stop();
 		}
 
@@ -546,7 +571,8 @@ try {
 			agentsAllowed = true;
 		}
 
-		// 4e. a coding-agent pairing shows its engine and the coding tools
+		// 4e. a coding-agent pairing shows its engine and the coding tools; a goose that is not there
+		// is said so, and installed from the row
 		{
 			writeFileSync(
 				creds4,
@@ -557,19 +583,210 @@ try {
 					engine: "goose",
 				})
 			);
-			const app = launch(ud4, env4);
+			const app = launch(ud4, { ...env4, FAKE_ENGINE_DELAY_MS: "3000" });
 			await app.ready;
 			await wait(1500);
 			await open(app);
-			const row = (await rows(app)).find((x) => x.text.startsWith("Coding agents"));
+			const agents = async () => (await rows(app)).find((x) => x.text.startsWith("Coding agents"));
+			let row = await agents();
+			assert.match(row.text, /goose is not installed/);
+			assert.equal(row.button, "Install goose");
+			await read(
+				app,
+				"[...document.querySelectorAll('#g-caps button')].find((b) => b.textContent === 'Install goose').click(); return 1"
+			);
+			for (let i = 0; i < 20 && !/Installing goose/.test(row.text); i++) {
+				await wait(150);
+				row = await agents();
+			}
+			assert.match(row.text, /Installing goose/, "the row says so while it installs");
+			assert.equal(row.button, null);
+			for (let i = 0; i < 40 && !/On, with goose/.test(row.text); i++) {
+				await wait(250);
+				row = await agents();
+			}
 			assert.match(row.text, /On, with goose/);
 			assert.equal(row.button, null);
 			assert.equal(await read(app, "return document.getElementById('g-tools').hidden"), false);
 			await app.hook(`screenshot ${join(SHOTS, "this-computer-agents.png")}`, "SHOT");
-			step("a coding-agent pairing names its engine and shows the coding tools");
+			step("a missing engine is installed from its row; then the row names it and the tools show");
 			await app.stop();
 		}
 		assert.ok(existsSync(mcp4));
+	}
+
+	// ---- 4f. while goose or Vibe installs: the card says so, offers Stop, takes no second pairing, and
+	// Stop, a profile switch and quit end the install with no dialog
+	{
+		const realGalopin = join(root, "resources", "galopin", "galopin");
+		const store = join(tmp, "files6.json");
+		writeFileSync(store, JSON.stringify([]));
+		const fakeGalopin = join(tmp, "fake-galopin-6.mjs");
+		writeFakeGalopin(fakeGalopin, realGalopin, store);
+		const second = http.createServer(fake.listeners("request")[0]);
+		await new Promise((r) => second.listen(0, "127.0.0.1", r));
+		const setup = (name, creds) => {
+			const home = join(tmp, `home-${name}`);
+			const dir = join(home, ".config", "galopin");
+			mkdirSync(dir, { recursive: true });
+			if (creds) writeFileSync(join(dir, "credentials.json"), JSON.stringify(creds));
+			const ud = join(tmp, `ud-${name}`);
+			mkdirSync(ud, { recursive: true });
+			writeFileSync(
+				join(ud, "config.json"),
+				JSON.stringify({
+					server: {
+						address,
+						origin: address,
+						name: "Smoke Cerea",
+						idp: "https://idp.example.org",
+					},
+				})
+			);
+			return {
+				ud,
+				creds: join(dir, "credentials.json"),
+				pid: () => Number(readFileSync(join(ud, "bin", "engine.pid"), "utf8")),
+				env: {
+					HOME: home,
+					XDG_CONFIG_HOME: join(home, ".config"),
+					GALOPIN_BIN: fakeGalopin,
+					CEREA_DESKTOP_TEST_CONFIRM: "1",
+					FAKE_GALOPIN_BROWSER_OK: "1",
+					// far longer than any step here waits: only ending it lets a step pass
+					FAKE_ENGINE_DELAY_MS: "120000",
+				},
+			};
+		};
+		const alive = (pid) => {
+			try {
+				process.kill(pid, 0);
+				return true;
+			} catch {
+				return false;
+			}
+		};
+		const read = (app, js) => app.hook(`uieval ${js}`, "UIEVAL");
+		const card = (app) =>
+			read(
+				app,
+				"const b = document.getElementById('g-primary'); return { headline: document.getElementById('g-headline').textContent, button: b.hidden ? null : b.textContent, disabled: b.disabled, options: !document.getElementById('g-pair-options').hidden }"
+			);
+		const until = async (what, fn) => {
+			for (let i = 0; i < 60; i++) {
+				if (await fn()) return;
+				await wait(200);
+			}
+			throw new Error(`timed out waiting for ${what}`);
+		};
+		const silent = async (app) =>
+			assert.deepEqual((await app.hook("dialogs", "DIALOGS")).asked, [], "no dialog");
+		const pairVibe = (app) =>
+			read(
+				app,
+				"const a = document.getElementById('p-agent'); if (!a.checked) a.click(); document.getElementById('p-engine').value = 'vibe'; document.getElementById('g-primary').click(); return 1"
+			);
+		const preparing = (app, headline) =>
+			until(headline, async () => {
+				const c = await card(app);
+				return c.headline === headline && c.button === "Stop" && !c.disabled;
+			});
+
+		{
+			const s = setup("first-pairing");
+			const app = launch(s.ud, s.env);
+			await app.ready;
+			await wait(1500);
+			await app.hook("panelset " + JSON.stringify({ open: true, pane: "galopin" }));
+			await until("the unpaired card", async () => (await card(app)).options);
+
+			await pairVibe(app);
+			await preparing(app, "Getting Vibe ready");
+			assert.equal((await card(app)).options, false, "no pairing options while it installs");
+			const again = await read(
+				app,
+				"return window.cerea.call('galopin:pair', { agent: true, engine: 'vibe' }).then(() => 'accepted', (e) => e.message)"
+			);
+			assert.match(again, /already being set up/);
+			await app.hook(`screenshot ${join(SHOTS, "this-computer-installing.png")}`, "SHOT");
+			let pid = s.pid();
+			await read(app, "document.getElementById('g-primary').click(); return 1");
+			await until("the card to be unpaired again", async () => {
+				const c = await card(app);
+				return c.button === "Pair this computer" && !c.disabled;
+			});
+			await until("the install to be gone", () => !alive(pid));
+			assert.ok(!existsSync(s.creds), "nothing was enrolled");
+			await silent(app);
+			step(
+				"a first pairing shows the install with Stop and takes no second Pair; Stop ends it, silently"
+			);
+
+			await pairVibe(app);
+			await preparing(app, "Getting Vibe ready");
+			pid = s.pid();
+			const other = `http://127.0.0.1:${second.address().port}`;
+			const profiles = await app.hook(`addprofile ${other}`, "PROFILES");
+			assert.equal(profiles.length, 2, JSON.stringify(profiles));
+			await until("the install to be gone after the switch", () => !alive(pid));
+			await silent(app);
+			step("a profile switch ends the install, silently");
+
+			// the new profile's panel starts closed
+			await app.hook("panelset " + JSON.stringify({ open: true, pane: "galopin" }));
+			await wait(600);
+			await until("the new profile's card", async () => {
+				const c = await card(app);
+				return c.button === "Pair this computer" && !c.disabled;
+			});
+			await pairVibe(app);
+			await preparing(app, "Getting Vibe ready");
+			pid = s.pid();
+			await app.hook("quit");
+			const gone = await Promise.race([
+				app.exited.then(() => true),
+				wait(10_000).then(() => false),
+			]);
+			assert.ok(gone, "the app quits without waiting for the install");
+			await until("the install to be gone after quit", () => !alive(pid));
+			step("quit ends the install");
+		}
+
+		{
+			const s = setup("add-agents", {
+				cerea_origin: address,
+				issuer: "https://idp.example.org",
+				client_id: "opencode-enrollment",
+				mode: "connectors",
+			});
+			const app = launch(s.ud, s.env);
+			await app.ready;
+			await wait(2500);
+			await app.hook("panelset " + JSON.stringify({ open: true, pane: "galopin" }));
+			const addButton = () =>
+				read(
+					app,
+					"const b = [...document.querySelectorAll('#g-caps button')].find((x) => x.textContent === 'Add coding agents'); return b ? { disabled: b.disabled } : null"
+				);
+			await until("the row", async () => !!(await addButton()));
+			// past the folder list's few seconds of age: it is asked again, and has to wait for the install
+			await wait(6000);
+			await read(
+				app,
+				"[...document.querySelectorAll('#g-caps button')].find((x) => x.textContent === 'Add coding agents').click(); document.getElementById('p-engine').value = 'goose'; document.getElementById('g-add-agents-go').click(); return 1"
+			);
+			await preparing(app, "Connecting to Smoke Cerea");
+			assert.deepEqual(await addButton(), { disabled: true });
+			const pid = s.pid();
+			await read(app, "document.getElementById('g-primary').click(); return 1");
+			await until("the install to be gone", () => !alive(pid));
+			await until("the row to offer it again", async () => (await addButton())?.disabled === false);
+			assert.equal(JSON.parse(readFileSync(s.creds, "utf8")).mode, "connectors");
+			await silent(app);
+			step("adding coding agents shows the install; Stop ends it and leaves the pairing as it was");
+			await app.stop();
+		}
+		second.close();
 	}
 
 	// ---- 5. pairing at first sign-in: a profile is added, the user is signed in, and the computer ends up

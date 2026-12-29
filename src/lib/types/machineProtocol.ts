@@ -21,6 +21,10 @@ import {
 	BIN_TERM_INPUT,
 	BIN_TERM_OUTPUT,
 	DELEGATE_PROFILE_NAME,
+	BROWSER_PATH,
+	BROWSER_PIPE_VERSION,
+	BROWSER_PROTOCOL_VERSION,
+	MAX_BROWSER_MESSAGE_BYTES,
 	MACHINE_PATH,
 	MACHINE_PROTOCOL,
 	MAX_CHANNEL_ID_LEN,
@@ -41,6 +45,10 @@ export {
 	BIN_TERM_INPUT,
 	BIN_TERM_OUTPUT,
 	DELEGATE_PROFILE_NAME,
+	BROWSER_PATH,
+	BROWSER_PIPE_VERSION,
+	BROWSER_PROTOCOL_VERSION,
+	MAX_BROWSER_MESSAGE_BYTES,
 	MACHINE_PATH,
 	MACHINE_PROTOCOL,
 	MAX_CHANNEL_ID_LEN,
@@ -254,6 +262,7 @@ export const NORMALIZED_EVENT_KINDS = [
 	"question.asked",
 	"question.resolved",
 	"queue",
+	"background",
 ] as const satisfies readonly NormalizedEvent["kind"][];
 export type EventKindsAreComplete = AssertNever<
 	Exclude<NormalizedEvent["kind"], (typeof NORMALIZED_EVENT_KINDS)[number]>
@@ -297,6 +306,7 @@ export const OP_NAMES = [
 	"session.compact",
 	"session.attachment",
 	"session.revert",
+	"session.revertPreview",
 	"browser.stage",
 	"browser.stageShared",
 	"browser.unstage",
@@ -447,6 +457,8 @@ export function opDeadlineMs(op: OpName): number {
 	if (op === "session.sync") return 20_000;
 	// Relayed coordination (ADR 0121): a list is bounded at 5 s, the rest at 20 s.
 	if (op === "coord.list") return 5_000;
+	// A rollback and its preview may load the session and wait for the engine.
+	if (op === "session.revert" || op === "session.revertPreview") return 60_000;
 	// machine.upgrade answers once the installer has fetched itself and detached.
 	if (op === "machine.upgrade") return 60_000;
 	// A search runs 5 s machine-side (§9.3); Cerea gives it 10 s.
@@ -479,7 +491,10 @@ export type MachineToCereaFrame =
 	| AuthFrame
 	| NoticeFrame
 	| CallFrame
-	| McpFrame;
+	| McpFrame
+	| ConnectFrame
+	| BrowserFrame
+	| PingFrame;
 
 /** The `type` of every frame in each direction (§5), as runtime lists for the shared
  * protocol fixtures; each is checked against its union at compile time. */
@@ -492,6 +507,9 @@ export const MACHINE_TO_CEREA_FRAME_TYPES = [
 	"notice",
 	"call",
 	"mcp",
+	"connect",
+	"browser",
+	"ping",
 ] as const satisfies readonly MachineToCereaFrame["type"][];
 export type MachineFramesAreComplete = AssertNever<
 	Exclude<MachineToCereaFrame["type"], (typeof MACHINE_TO_CEREA_FRAME_TYPES)[number]>
@@ -502,12 +520,31 @@ export const CEREA_TO_MACHINE_FRAME_TYPES = [
 	"req",
 	"callres",
 	"mcp",
+	"connected",
+	"browser",
+	"pong",
 ] as const satisfies readonly (
-	WelcomeFrame | StatusFrame | ReqFrame | CallResFrame | McpFrame
+	| WelcomeFrame
+	| StatusFrame
+	| ReqFrame
+	| CallResFrame
+	| McpFrame
+	| ConnectedFrame
+	| BrowserFrame
+	| PongFrame
 )["type"][];
 export type CereaFramesAreComplete = AssertNever<
 	Exclude<
-		(WelcomeFrame | StatusFrame | ReqFrame | CallResFrame | McpFrame)["type"],
+		(
+			| WelcomeFrame
+			| StatusFrame
+			| ReqFrame
+			| CallResFrame
+			| McpFrame
+			| ConnectedFrame
+			| BrowserFrame
+			| PongFrame
+		)["type"],
 		(typeof CEREA_TO_MACHINE_FRAME_TYPES)[number]
 	>
 >;
@@ -520,8 +557,10 @@ export const MACHINE_CALL_OPS = [
 	"schedule.create",
 	"schedule.update",
 	"schedule.delete",
+	"schedule.again",
 	"connector.list",
 	"connector.call",
+	"tools.token",
 	"coord.list",
 	"coord.resolve",
 	"coord.read",
@@ -588,6 +627,8 @@ export const backendSchema = def(
 			revert: z.boolean().optional(),
 			/** Whether a revert also restores files (opencode: in a git repository). */
 			revertFiles: z.boolean().optional(),
+			/** `session.revertPreview` names the files a revert would restore. */
+			revertPreview: z.boolean().optional(),
 			/** A per-session thinking effort (session.setEffort). */
 			efforts: z.boolean().optional(),
 			/** Tool calls list their images on the part (`attachments`) and `session.attachment`
@@ -611,6 +652,8 @@ export const backendSchema = def(
 			queue: z.boolean().optional(),
 			/** galopin installed the schedule tools, which reach Cerea as `call` frames (§5). */
 			scheduleTools: z.boolean().optional(),
+			/** `schedule_again` is among them: a scheduled run can plan one more check. */
+			scheduleAgain: z.boolean().optional(),
 			/** galopin installed `show_user` and lists the file a call showed on the tool part
 			 * (`presented`, §7). */
 			showUser: z.boolean().optional(),
@@ -689,6 +732,9 @@ const machineCapabilitiesSchema = z.object({
 	/** `files.push` / `files.pull` work (§9.3, ADR 0152): a file moves to or from Cerea
 	 * over HTTPS with a ticket, not as base64 on the link. */
 	fileTransfer: z.boolean().optional(),
+	/** `cerea-files`' `write_file` takes `encoding: "base64"` and saves a file of any type
+	 * (§10.8). Absent reads false: that galopin would save base64 as text. */
+	sharedFileSave: z.boolean().optional(),
 	/** `files.zip.*` work (§9.3): a folder as a streamed zip. */
 	folderDownload: z.boolean().optional(),
 	terminal: z.boolean().optional(),
@@ -697,10 +743,20 @@ const machineCapabilitiesSchema = z.object({
 	/** This galopin sends `coord.*` machine calls and answers the `coord.*` requests
 	 * (§5, §6, ADR 0121). Whether the owner allows it is the policy's `relayedCoordination`. */
 	relayedCoordination: z.boolean().optional(),
+	/** Takes Cerea's `rule` reply to a relayed call's card when its own state agrees, and words a
+	 * relayed message as allowed by the user or their permissions (§11). Without it on both
+	 * computers every relayed call is a card. */
+	relayedByRule: z.boolean().optional(),
 	/** `session.changes` works (§6): what the agent changed in one turn, from git snapshots. */
 	sessionChanges: z.boolean().optional(),
 	/** The Auto map's `outside` class accepts the word `rules` (Secret rules, C175). */
 	secretRules: z.boolean().optional(),
+	/** galopin calls a session's Cerea connectors on the run's own MCP endpoint, with a token from
+	 * the `tools.token` call (§5, ADR 0166). Absent reads false: `connector.call`. */
+	runTools: z.boolean().optional(),
+	/** The Cerea browser extension (§10.9): this computer is a browser, its pipe carries
+	 * Playwright's debugger traffic. Accepted only on the browser endpoint. */
+	browserPipe: z.boolean().optional(),
 });
 
 export const machineSchema = def(
@@ -736,7 +792,13 @@ export type Workspace = z.infer<typeof workspaceSchema>;
 /** One `workspace.suggest` result: a directory autocomplete candidate. */
 export const directorySchema = def(
 	"Directory",
-	z.object({ path: z.string(), name: z.string(), isGitRepo: z.boolean() })
+	z.object({
+		path: z.string(),
+		name: z.string(),
+		isGitRepo: z.boolean(),
+		/** A folder outside the allowed ones that is on the way to one: not one to add. */
+		leadsToRoot: z.boolean().optional(),
+	})
 );
 export type Directory = z.infer<typeof directorySchema>;
 
@@ -763,6 +825,13 @@ const childSummarySchema = z.object({
 	children: z.number(),
 	running: z.number(),
 	waiting: z.number(),
+});
+
+/** A session's own commands left running in the background: `running` ones are waited for,
+ * `persistent` ones were left running on purpose (or are too old to wait for). */
+const backgroundSchema = z.object({
+	running: z.number(),
+	persistent: z.number(),
 });
 
 export const sessionSchema = def(
@@ -794,6 +863,8 @@ export const sessionSchema = def(
 		/** The top-level ancestor (the session itself when it has no parent). */
 		rootId: z.string().optional(),
 		childSummary: childSummarySchema.optional(),
+		/** Omitted when both counts are 0, and by a machine that predates it. */
+		background: backgroundSchema.optional(),
 		/** The thinking effort chosen for this session (session.setEffort). */
 		effort: z.string().optional(),
 		/** A top-level session another session created with `session_spawn` (PROTOCOL.md §6/§7):
@@ -886,6 +957,8 @@ export const messageSchema = def(
 		modelId: z.string().optional(),
 		completedAt: z.string().optional(),
 		error: z.string().optional(),
+		/** `error` says what happened as it is, not a provider's refusal to frame as one. */
+		errorVerbatim: z.boolean().optional(),
 		/** Echoed back on the user message the machine creates from a `session.prompt` call. The
 		 * key later attachments (images/files) key off. */
 		clientMessageId: z.string().optional(),
@@ -1122,6 +1195,8 @@ export const permissionsPendingResultSchema = def(
 	z.object({
 		permissions: z.array(pendingPermissionSchema),
 		questions: z.array(pendingQuestionSchema),
+		/** False when not every folder could be listed: an ask missing here is not known to be gone. */
+		complete: z.boolean().optional(),
 	})
 );
 export type PermissionsPendingResult = z.infer<typeof permissionsPendingResultSchema>;
@@ -1214,6 +1289,9 @@ export const normalizedEventSchema = def(
 			rejected: z.literal(true).optional(),
 		}),
 		z.object({ kind: z.literal("queue"), queued: z.array(queuedPromptSchema) }),
+		/** The session's background command counts changed (both 0: none left). Snapshots do not
+		 * carry it. */
+		z.object({ kind: z.literal("background"), running: z.number(), persistent: z.number() }),
 	])
 );
 export type NormalizedEvent = z.infer<typeof normalizedEventSchema>;
@@ -1473,7 +1551,13 @@ export const welcomeFrameSchema = def(
 		status: z.enum(["pending", "paired"]),
 		/** What this Cerea answers beyond the ops it sends: `machineCalls` lists the `call` op
 		 * families (§5) it serves. Absent on an older Cerea. */
-		features: z.object({ machineCalls: z.array(z.string()) }).optional(),
+		features: z
+			.object({
+				machineCalls: z.array(z.string()),
+				/** The browser pipe Cerea speaks (§10.9); only on the browser endpoint. */
+				browserPipe: z.number().optional(),
+			})
+			.optional(),
 	})
 );
 export type WelcomeFrame = z.infer<typeof welcomeFrameSchema>;
@@ -1556,6 +1640,23 @@ export const callFrameSchema = def(
 );
 export type CallFrame = z.infer<typeof callFrameSchema>;
 
+/** `tools.token`'s `args` (§5): the session the token is for, the calling one. */
+export const toolsTokenArgsSchema = def(
+	"ToolsTokenArgs",
+	z.object({ sessionId: z.string().min(1).max(256) })
+);
+
+/** `tools.token`'s `result`: the bearer for `POST /api/v2/runs/<runId>/mcp` and how long it lasts. */
+export const toolsTokenResultSchema = def(
+	"ToolsTokenResult",
+	z.object({
+		token: z.string().min(1),
+		runId: z.string().min(1),
+		expiresInSeconds: z.number().int().positive(),
+	})
+);
+export type ToolsTokenResult = z.infer<typeof toolsTokenResultSchema>;
+
 /** C→M, answering a `call` by id. */
 export const callResFrameSchema = def(
 	"CallResFrame",
@@ -1593,6 +1694,65 @@ export const authFrameSchema = def(
 	z.object({ type: z.literal("auth"), token: z.string() })
 );
 export type AuthFrame = z.infer<typeof authFrameSchema>;
+
+// -- the browser extension's frames (§10.9, ADR 0149) -------------------------
+
+/** The close reason (code 4000) for a first frame this Cerea does not understand: the extension and
+ * Cerea are of different versions. Any other 4000 before `connected` is retried. */
+export const BROWSER_UNSUPPORTED_CONNECT = "unsupported connect frame";
+
+/** M→C, the first frame on the browser endpoint: a browser `WebSocket` cannot set headers. */
+export const connectFrameSchema = def(
+	"ConnectFrame",
+	z.object({
+		type: z.literal("connect"),
+		token: z.string().min(1).max(16384),
+		machineId: z.string().uuid(),
+		machineName: z.string().max(200),
+	})
+);
+export type ConnectFrame = z.infer<typeof connectFrameSchema>;
+
+/** C→M, the `connect` was accepted; the machine sends `hello`. */
+export const connectedFrameSchema = def(
+	"ConnectedFrame",
+	z.object({ type: z.literal("connected") })
+);
+export type ConnectedFrame = z.infer<typeof connectedFrameSchema>;
+
+export const BROWSER_CLOSED_REASONS = [
+	"idle",
+	"exited",
+	"replaced",
+	"unsupported",
+	"error",
+] as const;
+export type BrowserClosedReason = (typeof BROWSER_CLOSED_REASONS)[number];
+
+/**
+ * The pipe, both directions; `sessionId` names one Playwright MCP process. Cerea sends `open`,
+ * `message` or `closed`; the extension `ready`, `message` or `closed`. `closed.reason` is read as
+ * a string, so a newer peer's extra reason never drops the frame.
+ */
+export const browserFrameSchema = def(
+	"BrowserFrame",
+	z.object({
+		type: z.literal("browser"),
+		sessionId: z.string().min(1).max(128),
+		open: z.object({ protocolVersion: z.number() }).optional(),
+		ready: z.boolean().optional(),
+		/** One JSON message of Playwright's extension protocol, as a string. */
+		message: z.string().optional(),
+		closed: z.object({ reason: z.string(), detail: z.string().nullish() }).nullish(),
+	})
+);
+export type BrowserFrame = z.infer<typeof browserFrameSchema>;
+
+/** M→C every 20 s and its answer: WebSocket pings do not keep a service worker awake. */
+export const pingFrameSchema = def("PingFrame", z.object({ type: z.literal("ping") }));
+export type PingFrame = z.infer<typeof pingFrameSchema>;
+export const pongFrameSchema = def("PongFrame", z.object({ type: z.literal("pong") }));
+export type PongFrame = z.infer<typeof pongFrameSchema>;
 
 /** A machine-level, lossy notice (§7.1/§9.5): no epoch or seq, no replay. */
 const filesChangedNoticeSchema = z.object({
@@ -1680,6 +1840,12 @@ export function parseMachineFrame(raw: unknown): MachineToCereaFrame | null {
 			const parsed = callFrameSchema.safeParse(raw);
 			return parsed.success ? parsed.data : null;
 		}
+		case "connect":
+			return connectFrameSchema.safeParse(raw).success ? (raw as unknown as ConnectFrame) : null;
+		case "browser":
+			return browserFrameSchema.safeParse(raw).success ? (raw as unknown as BrowserFrame) : null;
+		case "ping":
+			return pingFrameSchema.safeParse(raw).success ? (raw as unknown as PingFrame) : null;
 		case "mcp": {
 			const parsed = mcpFrameSchema.safeParse(raw);
 			if (!parsed.success) return null;

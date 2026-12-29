@@ -24,7 +24,7 @@ test("a custom model is created, picked in a new chat, and runs on its base with
 	// The global prompt.
 	await page.getByRole("textbox", { name: "Instructions for every chat" }).fill(GLOBAL_PROMPT);
 	await page.getByRole("button", { name: "Save", exact: true }).click();
-	await expect(page.getByText("Saved")).toBeVisible();
+	await expect(page.getByTestId("settings-saved")).toBeVisible();
 
 	// A custom model on the thinking model.
 	await page.getByRole("button", { name: "New custom model" }).first().click();
@@ -35,7 +35,8 @@ test("a custom model is created, picked in a new chat, and runs on its base with
 	await expect(page.getByTestId("custom-model-card")).toContainText("Menu helper");
 
 	// A new chat: the pill offers it beside the base models, marked custom.
-	await page.goto(`${E2E_APP_BASE}/`);
+	// Without a reload: the pickers know the new model as soon as it is saved.
+	await page.getByRole("link", { name: "Back to chat" }).click();
 	const pill = page.getByRole("button", { name: "Model and effort" });
 	await pill.click();
 	const row = page.getByRole("menuitem").filter({ hasText: "Menu helper" });

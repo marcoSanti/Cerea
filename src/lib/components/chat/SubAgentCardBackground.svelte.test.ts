@@ -1,5 +1,5 @@
-/** "Continue in background" on a working sub-agent card (ADR 0143). */
-import { afterEach, describe, expect, it, vi } from "vitest";
+/** A sub-agent card and the background (ADR 0143): a message moves it there, not a button. */
+import { describe, expect, it } from "vitest";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import SubAgentCard from "./SubAgentCard.svelte";
 import {
@@ -33,60 +33,30 @@ const note = (text: string): MessageToolUpdate =>
 		},
 	}) as unknown as MessageToolUpdate;
 
-const mount = (props: Parameters<typeof renderWithApp<typeof SubAgentCard>>[1], chat = true) =>
+const mount = (props: Parameters<typeof renderWithApp<typeof SubAgentCard>>[1]) =>
 	renderWithApp(SubAgentCard, props, {
-		page: { route: { id: "/conversation/[id]" }, params: chat ? { id: "conv1" } : {}, data: {} },
+		page: { route: { id: "/conversation/[id]" }, params: { id: "conv1" }, data: {} },
 	});
 
-afterEach(() => vi.unstubAllGlobals());
-
-describe("Continue in background", () => {
-	it("is offered while it works, and asks the server to move it", async () => {
-		const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
-		vi.stubGlobal("fetch", fetchMock);
+describe("a sub-agent card and the background", () => {
+	it("offers no move of its own while it works", async () => {
 		const screen = await mount({ update: state(), loading: true });
-		await screen
-			.getByRole("button", { name: "Continue Compare the licences in the background" })
-			.click();
-		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-		expect(fetchMock.mock.calls[0]).toEqual([
-			"/api/v2/conversations/conv1/subagents/card%201/background",
-			{ method: "POST" },
-		]);
+		await expect
+			.element(screen.getByTestId("subagent-activity"))
+			.toMatchTextContent("reading a.test/license");
+		await expect
+			.element(screen.getByRole("button", { name: /background/i }))
+			.not.toBeInTheDocument();
 		screen.unmount();
 	});
 
-	it("is not offered once it is over, in a message nobody streams, or outside a chat", async () => {
-		for (const props of [
-			{ update: state({ status: "done", activity: undefined }), loading: true },
-			{ update: state(), loading: false },
-		]) {
-			const screen = await mount(props);
-			await expect.element(screen.getByTestId("subagent-to-background")).not.toBeInTheDocument();
-			screen.unmount();
-		}
-		const outside = await mount({ update: state(), loading: true }, false);
-		await expect.element(outside.getByTestId("subagent-to-background")).not.toBeInTheDocument();
-		outside.unmount();
-	});
-
-	it("says so when it has already finished, or the most tasks are running", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => new Response("{}", { status: 404 }))
-		);
-		let screen = await mount({ update: state(), loading: true });
-		await screen.getByTestId("subagent-to-background").click();
-		await expect.element(screen.getByText("It has already finished.")).toBeVisible();
-		screen.unmount();
-
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => new Response("{}", { status: 409 }))
-		);
-		screen = await mount({ update: state(), loading: true });
-		await screen.getByTestId("subagent-to-background").click();
-		await expect.element(screen.getByText(/most background tasks running/)).toBeVisible();
+	it("says why the user's message waits for it, in full", async () => {
+		const why = "your message waits for this: you have the most background tasks running at once";
+		const screen = await mount({ update: state({ activity: why }), loading: true });
+		const line = screen.getByTestId("subagent-activity");
+		await expect.element(line).toMatchTextContent(why);
+		const { scrollHeight, clientHeight } = line.element();
+		expect(scrollHeight).toBeLessThanOrEqual(clientHeight + 1);
 		screen.unmount();
 	});
 

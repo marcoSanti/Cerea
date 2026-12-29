@@ -95,6 +95,17 @@ describe("/api/v2/admin/hidden-models", () => {
 		expect(body.models.find((m: { id: string }) => m.id === "small").hidden).toBe(true);
 	});
 
+	it("switches one model on top of what is stored now, and keeps a hidden one the gateway lacks", async () => {
+		state.saved = "gone";
+		const body = await (await PUT(put({ model: "small", hidden: true }))).json();
+		expect(setMock).toHaveBeenCalledWith("HIDDEN_MODELS", "gone,small");
+		expect(body.models.find((m: { id: string }) => m.id === "small").hidden).toBe(true);
+		await PUT(put({ model: "small", hidden: false }));
+		expect(setMock).toHaveBeenLastCalledWith("HIDDEN_MODELS", "gone");
+		await expect(PUT(put({ model: "big", hidden: true }))).rejects.toMatchObject({ status: 400 });
+		await expect(PUT(put({ model: "nope", hidden: true }))).rejects.toMatchObject({ status: 400 });
+	});
+
 	it("refuses hiding the default model, with a clear message", async () => {
 		await expect(PUT(put({ hidden: ["big"] }))).rejects.toMatchObject({
 			status: 400,

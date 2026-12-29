@@ -30,6 +30,13 @@ if [ -n "$upgrade" ]; then
 	upgrade_engines
 fi
 
+# Mistral Vibe's pinned cryptography has no Intel Mac wheel, and nothing is built here. Said
+# before anything is downloaded. Under Rosetta (proc_translated) the Mac is Apple Silicon.
+if [ "$engine" = vibe ] && [ -n "$dovibe" ] && [ "$os-$arch" = darwin-amd64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" != 1 ]; then
+	[ -n "${GALOPIN_VIBE_BIN:-}" ] || fail "Mistral Vibe can't be installed on Intel Macs: a package it needs has no ready-made build for them, so use opencode or goose on this computer."
+	dovibe=
+fi
+
 fetch "$origin/galopin/$name" "$tmp/$name" || fail "could not download $name from $origin"
 fetch "$origin/galopin/SHA256SUMS" "$tmp/SHA256SUMS" || fail "could not download SHA256SUMS from $origin"
 
@@ -117,7 +124,7 @@ if [ "$engine" = vibe ] && [ -n "$dovibe" ]; then
 	}
 	uv --no-config pip install --quiet --python "$tmp/vibe-venv/bin/python" --require-hashes --no-deps --only-binary :all: -r "$tmp/vibe-requirements.txt" || fail "could not install Mistral Vibe @VIBE_VERSION@ (hashes are checked; wheels only); not installed"
 	# never report success for an install that cannot run here
-	[ "$("$tmp/vibe-venv/bin/python" -c 'import vibe; print(vibe.__version__)' 2>/dev/null)" = "@VIBE_VERSION@" ] || fail "the Mistral Vibe install does not run on this computer; not installed"
+	[ "$("$tmp/vibe-venv/bin/python" -I -c 'import vibe; print(vibe.__version__)' 2>/dev/null)" = "@VIBE_VERSION@" ] || fail "the Mistral Vibe install does not run on this computer; not installed"
 	vibe_ready=1
 fi
 

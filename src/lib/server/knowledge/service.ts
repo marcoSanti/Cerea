@@ -7,6 +7,16 @@
  * things a person names; the Postgres chunks carry only what a ranking query
  * reads.
  */
+import {
+	hasOwnerKey,
+	keysOfUser,
+	ownerIdentity,
+	ownerKeysFor,
+	userIdOfOwner,
+	usersByOwnerKey,
+	writeOwnerKey,
+} from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { readerModelsFor } from "./readers";
 import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -19,10 +29,11 @@ import { chunkMarkdown } from "./chunking";
 import { INDEXED_DIMENSIONS, toUuid, withClient } from "./db";
 import { isMrlModel, tooWideMessage, truncateRenormalise } from "./mrl";
 import { fromUuid } from "./db";
-import { deleteDerived } from "./deleteDerived";
+import { CONVERSATION_SOURCE_PREFIX, deleteDerived } from "./deleteDerived";
 import { embed } from "./embed";
 import { candidateCount, fuseRanked, hybridEnabled, lexicalQuery, type Match } from "./hybrid";
 import { detectPreset, passagePrefixChanged, prefixFor } from "#lib/embeddingPrefix.ts";
+import { isTranscriptRef, othersTranscripts } from "./transcripts";
 import { memoryBaseOwner, memoryBaseOwners, type MemoryBaseOwner } from "./memoryBases";
 import {
 	resolveExtractor,
@@ -31,6 +42,7 @@ import {
 } from "./extractorResolution";
 import type { KnowledgeConfig, KnowledgeDocument, VectorStore } from "#lib/types/VectorStore.ts";
 import { indexErrorForUser } from "./indexError";
+import { INDEX_SENTENCES, notTextSentence } from "./indexSentences";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -42,6 +54,13 @@ export class KnowledgeError extends Error {
 	) {
 		super(message);
 		this.name = "KnowledgeError";
+	}
+}
+
+/** Nothing to prepare documents with: the server's setup, not the request, is what is missing. */
+export class SearchModelMissingError extends KnowledgeError {
+	constructor(message: string) {
+		super(400, message);
 	}
 }
 
@@ -232,6 +251,41 @@ export interface Caller {
 	/** The gateway's groups for this caller, from `/v1/me` (ADR 0069). */
 	groups: string[];
 	isAdmin: boolean;
+	/** Every key this caller's rows may carry (ADR 0161); absent, `userId` alone. */
+	ownerKeys?: OwnerKey[];
+}
+
+const keysOfCaller = (caller: Caller): OwnerKey[] => caller.ownerKeys ?? [caller.userId];
+
+/** `rows` without the transcripts of chats that are not this caller's (`transcripts.ts`). */
+async function readableBy<T extends Pick<KnowledgeDocument, "_id" | "sourceRef">>(
+	rows: T[],
+	caller: Caller
+): Promise<T[]> {
+	const hidden = await othersTranscripts(rows, keysOfCaller(caller));
+	return hidden.size === 0 ? rows : rows.filter((row) => !hidden.has(row._id.toString()));
+}
+
+/** Whether a row's owner field names this caller, under any of their keys. */
+export const ownedBy = (owner: OwnerKey, caller: Caller): boolean =>
+	hasOwnerKey(keysOfCaller(caller), owner);
+
+/** Whether a stored upload is this caller's: its `metadata.owner` is one of their keys as a string. */
+const uploadedBy = (owner: unknown, caller: Caller): boolean =>
+	keysOfCaller(caller).some((key) => key.toString() === owner);
+
+/**
+ * The caller that is this owner and nothing more, for work done in an owner's name. An owner whose
+ * user is gone gets an id that matches nothing beside the keys.
+ */
+export async function ownerCaller(owner: OwnerKey): Promise<Caller> {
+	return {
+		userId: (await userIdOfOwner(owner)) ?? new ObjectId(),
+		ownerKeys: await ownerKeysFor(owner),
+		email: null,
+		groups: [],
+		isAdmin: false,
+	};
 }
 
 /**
@@ -246,6 +300,7 @@ export async function callerFrom(locals: App.Locals): Promise<Caller> {
 	const identity = await callerIdentity(locals);
 	return {
 		userId: locals.user._id,
+		ownerKeys: keysOfUser(locals.user),
 		email:
 			(await sharingEmailFor(locals.user)) ??
 			// the gateway's address only stands in when the row has none of its own
@@ -258,7 +313,7 @@ export async function callerFrom(locals: App.Locals): Promise<Caller> {
 
 /** Reachable: owner, shared to this caller by email, or shared to one of their groups. */
 export function mayReach(base: VectorStore, caller: Caller): boolean {
-	if (base.ownerId.equals(caller.userId)) return true;
+	if (ownedBy(base.ownerId, caller)) return true;
 	return base.shares.some(
 		(share) =>
 			(share.kind === "user" && share.principal === caller.email) ||
@@ -284,7 +339,7 @@ export async function reachableStore(
 		throw new KnowledgeError(404, "No such knowledge base.");
 	}
 	if (!base) throw new KnowledgeError(404, "No such knowledge base.");
-	if (base.ownerId.equals(caller.userId)) return base;
+	if (ownedBy(base.ownerId, caller)) return base;
 	if (!mayReach(base, caller)) throw new KnowledgeError(404, "No such knowledge base.");
 	if (access === "owner") {
 		throw new KnowledgeError(
@@ -374,7 +429,7 @@ export async function storeObject(
 }> {
 	const deployment = await readConfig();
 	const owner = memoryOf === undefined ? await memoryBaseOwner(base._id.toString()) : memoryOf;
-	const owned = base.ownerId.equals(caller.userId);
+	const owned = ownedBy(base.ownerId, caller);
 	return {
 		id: base._id.toString(),
 		created_at: base.createdAt.getTime(),
@@ -591,11 +646,7 @@ export async function adminStatus(token: string | undefined): Promise<{
 	// looking at the deployment's pipeline. One aggregate over the documents
 	// and one lookup over the owners, rather than a query per base.
 	const rows = await collections.vectorStores.find().sort({ createdAt: -1 }).toArray();
-	const ownerIds = [...new Set(rows.map((row) => row.ownerId))];
-	const owners = ownerIds.length
-		? await collections.users.find({ _id: { $in: ownerIds } }).toArray()
-		: [];
-	const ownerEmail = new Map(owners.map((owner) => [owner._id.toString(), owner.email]));
+	const owners = await usersByOwnerKey(rows.map((row) => row.ownerId));
 	const counts = await collections.knowledgeDocuments
 		.aggregate<{ _id: ObjectId; documents: number; chunks: number; failed: number }>([
 			{
@@ -625,7 +676,7 @@ export async function adminStatus(token: string | undefined): Promise<{
 			id: base._id.toString(),
 			name: base.name,
 			description: base.description ?? "",
-			owner_email: ownerEmail.get(base.ownerId.toString()) ?? null,
+			owner_email: owners.get(ownerIdentity(base.ownerId))?.email ?? null,
 			group_name: null,
 			embedding_model: base.embeddingModel || null,
 			dimensions: base.dimensions ?? null,
@@ -721,7 +772,7 @@ export async function createStore(
 		_id: new ObjectId(),
 		name: body.name.trim().slice(0, 200),
 		description: body.description?.slice(0, 2000),
-		ownerId: caller.userId,
+		ownerId: await writeOwnerKey(caller.userId),
 		embeddingModel: choice.model,
 		...(choice.chosen ? { embeddingChosen: true } : {}),
 		...(reader ? { readerModel: reader.model, readerLocal: reader.local } : {}),
@@ -766,7 +817,7 @@ export async function updateStoreReader(
 
 export async function deleteStore(storeId: string, caller: Caller): Promise<void> {
 	const base = await reachableStore(storeId, caller, "owner");
-	if (!base.ownerId.equals(caller.userId)) {
+	if (!ownedBy(base.ownerId, caller)) {
 		throw new KnowledgeError(403, "Only the owner can delete a knowledge base.");
 	}
 	// A project's own space holds the files its members added, not just
@@ -790,10 +841,7 @@ async function embedChunks(
 ): Promise<number[][]> {
 	const model = base.embeddingModel;
 	if (!model) {
-		throw new KnowledgeError(
-			400,
-			"This knowledge base has no search model set. Choose one, or ask an administrator."
-		);
+		throw new KnowledgeError(400, INDEX_SENTENCES.baseWithoutModel);
 	}
 	// Batched: one call per document, in slices the gateway will accept. A base
 	// that has indexed before knows its width — every embed for it asks for
@@ -965,7 +1013,7 @@ export async function failInterruptedIngests(bootedAt: Date): Promise<number> {
 		{
 			$set: {
 				status: "failed",
-				error: "This was interrupted before it finished. Add it again or reindex.",
+				error: INDEX_SENTENCES.interrupted,
 				updatedAt: new Date(),
 			},
 		}
@@ -1014,7 +1062,7 @@ export async function ingestDocument(
 		// again, with the reader it was asked for.
 		if (opts.reread || text === undefined || text === null) {
 			if (!document.fileId) {
-				throw new KnowledgeError(400, "The document has no text and no file to read.");
+				throw new KnowledgeError(400, INDEX_SENTENCES.noText);
 			}
 			// Re-read the stored bytes through the reading service. A reindex of a
 			// file document whose text was lost re-pays the extraction; keeping the
@@ -1034,7 +1082,7 @@ export async function ingestDocument(
 				if (decoded === null) {
 					throw new KnowledgeError(
 						415,
-						`${document.filename ?? "This file"} is not text and cannot be made searchable. ${refusalMessage(bytes)}`
+						notTextSentence(document.filename ?? "This file", refusalMessage(bytes))
 					);
 				}
 				text = decoded;
@@ -1096,8 +1144,7 @@ export async function ingestDocument(
 				}
 			);
 			const settled = await collections.knowledgeDocuments.findOne({ _id: document._id });
-			if (!settled)
-				throw new KnowledgeError(500, "The document was removed before it was ready for search.");
+			if (!settled) throw new KnowledgeError(500, INDEX_SENTENCES.removed);
 			return settled;
 		}
 		let vectors = await embedChunks(
@@ -1157,7 +1204,7 @@ export async function ingestDocument(
 					toUuid(document._id.toString()),
 				])
 			);
-			throw new KnowledgeError(404, "The document was deleted before it was ready for search.");
+			throw new KnowledgeError(404, INDEX_SENTENCES.deleted);
 		}
 		if (base.dimensions === null || base.dimensions !== vectors[0].length) {
 			await collections.vectorStores.updateOne(
@@ -1182,7 +1229,7 @@ export async function ingestDocument(
 		const message =
 			err instanceof GatewayCallFailed || err instanceof KnowledgeError
 				? err.message
-				: "Could not be prepared for search.";
+				: INDEX_SENTENCES.unprepared;
 		logger.warn({ err, document: document._id.toString() }, "knowledge_ingest_failed");
 		await collections.knowledgeDocuments.updateOne(
 			{ _id: document._id },
@@ -1190,8 +1237,7 @@ export async function ingestDocument(
 		);
 	}
 	const finished = await collections.knowledgeDocuments.findOne({ _id: document._id });
-	if (!finished)
-		throw new KnowledgeError(500, "The document was removed before it was ready for search.");
+	if (!finished) throw new KnowledgeError(500, INDEX_SENTENCES.removed);
 	return finished;
 }
 
@@ -1210,7 +1256,7 @@ async function storedFileMime(fileId: ObjectId): Promise<string> {
  */
 export async function storeUpload(
 	file: { name: string; bytes: Buffer; mime: string },
-	ownerId: ObjectId
+	ownerId: OwnerKey
 ): Promise<{ id: string; filename: string; bytes: number }> {
 	if (file.bytes.length > MAX_UPLOAD_BYTES) {
 		throw new KnowledgeError(
@@ -1235,7 +1281,7 @@ export async function storeUpload(
 			// same file from a new one.
 			metadata: {
 				mime,
-				owner: ownerId.toString(),
+				owner: (await writeOwnerKey(ownerId)).toString(),
 				sha256: createHash("sha256").update(file.bytes).digest("hex"),
 			},
 		},
@@ -1248,7 +1294,7 @@ export async function storeUpload(
 export async function deleteUpload(fileId: string, caller: Caller): Promise<void> {
 	const file = await collections.blobStore.stat("files", new ObjectId(fileId));
 	if (!file) throw new KnowledgeError(404, `No such file: ${fileId}`);
-	if (file.metadata?.owner !== caller.userId.toString()) {
+	if (!uploadedBy(file.metadata?.owner, caller)) {
 		throw new KnowledgeError(404, `No such file: ${fileId}`);
 	}
 	await collections.blobStore.delete("files", new ObjectId(fileId));
@@ -1261,13 +1307,13 @@ export async function attachFile(
 	caller: Caller,
 	token: string,
 	body: { file_id: string; title?: string },
-	opts?: { background?: boolean }
+	/** `documentId` fixes the new row's id, so that the same call made twice makes one document. */
+	opts?: { background?: boolean; documentId?: ObjectId }
 ): Promise<ReturnType<typeof documentObject>> {
 	const base = await reachableStore(storeId, caller, "owner");
 	const config = await readConfig();
 	if (!base.embeddingModel && !configReady(config)) {
-		throw new KnowledgeError(
-			400,
+		throw new SearchModelMissingError(
 			"No search model is set up yet, so documents cannot be made searchable. Ask your administrator."
 		);
 	}
@@ -1285,7 +1331,7 @@ export async function attachFile(
 	// A file belongs to one person: indexing somebody else's upload into a
 	// base you happen to be able to edit would read their document through
 	// search.
-	if (!stored || stored.metadata?.owner !== caller.userId.toString()) {
+	if (!stored || !uploadedBy(stored.metadata?.owner, caller)) {
 		throw new KnowledgeError(404, `No such file: ${body.file_id}`);
 	}
 	// The same file again is the same document: a second upload of identical
@@ -1331,7 +1377,7 @@ export async function attachFile(
 		return documentObject(settled, null);
 	}
 	const document: KnowledgeDocument = {
-		_id: new ObjectId(),
+		_id: opts?.documentId ?? new ObjectId(),
 		storeId: base._id,
 		fileId,
 		filename: stored.filename ?? body.title ?? "document",
@@ -1345,7 +1391,21 @@ export async function attachFile(
 		createdAt: new Date(),
 		updatedAt: new Date(),
 	};
-	await collections.knowledgeDocuments.insertOne(document);
+	try {
+		await collections.knowledgeDocuments.insertOne(document);
+	} catch (err) {
+		if (!opts?.documentId || (err as { code?: number }).code !== 11000) throw err;
+		// The other call got there first: its row stands, this call's copy of the file goes.
+		const first = await collections.knowledgeDocuments.findOne({
+			_id: opts.documentId,
+			storeId: base._id,
+		});
+		if (!first) throw err;
+		if (!first.fileId?.equals(fileId)) {
+			await collections.blobStore.delete("files", fileId).catch(() => undefined);
+		}
+		return documentObject(first, null);
+	}
 	if (opts?.background) {
 		// The row is the response: the file-sweep grace and twin dedup both
 		// read it, and the overlay is already unblocked. Ingest follows.
@@ -1354,6 +1414,21 @@ export async function attachFile(
 	}
 	const ingested = await ingestDocument(document._id, token);
 	return documentObject(ingested, stored.filename ?? null);
+}
+
+/** `addText` for a caller's own text: a past chat's transcript is written by the server alone. */
+export async function addTextFromRequest(
+	...args: Parameters<typeof addText>
+): ReturnType<typeof addText> {
+	// The older route hands the body over as it came: an object here would be a query to Mongo.
+	const ref: unknown = args[3]?.source_ref;
+	if (ref !== undefined && ref !== null && typeof ref !== "string") {
+		throw new KnowledgeError(400, "A source reference is a text.");
+	}
+	if (isTranscriptRef(ref)) {
+		throw new KnowledgeError(400, "This source reference is reserved for past chats.");
+	}
+	return addText(...args);
 }
 
 export async function addText(
@@ -1366,8 +1441,7 @@ export async function addText(
 	const base = await reachableStore(storeId, caller, "owner");
 	const config = await readConfig();
 	if (!base.embeddingModel && !configReady(config)) {
-		throw new KnowledgeError(
-			400,
+		throw new SearchModelMissingError(
 			"No search model is set up yet, so documents cannot be made searchable. Ask your administrator."
 		);
 	}
@@ -1477,7 +1551,7 @@ export async function listDocuments(
 		.find({ storeId: base._id })
 		.sort({ createdAt: -1 })
 		.toArray();
-	return { data: rows.map((row) => documentObject(row, null)) };
+	return { data: (await readableBy(rows, caller)).map((row) => documentObject(row, null)) };
 }
 
 /**
@@ -1507,7 +1581,9 @@ export async function readDocumentText(
 		_id: id,
 		storeId: base._id,
 	});
-	if (!document) throw new KnowledgeError(404, "No such document.");
+	if (!document || (await readableBy([document], caller)).length === 0) {
+		throw new KnowledgeError(404, "No such document.");
+	}
 	if (typeof document.text !== "string") {
 		throw new KnowledgeError(
 			409,
@@ -1582,7 +1658,9 @@ export async function readDocumentDownload(
 		_id: id,
 		storeId: base._id,
 	});
-	if (!document) throw new KnowledgeError(404, "No such document.");
+	if (!document || (await readableBy([document], caller)).length === 0) {
+		throw new KnowledgeError(404, "No such document.");
+	}
 	if (!document.fileId) {
 		throw new KnowledgeError(404, `"${document.title}" has no original file to download.`);
 	}
@@ -1649,8 +1727,7 @@ export async function retryDocument(
 	if (!/^[0-9a-f]{24}$/.test(documentId)) throw new KnowledgeError(404, "No such document.");
 	const config = await readConfig();
 	if (!base.embeddingModel && !configReady(config)) {
-		throw new KnowledgeError(
-			400,
+		throw new SearchModelMissingError(
 			"No search model is set up yet, so documents cannot be made searchable. Ask your administrator."
 		);
 	}
@@ -1666,8 +1743,10 @@ export async function retryDocument(
 		);
 		if (claimed.modifiedCount === 1) startIngest(document._id, token);
 	}
-	const current = await collections.knowledgeDocuments.findOne({ _id: document._id });
-	return documentObject(current ?? document, null);
+	const current = (await collections.knowledgeDocuments.findOne({ _id: document._id })) ?? document;
+	// The index's owner may retry any member's chat, but not read what it is called.
+	const readable = (await readableBy([current], caller)).length > 0;
+	return documentObject(readable ? current : { ...current, title: "", sourceRef: undefined }, null);
 }
 
 /**
@@ -1751,9 +1830,10 @@ export async function search(
 	/**
 	 * Server-side filters a caller may ask for (never from a request body): a
 	 * project's space leaves its past-chat transcripts out of the per-turn search (ADR 0139), and the
-	 * past-chat tool keeps only them (`onlySourceRefPrefix`) minus the current chat (`excludeSourceRefPrefix`, an exact ref).
+	 * past-chat tool searches exactly the transcripts it names (`onlySourceRefs`). Naming them is
+	 * vouching for them: without it, a transcript is found only by the user whose chat it is.
 	 */
-	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefPrefix?: string }
+	opts?: { excludeSourceRefPrefix?: string | string[]; onlySourceRefs?: string[] }
 ): Promise<{
 	search_query: string;
 	data: {
@@ -1777,6 +1857,39 @@ export async function search(
 		// Not an error: a base with nothing indexed has no vectors to compare.
 		return { search_query: body.query, data: [] };
 	}
+	// The named documents are picked in the query itself: filtered afterwards, the rest of a big
+	// base could fill every candidate place.
+	const only = opts?.onlySourceRefs
+		? (
+				await collections.knowledgeDocuments
+					.find(
+						{ storeId: base._id, sourceRef: { $in: opts.onlySourceRefs } },
+						{ projection: { _id: 1 } }
+					)
+					.toArray()
+			).map((row) => toUuid(row._id.toString()))
+		: undefined;
+	if (only?.length === 0) return { search_query: body.query, data: [] };
+	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
+	// Other users' transcripts leave in the query too, for the same reason, unless all of them go anyway.
+	const hidden =
+		only || excluded.includes(CONVERSATION_SOURCE_PREFIX)
+			? []
+			: [
+					...(await othersTranscripts(
+						await collections.knowledgeDocuments
+							.find(
+								{ storeId: base._id, sourceRef: { $regex: `^${CONVERSATION_SOURCE_PREFIX}` } },
+								{ projection: { _id: 1, sourceRef: 1 } }
+							)
+							.toArray(),
+						keysOfCaller(caller)
+					)),
+				].map(toUuid);
+	const documents = only ?? (hidden.length > 0 ? hidden : undefined);
+	/** Which documents a query may take passages from: `param` holds `documents`. */
+	const among = (param: string) =>
+		documents ? `AND document_id ${only ? "= ANY" : "<> ALL"}(${param}::uuid[])` : "";
 	const limit = body.max_num_results ?? 8;
 	// With hybrid on, `min_score` is a floor on the vector list's cosine
 	// similarity; a keyword hit is a literal match and is not held to it.
@@ -1828,13 +1941,22 @@ export async function search(
 		const dense: (Row & { score: number })[] = literal
 			? (
 					await client.query(
-						`SELECT c.id AS chunk_id, c.document_id AS document_id, c.ordinal, c.text,
+						// The CTE keeps the vector index out: it would return its nearest passages of the
+						// whole table first and apply the filter to those few.
+						`${
+							documents
+								? `WITH c AS MATERIALIZED (
+							SELECT * FROM knowledge_chunks WHERE store_id = $1 ${among("$5")}
+						 )`
+								: ""
+						}
+						 SELECT c.id AS chunk_id, c.document_id AS document_id, c.ordinal, c.text,
 							1 - (c.embedding::halfvec(${dims}) <=> ($3::vector)::halfvec(${dims})) AS score
-						 FROM knowledge_chunks c
+						 FROM ${documents ? "c" : "knowledge_chunks c"}
 						 WHERE c.store_id = $1 AND c.dimensions = $2
 						 ORDER BY c.embedding::halfvec(${dims}) <=> ($3::vector)::halfvec(${dims})
 						 LIMIT $4`,
-						[store, dims, literal, fetchLimit]
+						[store, dims, literal, fetchLimit, ...(documents ? [documents] : [])]
 					)
 				).rows
 			: [];
@@ -1848,9 +1970,10 @@ export async function search(
 						 FROM knowledge_chunks c,
 							(SELECT websearch_to_tsquery('simple', knowledge_fold($2)) AS q) AS query
 						 WHERE c.store_id = $1 AND numnode(query.q) > 0 AND c.tsv @@ query.q
+							${among("$4")}
 						 ORDER BY ts_rank_cd(c.tsv, query.q, 1) DESC, c.id
 						 LIMIT $3`,
-						[store, keywords, fetchLimit]
+						[store, keywords, fetchLimit, ...(documents ? [documents] : [])]
 					)
 				).rows
 			: [];
@@ -1867,16 +1990,12 @@ export async function search(
 		.toArray();
 	// The store hands uuids back; the documents are keyed by their Mongo
 	// ids, which is the first 24 hex of that uuid.
-	const byId = new Map(titles.map((row) => [row._id.toString(), row]));
-	const excluded = [opts?.excludeSourceRefPrefix ?? []].flat();
-	const visible = (hit: { document_id: string }) => {
-		const document = byId.get(fromUuid(hit.document_id));
-		return (
-			document !== undefined &&
-			!excluded.some((prefix) => document.sourceRef?.startsWith(prefix)) &&
-			(!opts?.onlySourceRefPrefix || document.sourceRef?.startsWith(opts.onlySourceRefPrefix))
-		);
-	};
+	const wanted = titles.filter(
+		(row) => !excluded.some((prefix) => row.sourceRef?.startsWith(prefix))
+	);
+	const readable = only ? wanted : await readableBy(wanted, caller);
+	const byId = new Map(readable.map((row) => [row._id.toString(), row]));
+	const visible = (hit: { document_id: string }) => byId.has(fromUuid(hit.document_id));
 	// Orphans and filtered documents leave *before* fusion, so they cannot
 	// take a rank from a live passage.
 	const dense = hits.dense.filter((hit) => hit.score >= floor).filter(visible);
@@ -1971,7 +2090,7 @@ export async function reindexTarget(
 ): Promise<VectorStore> {
 	if (!opts.asAdmin) {
 		const base = await reachableStore(storeId, caller, "owner");
-		if (!base.ownerId.equals(caller.userId)) {
+		if (!ownedBy(base.ownerId, caller)) {
 			throw new KnowledgeError(403, "Only the owner can reindex a knowledge base.");
 		}
 		return base;
@@ -2024,7 +2143,7 @@ export async function reindex(
 		target = await resolveChosenModel("", token, config);
 	}
 	if (!target.model) {
-		throw new KnowledgeError(400, "No search model is set up yet. Ask your administrator.");
+		throw new SearchModelMissingError("No search model is set up yet. Ask your administrator.");
 	}
 
 	// One reindex at a time per base: claimed atomically, so a second click (or
@@ -2113,7 +2232,7 @@ export async function reindex(
 		}
 	}
 	return {
-		data: rows.map((row) =>
+		data: (await readableBy(rows, caller)).map((row) =>
 			documentObject({ ...row, status: "pending", error: "", indexedAt: undefined } as never, null)
 		),
 	};
@@ -2126,7 +2245,7 @@ export async function listShares(
 	caller: Caller
 ): Promise<{ data: { principal_kind: "user" | "group"; principal_id: string; role: string }[] }> {
 	const base = await reachableStore(storeId, caller);
-	if (!base.ownerId.equals(caller.userId)) {
+	if (!ownedBy(base.ownerId, caller)) {
 		throw new KnowledgeError(404, "No such knowledge base.");
 	}
 	return {
@@ -2148,7 +2267,7 @@ export async function addShare(
 	}
 ): Promise<void> {
 	const base = await reachableStore(storeId, caller);
-	if (!base.ownerId.equals(caller.userId)) {
+	if (!ownedBy(base.ownerId, caller)) {
 		throw new KnowledgeError(403, "Only the owner can share a knowledge base.");
 	}
 	const principal =
@@ -2160,14 +2279,49 @@ export async function addShare(
 		const user = await collections.users.findOne({ email: principal });
 		if (!user) throw new KnowledgeError(404, `No such user: ${principal}`);
 	}
-	const shares = base.shares.filter(
-		(share) => !(share.kind === body.principal_kind && share.principal === principal)
-	);
-	shares.push({ kind: body.principal_kind, principal, role: "viewer" });
-	await collections.vectorStores.updateOne(
+	// One write, so that a share removed since `base` was read stays removed.
+	const share = { kind: body.principal_kind, principal, role: "viewer" };
+	await collections.vectorStores.updateOne({ _id: base._id }, [
+		{
+			$set: {
+				shares: {
+					$concatArrays: [
+						{
+							$filter: {
+								input: "$shares",
+								cond: {
+									$not: [
+										{
+											$and: [
+												{ $eq: ["$$this.kind", { $literal: share.kind }] },
+												{ $eq: ["$$this.principal", { $literal: share.principal }] },
+											],
+										},
+									],
+								},
+							},
+						},
+						[{ $literal: share }],
+					],
+				},
+				updatedAt: new Date(),
+			},
+		},
+	]);
+}
+
+/** Stop sharing with one recipient; the owner's. False when it was not shared with them. */
+export async function removeShare(
+	storeId: string,
+	caller: Caller,
+	share: { kind: "user" | "group"; principal: string }
+): Promise<boolean> {
+	const base = await reachableStore(storeId, caller, "owner");
+	const result = await collections.vectorStores.updateOne(
 		{ _id: base._id },
-		{ $set: { shares, updatedAt: new Date() } }
+		{ $pull: { shares: { kind: share.kind, principal: share.principal } } }
 	);
+	return result.modifiedCount > 0;
 }
 
 export function newDocumentId(): string {

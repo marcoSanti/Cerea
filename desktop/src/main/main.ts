@@ -23,6 +23,7 @@ import {
 	type WebContents,
 } from "electron";
 import { Mutex, serialize } from "./mutex.ts";
+import { aheadOfInstalls, Enrolling } from "./operations.ts";
 import { permissionHandlers } from "./permissions.ts";
 import {
 	clampPanelWidth,
@@ -56,7 +57,7 @@ import {
 } from "./galopinArgs.ts";
 import { ensureStableGalopin, migrateGalopinPaths, stableDir } from "./stableGalopin.ts";
 import { APP_LOG, ProfileLogs } from "./profileLogs.ts";
-import { mcpSummary, signInState, toolsInfo } from "./galopinInfo.ts";
+import { engineInstalled, mcpSummary, signInState, TOOL_LABELS, toolsInfo } from "./galopinInfo.ts";
 import { readAccount, unwrapSuperjson, type AccountFacts } from "./account.ts";
 import { autoPair } from "./autoPair.ts";
 import { parseFilesList } from "./files.ts";
@@ -165,6 +166,8 @@ let store: Store = { active: null, profiles: [] };
 const router = new BridgeRouter();
 /** Profile operations (switch, add, remove) run one at a time, in order. */
 const ops = new Mutex();
+/** A pairing or an engine install under way: a second one is refused. */
+const enrolling = new Enrolling(() => pushState());
 /** The app's own Node, for every galopin it starts (appNode.ts). */
 const appNode = createAppNode(
 	() => ensureNode({ resources: process.resourcesPath, userData: app.getPath("userData") }),
@@ -666,7 +669,7 @@ function loadActive(): void {
 	}
 	// A running galopin is kept: closing the window does not stop it (the computer stays paired), so
 	// opening the window again must not orphan it. A switch stops it first (switchTo).
-	if (!galopin.running) galopin = makeGalopin(p);
+	if (!galopin.busy) galopin = makeGalopin(p);
 	// Closed unless this profile had it open this session, or a task is running right now.
 	panelUi = p
 		? { ...(panelMemory.get(p.id) ?? { open: false, pane: "browser" as Pane }) }
@@ -729,14 +732,12 @@ async function accountFor(p: Profile, agent: boolean): Promise<AccountFacts> {
 	return facts;
 }
 
-/** Profiles whose user kept a standalone browser when asked: not asked again until they ask for the app's. */
+/** Profiles whose user kept what `cerea-playwright` already held when asked: not asked again until they ask for this one. */
 const browserDeclined = new Set<string>();
 
 /**
  * Registers the app's own browser panel as the Playwright browser (`cerea-playwright`) for this
- * profile's galopin. `galopin browser setup`
- * also moves a computer off the retired `cerea-browser` entry. The app needs the galopin it ships
- * (no `--engine` flag exists any more).
+ * profile's galopin. The app needs the galopin it ships (no `--engine` flag exists any more).
  */
 async function setupAppBrowser(): Promise<string> {
 	if (!bridgeServer) throw new IpcError("The browser panel is not ready.");
@@ -755,34 +756,36 @@ async function setupAppBrowser(): Promise<string> {
 
 /**
  * The browser of a paired profile is the app's own panel (ADR 0138), driven by Playwright (ADR 0144).
- * It is set up with pairing, and once for a pairing that lacks it. The retired `cerea-browser` entry
- * (the app's own or a standalone one) is replaced without asking: it is gone from Cerea, so nothing is
- * lost; logins made in a standalone one stay on disk. A standalone Playwright browser (set up from the
- * command line) is never replaced silently: the user is asked, in a dialog that names it, and a
- * "Keep" is remembered until they ask for the app's browser themselves.
+ * It is set up with pairing, and once for a pairing that lacks it, also over a browser an older
+ * galopin ran by itself (galopin runs none now). The browser of another profile's or install's app,
+ * and a server of the user's own under that name, are never replaced silently: the user is asked,
+ * and a "Keep" is remembered until they ask for this app's browser themselves.
  */
 async function ensureAppBrowser(why: "pair" | "start" | "user"): Promise<string> {
 	const p = cur();
 	if (!p || !bridgeServer || !galopin.paired()) return "";
 	const file = bridgeServer.endpointFile(p.id);
 	if (!file) return "";
-	const { browser: owner, retired } = mcpSummary(join(galopin.configDir(), "mcp.json"), file);
-	if (owner === "app" && !retired)
+	const { browser: owner, engineMissing } = mcpSummary(join(galopin.configDir(), "mcp.json"), file);
+	// The entry alone is not the browser: setup runs again when what it installed is gone.
+	if (owner === "app" && !engineMissing)
 		return why === "user" ? "The app's browser is already in use." : "";
-	if (owner === "standalone" && !retired) {
+	if (owner === "other" || owner === "custom") {
 		if (why !== "user" && browserDeclined.has(p.id)) return "";
+		const mcpFile = join(galopin.configDir(), "mcp.json");
 		const ok = await confirm(
 			"Use this app's browser?",
-			`Cerea is set to use a separate browser on this computer, set up from the command line (the cerea-playwright entry in ${join(galopin.configDir(), "mcp.json")}). Using this app's browser replaces that entry; the separate browser's saved logins stay on disk.`,
+			owner === "other"
+				? `Cerea is set to use the browser of another Cerea app profile or install on this computer (the cerea-playwright entry in ${mcpFile}). Using this app's browser replaces that entry.`
+				: `The cerea-playwright entry in ${mcpFile} was not set up by Cerea, so it may be a server you added yourself. Using this app's browser replaces that entry.`,
 			"Use this app's browser"
 		);
 		if (!ok) {
 			browserDeclined.add(p.id);
-			return "Kept the separate browser.";
+			return owner === "other" ? "Kept the other browser." : "Kept your own entry.";
 		}
 	}
 	browserDeclined.delete(p.id);
-	if (retired) line("Replacing the retired cerea-browser entry with the app's Playwright browser.");
 	return setupAppBrowser();
 }
 /** The same, queued behind any galopin operation, for the moments the app starts a profile. */
@@ -847,9 +850,6 @@ function openSignInWindow(p: Profile, url: string): { closed: Promise<void>; clo
 	};
 }
 
-/** At most one pairing at first sign-in at a time. */
-let autoPairing = false;
-
 /**
  * The one pairing at first sign-in (autoPair.ts): when a profile that was just added shows the user
  * signed in, and this computer has no pairing for it yet. Whatever happens, it is not tried again; the
@@ -857,7 +857,7 @@ let autoPairing = false;
  */
 async function maybeAutoPair(id: string): Promise<void> {
 	const p = cur();
-	if (!p || p.id !== id || !p.pairDue || autoPairing || !galopin.available) return;
+	if (!p || p.id !== id || !p.pairDue || enrolling.busy || !galopin.available) return;
 	if (galopin.pairing().state !== "none") {
 		// Paired already (the CLI did it) or paired with another server: nothing to do, nothing to ask.
 		store = clearPairDue(store, p.id);
@@ -876,7 +876,12 @@ async function maybeAutoPair(id: string): Promise<void> {
 	} catch {
 		return;
 	}
-	autoPairing = true;
+	// Paired by hand, or being paired, while the server answered.
+	if (enrolling.busy || galopin.pairing().state !== "none") return;
+	await enrolling.run(() => pairAtSignIn(p, ses));
+}
+
+async function pairAtSignIn(p: Profile, ses: Electron.Session): Promise<void> {
 	store = clearPairDue(store, p.id);
 	saveStore(app.getPath("userData"), store);
 	const g = galopin;
@@ -917,7 +922,6 @@ async function maybeAutoPair(id: string): Promise<void> {
 			});
 		}
 	} finally {
-		autoPairing = false;
 		accountCache.delete(p.id);
 		pushState();
 	}
@@ -990,7 +994,7 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	"server:probe": async ({ address }) => probe(address),
 	"profile:add": async ({ address, name }) => {
 		const server = await probe(address);
-		return ops.run(async () => {
+		const add = async () => {
 			const { store: next, profile } = addProfile(store, server, name);
 			const first = store.profiles.length === 0;
 			store = next;
@@ -1002,7 +1006,10 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			setMenu();
 			pushState();
 			return profile.id;
-		});
+		};
+		// Adding another server switches to it; the active one's own address does not.
+		const leaves = !!cur() && cur()!.server.address !== server.address;
+		return leaves ? aheadOfInstalls(ops, galopin, add) : ops.run(add);
 	},
 	"profile:switch": async ({ id }) => {
 		await switchProfile(id);
@@ -1020,7 +1027,9 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	"galopin:pair": async (o) => {
 		const p = cur();
 		if (!p) throw new IpcError("Choose a server first.");
-		const r = await galopin.exec(enrollArgs(p.server.address, o, galopin.paired()));
+		const r = await galopin.enroll(enrollArgs(p.server.address, o, galopin.paired()), o.engine);
+		if (r.stopped) return "";
+		if (r.engineError) return engineFailed("This computer was not paired.", r.engineError);
 		if (r.code === 0) {
 			galopin.start();
 			applyLoginDefault(true);
@@ -1035,10 +1044,12 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		galopin.start();
 		setTimeout(pushState, 500);
 	},
-	"galopin:stop": async () => {
-		await galopin.stop();
-		pushState();
-	},
+	"galopin:stop": () =>
+		aheadOfInstalls(ops, galopin, async () => {
+			await refreshProfile(guardDeps());
+			await galopin.stop();
+			pushState();
+		}),
 	"galopin:launch": async ({ tool, dir }) => {
 		let cwd = dir;
 		if (!cwd) {
@@ -1123,16 +1134,33 @@ const handlers: { [C in Channel]: Handler<C> } = {
 		if (!p) throw new IpcError("Choose a server first.");
 		const ok = await confirm(
 			"Add coding agents on this computer?",
-			`This computer is paired with ${p.server.name} for connectors only. Adding coding agents pairs it again with agents on. It stays the same computer, with its connector settings, shared folders and browser, and appears under Agents, where you confirm it before an agent can use it. Its connectors pause until you do.`,
+			`This computer is paired with ${p.server.name} for connectors only. Adding coding agents pairs it again with agents on. It stays the same computer, with its connector settings, shared folders and browser, and appears under Computers in the chat, where you confirm it before an agent can use it. Its connectors pause until you do.`,
 			"Add coding agents"
 		);
 		if (!ok) return "Cancelled.";
-		await galopin.stop();
-		const r = await galopin.exec(enrollArgs(p.server.address, o, true));
+		const r = await galopin.enroll(enrollArgs(p.server.address, o, true), o.engine, () =>
+			galopin.stop()
+		);
+		if (r.stopped) return "";
+		if (r.engineError) return engineFailed("Coding agents were not added.", r.engineError);
 		if (galopin.paired() && !TEST) galopin.start();
 		accountCache.delete(p.id);
 		pushState();
 		return r.code === 0 ? "Coding agents added." : `Adding coding agents failed (exit ${r.code}).`;
+	},
+	"galopin:install-engine": async () => {
+		const engine = galopin.pairedEngine();
+		if (!engine) return "";
+		const r = await galopin.installEngine(engine);
+		if (!r.ok && r.stopped) return "";
+		if (!r.ok)
+			return engineFailed(
+				"Coding agents cannot start.",
+				`${TOOL_LABELS[engine]} could not be installed: ${r.reason}`
+			);
+		if (galopin.paired() && !TEST) galopin.start();
+		pushState();
+		return `${TOOL_LABELS[engine]} is installed.`;
 	},
 	"files:list": async () => {
 		const r = await galopin.exec(filesListArgs(), { quiet: true });
@@ -1190,6 +1218,8 @@ const handlers: { [C in Channel]: Handler<C> } = {
 				: "unknown";
 		const engine =
 			pairing.state === "ok" ? (readCreds(g.credentialsFile())?.engine ?? "opencode") : "";
+		// galopin runs from this directory too, so its own goose and Vibe are under it
+		const installDir = shimDir();
 		const account: AccountFacts =
 			p && pairing.state === "ok"
 				? await accountFor(p, mode === "agent")
@@ -1208,12 +1238,15 @@ const handlers: { [C in Channel]: Handler<C> } = {
 			running: g.running,
 			profileName: p?.name ?? "",
 			serverName: p?.server.name ?? "",
-			tools: toolsInfo({ path: process.env.PATH ?? "", home: homedir(), installDir: shimDir() }),
+			tools: toolsInfo({ path: process.env.PATH ?? "", home: homedir(), installDir }),
 			shimDir: join(shimDir(), "galopin-shims"),
 			browser: { owner: mcp.browser },
 			connectors: mcp.connectors,
 			mode,
 			engine,
+			engineInstalled: engineInstalled({ engine, installDir, env: process.env }),
+			preparing: g.preparing,
+			working: enrolling.busy || !!g.preparing,
 			codeAgents: account.codeAgents,
 			confirmation: account.confirmation,
 			computerName: hostname(),
@@ -1276,16 +1309,29 @@ const handlers: { [C in Channel]: Handler<C> } = {
 	},
 };
 
+/** An engine that would not install: said where the user sees it, not only in the log. */
+async function engineFailed(what: string, why: string): Promise<string> {
+	pushState();
+	await askDialog({
+		type: "info",
+		message: what,
+		detail: why,
+		buttons: ["OK"],
+		defaultId: 0,
+	});
+	return `${what} ${why}`;
+}
+
 // These act on "the" galopin: queued behind any switch, so none reaches a profile that is being left.
 serialize(
 	ops,
 	handlers,
 	[
 		"galopin:start",
-		"galopin:stop",
 		"galopin:pair",
 		"galopin:use-app-browser",
 		"galopin:add-agents",
+		"galopin:install-engine",
 		"files:list",
 		"files:add",
 		"files:remove",
@@ -1317,6 +1363,12 @@ serialize(
 	}
 );
 
+// Refused, not queued, while one is under way (outside the queue, so the refusal is immediate).
+for (const key of ["galopin:pair", "galopin:add-agents", "galopin:install-engine"] as const) {
+	const h = handlers[key] as (arg: unknown) => Promise<unknown>;
+	handlers[key] = (arg: unknown) => enrolling.run(() => h(arg));
+}
+
 /** A profile only keeps galopin's default directory if the pairing in it is for its own server. */
 function reconcile(): void {
 	const before = store;
@@ -1341,7 +1393,7 @@ async function ensureIdentity(): Promise<void> {
 		const before = store;
 		for (const { id, info } of found) store = withIdentity(store, id, info);
 		if (store !== before) saveStore(app.getPath("userData"), store);
-		if (!galopin.running) galopin = makeGalopin(cur());
+		if (!galopin.busy) galopin = makeGalopin(cur());
 		await refreshProfile(guardDeps());
 		pushState();
 	});
@@ -1583,7 +1635,9 @@ async function askAboutConnector(): Promise<void> {
  */
 /** Public entry: queued behind any other profile operation. */
 function switchProfile(id: string): Promise<void> {
-	return ops.run(() => doSwitch(id));
+	const leaves = id !== store.active && store.profiles.some((p) => p.id === id);
+	const work = () => doSwitch(id);
+	return leaves ? aheadOfInstalls(ops, galopin, work) : ops.run(work);
 }
 
 async function doSwitch(id: string): Promise<void> {
@@ -1613,11 +1667,8 @@ async function doSwitch(id: string): Promise<void> {
 }
 
 /** Removes a profile after a confirmation: its sessions and its pairing on this computer go; the server is not told. */
-function removeProfileFlow(id: string): Promise<boolean> {
-	return ops.run(() => doRemove(id));
-}
-
-async function doRemove(id: string): Promise<boolean> {
+async function removeProfileFlow(id: string): Promise<boolean> {
+	// Asked before it queues: an install is ended only for a removal the user confirmed.
 	const p = store.profiles.find((x) => x.id === id);
 	if (!p) throw new IpcError("No such profile.");
 	const ok = await confirm(
@@ -1626,10 +1677,17 @@ async function doRemove(id: string): Promise<boolean> {
 			p.defaultGalopin
 				? "set aside on this computer (the file is kept, renamed)"
 				: "deleted from this computer"
-		}. The server is not told: this computer's sign-in there stays valid until you remove the computer from that server's Agents panel.`,
+		}. The server is not told: this computer's sign-in there stays valid until you remove the computer under Computers in that server's chat.`,
 		"Remove"
 	);
 	if (!ok) return false;
+	const work = () => doRemove(id);
+	return store.active === id ? aheadOfInstalls(ops, galopin, work) : ops.run(work);
+}
+
+async function doRemove(id: string): Promise<boolean> {
+	const p = store.profiles.find((x) => x.id === id);
+	if (!p) throw new IpcError("No such profile.");
 	if (store.active === id) {
 		const other = store.profiles.find((x) => x.id !== id);
 		if (other) await doSwitch(other.id);
@@ -1918,6 +1976,8 @@ else {
 		flushWidth();
 		tray?.destroy();
 		tray = undefined;
+		// Never released: nothing queued behind an install starts another while the app goes.
+		galopin?.interrupt();
 		void Promise.allSettled([galopin?.stop(), bridgeServer?.close()]).finally(() => app.quit());
 	});
 }

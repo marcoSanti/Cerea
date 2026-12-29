@@ -15,7 +15,15 @@ import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 import type { Locator, Page } from "playwright/test";
-import { test, expect, E2E_APP_BASE, E2E_APP_URL, type MockOpenAIControl } from "./fixtures";
+import {
+	test,
+	expect,
+	E2E_APP_BASE,
+	E2E_APP_URL,
+	type MockOpenAIControl,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures";
 import type { ScenarioSelector } from "./mock-openai";
 import { opencodeAvailable, seedUser, startMachine, type Machine } from "./machineHarness";
 
@@ -68,8 +76,8 @@ test.describe("chat drives agent sessions: real machine", () => {
 		const started = await startMachine({ sub });
 		machine = started;
 		await page.goto(`${E2E_APP_BASE}/code`);
-		await page.getByRole("button", { name: "Agents", exact: true }).click();
-		await expect(page.getByText(started.name)).toBeVisible({ timeout: 90_000 });
+		await openComputers(page);
+		await expect(sidebarComputer(page, started.name)).toBeVisible({ timeout: 90_000 });
 		await page.getByRole("button", { name: "Confirm this computer" }).click();
 		await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 		await page.getByLabel("Directory on the computer").fill(started.workspace);
@@ -241,8 +249,8 @@ test.describe("chat drives agent sessions: real machine", () => {
 		// b (part). The card's state settles: the real opencode answers and the session goes idle.
 		await expect(card).toHaveAttribute("data-state", "idle", { timeout: 90_000 });
 
-		// "Open in /code" lands on that session, under the user's Begin in (Allow).
-		await card.getByRole("link", { name: /Open .* in \/code/ }).click();
+		// "Open session" lands on that session, under the user's Begin in (Allow).
+		await card.getByRole("link", { name: /Open session/ }).click();
 		await expect(page).toHaveURL(
 			new RegExp(`/code\\?device=${deviceId}&ws=.*&agent=${created.id}`)
 		);
@@ -303,6 +311,14 @@ test.describe("chat drives agent sessions: real machine", () => {
 		expect((await agentNamed("Changelog run"))?.permissionMode).toBe("allow");
 		expect(await agents()).toHaveLength(1);
 
+		// The chat's side panel folds the finished session under Completed.
+		await page.getByRole("button", { name: "Open the In this chat panel" }).click();
+		const sidePanel = page.getByLabel("In this chat", { exact: true });
+		await sidePanel.getByRole("button", { name: "Completed (1)" }).click({ timeout: 60_000 });
+		await expect(
+			sidePanel.getByTestId("completed-entries").getByTestId("agent-session-row")
+		).toHaveAttribute("data-state", "idle");
+
 		// ===== d. With explicit ids, agent_start begins in the user's current Begin in (Ask). =====
 		const looseId = await newConversation();
 		await page.goto(`${E2E_APP_BASE}/conversation/${looseId}`);
@@ -353,8 +369,9 @@ test.describe("chat drives agent sessions: real machine", () => {
 			"That did not work.",
 			"Start one on a stranger's machine"
 		);
-		await approve("agent_start");
+		// Refused at once: there is nothing to approve.
 		await expect(assistant(page).last()).toContainText("That did not work.", { timeout: 60_000 });
+		await expect(assistant(page).last().getByRole("button", { name: "Allow once" })).toHaveCount(0);
 		expect(await lastToolResult(conversationId, mockOpenAI)).toContain("No such machine");
 		expect(await agents()).toHaveLength(2);
 

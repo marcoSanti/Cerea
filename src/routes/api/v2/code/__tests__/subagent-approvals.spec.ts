@@ -11,6 +11,7 @@ import { WebSocketServer } from "ws";
 import superjson from "superjson";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { ready } from "#lib/server/database.ts";
+import { BUCKET } from "#lib/server/ssePad.ts";
 import {
 	createTestUser,
 	cleanupTestData,
@@ -164,6 +165,8 @@ async function readOneFrame(
 			else if (line.startsWith("event: ")) frame.event = line.slice(7);
 			else if (line.startsWith("data: ")) frame.data = line.slice(6);
 		}
+		// A subagent's frames included: the size shows nothing of the text.
+		if (frame.event === "update") expect(Buffer.byteLength(frame.data) % BUCKET).toBe(0);
 		return frame;
 	}
 }
@@ -368,7 +371,9 @@ describe("the parent stream over a session tree", () => {
 		expect(childFrame.id).toBeUndefined();
 		machine.pushEvent(agent.id, { kind: "status", status: "busy" }, agent.id);
 		const parentFrame = await readRawFrameUntil(reader, (data) => data.type !== "childActivity");
-		expect(parentFrame.id).toMatch(/^.+:\d+$/);
+		// With the child's card unanswered, a resume asks for the whole page: the
+		// child's own events are not replayed.
+		expect(parentFrame.id).toMatch(/^.+:-1$/);
 
 		controller.abort();
 		await reader.cancel().catch(() => {});

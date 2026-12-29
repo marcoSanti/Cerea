@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { collections, ready } from "#lib/server/database.ts";
 import { cleanupTestData, createTestUser } from "#lib/server/api/__tests__/testHelpers.ts";
 import { saveGrant } from "#lib/server/schedules/grants.ts";
+import { setPersonKeyMigrationEnabledForTests } from "#lib/server/identity/personKey.ts";
 
 const flags = vi.hoisted(() => ({
 	max: 3,
@@ -28,6 +29,7 @@ vi.mock("#lib/server/backgroundTasks/limits.ts", () => ({
 vi.mock("#lib/server/schedules/chatTurn.ts", async (original) => ({
 	...(await original<typeof import("#lib/server/schedules/chatTurn.ts")>()),
 	backgroundToken: async () => flags.token,
+	driveTurn: async (input: unknown) => flags.turn(input),
 }));
 vi.mock("#lib/server/mcp/httpClient.ts", async (original) => ({
 	...(await original<typeof import("#lib/server/mcp/httpClient.ts")>()),
@@ -37,18 +39,18 @@ vi.mock("#lib/server/mcp/httpClient.ts", async (original) => ({
 }));
 vi.mock("#lib/server/mcp/clientPool.ts", () => ({ getClient: async () => ({}) }));
 vi.mock("#lib/server/push/notify.ts", () => ({ notifyUser: flags.notify }));
-vi.mock("../../../routes/conversation/[id]/+server", () => ({
-	POST: (event: unknown) => flags.turn(event),
-}));
 vi.mock("../../../routes/conversation/+server", () => ({ POST: vi.fn() }));
 
+const { scriptedTurn } = await import("#lib/server/schedules/testTurn.ts");
 const { createBackgroundTaskTools } =
 	await import("#lib/server/textGeneration/builtinTools/backgroundTaskTools.ts");
+const { toDetail } = await import("./view");
 const { recoverTasks, abortRunsOf, BACKGROUND_REFUSED, CONNECTOR_AUTH_FAILURE } =
 	await import("./runner");
 const { deleteConversationTasks, markInterrupted, finishRun, listTasks, takePending } =
 	await import("./store");
 const { runDueWakes, wakeHeader, wakeParent } = await import("#lib/server/code/chatWake.ts");
+import type { driveTurn } from "#lib/server/schedules/chatTurn.ts";
 import type { NestedAgentDeps } from "#lib/server/textGeneration/builtinTools/nestedAgent.ts";
 import type {
 	BuiltinTool,
@@ -63,29 +65,35 @@ type Reply = { content?: string | null; calls?: Array<{ name: string; args?: obj
 /** A model that answers from a script; a function step may wait (a task that is still working). */
 function scripted(script: Array<Reply | (() => Promise<Reply>)>) {
 	let next = 0;
-	const requests: Array<{ messages: Array<{ role: string; content?: unknown }> }> = [];
-	const create = vi.fn(async (req: { messages: Array<{ role: string; content?: unknown }> }) => {
-		requests.push({ messages: [...req.messages] });
-		const step = script[Math.min(next, script.length - 1)];
-		next += 1;
-		const reply = typeof step === "function" ? await step() : step;
-		return {
-			choices: [
-				{
-					finish_reason: reply.calls?.length ? "tool_calls" : "stop",
-					message: {
-						content: reply.content ?? null,
-						tool_calls: (reply.calls ?? []).map((call, index) => ({
-							id: `call_${next}_${index}`,
-							type: "function",
-							function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) },
-						})),
+	type Msgs = Array<{ role: string; content?: unknown }>;
+	const requests: Array<{ messages: Msgs; tools?: string[] }> = [];
+	const create = vi.fn(
+		async (req: { messages: Msgs; tools?: { function: { name: string } }[] }) => {
+			requests.push({
+				messages: [...req.messages],
+				tools: req.tools?.map((tool) => tool.function.name),
+			});
+			const step = script[Math.min(next, script.length - 1)];
+			next += 1;
+			const reply = typeof step === "function" ? await step() : step;
+			return {
+				choices: [
+					{
+						finish_reason: reply.calls?.length ? "tool_calls" : "stop",
+						message: {
+							content: reply.content ?? null,
+							tool_calls: (reply.calls ?? []).map((call, index) => ({
+								id: `call_${next}_${index}`,
+								type: "function",
+								function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) },
+							})),
+						},
 					},
-				},
-			],
-			usage: { total_tokens: 10 },
-		};
-	});
+				],
+				usage: { total_tokens: 10 },
+			};
+		}
+	);
 	return { openai: { chat: { completions: { create } } } as unknown as OpenAI, requests };
 }
 
@@ -213,11 +221,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	flags.max = 3;
 	flags.token = { ok: true, token: undefined };
-	flags.turn
-		.mockReset()
-		.mockImplementation(
-			async () => new Response(JSON.stringify({ type: "status", status: "finished" }) + "\n")
-		);
+	flags.turn.mockReset().mockImplementation(async () => scriptedTurn());
 	flags.notify.mockClear();
 	await cleanupTestData();
 	await collections.backgroundTasks.deleteMany({});
@@ -231,7 +235,40 @@ afterEach(async () => {
 	await abortRunsOf(rows.map((r) => r.conversationId));
 });
 
+describe("listTasks", () => {
+	it("lists the newest ones where there are more than it takes, oldest first", async () => {
+		const userId = new ObjectId();
+		const conversationId = new ObjectId();
+		await collections.backgroundTasks.insertMany(
+			Array.from({ length: 52 }, (_, i) => ({
+				_id: new ObjectId(),
+				userId,
+				conversationId,
+				title: `Task ${i}`,
+				task: "brief",
+				tools: [],
+				state: "done" as const,
+				thread: [],
+				runs: 1,
+				createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+				updatedAt: new Date(),
+			}))
+		);
+		const titles = (await listTasks(userId, conversationId)).map((task) => task.title);
+		expect(titles).toHaveLength(50);
+		expect(titles[0]).toBe("Task 2");
+		expect(titles.at(-1)).toBe("Task 51");
+	});
+});
+
 describe("task_start and the run", () => {
+	it("says that an empty list is about background tasks, not sub-agents", async () => {
+		const { list } = toolsFor({} as NestedAgentDeps);
+		expect(text(await list.execute({}, ctxFor(new ObjectId())))).toContain(
+			"sub-agents are listed by helpers"
+		);
+	});
+
 	it("returns at once, runs to the end, keeps the thread and wakes the chat", async () => {
 		const conversationId = await seedConversation();
 		const { openai } = scripted([
@@ -257,6 +294,10 @@ describe("task_start and the run", () => {
 		expect(row.runId).toBeUndefined();
 		// The thread: the brief, the call, its result, the answer.
 		expect(row.thread.map((m) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
+		// The side view words the call as Cerea's own.
+		expect(toDetail(row).thread).toContainEqual(
+			expect.objectContaining({ tool: "web_search", builtin: true })
+		);
 
 		const readBack = text(await read.execute({ task_id: id }, ctxFor(conversationId)));
 		expect(readBack).toContain("is done");
@@ -332,7 +373,13 @@ describe("task_start and the run", () => {
 		);
 		await until(async () => (await stateOf(id)) === "needs_user");
 		expect(review).toHaveBeenCalledWith(
-			{ tool: "crm:lookup", args: { q: "x" } },
+			{
+				tool: "crm:lookup",
+				args: { q: "x" },
+				context: expect.objectContaining({
+					modelPrompts: expect.stringContaining("Look the customer up in the CRM"),
+				}),
+			},
 			expect.anything()
 		);
 		expect((await taskById(id)).blocked).toEqual(["crm:lookup"]);
@@ -503,7 +550,6 @@ describe("the background grant", () => {
 			title: "Later",
 			task: "Find the sky colour",
 			tools: ["web_search"],
-			budgets: { maxSteps: 5, maxTokens: 1000, timeoutMs: 10000 },
 		});
 		flags.token = { ok: false, reason: "missing", message: "x" };
 		startRun(created.task, created.runId, {
@@ -574,7 +620,6 @@ describe("restart", () => {
 			title: "Long read",
 			task: "read it all",
 			tools: ["web_search"],
-			budgets: { maxSteps: 25, maxTokens: 400000, timeoutMs: 480000 },
 			state: "running",
 			thread: [{ role: "user", content: "read it all" }],
 			runs: 1,
@@ -597,7 +642,6 @@ describe("restart", () => {
 			title: "t",
 			task: "t",
 			tools: [],
-			budgets: { maxSteps: 1, maxTokens: 1, timeoutMs: 1 },
 			state: "running" as const,
 			thread: [],
 			runs: 1,
@@ -666,17 +710,13 @@ describe("the wake", () => {
 		await until(async () => (await stateOf(id)) === "done");
 		expect(await runDueWakes(new Date(Date.now() + 120_000))).toBe(1);
 		expect(flags.turn).toHaveBeenCalledTimes(1);
-		const event = flags.turn.mock.calls[0][0] as { request: Request; params: { id: string } };
-		const data = JSON.parse(String((await event.request.formData()).get("data"))) as {
-			inputs: string;
-			id: string;
-		};
-		expect(event.params.id).toBe(conversationId.toString());
+		const turn = flags.turn.mock.calls[0][0] as Parameters<typeof driveTurn>[0];
+		expect(turn.conversationId.toString()).toBe(conversationId.toString());
 		// a1 started it: its branch's newest message is a3.
-		expect(data.id).toBe("a3");
-		expect(data.inputs).toContain('Background task "Sky" finished');
-		expect(data.inputs).toContain("task_read");
-		expect(data.inputs).not.toContain("Answer.");
+		expect(turn.parentMessageId).toBe("a3");
+		expect(turn.text).toContain('Background task "Sky" finished');
+		expect(turn.text).toContain("task_read");
+		expect(turn.text).not.toContain("Answer.");
 	});
 
 	it("drops a task that was resumed or cancelled before the wake ran", async () => {
@@ -723,7 +763,6 @@ describe("deleting the chat", () => {
 			title: "t",
 			task: "t",
 			tools: [],
-			budgets: { maxSteps: 1, maxTokens: 1, timeoutMs: 1 },
 			state: "running",
 			thread: [],
 			runs: 1,
@@ -739,6 +778,77 @@ describe("deleting the chat", () => {
 });
 
 describe("task_send", () => {
+	it("resumes a task stored before the limits changed on the current ones", async () => {
+		const conversationId = await seedConversation();
+		const _id = new ObjectId();
+		await collections.backgroundTasks.insertOne({
+			_id,
+			userId: person.user._id,
+			conversationId,
+			originMessageId: "a1",
+			title: "Old task",
+			task: "read it all",
+			tools: ["web_search"],
+			// As stored before the update: one round, ten tokens and one millisecond.
+			budgets: { maxSteps: 1, maxTokens: 10, timeoutMs: 1 },
+			state: "done",
+			thread: [{ role: "user", content: "read it all" }],
+			runs: 1,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		const search = { calls: [{ name: "web_search", args: { query: "a" } }] };
+		const { openai, requests } = scripted([search, search, { content: "all of it" }]);
+		const tools = toolsFor(depsFor(openai));
+		await tools.send.execute({ task_id: _id.toString(), message: "go on" }, ctxFor(conversationId));
+		await until(async () => (await stateOf(_id.toString())) === "done" && requests.length >= 3);
+		const row = await collections.backgroundTasks.findOne({ _id });
+		expect(row?.result).toBe("all of it");
+	});
+
+	it("keeps the connector tools a run loaded for the next one", async () => {
+		const conversationId = await seedConversation();
+		const { openai, requests } = scripted([
+			{ calls: [{ name: "load_tools" }] },
+			{ content: "Loaded and done." },
+			{ content: "Again." },
+		]);
+		const connectors = { version: 0 };
+		const deps: NestedAgentDeps = { ...depsFor(openai), connectors };
+		deps.hostBuiltinTools.push({
+			name: "load_tools",
+			definition: {
+				type: "function",
+				function: { name: "load_tools", description: "load", parameters: { type: "object" } },
+			},
+			execute: async () => {
+				deps.mapping.maps_find = { fnName: "maps_find", server: "maps", tool: "find" };
+				deps.mcpTools.push({
+					type: "function",
+					function: { name: "maps_find", description: "find", parameters: { type: "object" } },
+				});
+				connectors.version += 1;
+				return { resultText: "Loaded." };
+			},
+		});
+		const { start, send } = toolsFor(deps);
+		const id = idOf(
+			text(
+				await start.execute(
+					{ title: "Map", task: "Find the place on the map", tools: ["load_tools"] },
+					ctxFor(conversationId)
+				)
+			)
+		);
+		await until(async () => (await stateOf(id)) === "done");
+		expect((await taskById(id)).tools).toEqual(["load_tools", "maps_find"]);
+
+		await send.execute({ task_id: id, message: "And the next one?" }, ctxFor(conversationId));
+		await until(async () => (await taskById(id)).runs === 2 && (await stateOf(id)) === "done");
+		// `web_search` was on offer and left out from the start: still out.
+		expect(requests.at(-1)?.tools).toEqual(["load_tools", "maps_find"]);
+	});
+
 	it("continues a finished task on its own thread, with a fresh run, and wakes the chat again", async () => {
 		const conversationId = await seedConversation();
 		const { openai, requests } = scripted([
@@ -807,7 +917,6 @@ describe("task_send", () => {
 			title: "Long read",
 			task: "read it all",
 			tools: ["web_search"],
-			budgets: { maxSteps: 25, maxTokens: 400000, timeoutMs: 480000 },
 			state: "interrupted",
 			thread: [
 				{ role: "user", content: "read it all" },
@@ -939,5 +1048,40 @@ describe("task_send", () => {
 		expect(
 			text(await send.execute({ task_id: id, message: "hello there" }, ctxFor(other)))
 		).toContain("no such task");
+	});
+});
+
+describe("with the re-key on, on rows keyed by the person (ADR 0161)", () => {
+	beforeEach(() => setPersonKeyMigrationEnabledForTests(true));
+	afterEach(() => setPersonKeyMigrationEnabledForTests(undefined));
+
+	it("runs the task and the wake as the Cerea user behind the key", async () => {
+		await collections.users.updateOne(
+			{ _id: person.user._id },
+			{ $set: { gatewayUserId: "gw-bg" } }
+		);
+		// The re-key is over: no row of this user is left under their `ObjectId`.
+		const conversationId = await seedConversation();
+		await collections.conversations.updateOne(
+			{ _id: conversationId },
+			{ $set: { userId: "gw-bg" as never } }
+		);
+		const { openai } = scripted([{ content: "done" }]);
+		const { start } = toolsFor(depsFor(openai));
+		const id = idOf(
+			text(await start.execute({ task: "Find the colour of the sky" }, ctxFor(conversationId)))
+		);
+
+		await until(async () => (await stateOf(id)) === "done");
+		expect((await taskById(id)).userId).toBe("gw-bg");
+		expect((await wakeOf(conversationId))?.userId).toBe("gw-bg");
+		// An earlier test's run can write its wake after that test's clean-up: only this one is due.
+		await collections.chatWakes.deleteMany({ conversationId: { $ne: conversationId } });
+
+		expect(await runDueWakes(new Date(Date.now() + 120_000))).toBe(1);
+		expect(flags.turn).toHaveBeenCalledTimes(1);
+		const turn = flags.turn.mock.calls[0][0] as Parameters<typeof driveTurn>[0];
+		expect(turn.user._id).toStrictEqual(person.user._id);
+		expect((await collections.chatWakes.findOne({ conversationId }))?.result).toBe("turn");
 	});
 });

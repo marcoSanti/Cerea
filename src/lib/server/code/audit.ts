@@ -7,6 +7,8 @@ import { ObjectId } from "mongodb";
 import type { RequestEvent } from "@sveltejs/kit";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 export interface CodeAuditInput {
 	action: string;
@@ -36,7 +38,7 @@ export interface CodeAuditInput {
 	mode?: string;
 	/** A schedule an agent's `schedule.*` call touched (its name rides in `name`). */
 	scheduleId?: string;
-	/** The chat conversation a chat-driven session action came from (`agent.start`, `agent.send`; ADR 0106). */
+	/** The chat conversation a chat-driven session action came from (`agent.start`, `agent.send`, `agent.stop`, `agent.delete`; ADR 0106). */
 	conversationId?: string;
 	/** A relayed call's target and join id (ADR 0121); ids only, never content, a title or a name. */
 	targetDeviceId?: string;
@@ -44,6 +46,10 @@ export interface CodeAuditInput {
 	targetSessionId?: string;
 	hop?: number;
 	relayId?: string;
+	/** The app sign-in that did it; absent means the web or a machine. */
+	appSignInId?: string;
+	/** Who answered a relayed call's approval (`coord.approval`). */
+	approver?: "user" | "rule" | "reviewer";
 }
 
 /** The row-writing core, independent of a SvelteKit `RequestEvent`: the
@@ -52,14 +58,14 @@ export interface CodeAuditInput {
  * auth is pre-upgrade), so it never has one to pull `locals`/`request` off
  * of. `recordCodeAudit` below is the REST-route convenience wrapper. */
 export async function recordCodeAuditRow(
-	userId: ObjectId,
+	userId: OwnerKey,
 	input: CodeAuditInput,
 	context: { ip?: string; userAgent?: string } = {}
 ): Promise<void> {
 	try {
 		await collections.codeAudit.insertOne({
 			_id: new ObjectId(),
-			userId,
+			userId: await writeOwnerKey(userId),
 			...(input.deviceId ? { deviceId: new ObjectId(input.deviceId) } : {}),
 			action: input.action,
 			...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
@@ -82,6 +88,8 @@ export async function recordCodeAuditRow(
 			...(input.targetSessionId ? { targetSessionId: input.targetSessionId.slice(0, 200) } : {}),
 			...(input.hop !== undefined ? { hop: input.hop } : {}),
 			...(input.relayId ? { relayId: input.relayId.slice(0, 64) } : {}),
+			...(input.appSignInId ? { appSignInId: input.appSignInId } : {}),
+			...(input.approver ? { approver: input.approver } : {}),
 			...(context.ip ? { ip: context.ip } : {}),
 			...(context.userAgent ? { userAgent: context.userAgent.slice(0, 256) } : {}),
 			at: new Date(),

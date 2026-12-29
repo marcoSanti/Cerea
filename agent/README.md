@@ -24,7 +24,7 @@ GOOS=linux GOARCH=arm64 go build -o galopin-linux-arm64 .   # cross-compile
 
 Deployments serve these binaries themselves: the Cerea image builds them
 into `/app/galopin-dist` and `<base>/galopin/install.sh` installs one
-(checksum-verified). See `docs/agent-machines.md`.
+(checksum-verified). See `docs/galopin.md`.
 
 `packaging/build-dist.sh [OUT_DIR]` (default `./galopin-dist`) cross-builds
 all four targets users run this on (`linux/amd64`, `linux/arm64`,
@@ -73,6 +73,18 @@ prints the local commands to run (install that release, the full suite, the
 TS spec). Review the opencode release notes too: the suite cannot see a new
 behaviour it does not test. Commit; the `pinned` job re-runs on the merge.
 
+## Installing an engine on a computer that has galopin
+
+`galopin engine install goose|vibe` (`engine_cmd.go`) puts the pinned engine beside
+the galopin binary, where `run` looks for it, with the guarantees of the served
+`install.sh`: the same release, checksums and lock (compiled into the binary), built in a
+private directory beside it, run once to check it, then swapped in. It does nothing when
+that release is there and runs, and a failure leaves the previous copy. Vibe needs `uv`
+(on `PATH`, `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` or `/usr/local/bin`);
+galopin does not install it. The desktop app runs it before it enrols a goose or Vibe
+pairing and before it starts one. A change to the install steps in
+`src/lib/server/galopinInstall.sh` belongs here too.
+
 ## goose releases
 
 `galopin enroll --engine goose` runs goose (`goose acp`) instead of opencode
@@ -83,8 +95,7 @@ OpenAI-compatible model, no secrets) on the pinned release for changes under
 `agent/` and weekly, and on goose's latest daily, keeping one issue ("breaks
 galopin" or "ready to bump the pin"). Bump with `packaging/bump-goose.sh
 <version>`. Locally: install that goose, then `GALOPIN_GOOSE_IT=1 GALOPIN_GOOSE_BIN=$(command -v goose) go test -run
-Goose .`. `galopin setup goose --desktop` (`goose setup`) configures a user's own goose; see the
-agent-machines reference.
+Goose .`. `galopin setup goose --desktop` (`goose setup`) configures a user's own goose; see `docs/agent-engines.md`.
 
 ## Mistral Vibe releases
 
@@ -105,36 +116,51 @@ no `galopin vibe setup` (pointing the user's own Vibe at the proxy): it would me
 writing a provider into the user's `~/.vibe/config.toml`, and is not built.
 
 `enroll --allow-opencode-provider` ("Keep the engine's own providers") also applies to Vibe,
-as it does to opencode: it adds Vibe 3.1.3's built-in Mistral provider and its two default
+as it does to opencode: it adds Vibe's built-in Mistral provider and two of its
 models (`vibeMistralModels` in `vibe_engine.go`, under Vibe's own display names) to the
 generated `config.toml` (`engines/vibe/config.toml.tmpl`). Vibe's llamacpp built-in has no
-default model and is not added. It is recorded as policy `allowEngineProviders` (never sent to
-Cerea) so `run` and `models refresh` render the same file. Like opencode, which rebuilds
+default model and is not added. It is recorded as policy `allowEngineProviders` (on Vibe and
+opencode; not sent to Cerea as such) so `run` and `models refresh` render the same file. An
+opencode computer paired before it was recorded is read from galopin's own `opencode.json` (no
+`enabled_providers`; `own_providers.go`), without rewriting it. Like opencode, which rebuilds
 `opencode.json` from the flag on every enroll, a re-enroll without the flag turns it off.
-It does not need `--allow-free-models` (independent, like opencode): without it the
-models are filtered as non-gateway models (ADR 0089, 0125, 0158). `allowed_models` lists model
+Keeping them is enough to list and accept their models, opencode's own free models included (`policy.OutsideModelsAllowed`, which
+is also what the hello reports as `allowFreeModels`): they stay non-gateway models, neither
+billed nor tracked (ADR 0089, 0125, 0158). `allowed_models` lists model
 names (Vibe matches the name, not the alias).
 
 galopin has no login: the user signs in with Vibe itself (`vibe --setup`). Credentials come
 only from the OS keyring (service `ai.mistral.vibe`, `vibe/utils/keyring.py`), which Vibe reads
-without putting the key in `os.environ` (checked in 3.1.3: `resolve_api_key` reads the keyring
-on demand; only the `.env` loader and `vibe --setup` write `os.environ`). galopin passes on
+without putting the key in `os.environ` (checked in 3.2.9: `resolve_api_key` reads the keyring
+on demand; only the `.env` loader writes `os.environ`). Since 3.2 `vibe --setup` signs in
+with the Mistral account instead of an API key: that sign-in is one entry of the same keyring
+(service `ai.mistral.vibe.oidc`), which on macOS and Linux the supervised Vibe finds too (an API key saved earlier
+is still found). galopin passes on
 neither `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: `MISTRAL_` is stripped from the child's
 environment always (`engines/vibe.json`). So the key is never in the environment of the commands
 the agent runs and is not exposed passively; a command can still ask an unlocked keyring for it
 (Bash asks by default). A computer with no OS keyring (some headless Linux) cannot use this: Vibe then
 stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on. Re-check this on
-every Vibe bump. A missing key answers `Missing API key for mistral provider.` (JSON-RPC
--32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `vibe --setup` followed by a restart of `galopin run`: Vibe caches a keyring
+every Vibe bump. A missing sign-in answers `Sign in to Mistral to continue.` or `Your Mistral sign-in has
+expired` (JSON-RPC -32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `vibe --setup` followed by a restart of `galopin run`: Vibe caches a keyring
 miss for the life of its process (`get_api_key_from_keyring`), so a running vibe-acp keeps
-answering "Missing API key" after the sign-in, and keeps using a rotated or signed-out key until
+answering that after the sign-in, and keeps using a rotated or signed-out key until
 restarted.
+Vibe may also record a sign-in method it inferred (`auth_mechanism.json`, `"source": "inferred"`) in
+galopin's Vibe home, which a later `vibe --setup` (writing to `~/.vibe` only) would not change;
+`galopin run` removes such a record when it starts Vibe, so Vibe decides again from the keyring.
+With both an account sign-in and an API key there, it picks the account.
 
-Vibe's `web_search` tool becomes available whenever a Mistral key resolves and calls Mistral's
-API, i.e. spend outside the gateway, which only a machine that allows free models accepts
-(ADR 0158). galopin's template therefore sets
-`disabled_tools = ["web_search"]` unless the flag AND allow-free-models are both on (so the flag-off file is no longer
-byte-identical to before: a deliberate fix, `testdata/vibe-config-off.golden.toml`).
+Vibe's own `web_search` calls Mistral's Conversations API with whatever Mistral credential it
+finds, so it is on only with the engine's own providers kept and without `--no-vibe-search`
+(`policy.VibeSearchAllowed`), for any model. With `enable_connectors = false` Vibe 3.2.9 answers
+"never" unless `[tools.web_search] permission` is written (`effective_web_search_permission`),
+so the template always writes it: `ask`, or `never` together with `disabled_tools =
+["web_search"]`. Vibe also leaves the tool out when no Mistral credential resolves. `run` turns
+it off in an existing `config.toml` when the policy says off, should the model refresh not run.
+Vibe calls the ask a `search` (the file search kind); the ACP backend reads its
+`_meta.effect_kind = web_search` and makes it a `websearch` ask with the query, so the web rule
+covers it (Plan refuses it).
 
 ## Engine manifests
 
@@ -168,7 +194,7 @@ galopin auth     sign in again with no re-enroll ('login', alias 'refresh'),
 galopin serve    the local refreshing proxy shim alone (opencode with no /code panel)
 galopin run      serve, plus supervise opencode (or an ACP agent) and dial out to Cerea
 galopin models   'models refresh': re-discover the gateway's models, no re-enroll
-galopin browser  'setup', 'enable', 'disable', 'status': the browser Cerea's chat drives (Playwright MCP)
+galopin browser  'setup', 'enable', 'disable', 'status': the desktop app's browser, offered to the chat
                  on this machine (see below)
 galopin policy   show, or locally tighten, this machine's policy.json
 galopin licenses the third-party licence notices compiled into the binary
@@ -217,6 +243,10 @@ pairing, no machine link, nothing in the Agents panel. It uses
   default, in which case opencode starts with `--pure`), and a private
   `TMPDIR` of its own, so it never disturbs a running `galopin run`.
 
+`launch` also looks for the tool in `~/.opencode/bin`, `~/.local/bin`,
+`/opt/homebrew/bin`, `/usr/local/bin` and `~/.claude/local`, after your `PATH` (the
+desktop app starts it with a short one).
+
 Everything after `--` goes to opencode untouched, and galopin exits with
 opencode's exit code; SIGINT, SIGTERM and SIGHUP are forwarded. A machine that
 is not enrolled stops with "run 'galopin enroll' first". `--opencode PATH`
@@ -239,7 +269,7 @@ galopin's own state and credentials, the Plan/Ask/Auto selector, the delegated
 permissions and the review log. Treat it as opencode with the gateway wired in.
 `launch` also takes `goose`, `vibe` and `claude`, wired the same way (temporary
 config, your own left untouched; see `galopin launch --help` and
-[the reference](../docs/agent-machines-reference.md)).
+[the galopin page](../docs/galopin.md#galopin-launch)).
 
 `galopin files list|add|remove|set` chooses the folders this computer shares with the
 Cerea chat through the built-in `cerea-files` connector (read-only unless you add
@@ -349,7 +379,7 @@ machine is revoked.
   its own. A device-code sign-in slows its polling the same way (doubling the
   interval up to a minute, `slow_down` still adding 5 s) until the code
   expires. The kit's Authelia raises the token endpoint's limits; see
-  `docs/agent-machines-reference.md`, "Too many requests".
+  `docs/galopin.md`, "Too many requests".
 - **One galopin per pairing.** `run` and `serve` (and so the systemd unit, the
   LaunchAgent, a desktop app's galopin and the container's `start`) take an exclusive lock
   on `credentials.json.running`, next to the credentials; the kernel releases
@@ -385,7 +415,7 @@ loginctl enable-linger "$USER"     # keep it up while logged out
 The unit runs `~/.local/bin/galopin run` and does not restart after exit
 code 78 (the machine was revoked). After installing a new binary,
 `systemctl --user restart galopin`. Full flag reference, the same steps in
-more detail, revocation and re-enrollment: `docs/agent-machines-reference.md` at the
+more detail, revocation and re-enrollment: `docs/galopin.md` at the
 Cerea repository root.
 
 ## Machine powers: files and a terminal (PROTOCOL.md §9)
@@ -437,7 +467,8 @@ veto that only `enroll` can loosen:
   `agents`, `tools`, `loop`. The floor is in code and not configurable:
   galopin's **own state and configuration** (the state directory,
   `policy.json`, the credentials, the opencode config it owns) are refused
-  always; on Ask and Auto (never on Allow) a write into `.git` or a CI
+  always (one exception: a Vibe session can read the files, not the folders, in your own
+  `~/.vibe/skills`); on Ask and Auto (never on Allow) a write into `.git` or a CI
   configuration file, a credential store and a repeating agent are a card, as is
   an outbound command that carries a secret's value or names a `.env` or
   credential file; a `.env` file's name alone is not one on Auto (Ask asks, Plan
@@ -468,7 +499,8 @@ PATH` may only remove from it.
   `session_read`, `session_send` and `session_spawn`, so a session's model can
   find, **read** (the other session's user and assistant text only, never its
   tool output, truncated at 4 KB a message and 32 KB an answer), message and
-  start other sessions on this machine. What happens is the **agents** class (above): on Plan every call is refused, on Ask each is a card, on Allow they run, and on Auto they follow the owner's **Agents** row (Resources, Agents: Runs runs, Reviewer or You is a card); `session_list` never asks, a spawner and the session it spawned talk freely, and with `--deny agents` none works. A target in another workspace, a send past the hop limit and a send from a task subagent raise their card on Ask and Auto; on Allow they run without a card (Allow never asks), because a card there would answer itself and a deny would end an unattended run. A spawned session
+  start other sessions on this machine. The final message of the turn that
+  takes a `session_send` comes back to the sender by itself. What happens is the **agents** class (above): on Plan every call is refused, on Ask each is a card, on Allow they run, and on Auto they follow the owner's **Agents** row (Resources, Agents: Runs runs, Reviewer or You is a card); `session_list` never asks, a spawner and the session it spawned talk freely, and with `--deny agents` none works. A target in another workspace, a send past the hop limit and a send from a task subagent raise their card on Ask and Auto; on Allow they run without a card (Allow never asks), because a card there would answer itself and a deny would end an unattended run. A spawned session
   inherits its spawner's exceptions, and its word only as Allow (an
   Allow spawner starts an Allow child, any other starts on Ask), never more. There is no
   per-session coordination grant any more: `session.grantCoordination` is a
@@ -500,18 +532,21 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   credential file (or a link to one) is refused on every mode. PROTOCOL.md "Gateway
   tools".
 - **Schedule tools** (installed with the agent tools): `schedule_list`,
-  `schedule_create`, `schedule_update` and `schedule_delete` let a session's
-  model manage its owner's scheduled actions on this machine, through Cerea
-  (a machine call over the link; a Cerea too old for it is named in the
-  refusal). Creating one follows the session's Deny / Ask / Allow — the
-  blanket Allow covers it — except from a scheduled run, where it raises a card
-  on Ask and Auto (the guard against a schedule multiplying itself); on Allow
-  the ask is auto-answered once and the create runs, as every Allow call does.
-  A run pausing or deleting its own schedule needs no card, even on Deny; any other change
-  or delete asks on Ask and Auto (on Allow it runs, as every Allow call does). A local `--deny agents` refuses
-  all of it. Audited by schedule
-  id or name, never the prompt. See [PROTOCOL.md](PROTOCOL.md) §5 "Machine
-  calls" and §6 "Schedule tools".
+  `schedule_create`, `schedule_update`, `schedule_delete` and `schedule_again`
+  let a session's model manage its owner's scheduled actions on this machine,
+  through Cerea (a machine call over the link; a Cerea too old for it is named
+  in the refusal). Creating one follows the session's Deny / Ask / Allow — the
+  blanket Allow covers it — except from a run of a schedule that was itself
+  made by a run (or where Cerea does not say), where it raises a card on Ask and
+  Auto (the guard against schedules multiplying themselves); on Allow the ask
+  is auto-answered once and the create runs, as every Allow call does.
+  A scheduled run plans one more check of its own schedule with
+  `schedule_again` (15 minutes to 30 days ahead, at most 20 in a row), and
+  pauses or deletes its own schedule, with no card, even on Deny; any other
+  change or delete asks on Ask and Auto (on Allow it runs, as every Allow call
+  does). A local `--deny agents` refuses all of it. Audited by schedule id or
+  name, never the prompt. See [PROTOCOL.md](PROTOCOL.md) §5 "Machine calls"
+  and §6 "Schedule tools".
 - **The delegation skill** (written with the agent tools, never without
   them): `skills/delegation/SKILL.md` in the opencode config directory galopin
   owns (`internal/backend/opencode/skill.go`). It tells the model when to use
@@ -528,9 +563,10 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   which carry no model. At every start galopin scans those sources and
   reports any pin (a log warning naming file and key, an audit
   `global_config.model_pin` row, `status.json` and hello warnings for the
-  device card); it never edits them. With `--allow-free-models` the
-  generated config allows the `pystino` and `opencode` providers, nothing
-  else; see [PROTOCOL.md](PROTOCOL.md) §6.
+  device card); it never edits them. With `--allow-opencode-provider` the
+  generated config has no allowlist and no pin is reported (a machine paired
+  when free models could be allowed on their own keeps its `pystino` and
+  `opencode` allowlist until enrolled again); see [PROTOCOL.md](PROTOCOL.md) §6.
 - **A terminal**: a real, interactive shell, **on by default** (as are
   slash commands that run shell and background subagents; `enroll
 --no-terminal`, `--no-command-shell` and `--no-background-subagents`
@@ -557,41 +593,38 @@ restates the default).
 
 ## The browser: `galopin browser`
 
-ADR 0144 (it replaced ADR 0116's own runtime, `cerea-browser`, and the `browse` tool). galopin installs
-Microsoft's `@playwright/mcp` into its own directory and offers it to the chat as the local connector
-`cerea-playwright`; the chat model drives it and Cerea's gate judges every call (nothing here decides an
-approval).
+ADR 0144. galopin runs **no browser of its own**: these commands offer the Cerea desktop app's browser
+panel to the chat, as the local connector `cerea-playwright`, through Microsoft's `@playwright/mcp`.
+The chat model drives it and Cerea's gate judges every call (nothing here decides an approval). Users
+without the app use the Cerea browser extension, which needs no galopin.
 
 ```
-galopin browser setup     check Node (22.18+), install the pinned @playwright/mcp (npm ci from a lockfile)
-                          into <state dir>/browser/playwright-mcp, and Chrome or Chromium; try it once.
-                          A computer with the retired "cerea-browser" entry is moved over (see below)
-galopin browser enable    add the local connector "cerea-playwright" to mcp.json (profile in
-                          <state dir>/browser/playwright-profile; a window when there is a display)
-galopin browser disable   remove it (the profile stays; --remove-profile deletes it)
+galopin browser setup     --connect-file PATH: check Node (22.18+) and install the pinned @playwright/mcp
+                          (npm ci from a lockfile); no browser is installed
+galopin browser enable    add "cerea-playwright" to mcp.json, launched by 'galopin browser mcp-launch'
+galopin browser disable   remove it (--remove-profile also deletes an older galopin's profile)
 galopin browser status    installed, registered, answering
 ```
 
-It uses the existing local-connector path (§10 of PROTOCOL.md): the entry is a stdio server that
-galopin starts when the chat opens it. Nothing is installed system-wide. See `docs/browser-runtime.md`.
+`setup` and `enable` need the app's connect file (given, or recorded by an earlier setup) and
+otherwise say that galopin runs no browser. `--engine playwright` is accepted and does nothing; other
+values fail. The entry is a stdio server on the usual local-connector path (§10 of PROTOCOL.md). See
+`docs/browser-use.md`.
 
-**Moving off the retired runtime** (`browser_migrate.go`): `setup` replaces a `cerea-browser` entry with
-`cerea-playwright` (headless or headed as it was), moves the old profile (`browser/profile`, with its
-logins) to `browser/playwright-profile` when that does not exist, and deletes `browser/runtime`, the
-approval key and `browser.json`. `--engine playwright` is accepted and does nothing; other values fail. galopin changed: note it for `galopin-last-changed.sh` at release.
+**Older set-ups** (`browser_retire.go`): at start and on every reload of `mcp.json`, a
+`cerea-playwright` entry that is not the app's, and any `cerea-browser` entry, are removed with the
+software galopin installed for them; the profiles, which hold sign-ins, stay. galopin changed: note it
+for `galopin-last-changed.sh` at release.
 
-### The Playwright browser (ADR 0144)
+### The Playwright ceiling (ADR 0144)
 
-`enable` writes the entry (`disable` removes it, and a retired `cerea-browser` one). `setup` installs the exact version
-`internal/pwmcp/package.json` pins, with `npm ci` against the lockfile beside it
-(sha512 per tarball), into `<state dir>/browser/playwright-mcp`; it prefers an installed Chrome
-(`--browser chrome`) and otherwise downloads Playwright's Chromium into galopin's directory. The
-entry launches with `--user-data-dir <state dir>/browser/playwright-profile`, `--output-dir
-<state dir>/browser/playwright-out`, `--no-webmcp`, `--headless` when
-there is no display, `--no-sandbox` where `setup` found the sandbox unusable, and no `--caps`. The
-ceiling (`allowedTools`) is `playwrightTools` in `browser_playwright.go`: never
-`browser_run_code_unsafe`, `browser_network_request` or `browser_close`. The hub allows one process
-(`ServerLimits`) and keeps it (`KeepAlive`); no agent session gets it as a connector. Bumping the pin:
+`setup` installs the exact version `internal/pwmcp/package.json` pins, with `npm ci` against the
+lockfile beside it (sha512 per tarball), into `<state dir>/browser/playwright-mcp`. `mcp-launch` reads
+the app's per-start endpoint and runs it with `--output-dir <state dir>/browser/playwright-out`,
+`--no-webmcp` and no `--caps`. The ceiling (`allowedTools`) is `playwrightTools` in
+`browser_playwright.go`: never `browser_run_code_unsafe`, `browser_network_request` or
+`browser_close`. The hub allows one process (`ServerLimits`) and keeps it (`KeepAlive`); no agent
+session gets it as a connector. Bumping the pin:
 change `package.json`, run `npm install --package-lock-only --ignore-scripts` there, review the
 diff, and run `browser_playwright_it_test.go` (`GALOPIN_PLAYWRIGHT_MCP_DIR`).
 

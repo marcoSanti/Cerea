@@ -3,14 +3,15 @@ import type { ObjectId } from "mongodb";
 import type { Message } from "./Message";
 import type { PlanState } from "./Plan";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
+import type { OwnerKey } from "./OwnerKey";
 import type { Project } from "./Project";
 
 export interface Conversation extends Timestamps {
 	_id: ObjectId;
 
 	sessionId?: string;
-	userId?: User["_id"];
+	/** Owner: the `ObjectId` of a user, or their person key (ADR 0161). Compare with `isKeyOfUser`. */
+	userId?: OwnerKey;
 
 	model: string;
 
@@ -110,6 +111,20 @@ export interface Conversation extends Timestamps {
 	approvedTools?: string[];
 
 	/**
+	 * Web addresses `web_fetch` may read again in this conversation without asking (ADR 0075): results
+	 * of its searches and pages it was allowed to read. Written only by those tools
+	 * (`readableAddresses.ts`), capped, and gone with the conversation.
+	 */
+	readableAddresses?: string[];
+
+	/**
+	 * The files of shared folders (`cerea-files`) this conversation read or wrote, newest last, each
+	 * at the last revision seen: what a save is checked against (`mcp/sharedFolderFiles.ts`). Written
+	 * only there, capped, never sent to a client, and gone with the conversation.
+	 */
+	folderFiles?: Array<{ deviceId: string; path: string; revision: string }>;
+
+	/**
 	 * Tools an MCP App page may call for the rest of this conversation (`"<server>:<tool>"`): the user's
 	 * own grants from the page's approval card. A separate list on purpose (ADR 0132): a
 	 * grant given to the model's call never covers a page's call, and the other way round.
@@ -148,4 +163,12 @@ export interface Conversation extends Timestamps {
 	 * Written only with a targeted `$addToSet`, never by the messages-only writes.
 	 */
 	prunedArtifactVersions?: string[];
+
+	/**
+	 * Sub-agents the owner archived or deleted from In this chat, by the uuid of their call. The
+	 * list comes from the messages, which stay as they were, so the choice is marked here; a
+	 * deleted one's stored transcript is gone. Written only by `subAgentTranscripts/marks.ts`.
+	 */
+	archivedSubAgents?: string[];
+	deletedSubAgents?: string[];
 }

@@ -15,6 +15,7 @@
 
 import { logger } from "#lib/server/logger.ts";
 import { FetchStatusError, SLASH_RETRY_STATUSES, toggleTrailingSlash } from "./status";
+import { isPermanentFetchFailure } from "./failure";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 /** Who produced a page: a plain request, or the headless renderer. */
@@ -42,10 +43,14 @@ export interface FetchedPage {
 	 * `extractDocument`, the reader an attached file uses.
 	 */
 	document?: { bytes: ArrayBuffer; mime: string; filename: string };
+	/** Set instead of `content` when the URL is a picture: the caller keeps it as a file. */
+	picture?: { bytes: ArrayBuffer; mime: string; ext: string };
 	/** `content` is already the compact list of an RSS/Atom feed: plain text, not markup to strip. */
 	feed?: boolean;
 	/** The page's main links (text and absolute URL), taken from the whole page, not the extracted article. */
 	links?: import("./links").PageLink[];
+	/** The page's main pictures (description and absolute URL), taken from the whole page like `links`. */
+	pictures?: import("./pictures").PagePicture[];
 	/** Absolute URLs of feeds the page advertises in its head (at most 3). */
 	feeds?: string[];
 	/** Said to the model above the content: which address actually answered, after a retry. */
@@ -84,6 +89,8 @@ export interface FetchOptions {
 	 * without a renderer: the page is then read directly.
 	 */
 	render?: boolean;
+	/** One plain request to this very address: no browser fallback, no other spelling of it. */
+	directOnly?: boolean;
 }
 
 /**
@@ -107,8 +114,8 @@ async function fetchDirectFirst(url: string): Promise<FetchedPage> {
 	try {
 		const { page, raw } = await fetchDirectDetailed(url);
 		direct = page;
-		const isHtml = !page.document && /html/i.test(page.contentType);
-		// A document, or text that is not a page (JSON, plain text), has nothing a browser would add.
+		const isHtml = !page.document && !page.picture && /html/i.test(page.contentType);
+		// A document, a picture, or text that is not a page (JSON, plain text), has nothing a browser would add.
 		if (!isHtml) return page;
 		// Judge the whole page's readable text, not only Readability's article: a
 		// homepage is a list of headlines, yet is a real page.
@@ -140,8 +147,12 @@ async function fetchDirectFirst(url: string): Promise<FetchedPage> {
 			logger.warn({ url, err: String(err) }, "fetch_render_failed_using_direct");
 			return direct;
 		}
-		// The site's own answer (a 403) says more than a renderer that is down.
-		if (directError instanceof FetchStatusError && !(err instanceof FetchStatusError)) {
+		// The site's own answer (a 403) says more than a renderer that is down, and so does a
+		// refused address, which the browser only reports as a failed navigation.
+		if (
+			!(err instanceof FetchStatusError) &&
+			(directError instanceof FetchStatusError || isPermanentFetchFailure(directError))
+		) {
 			throw directError;
 		}
 		throw err;
@@ -158,6 +169,7 @@ export async function fetchPage(url: string, options: FetchOptions = {}): Promis
 	try {
 		return await fetchPageOnce(url, options);
 	} catch (err) {
+		if (options.directOnly) throw err;
 		if (!(err instanceof FetchStatusError) || !SLASH_RETRY_STATUSES.has(err.status)) throw err;
 		const toggled = toggleTrailingSlash(url);
 		if (!toggled) throw err;
@@ -172,7 +184,7 @@ export async function fetchPage(url: string, options: FetchOptions = {}): Promis
 }
 
 async function fetchPageOnce(url: string, options: FetchOptions = {}): Promise<FetchedPage> {
-	if (!rendererConfigured()) {
+	if (options.directOnly || !rendererConfigured()) {
 		const { fetchDirect } = await import("./direct");
 		return fetchDirect(url);
 	}

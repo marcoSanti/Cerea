@@ -24,7 +24,9 @@
 		saved?: boolean;
 		busy?: boolean;
 		/** The id of the form the Save button submits. */
-		form: string;
+		form?: string;
+		/** Instead of a form: what Save does. */
+		onsave?: () => void;
 		/** What Save is called here ("Save"; "Create project" on a create form). */
 		saveLabel?: string;
 		/** The label while busy. */
@@ -38,7 +40,8 @@
 		/**
 		 * A footer bar instead of a floating pill: full width of the column, a line
 		 * above it, the button at the right. For a create form, where the button is
-		 * the page's one action and must not float over the fields it follows.
+		 * the page's one action and must not float over the fields it follows, and
+		 * for `SettingsFrame`, which draws it under the scrolling column.
 		 */
 		docked?: boolean;
 	}
@@ -48,6 +51,7 @@
 		saved = false,
 		busy = false,
 		form,
+		onsave,
 		saveLabel,
 		busyLabel,
 		saveDisabled = false,
@@ -61,10 +65,27 @@
 	<div
 		data-testid="save-bar"
 		data-docked="true"
-		class="sticky bottom-0 z-10 -mx-1 flex justify-end border-t border-line bg-surface px-1 py-3"
+		class="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t border-line bg-surface px-1 py-3"
 	>
+		{#if !quiet && ondiscard}
+			<span class="mr-auto min-w-0 truncate text-sm text-ink-muted" role="status"
+				>{m["settings.save_bar.unsaved"]()}</span
+			>
+		{/if}
+		{#if ondiscard}
+			<button
+				type="button"
+				onclick={ondiscard}
+				disabled={busy}
+				class={s.SECONDARY}
+				data-testid="save-bar-discard"
+			>
+				{m["settings.save_bar.discard"]()}
+			</button>
+		{/if}
 		<button
-			type="submit"
+			type={onsave ? "button" : "submit"}
+			onclick={onsave}
 			{form}
 			disabled={busy || saveDisabled}
 			class={s.PRIMARY}
@@ -100,7 +121,8 @@
 					</button>
 				{/if}
 				<button
-					type="submit"
+					type={onsave ? "button" : "submit"}
+					onclick={onsave}
 					{form}
 					disabled={busy || saveDisabled}
 					class="{s.PRIMARY} !rounded-full !py-1 !pr-4 !pl-4"

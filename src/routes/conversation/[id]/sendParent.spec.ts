@@ -23,6 +23,7 @@ vi.mock("#lib/server/customModels.ts", () => ({
 vi.mock("#lib/server/visibleModels.ts", () => ({
 	isSelectableCatalogueId: () => true,
 	modelsFor: async () => [],
+	askedModelsFor: async () => [],
 }));
 
 const uploadFile = vi.hoisted(() => vi.fn(async () => ({ name: "n", type: "hash", value: "h" })));
@@ -133,9 +134,8 @@ describe("ids the tab proposes for the messages a send creates (C156)", () => {
 	/**
 	 * Lets the turn the accepted send started finish (it has no model to talk to).
 	 * The endpoint's stream carries strings, which `response.text()` rejects on the
-	 * first chunk, so it would return while the turn still ran and its closing save
-	 * (the whole messages array) landed over the next send's write. Reading the
-	 * stream itself waits for the close, which comes after that save.
+	 * first chunk, so it would return while the turn still ran. Reading the stream
+	 * itself waits for the close, which comes after the turn's closing save.
 	 */
 	const settle = async (response: Response) => {
 		const reader = response.body?.getReader();

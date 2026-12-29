@@ -28,7 +28,7 @@ vi.mock("#lib/server/auth.ts", async (importOriginal) => ({
 }));
 
 const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
-const { SIGNED_OUT_GET_ROUTES } = await import("./handle");
+const { SIGNED_OUT_API_WRITES, SIGNED_OUT_GET_ROUTES } = await import("./handle");
 const database = await import("#lib/server/database.ts");
 const { ready } = database;
 const { createTestUser, cleanupTestData } =
@@ -54,6 +54,8 @@ const WALL_EXEMPT: Record<string, string> = {
 	"/api/v2/code/cloud/revoke": "a cloud environment revoking its own credential (ADR 0130)",
 	"/euro-office/file/[token]":
 		"the Office editor server fetching a file version: a signed link plus its own JWT, answered before any session (euroOffice/hook.ts)",
+	"/api/v2/runs/[id]/mcp":
+		"a coding agent's machine calling its session's connectors with a run token in a header, answered before any session (runTools/hook.ts, ADR 0166)",
 	"/api/v2/transfer/blob":
 		"a machine downloading a blob with a transfer ticket in a header, answered before any session (transfer/hook.ts, ADR 0152)",
 	"/api/v2/transfer/files/[[id]]":
@@ -151,7 +153,9 @@ describe("login wall: route tree", () => {
 				expect([401, 302]).toContain(res.status);
 				if (route.id.startsWith("/api/")) {
 					expect(res.status).toBe(401);
-					expect(res.headers.get("content-type")).toContain("application/json");
+					expect(res.headers.get("content-type")).toContain(
+						route.id.startsWith("/api/v3/") ? "application/problem+json" : "application/json"
+					);
 				}
 			}
 		});
@@ -177,6 +181,30 @@ describe("login wall: other methods and signed-in use", () => {
 		const res = await testRequest(stub(calls), { path: "/api/v2/not-a-route" });
 		expect(res.status).toBe(401);
 		expect(calls).toEqual([]);
+	});
+
+	it("opens the public API to a stranger only where the entry says public", async () => {
+		const { ENDPOINTS } = await import("#lib/api/v3/registry.ts");
+		const { routeIdOf } = await import("#lib/api/v3/define.ts");
+		const v3 = routes.filter((route) => route.id.startsWith("/api/v3/"));
+		expect(v3.map((r) => r.id).sort()).toEqual(
+			ENDPOINTS.filter((e) => e.method === "GET")
+				.map(routeIdOf)
+				.sort()
+		);
+		for (const entry of ENDPOINTS) {
+			// The list is of reads: a public write (the OAuth endpoints) is not on it.
+			expect(SIGNED_OUT_GET_ROUTES.has(routeIdOf(entry)), entry.name).toBe(
+				entry.access === "public" && entry.method === "GET"
+			);
+		}
+	});
+
+	it("lets a stranger write to the two OAuth routes of the public API and nowhere else", () => {
+		expect([...SIGNED_OUT_API_WRITES].sort()).toEqual([
+			"POST /api/v3/auth/revoke",
+			"POST /api/v3/auth/token",
+		]);
 	});
 
 	it("lets a signed-in session reach every route the wall refuses to a stranger", async () => {

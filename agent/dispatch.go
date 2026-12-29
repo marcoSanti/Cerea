@@ -194,6 +194,15 @@ func opErrf(code, format string, args ...any) *link.OpError {
 func notFound(what string) *link.OpError  { return opErrf("not_found", "%s not found", what) }
 func invalidArgs(err error) *link.OpError { return opErrf("invalid", "bad arguments: %v", err) }
 
+// sessionGone is a session that was here and is not any more. The reason tells
+// this from an id galopin does not track, which may only mean it has not
+// listed it yet.
+func sessionGone() *link.OpError {
+	gone := notFound("session")
+	gone.Details = map[string]any{"reason": "session_gone"}
+	return gone
+}
+
 // backendErr wraps a backend's error. A sentinel the backend returns for a
 // caller-addressable state problem — a prompt on a session that is already
 // mid-turn — is the caller's mistake, not the backend's: it answers with
@@ -202,7 +211,26 @@ func backendErr(err error) *link.OpError {
 	if errors.Is(err, backend.ErrSessionBusy) {
 		return opErrf("invalid", "%v", err)
 	}
+	if errors.Is(err, backend.ErrSessionNotFound) {
+		return sessionGone()
+	}
 	return opErrf("backend", "%v", err)
+}
+
+// trackNewSession is trackSession for a session the engine has just created,
+// whose id may be a deleted session's: one that vanished outside galopin still
+// has its delegate and turn records, which go as for a user's delete.
+func (mc *machine) trackNewSession(w workspaces.Workspace, s backend.Session) {
+	if at := mc.agentTools; at != nil {
+		rs := at.reports
+		rs.mu.Lock()
+		rec := rs.Delegates[s.ID]
+		rs.mu.Unlock()
+		at.forgetDeleted(s.ID, rec)
+		mc.turns().Forget(s.ID)
+	}
+	mc.mat.TrackNew(w.Path, s)
+	mc.trackSession(w, s)
 }
 
 // trackSession records sessionID's workspace both in the materializer
@@ -241,6 +269,7 @@ func (mc *machine) enrich(s backend.Session, workspaceID string) backend.Session
 	s.StalePolicy = mc.stalePolicy(s.ID)
 	s.RootID = mc.mat.RootOf(s.ID)
 	s.ChildSummary = mc.mat.ChildSummary(s.ID)
+	s.Background = mc.mat.Background(s.ID)
 	if status, ok := mc.mat.Status(s.ID); ok && status != "" {
 		s.Status = status
 	}
@@ -270,6 +299,7 @@ func (mc *machine) enrichAll(sessions []backend.Session, workspaceIDs []string) 
 		s.StalePolicy = mc.stalePolicy(s.ID)
 		s.RootID = mc.mat.RootOf(s.ID)
 		s.ChildSummary = summaries[s.ID]
+		s.Background = mc.mat.Background(s.ID)
 		if status, ok := mc.mat.Status(s.ID); ok && status != "" {
 			s.Status = status
 		}
@@ -344,7 +374,7 @@ func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) 
 	case "session.rename":
 		return mc.opSessionRename(ctx, args)
 	case "session.archive", "session.delete":
-		return mc.opSessionDelete(ctx, args)
+		return mc.opUserSessionDelete(ctx, args)
 	case "session.setMode":
 		return mc.opSessionSetMode(ctx, args)
 	case "session.setModel":
@@ -367,6 +397,8 @@ func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) 
 		return mc.opSessionChildren(ctx, args)
 	case "session.revert":
 		return mc.opSessionRevert(ctx, args)
+	case "session.revertPreview":
+		return mc.opSessionRevertPreview(ctx, args)
 	case "session.unrevert":
 		return mc.opSessionUnrevert(ctx, args)
 	case "session.compact":
@@ -577,15 +609,27 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 		workspaceID string
 	}
 	var all []listed
+	complete, answered := true, false
+	var firstErr error
 	for _, w := range wsList {
-		sessList, err := mc.back.ListSessions(ctx, w.Path)
+		sessList, whole, err := mc.listSessions(ctx, w.Path)
 		if err != nil {
-			return nil, backendErr(err)
+			if firstErr == nil {
+				firstErr = err
+			}
+		} else {
+			answered = true
 		}
+		complete = complete && whole
 		for _, s := range sessList {
 			mc.trackSession(w, s)
 			all = append(all, listed{s, w.ID})
 		}
+	}
+	// Nothing could be listed at all: an error, as for one workspace. Some of them:
+	// what there is, marked as not whole.
+	if firstErr != nil && !answered {
+		return nil, backendErr(firstErr)
 	}
 	// Enriched only once every listed session is tracked, so a parent's
 	// childSummary counts children listed after it. Subagents are listed
@@ -602,7 +646,61 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 		workspaceIDs[i] = l.workspaceID
 	}
 	out := mc.enrichAll(sessList, workspaceIDs)
-	return map[string]any{"sessions": orEmpty(out)}, nil
+	res := map[string]any{"sessions": orEmpty(out)}
+	if !complete {
+		res["complete"] = false
+	}
+	// Not complete:false, which Cerea reads as "try again": this never changes.
+	if mc.listsFromMemory() {
+		res["fromMemory"] = true
+	}
+	return res, nil
+}
+
+// listSessions is one workspace's listing, and whether it is whole.
+func (mc *machine) listSessions(ctx context.Context, dir string) ([]backend.Session, bool, error) {
+	if l, ok := mc.back.(backend.CompleteLister); ok {
+		return l.ListSessionsComplete(ctx, dir)
+	}
+	sessions, err := mc.back.ListSessions(ctx, dir)
+	return sessions, err == nil, err
+}
+
+// listsFromMemory says the engine cannot list sessions (backend.MemoryLister).
+func (mc *machine) listsFromMemory() bool {
+	m, ok := mc.back.(backend.MemoryLister)
+	return ok && m.ListsFromMemory()
+}
+
+// listEverywhere lists every workspace, archived ones included, and tracks what it
+// finds. complete says an id missing from the answer is on none of them.
+func (mc *machine) listEverywhere(ctx context.Context) (ids map[string]bool, complete bool) {
+	ids, complete = map[string]bool{}, !mc.listsFromMemory()
+	for _, w := range mc.workspaces.List(true) {
+		sessions, whole, err := mc.listSessions(ctx, w.Path)
+		complete = complete && whole && err == nil
+		for _, s := range sessions {
+			mc.trackSession(w, s)
+			ids[s.ID] = true
+		}
+	}
+	return ids, complete
+}
+
+// findSession is resolveSession for session.get and session.delete: an id this
+// process does not track is looked for again in every workspace, archived ones
+// included, so not_found is only said when the listings could have shown it.
+func (mc *machine) findSession(ctx context.Context, sessionID string) (dir, workspaceID string, operr *link.OpError) {
+	if dir, workspaceID, operr = mc.resolveSession(sessionID); operr == nil {
+		return dir, workspaceID, nil
+	}
+	_, complete := mc.listEverywhere(ctx)
+	if dir, workspaceID, operr = mc.resolveSession(sessionID); operr == nil || complete {
+		return dir, workspaceID, operr
+	}
+	unknown := opErrf("unavailable", "the sessions on this computer could not all be listed, so it is not known whether this one is there")
+	unknown.Details = map[string]any{"reason": "listing_incomplete"}
+	return "", "", unknown
 }
 
 func (mc *machine) opSessionGet(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -612,7 +710,7 @@ func (mc *machine) opSessionGet(ctx context.Context, args json.RawMessage) (any,
 	if err := json.Unmarshal(args, &a); err != nil {
 		return nil, invalidArgs(err)
 	}
-	dir, workspaceID, operr := mc.resolveSession(a.SessionID)
+	dir, workspaceID, operr := mc.findSession(ctx, a.SessionID)
 	if operr != nil {
 		return nil, operr
 	}
@@ -638,15 +736,28 @@ func (mc *machine) opSessionCreate(ctx context.Context, args json.RawMessage) (a
 		return nil, notFound("workspace")
 	}
 	if a.ModelID != "" && !mc.modelAllowed(ctx, w.Path, a.ModelID) {
-		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine does not allow free models", a.ModelID)
+		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine allows only the gateway's models", a.ModelID)
 	}
-	s, err := mc.back.CreateSession(ctx, w.Path, backend.CreateSessionOptions{Title: a.Title, ModeID: a.ModeID, ModelID: a.ModelID})
+	// A session is created for a prompt: not when that one would be refused.
+	if err := mc.checkSend(ctx, w.Path); err != nil {
+		return nil, backendErr(err)
+	}
+	s, err := mc.createSession(ctx, w.Path, backend.CreateSessionOptions{Title: a.Title, ModeID: a.ModeID, ModelID: a.ModelID})
 	if err != nil {
 		return nil, backendErr(err)
 	}
-	mc.trackSession(w, s)
+	mc.trackNewSession(w, s)
 	mc.auditProjectConfig(w, s.ID)
 	return map[string]any{"session": mc.enrich(s, w.ID)}, nil
+}
+
+// checkSend refuses, before a session is created, when its first prompt would
+// not be sent (backend.ErrNotSent).
+func (mc *machine) checkSend(ctx context.Context, dir string) error {
+	if c, ok := mc.back.(backend.SendChecker); ok {
+		return c.CheckSend(ctx, dir)
+	}
+	return nil
 }
 
 func (mc *machine) opSessionPrompt(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -700,7 +811,14 @@ func (mc *machine) opSessionDequeue(ctx context.Context, args json.RawMessage) (
 	if !ok || !mc.back.Capabilities().Queue {
 		return nil, opErrf("unsupported", "backend %s does not queue prompts", mc.back.ID())
 	}
-	if err := dq.Dequeue(ctx, dir, a.SessionID, a.ID); err != nil {
+	// A session waiting for the answer to that message is told it will not come.
+	withdrawn := func(bool) {}
+	if mc.agentTools != nil {
+		withdrawn = mc.agentTools.withdrawing(a.SessionID, a.ID)
+	}
+	err := dq.Dequeue(ctx, dir, a.SessionID, a.ID)
+	withdrawn(err == nil)
+	if err != nil {
 		if errors.Is(err, backend.ErrNotQueued) {
 			return nil, opErrf("not_found", "%v", err)
 		}
@@ -732,12 +850,23 @@ func (mc *machine) opSessionFork(ctx context.Context, args json.RawMessage) (any
 	if status, known := mc.mat.Status(a.SessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
 		return nil, opErrf("invalid", "the session is mid-turn; stop it before forking")
 	}
+	// The fork of a session on Plan stays on Plan, where Plan is all there is of it.
+	_, ownModes := mc.back.(backend.OwnModes)
+	onPlan := ownModes && mc.permissionMode(a.SessionID) == string(permrules.Deny)
 	s, err := forker.Fork(ctx, dir, a.SessionID, a.MessageID, a.Title)
 	if err != nil {
 		return nil, backendErr(err)
 	}
+	if onPlan {
+		if err := mc.holdOnPlan(ctx, dir, s.ID); err != nil {
+			if derr := mc.back.DeleteSession(ctx, dir, s.ID); derr != nil {
+				logf("warning: the fork %s, which could not be put on Plan, was not deleted: %v", s.ID, derr)
+			}
+			return nil, backendErr(err)
+		}
+	}
 	if w, ok := mc.workspaces.Get(workspaceID); ok {
-		mc.trackSession(w, s)
+		mc.trackNewSession(w, s)
 	}
 	return map[string]any{"session": mc.enrich(s, workspaceID)}, nil
 }
@@ -745,6 +874,8 @@ func (mc *machine) opSessionFork(ctx context.Context, args json.RawMessage) (any
 func (mc *machine) opSessionCancel(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		SessionID string `json:"sessionId"`
+		// Background also ends the commands of the session and of those below it.
+		Background bool `json:"background"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
 		return nil, invalidArgs(err)
@@ -756,10 +887,62 @@ func (mc *machine) opSessionCancel(ctx context.Context, args json.RawMessage) (a
 	if mc.agentTools != nil {
 		mc.agentTools.noteStopped(a.SessionID) // a Stop is not a result (ADR 0099)
 	}
+	// The engine drops what the stopped turn was asking and may not say so. Listed before the
+	// cancel, so that an ask of a later turn is not closed with them.
+	asks := mc.mat.PendingPermissionRequests(a.SessionID)
 	if err := mc.back.Cancel(ctx, dir, a.SessionID); err != nil {
 		return nil, backendErr(err)
 	}
+	for _, req := range asks {
+		mc.mat.WithdrawPermission(a.SessionID, req.ID)
+	}
+	if a.Background {
+		if err := mc.stopBackground(ctx, dir, a.SessionID); err != nil {
+			return nil, backendErr(err)
+		}
+	}
 	return map[string]any{}, nil
+}
+
+// stopBackground ends the ordinary background commands of a session, already
+// stopped, and of everything below it, and stops the turns that the news of an
+// ended command starts. Parents go first: stopping one cancels its background
+// subagents, so what a child does next does not reach it.
+func (mc *machine) stopBackground(ctx context.Context, dir, sessionID string) error {
+	stopper, ok := mc.back.(backend.BackgroundStopper)
+	if !ok {
+		return nil
+	}
+	below := mc.mat.Descendants(sessionID)
+	ids := append([]string{sessionID}, below...)
+	if mc.agentTools != nil {
+		mc.agentTools.noteTreeStopped(ids)
+	}
+	var firstErr error
+	for i, id := range ids {
+		d := dir
+		if i > 0 {
+			if wd, ok := mc.mat.WorkspaceDir(id); ok && wd != "" {
+				d = wd
+			}
+			st, _ := mc.mat.Status(id)
+			if st == backend.StatusBusy || st == backend.StatusRetry || mc.mat.Background(id) != nil {
+				if err := mc.back.Cancel(ctx, d, id); err != nil && firstErr == nil {
+					firstErr = err
+				}
+			}
+		}
+		had, err := stopper.StopBackground(ctx, []string{id})
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+		if len(had) > 0 {
+			if err := mc.back.Cancel(ctx, d, id); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
 }
 
 func (mc *machine) opSessionRename(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -788,15 +971,45 @@ func (mc *machine) opSessionDelete(ctx context.Context, args json.RawMessage) (a
 	if err := json.Unmarshal(args, &a); err != nil {
 		return nil, invalidArgs(err)
 	}
-	dir, _, operr := mc.resolveSession(a.SessionID)
+	dir, _, operr := mc.findSession(ctx, a.SessionID)
 	if operr != nil {
 		return nil, operr
 	}
-	if err := mc.back.DeleteSession(ctx, dir, a.SessionID); err != nil {
+	switch err := mc.back.DeleteSession(ctx, dir, a.SessionID); {
+	case errors.Is(err, backend.ErrDeleteUnsupported):
+		return nil, opErrf("unsupported", "%v", err)
+	case errors.Is(err, backend.ErrDeleteNoAnswer):
+		return nil, opErrf("unavailable", "%v", err)
+	case err != nil:
 		return nil, backendErr(err)
 	}
 	mc.turns().Forget(a.SessionID)
-	return map[string]any{}, nil
+	mc.mat.ForgetAsks(a.SessionID)
+	// confirmed tells Cerea the engine said so: an older galopin answered {}
+	// even when nothing was deleted.
+	return map[string]any{"confirmed": true}, nil
+}
+
+// opUserSessionDelete is a user's delete or archive: opSessionDelete, then the
+// delegate and report records of the id go, as the next session may get it.
+// (session_cleanup calls opSessionDelete and forgets them itself.)
+func (mc *machine) opUserSessionDelete(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+	var a struct {
+		SessionID string `json:"sessionId"`
+	}
+	at := mc.agentTools
+	if at == nil || json.Unmarshal(args, &a) != nil {
+		return mc.opSessionDelete(ctx, args)
+	}
+	// Held first: the turn the delete ends must not be reported as a result.
+	rec := at.holdReport(a.SessionID)
+	res, operr := mc.opSessionDelete(ctx, args)
+	if operr != nil {
+		at.releaseReport(a.SessionID, rec)
+		return nil, operr
+	}
+	at.forgetDeleted(a.SessionID, rec)
+	return res, nil
 }
 
 func (mc *machine) opSessionSetMode(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -811,7 +1024,7 @@ func (mc *machine) opSessionSetMode(ctx context.Context, args json.RawMessage) (
 	if operr != nil {
 		return nil, operr
 	}
-	s, err := mc.back.SetMode(ctx, dir, a.SessionID, a.ModeID)
+	s, err := mc.setSessionMode(ctx, dir, a.SessionID, a.ModeID)
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -831,7 +1044,7 @@ func (mc *machine) opSessionSetModel(ctx context.Context, args json.RawMessage) 
 		return nil, operr
 	}
 	if !mc.modelAllowed(ctx, dir, a.ModelID) {
-		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine does not allow free models", a.ModelID)
+		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine allows only the gateway's models", a.ModelID)
 	}
 	s, err := mc.back.SetModel(ctx, dir, a.SessionID, a.ModelID)
 	if err != nil {
@@ -923,7 +1136,10 @@ func (mc *machine) opSessionSync(ctx context.Context, args json.RawMessage) (any
 	}
 	res, err := mc.mat.Sync(ctx, a.SessionID, a.Epoch, a.AfterSeq)
 	if err != nil {
-		if err == sessions.ErrUnknownSession {
+		if errors.Is(err, sessions.ErrDeletedSession) {
+			return nil, sessionGone()
+		}
+		if errors.Is(err, sessions.ErrUnknownSession) {
 			return nil, notFound("session")
 		}
 		return nil, backendErr(err)
@@ -1139,21 +1355,55 @@ func (mc *machine) opSessionChildren(ctx context.Context, args json.RawMessage) 
 	return map[string]any{"sessions": orEmpty(out)}, nil
 }
 
-// opSessionRevert rolls a session back to just before messageId (PROTOCOL.md
-// §6 session.revert), then drops the materializer's copy of its history so a
-// fresh session.sync re-reads the rolled-back transcript.
-func (mc *machine) opSessionRevert(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+// revertTarget is the checked arguments of session.revert and session.revertPreview.
+func (mc *machine) revertTarget(args json.RawMessage) (dir, sessionID, messageID string, operr *link.OpError) {
 	var a struct {
 		SessionID string `json:"sessionId"`
 		MessageID string `json:"messageId"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
-		return nil, invalidArgs(err)
+		return "", "", "", invalidArgs(err)
 	}
 	if a.MessageID == "" {
-		return nil, opErrf("invalid", "messageId is required")
+		return "", "", "", opErrf("invalid", "messageId is required")
 	}
-	dir, _, operr := mc.resolveSession(a.SessionID)
+	dir, _, operr = mc.resolveSession(a.SessionID)
+	return dir, a.SessionID, a.MessageID, operr
+}
+
+// midTurn refuses a rollback under a running turn.
+func (mc *machine) midTurn(sessionID string) *link.OpError {
+	if status, known := mc.mat.Status(sessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
+		return opErrf("invalid", "the session is mid-turn; stop it before rolling back")
+	}
+	return nil
+}
+
+// opSessionRevertPreview lists the files session.revert would restore, changing nothing.
+func (mc *machine) opSessionRevertPreview(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+	dir, sessionID, messageID, operr := mc.revertTarget(args)
+	if operr != nil {
+		return nil, operr
+	}
+	previewer, ok := mc.back.(backend.RevertPreviewer)
+	if !ok || !mc.back.Capabilities().RevertPreview {
+		return nil, opErrf("unsupported", "backend %s cannot preview a rollback", mc.back.ID())
+	}
+	if operr := mc.midTurn(sessionID); operr != nil {
+		return nil, operr
+	}
+	files, err := previewer.RevertPreview(ctx, dir, sessionID, messageID)
+	if err != nil {
+		return nil, backendErr(err)
+	}
+	return map[string]any{"files": orEmpty(files)}, nil
+}
+
+// opSessionRevert rolls a session back to just before messageId (PROTOCOL.md
+// §6 session.revert), then drops the materializer's copy of its history so a
+// fresh session.sync re-reads the rolled-back transcript.
+func (mc *machine) opSessionRevert(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
+	dir, sessionID, messageID, operr := mc.revertTarget(args)
 	if operr != nil {
 		return nil, operr
 	}
@@ -1161,20 +1411,20 @@ func (mc *machine) opSessionRevert(ctx context.Context, args json.RawMessage) (a
 	if !ok || !mc.back.Capabilities().Revert {
 		return nil, opErrf("unsupported", "backend %s has no revert capability", mc.back.ID())
 	}
-	if status, known := mc.mat.Status(a.SessionID); known && (status == backend.StatusBusy || status == backend.StatusRetry) {
-		return nil, opErrf("invalid", "the session is mid-turn; stop it before rolling back")
+	if operr := mc.midTurn(sessionID); operr != nil {
+		return nil, operr
 	}
-	if err := reverter.Revert(ctx, dir, a.SessionID, a.MessageID); err != nil {
+	if err := reverter.Revert(ctx, dir, sessionID, messageID); err != nil {
 		var partial *backend.PartialRevertError
 		if errors.As(err, &partial) {
 			// the history is back though some files are not: the client must still re-sync,
 			// and the person is told which files remain
-			mc.mat.Reseed(a.SessionID)
+			mc.mat.Reseed(sessionID)
 			return nil, opErrf("backend", "%v", partial)
 		}
 		return nil, backendErr(err)
 	}
-	mc.mat.Reseed(a.SessionID)
+	mc.mat.Reseed(sessionID)
 	return map[string]any{}, nil
 }
 
@@ -1299,9 +1549,10 @@ func (mc *machine) opPermissionReply(ctx context.Context, args json.RawMessage) 
 		mc.audit.permissionReply(a.SessionID, a.RequestID, "", a.Decision, actor, false, false, "unknown request, not forwarded")
 		return map[string]any{"alreadyResolved": true}, nil
 	}
-	if actor.Kind == actorRule && (asked == nil || !asked.ReadOnly) {
-		// The rule exists for the machine's own read-only mark, nothing else.
-		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only")
+	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !mc.relayedByRule(a.SessionID, *asked))) {
+		// The rule exists for the machine's own read-only mark and for a relayed
+		// call this session's own word lets run.
+		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, or a call to another computer this session's permissions allow")
 	}
 	tool := ""
 	if asked != nil {
@@ -1454,11 +1705,12 @@ func (mc *machine) opPermissionsPending(ctx context.Context) (any, *link.OpError
 		workspaceID string
 	}
 	known := map[string]listed{}
+	// A folder that cannot be listed costs its sessions' titles, and any ask not
+	// yet tracked: the answer says it is not whole.
+	complete := true
 	for _, w := range mc.workspaces.List(false) {
-		sessList, err := mc.back.ListSessions(ctx, w.Path)
-		if err != nil {
-			return nil, backendErr(err)
-		}
+		sessList, whole, err := mc.listSessions(ctx, w.Path)
+		complete = complete && whole && err == nil
 		for _, s := range sessList {
 			mc.trackSession(w, s)
 			known[s.ID] = listed{title: s.Title, workspaceID: w.ID}
@@ -1497,7 +1749,11 @@ func (mc *machine) opPermissionsPending(ctx context.Context) (any, *link.OpError
 			})
 		}
 	}
-	return map[string]any{"permissions": orEmpty(permissions), "questions": orEmpty(questions)}, nil
+	res := map[string]any{"permissions": orEmpty(permissions), "questions": orEmpty(questions)}
+	if !complete {
+		res["complete"] = false
+	}
+	return res, nil
 }
 
 func (mc *machine) opBackendModes(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -1730,7 +1986,7 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 	// applies, and the same answer.
 	if command.Model != "" {
 		if !mc.modelAllowed(ctx, dir, command.Model) {
-			return refuse("forbidden", "this command pins model %q, which is not a gateway model, and this machine does not allow free models", command.Model)
+			return refuse("forbidden", "this command pins model %q, which is not a gateway model, and this machine allows only the gateway's models", command.Model)
 		}
 	}
 
@@ -1749,7 +2005,7 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 		}
 		if agentModel != "" {
 			if !mc.modelAllowed(ctx, dir, agentModel) {
-				return refuse("forbidden", "this command runs in agent %q, whose model %q is not a gateway model, and this machine does not allow free models", command.Agent, agentModel)
+				return refuse("forbidden", "this command runs in agent %q, whose model %q is not a gateway model, and this machine allows only the gateway's models", command.Agent, agentModel)
 			}
 		}
 	}
@@ -2230,6 +2486,10 @@ func filesErr(err error) *link.OpError {
 			reason = "timeout"
 		}
 		return &link.OpError{Code: "invalid", Message: hook.Message, Details: map[string]any{"reason": reason, "output": hook.Output}}
+	}
+	var offset *files.ChunkOffsetError
+	if errors.As(err, &offset) {
+		return &link.OpError{Code: "invalid", Message: strings.TrimPrefix(offset.Error(), "invalid: "), Details: map[string]any{"received": offset.Received}}
 	}
 	var conflict *files.ConflictError
 	if errors.As(err, &conflict) {

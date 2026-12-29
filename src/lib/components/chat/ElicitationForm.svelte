@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useRevealAsk } from "#lib/utils/scroll/revealAsk.ts";
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
@@ -18,6 +19,7 @@
 	import { isCatchAllLabel } from "#lib/utils/questionOptions.ts";
 	import { registerQuestion, unregisterQuestion } from "#lib/stores/pendingQuestion.ts";
 	import { forDateInput } from "#lib/utils/elicitationDate.ts";
+	import { urlWarningsFor } from "#lib/utils/elicitationUrl.ts";
 
 	interface Props {
 		conversationId: string;
@@ -95,37 +97,7 @@
 		return m["chat.elicitation.seconds_left"]({ count: seconds });
 	});
 
-	/** Hosts that only exist inside a network the user did not choose to expose. */
-	const isPrivateHost = (host: string) =>
-		host === "localhost" ||
-		host.endsWith(".localhost") ||
-		host.endsWith(".local") ||
-		host.endsWith(".internal") ||
-		host === "::1" ||
-		host === "[::1]" ||
-		/^127\./.test(host) ||
-		/^10\./.test(host) ||
-		/^192\.168\./.test(host) ||
-		/^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-		/^169\.254\./.test(host);
-
-	/** The spec asks clients to flag ambiguous or suspicious link targets, punycode included. */
-	let urlWarnings = $derived.by(() => {
-		if (!request.url) return [];
-		let parsed: URL;
-		try {
-			parsed = new URL(request.url);
-		} catch {
-			return [m["chat.elicitation.url_unreadable"]()];
-		}
-		const out: string[] = [];
-		if (/(^|\.)xn--/i.test(parsed.hostname)) {
-			out.push(m["chat.elicitation.url_lookalike"]());
-		}
-		if (parsed.protocol !== "https:") out.push(m["chat.elicitation.url_insecure"]());
-		if (isPrivateHost(parsed.hostname)) out.push(m["chat.elicitation.url_private"]());
-		return out;
-	});
+	let urlWarnings = $derived(request.url ? urlWarningsFor(request.url) : []);
 
 	let linkHost = $derived.by(() => {
 		if (!request.url) return "";
@@ -291,6 +263,9 @@
 	const inputClass =
 		"w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm " +
 		"focus:ring-2 focus:ring-gray-300 focus:outline-hidden";
+
+	/** Brings the buttons above the composer when the card appears. */
+	const revealAsk = useRevealAsk();
 </script>
 
 {#snippet code(text: string)}
@@ -366,7 +341,7 @@
 	</BlockWrapper>
 {:else}
 	<BlockWrapper>
-		<div class="rounded-xl border border-line bg-sunken p-4">
+		<div class="rounded-xl border border-line bg-sunken p-4" data-ask-card={request.elicitationId}>
 			<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 				<span class="text-sm font-medium text-ink-muted">
 					{request.mode === "url"
@@ -568,7 +543,7 @@
 			{/if}
 
 			{#if open}
-				<div class="mt-4 flex flex-wrap gap-2">
+				<div class="mt-4 flex flex-wrap gap-2" use:revealAsk>
 					{#if request.mode === "form" && fields.length > 0}
 						<button
 							type="submit"

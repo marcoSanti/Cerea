@@ -43,11 +43,15 @@ import {
 	failureMessages,
 	singleLine,
 	stopMessages,
+	SUBAGENT_MAX_CALLS,
+	SUBAGENT_MAX_ROUNDS,
+	SUBAGENT_TIMEOUT_MS,
 	type DelegateModel,
 } from "#lib/server/textGeneration/builtinTools/delegateTool.ts";
 import { onBackgroundTaskEnded } from "#lib/server/code/chatWake.ts";
 import type { BackgroundTask, BackgroundTaskOutcome } from "#lib/types/BackgroundTask.ts";
 import { getRequestContext, runWithRequestContext } from "#lib/server/requestContext.ts";
+import { createRefreshAuth } from "#lib/server/textGeneration/utils/freshAuth.ts";
 import { heartbeatIntervalMs } from "./heartbeatInterval";
 import { compactThread } from "./compact";
 import {
@@ -58,6 +62,7 @@ import {
 	saveThread,
 	takePending,
 } from "./store";
+import { userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 export const TASK_SYSTEM_PROMPT = [
@@ -234,7 +239,10 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 	try {
 		// A fresh token for this run: the one the turn held may expire within it.
 		const deps = depsFor(task, env);
-		const access: BackgroundToken = await backgroundToken(task.userId).catch(
+		// The task may be stored under the person key (ADR 0161); the turn acts as the Cerea user.
+		const userId = await userIdOfOwner(task.userId);
+		if (!userId) throw new Error("The user of this task no longer exists.");
+		const access: BackgroundToken = await backgroundToken(userId, task.appSession).catch(
 			(err): BackgroundToken => ({
 				ok: false,
 				reason: "error",
@@ -242,34 +250,53 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			})
 		);
 		if (!access.ok) {
-			// A refused grant ends the task. A missing one, or one that cannot be read now, is
-			// covered only while the turn that started the task is the one that holds the token.
-			if (access.reason === "refused" || !env.withinTurn) {
-				const refused = access.reason === "refused";
+			// A refused grant or an ended app sign-in ends the task. A missing grant, or one that
+			// cannot be read now, is covered only while the turn that started the task is the one
+			// that holds the token.
+			const over = access.reason === "refused" || access.reason === "signed_out";
+			if (over || !env.withinTurn) {
+				const state = over ? "failed" : "needs_user";
 				const ended = await finishRun(task._id, runId, {
-					state: refused ? "failed" : "needs_user",
-					error: refused ? BACKGROUND_REFUSED : NEEDS_GRANT,
+					state,
+					error:
+						access.reason === "signed_out"
+							? access.message
+							: over
+								? BACKGROUND_REFUSED
+								: NEEDS_GRANT,
 					thread: lastThread,
 				});
-				if (ended) {
-					await onBackgroundTaskEnded(ended, refused ? "failed" : "needs_user").catch(
-						() => undefined
-					);
-				}
+				if (ended) await onBackgroundTaskEnded(ended, state).catch(() => undefined);
 				return;
 			}
 		}
 		// A task outlives the turn that started it: it never uses that turn's hold on the browser
 		// (the turn gave it back), it takes its own (ADR 0144).
-		const ownDeps: NestedAgentDeps = { ...deps, browserLeases: undefined };
+		// Nor its token refresh or its clock: a run refreshes as a background run, below.
+		const ownDeps: NestedAgentDeps = {
+			...deps,
+			browserLeases: undefined,
+			refreshAuth: undefined,
+			subAgentTime: undefined,
+		};
 		const runDeps: NestedAgentDeps =
 			access.ok && access.token && appConfig.USE_USER_TOKEN
 				? {
 						...ownDeps,
 						requestHeaders: { ...deps.requestHeaders, Authorization: `Bearer ${access.token}` },
+						refreshAuth: createRefreshAuth(userId, {
+							forSchedule: true,
+							...(task.appSession ? { appSession: task.appSession } : {}),
+						}),
 					}
 				: ownDeps;
 
+		// Which names are Cerea's own, for the thread's calls. A name a connector had in an earlier
+		// run (a built-in switched off then) stays out, and so does a thread from before this was kept.
+		const builtins =
+			task.builtins?.filter((name) => builtinNames.has(name)) ??
+			(task.runs > 1 ? [] : [...builtinNames]);
+		let toolList = () => task.tools;
 		const spec: NestedAgentSpec = {
 			label: "task",
 			displayName: "Background task",
@@ -277,9 +304,14 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			task: "",
 			history: task.thread,
 			allowedTools: env.allowed,
-			maxIterations: task.budgets.maxSteps,
-			maxTotalTokens: task.budgets.maxTokens,
-			deadlineMs: task.budgets.timeoutMs,
+			onToolList: (current) => {
+				// What this turn could not offer stays on the task's list for a later one.
+				toolList = () => [...new Set([...task.tools, ...current()])];
+			},
+			// The current limits for every run, whatever a task stored before an update says.
+			maxIterations: SUBAGENT_MAX_ROUNDS,
+			maxCalls: SUBAGENT_MAX_CALLS,
+			deadlineMs: SUBAGENT_TIMEOUT_MS,
 			observer,
 			truncateOutput: makeTruncator(12_000, 8_000, 3_000),
 			stop: stopMessages("the task"),
@@ -287,7 +319,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			progress: { start: "Background task started", done: "Background task finished" },
 			onThread: async (thread) => {
 				lastThread = thread;
-				await saveThread(task._id, runId, thread);
+				await saveThread(task._id, runId, thread, toolList(), builtins);
 			},
 			pullMessages: async () => {
 				const sent = await takePending(task._id, runId);
@@ -299,7 +331,7 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 			{
 				uuid: key,
 				conversationId: task.conversationId,
-				userId: task.userId,
+				userId,
 				toolCallId: `task:${key}`,
 				...(task.originMessageId ? { messageId: task.originMessageId } : {}),
 				abortSignal: abort.signal,
@@ -341,7 +373,13 @@ async function executeRun(task: BackgroundTask, runId: string, env: RunEnv): Pro
 				...ended.thread,
 				...(ended.pending ?? []).map((text) => ({ role: "user" as const, content: text })),
 			]);
-			const next = await claimResume(ended.userId, ended._id, thread).catch(() => null);
+			// A web message has ended the hold already; only an app's still waits to be applied.
+			const next = await claimResume(
+				ended.userId,
+				ended._id,
+				thread,
+				ended.pendingAppSession
+			).catch(() => null);
 			if (next) {
 				startRun(next.task, next.runId, { ...env, withinTurn: false });
 				return;

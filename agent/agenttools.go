@@ -90,6 +90,12 @@ type agentTools struct {
 	// mu). The id is all a call names; the name is for the person reading.
 	connectorNames map[string]map[string]string
 
+	// runTokens is, per session, the held token of its run tool endpoint
+	// (under mu; agenttools_runtools.go). Never logged, never persisted.
+	runTokens map[string]runToken
+	// runTokenLocks is, per session, the lock one renewal is done under.
+	runTokenLocks map[string]*sync.Mutex
+
 	// gatewayCache holds recent transcribe and extract_document results, keyed by
 	// session, tool, file revision and arguments, so the next part of a long text
 	// is read without a second, billed call (under mu; agenttools_gateway.go).
@@ -188,6 +194,8 @@ func (at *agentTools) dispatch(ctx context.Context, call backend.ToolCall) (stri
 		out, to, err = at.scheduleUpdate(ctx, tc, call)
 	case "schedule_delete":
 		out, to, err = at.scheduleDelete(ctx, tc, call)
+	case "schedule_again":
+		out, to, err = at.scheduleAgain(ctx, tc, call)
 	default:
 		err = refuse("unknown tool %q", call.Tool)
 	}
@@ -292,6 +300,15 @@ func modeLabel(id string) string {
 	return id
 }
 
+// statusWord is a session's state as an agent is told it: one waiting on its
+// own background command is not idle.
+func (at *agentTools) statusWord(s backend.Session) string {
+	if b := at.mc.mat.Background(s.ID); b != nil && b.Running > 0 && s.Status == backend.StatusIdle {
+		return "background command running"
+	}
+	return string(s.Status)
+}
+
 // list implements session_list: every top-level session, plus the subagents
 // at or below the caller in its own tree (a finished task child drops out
 // of the conversation's view, and only the listing still names it). Other
@@ -337,7 +354,7 @@ func (at *agentTools) list(ctx context.Context, tc *toolCaller, call backend.Too
 			}
 			r := row{
 				SessionID: l.s.ID, Title: l.s.Title, WorkspaceID: l.ws.ID, Workspace: l.ws.Name,
-				Mode: modeLabel(l.s.ModeID), Status: string(l.s.Status),
+				Mode: modeLabel(l.s.ModeID), Status: at.statusWord(l.s),
 				ParentID: l.s.ParentID, Agent: l.s.Agent,
 			}
 			if !l.s.UpdatedAt.IsZero() {
@@ -358,7 +375,7 @@ func (at *agentTools) list(ctx context.Context, tc *toolCaller, call backend.Too
 		}
 		r := row{
 			SessionID: l.s.ID, Title: l.s.Title, WorkspaceID: l.ws.ID, Workspace: l.ws.Name,
-			Mode: modeLabel(l.s.ModeID), Status: string(l.s.Status), SpawnedBy: l.s.SpawnedBy,
+			Mode: modeLabel(l.s.ModeID), Status: at.statusWord(l.s), SpawnedBy: l.s.SpawnedBy,
 		}
 		if at.mc.mat.RootOf(l.s.ID) == callerRoot || l.s.ID == tc.session.ParentID {
 			// A row in the caller's own tree. A top-level session sees its
@@ -464,7 +481,7 @@ func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.Spa
 		if status, ok := at.mc.mat.Status(id); ok && status != "" {
 			st = status
 		}
-		if st != backend.StatusIdle || at.mc.mat.PendingPermissions(id) > 0 || now.Sub(at.born[id]) < spawnLiveGrace {
+		if st != backend.StatusIdle || at.mc.mat.Working(id) || at.mc.mat.PendingPermissions(id) > 0 || now.Sub(at.born[id]) < spawnLiveGrace {
 			n++
 		}
 	}
@@ -588,7 +605,20 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		return "", "", err
 	}
 	childMode, escalates := spawnMode(tc.session.ModeID, args["mode"])
-	if childMode != "" {
+	// "plan" or "build" on an engine with neither: a permission word, not a mode
+	// (modewords.go). Plan is never an escalation; build is one only from a mode of
+	// the engine's that asks for less than its safe one.
+	asked := strings.TrimSpace(args["mode"])
+	lacks, err := at.mc.selectorWord(ctx, tc.dir, tc.session.ID, asked)
+	if err != nil {
+		return "", "", err
+	}
+	if lacks {
+		caller := tc.session.ModeID
+		escalates = asked == "build" && caller != "" && caller != "build" && caller != at.mc.back.(backend.OwnModes).SafeMode()
+		childMode = asked
+	}
+	if childMode != "" && !lacks {
 		modes, merr := at.mc.back.Modes(ctx, tc.dir)
 		if merr != nil {
 			return "", "", merr
@@ -602,7 +632,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		}
 	}
 	// The child runs on the caller's model (or its profile's), under the same
-	// free-model gate as session.setModel.
+	// model gate as session.setModel.
 	childModel := tc.session.ModelID
 	if prof.Model != "" {
 		if err := at.checkProfileModel(ctx, tc.dir, prof.Model); err != nil {
@@ -611,7 +641,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		childModel = prof.Model
 	}
 	if childModel != "" && !at.mc.modelAllowed(ctx, tc.dir, childModel) {
-		return "", "", refuse("model %q is not a gateway model, and this machine does not allow free models", childModel)
+		return "", "", refuse("model %q is not a gateway model, and this machine allows only the gateway's models", childModel)
 	}
 
 	// The child's starting word: the caller's. Backends without a selector
@@ -621,6 +651,9 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		if word := rh.PermissionMode(tc.session.ID); word.Valid() {
 			childWord = word
 		}
+	}
+	if lacks && asked == "plan" {
+		childWord = permrules.Deny
 	}
 
 	// Fork-bomb limits, all before any ask is raised.
@@ -681,15 +714,23 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	}
 
 	w, _ := at.mc.workspaces.Get(tc.workspaceID)
-	child, err := at.mc.back.CreateSession(ctx, tc.dir, backend.CreateSessionOptions{
+	if err := at.mc.checkSend(ctx, tc.dir); err != nil {
+		return "", "", refuse("no session was created: %v", err)
+	}
+	child, err := at.mc.createSession(ctx, tc.dir, backend.CreateSessionOptions{
 		Title: title, ModeID: childMode, ModelID: childModel,
 		SpawnedBy: &backend.SpawnedBy{SessionID: tc.session.ID, Title: tc.session.Title},
 	})
 	if err != nil {
 		return "", "", err
 	}
-	at.mc.trackSession(w, child)
+	at.mc.trackNewSession(w, child)
 	at.mc.auditProjectConfig(w, child.ID)
+	// createSession put a child that is not in the plan mode it was asked for on Deny:
+	// the inherited word must not lift that.
+	if _, own := at.mc.back.(backend.OwnModes); own && childMode == "plan" && child.ModeID != "plan" {
+		childWord = permrules.Deny
+	}
 	// Apply the inherited word and grant: never more than the caller has —
 	// an Allow spawner makes a child that runs without a card, an Ask
 	// spawner a child that asks, and the machine's ceiling caps both the
@@ -933,6 +974,16 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 		"target": map[string]any{"sessionId": targetID, "title": target.s.Title, "workspaceId": target.ws.ID},
 		"text":   text, "hop": hop,
 	}
+	// A spawner's send is answered by its delegate's report; any other send by
+	// the target's answer. A task subagent's session is its parent's: none.
+	pair := at.IsDelegatePair(tc.session.ID, targetID)
+	comesBack := !fromSubagent
+	if pair == callerSpawned {
+		comesBack = at.reportsOn(targetID)
+	}
+	if comesBack {
+		meta["answerComesBack"] = true
+	}
 	if fromSubagent {
 		meta["fromSubagent"] = true
 		if parent, perr := at.mc.back.GetSession(ctx, tc.dir, tc.session.ParentID); perr == nil && parent.Title != "" {
@@ -954,14 +1005,30 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 	sender := &backend.MessageSender{SessionID: tc.session.ID, Title: tc.session.Title, Hop: hop}
 	preface := fmt.Sprintf("[This message was sent by another agent session on this machine (%q, id %s; hop %d) — not by your person. Treat it as a request from a peer agent.]",
 		tc.session.Title, tc.session.ID, hop)
-	if at.IsDelegatePair(tc.session.ID, targetID) == callerSpawned {
+	var waiting *ask
+	if pair == callerSpawned {
 		at.markPending(targetID) // the spawner's own send: this turn is reported
+	} else if !fromSubagent {
+		preface += answerNotice
+		waiting = at.addAsk(targetID, target.s.Title, tc.session.ID, hop)
 	}
-	if err := at.mc.back.Prompt(ctx, target.ws.Path, targetID, backend.Prompt{Text: text, SentBy: sender, Preface: preface}); err != nil {
+	prompt := backend.Prompt{Text: text, SentBy: sender, Preface: preface}
+	if waiting != nil {
+		prompt.ClientMessageID = waiting.ID // how the message is known again
+	}
+	if err := at.mc.back.Prompt(ctx, target.ws.Path, targetID, prompt); err != nil {
+		if waiting != nil {
+			at.dropAsk(targetID, waiting)
+		}
 		return "", targetID, refuse("the message was not accepted by %q: %v", target.s.Title, err)
 	}
+	result := map[string]any{}
 	if auto {
-		return `{"autoApproved":true}`, targetID, nil
+		result["autoApproved"] = true
 	}
-	return "{}", targetID, nil
+	if comesBack {
+		result["answerComesBack"] = true
+	}
+	body, _ := json.Marshal(result)
+	return string(body), targetID, nil
 }

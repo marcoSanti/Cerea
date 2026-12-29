@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
-import { collections } from "#lib/server/database.ts";
 import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { deleteTicketsOf } from "./tickets";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 /**
  * The user's switch for relayed coordination (ADR 0121 section 9): `Settings.relayedCoordinationEnabled`,
@@ -9,7 +9,7 @@ import { deleteTicketsOf } from "./tickets";
  * for a card already waiting too (its ticket is checked at call time against the current switch).
  */
 export async function relayedCoordinationOn(userId: ObjectId): Promise<boolean> {
-	const settings = await collections.settings.findOne(
+	const settings = await findSettings(
 		{ userId },
 		{ projection: { relayedCoordinationEnabled: 1 } }
 	);
@@ -27,4 +27,22 @@ export async function onRelaySwitchChanged(userId: ObjectId, on: boolean): Promi
 		origin: "user",
 		outcome: on ? "on" : "off",
 	});
+}
+
+/**
+ * Runs `write`, which saves the user's settings, and records a change of the switch. `requested`
+ * is what the write asks for; undefined when it does not touch the switch.
+ */
+export async function withRelaySwitch(
+	userId: ObjectId | undefined,
+	requested: boolean | undefined,
+	write: () => Promise<unknown>
+): Promise<void> {
+	const before =
+		userId && requested !== undefined ? await relayedCoordinationOn(userId) : undefined;
+	await write();
+	if (userId && before !== undefined) {
+		const after = requested !== false;
+		if (after !== before) await onRelaySwitchChanged(userId, after);
+	}
 }

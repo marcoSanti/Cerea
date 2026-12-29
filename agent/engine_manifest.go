@@ -81,29 +81,34 @@ type engineModes struct {
 }
 
 type engineFlags struct {
-	Usage          bool           `json:"usage"`
-	CompactCommand string         `json:"compact_command"`
-	SessionMeta    map[string]any `json:"session_meta"`
-	Efforts        bool           `json:"efforts"`
-	EffortDefault  string         `json:"effort_default"`
-	MCPHTTP        bool           `json:"mcp_http"`
-	Rewind         bool           `json:"rewind"`
-	Fork           bool           `json:"fork"`
-	Subagents      bool           `json:"subagents"`
-	HiddenCommands []string       `json:"hidden_commands"`
+	Usage           bool           `json:"usage"`
+	CompactCommand  string         `json:"compact_command"`
+	SessionMeta     map[string]any `json:"session_meta"`
+	Efforts         bool           `json:"efforts"`
+	EffortDefault   string         `json:"effort_default"`
+	MCPHTTP         bool           `json:"mcp_http"`
+	Rewind          bool           `json:"rewind"`
+	DeleteExtension bool           `json:"delete_extension"`
+	Fork            bool           `json:"fork"`
+	Subagents       bool           `json:"subagents"`
+	HiddenCommands  []string       `json:"hidden_commands"`
 }
 
 type engineManifest struct {
-	ID          string        `json:"id"`
-	DisplayName string        `json:"display_name"`
-	Pin         string        `json:"pin"`
-	HomeDir     string        `json:"home_dir"`
-	MinContext  int           `json:"min_context"`
-	Binary      engineBinary  `json:"binary"`
-	Env         engineEnvSpec `json:"env"`
-	Wiring      engineWiring  `json:"wiring"`
-	Modes       engineModes   `json:"modes"`
-	Flags       engineFlags   `json:"flags"`
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	Pin         string `json:"pin"`
+	HomeDir     string `json:"home_dir"`
+	// MinContext is the smallest window the engine is told of. Vibe 3.2.9 refuses every
+	// new session while its prompt and tools do not fit in the active model's compaction
+	// threshold, half of a small window: they need a window of up to 24,000 tokens, and
+	// up to 40,000 with a full AGENTS.md (vibeInstructionsMax).
+	MinContext int           `json:"min_context"`
+	Binary     engineBinary  `json:"binary"`
+	Env        engineEnvSpec `json:"env"`
+	Wiring     engineWiring  `json:"wiring"`
+	Modes      engineModes   `json:"modes"`
+	Flags      engineFlags   `json:"flags"`
 	// ModelSource names the reader of the config galopin wrote that says which models
 	// are the gateway's (code: it parses the file format); extensions are named hooks.
 	ModelSource string   `json:"model_source"`
@@ -238,11 +243,12 @@ func manifestEngineIDs() []string {
 
 // engineModel is one gateway model as a template sees it.
 type engineModel struct {
-	ID        string
-	Display   string
-	Context   int
-	Images    bool
-	Reasoning bool
+	ID      string
+	Display string
+	Context int
+	Images  bool
+	// Efforts are the thinking levels the model offers (effortLevels).
+	Efforts []string
 }
 
 // engineModels turns the gateway catalogue into the engine's models: chat models only,
@@ -266,7 +272,7 @@ func (m *engineManifest) engineModels(models []gatewayModel) []engineModel {
 				images = true
 			}
 		}
-		out = append(out, engineModel{ID: g.ID, Display: g.DisplayName, Context: ctx, Images: images, Reasoning: hasFeature(g.SupportedFeatures, "reasoning")})
+		out = append(out, engineModel{ID: g.ID, Display: g.DisplayName, Context: ctx, Images: images, Efforts: effortLevels(g)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -288,8 +294,10 @@ type engineTemplateData struct {
 	OwnProviders  bool
 	MistralModels []vibeMistralModel
 	AllowedIDs    []string
-	// WebSearch leaves Vibe's web_search tool on: only when the machine keeps the
-	// engine's own providers AND allows free models (its spend is outside the gateway).
+	// SkillPaths are the folders Vibe loads the user's own skills from.
+	SkillPaths []string
+	// WebSearch leaves Vibe's web_search tool on: with the engine's own providers,
+	// unless --no-vibe-search (policy.VibeSearchAllowed).
 	WebSearch bool
 }
 
@@ -430,7 +438,7 @@ func (m *engineManifest) command() ([]string, error) {
 			return append([]string{p}, m.Binary.Args...), nil
 		}
 	}
-	return nil, fmt.Errorf("%s %s is not installed for galopin: run the install line with '--engine %s' (curl ... | sh -s -- --engine %s); a %s elsewhere is used only if you set %s",
+	return nil, fmt.Errorf("%s %s is not installed for galopin: run 'galopin engine install %s', or the install line with '--engine %s'; a %s elsewhere is used only if you set %s",
 		m.DisplayName, enginePins[m.Pin](), m.ID, m.ID, m.DisplayName, m.Binary.OverrideEnv)
 }
 

@@ -29,14 +29,23 @@
  *
  * **The memory base belongs to the project, not to whoever spoke first.** It
  * is created owned by the project's owner, and read and written *as its own
- * owner* by everyone the project is shared with: a member's conversation is
- * in a workspace they were given, and "everyone who can see a project sees
- * every conversation in it" already holds for the transcripts. Nobody gets a
+ * owner* by everyone the project is shared with. Its files are everyone's; a
+ * transcript in it is not: only the user whose chat it is reads it, the
+ * owner included (`knowledge/transcripts.ts`). Nobody gets a
  * share on the base itself, so unsharing the project ends a member's access
  * to the memory with no second thing to revoke. Only the server ever sets
  * `Project.memoryBaseId`, which is what makes acting as the base's owner safe.
  */
 
+import { INDEX_SENTENCES } from "#lib/server/knowledge/indexSentences.ts";
+import {
+	hasOwnerKey,
+	isKeyOfUser,
+	ownerFilterValue,
+	ownerKeysFor,
+	userIdOfOwner,
+} from "#lib/server/identity/personKey.ts";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { ObjectId } from "mongodb";
 import { error } from "@sveltejs/kit";
@@ -52,13 +61,13 @@ import {
 import { rejectMemoryBases, withoutMemoryBases } from "#lib/server/knowledge/memoryBases.ts";
 import {
 	callerFrom,
+	ownerCaller,
 	reachableStores,
 	searchBase,
 	type Caller,
 } from "#lib/server/knowledge/service.ts";
 import type { Project, ProjectView } from "#lib/types/Project.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
-import type { Message } from "#lib/types/Message.ts";
 import type { User } from "#lib/types/User.ts";
 import { isAcknowledgement } from "#lib/server/retrievalSkip.ts";
 import { fenceRetrievedPassages } from "#lib/server/textGeneration/untrusted.ts";
@@ -122,13 +131,30 @@ function sharedClause(principals: ViewerPrincipals): Record<string, unknown>[] {
 	return clauses;
 }
 
-/** Projects this person owns or has been given, newest activity first. */
+/**
+ * Projects this person owns or has been given, newest activity first: the first 200, or the page
+ * of `limit` that follows `after` in that order.
+ */
 export async function listProjects(
 	userId: User["_id"],
-	principals: ViewerPrincipals
+	principals: ViewerPrincipals,
+	{ after, limit = 200 }: { after?: { updatedAt: Date; id: ObjectId }; limit?: number } = {}
 ): Promise<Project[]> {
-	const clauses: Record<string, unknown>[] = [{ userId }, ...sharedClause(principals)];
-	return collections.projects.find({ $or: clauses }).sort({ updatedAt: -1 }).limit(200).toArray();
+	const clauses: Record<string, unknown>[] = [
+		{ userId: await ownerFilterValue(userId) },
+		...sharedClause(principals),
+	];
+	const older = after && {
+		$or: [
+			{ updatedAt: { $lt: after.updatedAt } },
+			{ updatedAt: after.updatedAt, _id: { $lt: after.id } },
+		],
+	};
+	return collections.projects
+		.find(older ? { $and: [{ $or: clauses }, older] } : { $or: clauses })
+		.sort({ updatedAt: -1, _id: -1 })
+		.limit(limit)
+		.toArray();
 }
 
 export interface ProjectAccess {
@@ -151,7 +177,7 @@ export async function projectAccess(
 	if (!ObjectId.isValid(id)) return null;
 	const project = await collections.projects.findOne({ _id: new ObjectId(id) });
 	if (!project) return null;
-	if (project.userId.equals(userId)) return { project, owned: true };
+	if (hasOwnerKey(await ownerKeysFor(userId), project.userId)) return { project, owned: true };
 	const shared = project.shares.some((share) =>
 		share.kind === "user"
 			? principals.email !== undefined && share.email === principals.email
@@ -194,7 +220,7 @@ export async function projectForMember(
 	try {
 		const project = await collections.projects.findOne({ _id: projectId });
 		if (!project) return undefined;
-		if (project.userId.equals(user._id)) return project;
+		if (isKeyOfUser(project.userId, user)) return project;
 		const principals = await viewerPrincipals(user, locals?.token);
 		const access = await projectAccess(projectId.toString(), user._id, principals);
 		return access?.project;
@@ -243,12 +269,15 @@ export async function projectForFiles(
 	return projectForMember(projectId, locals);
 }
 
-export async function projectView(access: ProjectAccess, viewerId: ObjectId): Promise<ProjectView> {
+export async function projectView(access: ProjectAccess, viewerId: OwnerKey): Promise<ProjectView> {
 	const { project, owned } = access;
 	// Chats are listed per author: the viewer's own are counted, the rest only
 	// as a number (never titles or ids).
 	const [conversationCount, totalCount] = await Promise.all([
-		collections.conversations.countDocuments({ projectId: project._id, userId: viewerId }),
+		collections.conversations.countDocuments({
+			projectId: project._id,
+			userId: await ownerFilterValue(viewerId),
+		}),
 		collections.conversations.countDocuments({ projectId: project._id }),
 	]);
 	return {
@@ -292,7 +321,7 @@ export async function projectView(access: ProjectAccess, viewerId: ObjectId): Pr
  *    the project, plus any attached to the conversation itself, read as the
  *    reader;
  * 6. **past chats** — not injected (ADR 0139): the assistant searches the
- *    project's earlier conversations on demand with `search_past_chats`
+ *    reader's own earlier conversations on demand with `search_past_chats`
  *    (`searchPastChats` below), when the project indexes them.
  *
  * The first three are sent whole on every turn and are paid for on every turn
@@ -628,9 +657,7 @@ async function retrieve(options: {
 }
 
 /** A caller that is `ownerId` and nothing more: the memory base's own owner. */
-export function asOwner(ownerId: ObjectId): Caller {
-	return { userId: ownerId, email: null, groups: [], isAdmin: false };
-}
+export const asOwner = (ownerId: OwnerKey): Promise<Caller> => ownerCaller(ownerId);
 
 /**
  * The identity a project's memory base is read and written as: the project's
@@ -647,7 +674,8 @@ export async function memoryCaller(baseId: string, project: Project): Promise<Ca
 		{ _id: new ObjectId(baseId) },
 		{ projection: { ownerId: 1 } }
 	);
-	return base?.ownerId.equals(project.userId) ? asOwner(project.userId) : undefined;
+	const owner = await ownerKeysFor(project.userId);
+	return hasOwnerKey(owner, base?.ownerId) ? asOwner(project.userId) : undefined;
 }
 
 /**
@@ -670,28 +698,21 @@ export interface PastChatHit {
 	title: string;
 	/** The conversation's last update (an ISO string), else when its transcript was indexed. */
 	date: string | undefined;
-	/** Whether the reader started this chat: only then is its link one they can open. */
-	own: boolean;
 	text: string;
 }
 
 /**
- * Search the project's past chats (ADR 0139): the transcript passages in its space, never the
- * conversation `excludeConversationId` (the chat being asked from).
+ * Search the reader's own past chats in the project (ADR 0139), never the conversation
+ * `excludeConversationId` (the chat being asked from).
  *
- * ## Whose chats, and as whom
- *
- * The space holds the transcripts of every member's chats in the project, and it is read the way
- * the per-turn search read it before this tool: as the project's owner where the space is the
- * owner's own (`memoryCaller`), otherwise as the reader (a legacy base the reader can reach only as
- * themselves). So a member finds the project's other members' chats exactly as they did when the
- * passages were injected; a project is a shared workspace and its past chats are part of what is
- * shared. This does not widen anything. A conversation that is gone (deleted, so its row is
- * missing) is dropped; so is one whose project is another (a stale index row).
+ * The space holds the transcripts of every member's chats and is read as the project's owner where
+ * it is the owner's own (`memoryCaller`), otherwise as the reader. So the space's access says
+ * nothing about whose chats these are: the reader's own are named here, and only those are
+ * searched. What a member wants the others to find goes in a project note or file.
  */
 export async function searchPastChats(options: {
 	project: Project;
-	/** The reader: used where the space is not the owner's own. */
+	/** The reader, whose chats are searched. */
 	caller: Caller;
 	token: string;
 	query: string;
@@ -701,49 +722,47 @@ export async function searchPastChats(options: {
 	const { project, caller, token, query, limit, excludeConversationId } = options;
 	const spaceId = project.memoryBaseId;
 	if (!spaceId || !ObjectId.isValid(spaceId)) return [];
-	const reader = (await memoryCaller(spaceId, project)) ?? caller;
-	// Over-asked: the files in the space share the candidates, and the filter runs before the cut.
+	const own = { projectId: project._id, userId: await ownerFilterValue(caller.userId) };
+	// Ids alone, which an index holds: a chat is read, messages and all, only when it is a hit.
+	const chats = await collections.conversations
+		.find(own, { projection: { _id: 1 } })
+		.map((row) => row._id)
+		.toArray();
+	const searched = chats.filter((id) => !excludeConversationId?.equals(id));
+	if (searched.length === 0) return [];
+	const bySourceRef = new Map(searched.map((id) => [conversationSourceRef(id), id]));
 	const answer = await searchBase(
 		spaceId,
-		reader,
+		(await memoryCaller(spaceId, project)) ?? caller,
 		token,
-		{ query, max_num_results: Math.min(limit * 3, 24) },
-		{
-			onlySourceRefPrefix: CONVERSATION_SOURCE_PREFIX,
-			...(excludeConversationId
-				? { excludeSourceRefPrefix: [conversationSourceRef(excludeConversationId)] }
-				: {}),
-		}
+		{ query, max_num_results: limit },
+		{ onlySourceRefs: [...bySourceRef.keys()] }
 	);
-	const ids = new Map<string, ObjectId>();
-	for (const hit of answer.data) {
-		const raw = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length);
-		if (raw && ObjectId.isValid(raw)) ids.set(raw, new ObjectId(raw));
-	}
+	const found = answer.data.flatMap((hit) => {
+		const id = bySourceRef.get(hit.source_ref ?? "");
+		return id ? [{ id, hit }] : [];
+	});
+	// Read after the search, so a chat deleted or moved out meanwhile is dropped.
 	const rows = await collections.conversations
-		.find({ _id: { $in: [...ids.values()] }, projectId: project._id })
-		.project<{ _id: ObjectId; title?: string; updatedAt?: Date; userId?: ObjectId }>({
+		.find({ ...own, _id: { $in: found.map(({ id }) => id) } })
+		.project<Pick<Conversation, "_id"> & { title?: string; updatedAt?: Date }>({
 			title: 1,
 			updatedAt: 1,
-			userId: 1,
 		})
 		.toArray();
 	const byId = new Map(rows.map((row) => [row._id.toString(), row]));
-	const hits: PastChatHit[] = [];
-	for (const hit of answer.data) {
-		const id = hit.source_ref?.slice(CONVERSATION_SOURCE_PREFIX.length) ?? "";
-		const row = byId.get(id);
-		if (!row) continue;
-		hits.push({
-			conversationId: id,
-			title: row.title || hit.title || "Untitled conversation",
-			date: row.updatedAt?.toISOString(),
-			own: Boolean(row.userId && caller.userId && row.userId.equals(caller.userId)),
-			text: hit.text,
-		});
-		if (hits.length >= limit) break;
-	}
-	return hits;
+	return found.flatMap(({ id, hit }) => {
+		const row = byId.get(id.toString());
+		if (!row) return [];
+		return [
+			{
+				conversationId: id.toString(),
+				title: row.title || hit.title || "Untitled conversation",
+				date: row.updatedAt?.toISOString(),
+				text: hit.text,
+			},
+		];
+	});
 }
 
 /**
@@ -759,8 +778,10 @@ export async function createMemoryBase(
 	choice?: { embeddingModel?: string | null; token?: string }
 ): Promise<string | undefined> {
 	const { createStore } = await import("#lib/server/knowledge/service.ts");
+	// An owner no user answers to would leave the base owned by the random id `ownerCaller` makes up.
+	if (!(await userIdOfOwner(project.userId))) return undefined;
 	const created = await createStore(
-		asOwner(project.userId),
+		await asOwner(project.userId),
 		{
 			name: `${project.name} — project files`,
 			description: SPACE_DESCRIPTION,
@@ -867,12 +888,14 @@ async function storedEmbedder(
 	const stored = project.pastChatsEmbeddingModel;
 	if (!stored) return {};
 	let checkToken = turn.token;
-	let asOwnerAccess = turn.userId.equals(project.userId);
+	let asOwnerAccess = hasOwnerKey(await ownerKeysFor(turn.userId), project.userId);
 	if (!asOwnerAccess) {
 		try {
 			const grants = await import("#lib/server/schedules/grants.ts");
-			if (await grants.hasGrant(project.userId)) {
-				checkToken = (await grants.accessTokenFor(project.userId, { forSchedule: true })).value;
+			// Grants are kept by the Cerea user id.
+			const ownerId = await userIdOfOwner(project.userId);
+			if (ownerId && (await grants.hasGrant(ownerId))) {
+				checkToken = (await grants.accessTokenFor(ownerId, { forSchedule: true })).value;
 				asOwnerAccess = true;
 			}
 		} catch (err) {
@@ -889,6 +912,71 @@ async function storedEmbedder(
 	return {};
 }
 
+/** Writes of a transcript before a conversation that keeps changing is left to its next turn. */
+const INDEX_ATTEMPTS = 3;
+
+/**
+ * A conversation as its project's memory keeps it: "gone" when it no longer exists, "moved" when
+ * it is no longer in this project. An answer still being written is left out: the end of its own
+ * turn indexes it.
+ */
+async function readTranscript(conversationId: Conversation["_id"], projectId: Project["_id"]) {
+	// Before the messages: a run that ends in between then leaves its answer out, not half of it in.
+	const runs = await collections.generations
+		.find({ conversationId, status: "running" }, { projection: { messageId: 1 } })
+		.toArray();
+	const row = await collections.conversations.findOne(
+		{ _id: conversationId },
+		{
+			projection: {
+				projectId: 1,
+				title: 1,
+				"messages.id": 1,
+				"messages.from": 1,
+				"messages.content": 1,
+			},
+		}
+	);
+	if (!row) return "gone";
+	if (!row.projectId?.equals(projectId)) return "moved";
+	const running = new Set(runs.map((run) => run.messageId));
+	const lines = row.messages
+		.filter(
+			(message) =>
+				(message.from === "user" || message.from === "assistant") &&
+				!running.has(message.id) &&
+				message.content.trim()
+		)
+		.map((message) => ({
+			id: message.id,
+			text: `${message.from === "user" ? "Asked" : "Answered"}: ${message.content}`,
+		}))
+		.filter((line) => line.text.length > 8);
+	return {
+		title: row.title,
+		/** Every message still there, and those whose text is in the transcript. */
+		ids: new Set(row.messages.map((message) => message.id)),
+		spoken: lines.map((line) => line.id),
+		// The whole thread, not the last turn: a transcript is only useful as
+		// a unit, and `source_ref` makes rewriting it cheap and idempotent.
+		transcript: lines.map((line) => line.text).join("\n\n"),
+	};
+}
+
+/**
+ * Drop one conversation's transcript from one project's space. Not by conversation alone: a chat
+ * moved to another project has its transcript there, which stays.
+ */
+async function forgetTranscript(baseId: string, sourceRef: string): Promise<void> {
+	if (!ObjectId.isValid(baseId)) return;
+	const docs = await collections.knowledgeDocuments
+		.find({ storeId: new ObjectId(baseId), sourceRef }, { projection: { _id: 1 } })
+		.toArray();
+	if (docs.length === 0) return;
+	const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
+	await deleteDerived({ documentIds: docs.map((doc) => doc._id) });
+}
+
 /**
  * Write a conversation's exchange into its project's memory base.
  *
@@ -900,30 +988,34 @@ async function storedEmbedder(
  *
  * The base is created on demand and named after the project, because a base
  * called "Chat memory" in a list of a person's knowledge bases is a mystery.
- * It is an ordinary knowledge base, visible on the Knowledge screen, and that
- * is on purpose: the transcripts are in a store somebody can inspect, empty
- * and delete like any other.
+ * It is a knowledge base visible on the Knowledge screen, where each user
+ * sees the transcripts of their own chats only.
  */
 export async function indexConversation(options: {
 	project: Project;
 	conversation: Conversation;
-	messages: Message[];
 	token: string | undefined;
 	/** The turn's locals: whose memory base this is, for ownership and reach. */
 	locals: App.Locals | undefined;
 }): Promise<void> {
-	const { project, conversation, messages, token, locals } = options;
+	const { project, conversation, token, locals } = options;
 	// No pipeline, no memory: with the deployment switch off there is no store
 	// to write to, and answering the turn never depended on this anyway.
 	if (!project.indexPastChats || !token || !knowledgeEnabled()) return;
 
 	if (!locals?.user) return;
 	const sourceRef = conversationSourceRef(conversation._id);
-	const title = conversation.title || "Untitled conversation";
+	let title = conversation.title || "Untitled conversation";
 	// Known once the base exists, so a failure can be put where the person
 	// looks: the base's own document list.
 	let failedInto: ObjectId | undefined;
 	try {
+		// Moved or deleted before the write began: no space is made for it.
+		if (typeof (await readTranscript(conversation._id, project._id)) === "string") {
+			if (project.memoryBaseId) await forgetTranscript(project.memoryBaseId, sourceRef);
+			return;
+		}
+
 		// The chat's own store, since ADR 0070: the memory base is created
 		// here, owned by the *project's* owner whoever is talking, and written
 		// in-process as its owner (see the header).
@@ -953,35 +1045,53 @@ export async function indexConversation(options: {
 			}
 		}
 
-		// The whole thread, not the last turn: a transcript is only useful as
-		// a unit, and `source_ref` makes rewriting it cheap and idempotent.
-		const transcript = messages
-			.filter((message) => message.from === "user" || message.from === "assistant")
-			.map((message) => `${message.from === "user" ? "Asked" : "Answered"}: ${message.content}`)
-			.filter((line) => line.length > 8)
-			.join("\n\n");
-		if (transcript.trim().length < 40) {
-			// Nothing worth retrieving — and nothing worth keeping either: a
-			// transcript shortened under the minimum (an edit, a message
-			// delete) must not leave its longer predecessor retrievable.
-			const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
-			await deleteDerived({ conversationId: conversation._id });
-			return;
-		}
+		const forget = () => forgetTranscript(baseId, sourceRef);
+		// From the database, not from the turn's memory: a message deleted during the turn must
+		// stay out, and another branch's answer belongs in.
+		let read = await readTranscript(conversation._id, project._id);
+		for (let attempt = 1; typeof read !== "string"; attempt++) {
+			title = read.title || "Untitled conversation";
+			const { transcript } = read;
+			if (transcript.trim().length < 40) {
+				// Nothing worth retrieving — and nothing worth keeping either: a
+				// transcript shortened under the minimum (an edit, a message
+				// delete) must not leave its longer predecessor retrievable.
+				await forget();
+				return;
+			}
 
-		await addText(baseId, writer, token, { text: transcript, title, source_ref: sourceRef });
+			let failure: { err: unknown } | undefined;
+			try {
+				await addText(baseId, writer, token, { text: transcript, title, source_ref: sourceRef });
+			} catch (err) {
+				failure = { err };
+			}
 
-		// The conversation may have been deleted mid-index (the route deletes
-		// the row before calling deleteDerived). Without this the write above
-		// resurrects its transcript in the base.
-		const gone = await collections.conversations.countDocuments(
-			{ _id: conversation._id },
-			{ limit: 1 }
-		);
-		if (gone === 0) {
-			const { deleteDerived } = await import("#lib/server/knowledge/deleteDerived.ts");
-			await deleteDerived({ conversationId: conversation._id });
+			// The conversation may have changed, moved or gone while this was written: the route
+			// deletes first and removes the transcript after, so the write above can bring back
+			// what was just removed. It can also land after a newer one.
+			const after = await readTranscript(conversation._id, project._id);
+			if (typeof after === "string") break;
+			const lost = read.spoken.some((id) => !after.ids.has(id));
+			// Deleted text goes at once, and what is left is written whatever the attempts: each
+			// such round needs another deletion, so this ends.
+			if (lost) await forget();
+			else {
+				// Deleting an answer that was still being written removes the document too, although
+				// its text was never in it: write it again.
+				const removed =
+					(await collections.knowledgeDocuments.countDocuments(
+						{ storeId: new ObjectId(baseId), sourceRef },
+						{ limit: 1 }
+					)) === 0;
+				if ((after.transcript === transcript && !removed) || attempt >= INDEX_ATTEMPTS) {
+					if (failure) throw failure.err;
+					return;
+				}
+			}
+			read = after;
 		}
+		await forget();
 	} catch (err) {
 		logger.warn(
 			{ err, project: project.name, conversation: conversation._id.toString() },
@@ -989,10 +1099,10 @@ export async function indexConversation(options: {
 		);
 		// An ingest failure is already on the document's row; this is for the
 		// rest (the write itself refused, the store unreachable).
-		// Not for a conversation deleted mid-index: that would recreate a row
+		// Not for a conversation deleted or moved mid-index: that would recreate a row
 		// carrying its title.
 		const stillThere = await collections.conversations.countDocuments(
-			{ _id: conversation._id },
+			{ _id: conversation._id, projectId: project._id },
 			{ limit: 1 }
 		);
 		if (failedInto && stillThere > 0) {
@@ -1001,7 +1111,7 @@ export async function indexConversation(options: {
 				failedInto,
 				sourceRef,
 				title,
-				err instanceof KnowledgeError ? err.message : "Indexing this conversation failed."
+				err instanceof KnowledgeError ? err.message : INDEX_SENTENCES.conversation
 			);
 		}
 	}

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import sharp from "sharp";
 import { collections, ready } from "#lib/server/database.ts";
 import {
 	isMessageElicitationRequestUpdate,
@@ -445,13 +446,14 @@ describe("resuming a tool-approval prompt (ADR 0075)", () => {
 		fetchPageMock.mockResolvedValueOnce({
 			url,
 			title: "Unseen",
-			content: "<p>hello</p>",
+			content: '<p>hello</p><img src="https://cdn.test/a.jpg">',
 			contentType: "text/html",
 			backend: "playwright",
 		});
 		const id = await parkToolApproval(conversationId, "accept", {
 			tool: "web_fetch",
-			args: { url },
+			// Written without `https://`, as a model may: read as the HTTPS address the card showed.
+			args: { url: "unseen.test/page" },
 			scope: "once",
 		});
 
@@ -466,9 +468,57 @@ describe("resuming a tool-approval prompt (ADR 0075)", () => {
 			undefined | { result: { call: { name: string }; outputs: { text?: string }[] } };
 		expect(result?.result.call.name).toBe("web_fetch");
 		expect(result?.result.outputs[0]?.text).toContain("hello");
+		expect(fetchPageMock.mock.lastCall?.[0]).toBe(url);
 
 		const conv = await collections.conversations.findOne({ _id: conversationId });
 		expect(conv?.approvedTools ?? []).toEqual([]);
+
+		// The page was read with the user's yes, so its pictures do not ask again (ADR 0075).
+		const kept = await collections.webFetchCache.findOne({ conversationId, url });
+		expect(kept?.pictures).toEqual(["https://cdn.test/a.jpg"]);
+		// Nor does reading on in it.
+		expect(conv?.readableAddresses).toEqual([url]);
+	});
+
+	it("keeps an approved picture as a file of the chat and lists it", async () => {
+		const conversationId = new ObjectId();
+		await seedConversation(conversationId);
+		const url = "https://unseen.test/photo.jpg";
+		const bytes = await sharp({
+			create: { width: 4, height: 3, channels: 3, background: "red" },
+		})
+			.jpeg()
+			.toBuffer();
+		fetchPageMock.mockResolvedValueOnce({
+			url,
+			title: null,
+			content: "",
+			contentType: "image/jpeg",
+			backend: "direct",
+			picture: { bytes: new Uint8Array(bytes).buffer, mime: "image/jpeg", ext: "jpg" },
+		});
+		const id = await parkToolApproval(conversationId, "accept", {
+			tool: "web_fetch",
+			args: { url },
+			scope: "once",
+		});
+
+		const outcome = await resumeParkedToolCall({
+			viaServer: true,
+			conversationId,
+			elicitationId: id,
+		});
+
+		expect(JSON.stringify(outcome.updates)).toContain("file of this conversation: photo.jpg");
+		expect(outcome.updates).toContainEqual(
+			expect.objectContaining({
+				subtype: "outputs",
+				files: [expect.objectContaining({ name: "photo.jpg" })],
+			})
+		);
+		expect(
+			await collections.codeExecutionOutputs.countDocuments({ conversationId, name: "photo.jpg" })
+		).toBe(1);
 	});
 
 	async function approvedPdf(token: string | undefined) {
@@ -708,6 +758,45 @@ describe("resuming a tool-approval prompt (ADR 0075)", () => {
 		expect(results.map((r) => r.uuid)).toEqual(["u1", "u2"]);
 		expect(results[1].result.outputs[0]?.text).toContain("second page");
 		expect(outcome.updates.some((u) => "subtype" in u && u.subtype === "request")).toBe(false);
+	});
+
+	it("runs nothing more of the queue, and asks nothing, once the turn was stopped", async () => {
+		const conversationId = new ObjectId();
+		await seedConversation(conversationId);
+		const stop = new AbortController();
+		fetchPageMock.mockImplementationOnce(async () => {
+			stop.abort();
+			return {
+				url: "https://a.test/1",
+				title: "A",
+				content: "<p>first page</p>",
+				contentType: "text/html",
+				backend: "playwright",
+			};
+		});
+		const id = await parkToolApproval(conversationId, "accept", {
+			tool: "web_fetch",
+			args: { url: "https://a.test/1" },
+			scope: "conversation",
+			toolUuid: "u1",
+			queue: [
+				{ toolUuid: "u2", toolCallId: "c2", tool: "web_fetch", args: { url: "https://a.test/2" } },
+				{ toolUuid: "u3", toolCallId: "c3", tool: "srv:write", args: {} },
+			],
+		});
+
+		const outcome = await resumeParkedToolCall({
+			viaServer: true,
+			conversationId,
+			elicitationId: id,
+			signal: stop.signal,
+		});
+
+		expect(fetchPageMock).toHaveBeenCalledTimes(1);
+		expect(outcome.parkedAgain).toBeUndefined();
+		expect(
+			await collections.mcpElicitations.countDocuments({ conversationId, status: "pending" })
+		).toBe(0);
 	});
 
 	it("opens a fresh prompt for a queued call needing its own approval, and parks again", async () => {

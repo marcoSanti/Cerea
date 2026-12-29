@@ -1,15 +1,14 @@
 import { z } from "zod";
 import { dev } from "$app/env";
-import { collections } from "#lib/server/database.ts";
 import { authCondition } from "#lib/server/auth.ts";
 import { logger } from "#lib/server/logger.ts";
 import { parseLocale } from "#lib/i18n/resolve.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 /**
  * The `locale` field of the settings schema, shared by both settings
- * endpoints (the client store saves through `/settings`, the v2 API carries
- * the same field). Same contract as the palette fields: a null (the gateway's
+ * endpoints (`/settings` and `/api/v2/user/settings`). Same contract as the palette fields: a null (the gateway's
  * and superjson's form of "unset") or an unknown value is ignored rather than
  * failing the whole save, so a newer or older client posting a locale this
  * build does not carry cannot lose the rest of the person's settings.
@@ -53,7 +52,7 @@ export function localeUnset({ locale }: { locale?: string | null }) {
  */
 export async function savedLocaleFor(locals: App.Locals): Promise<string | undefined> {
 	try {
-		const settings = await collections.settings.findOne(authCondition(locals), {
+		const settings = await findSettings(authCondition(locals), {
 			projection: { locale: 1 },
 		});
 		return typeof settings?.locale === "string" ? settings.locale : undefined;

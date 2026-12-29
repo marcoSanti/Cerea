@@ -31,7 +31,7 @@
 	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
 	import { DropdownMenu } from "bits-ui";
-	import RowMenu, { MENU_ITEM, MENU_ITEM_DANGER } from "./RowMenu.svelte";
+	import RowMenu, { MENU_ITEM } from "./RowMenu.svelte";
 	import { longPress } from "#lib/utils/longPress.ts";
 	import { formatCompactAge } from "#lib/utils/relativeTime.ts";
 	import LucidePlus from "~icons/lucide/plus";
@@ -42,34 +42,21 @@
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import LucidePencil from "~icons/lucide/pencil";
-	import LucideUsers from "~icons/lucide/users";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
 	import LucideX from "~icons/lucide/x";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import LucideClock from "~icons/lucide/clock";
-	import LucideShield from "~icons/lucide/shield";
 	import {
 		bindCodeCacheOwner,
 		codeTreeCache,
-		dropCachedAgent,
-		dropCachedTree,
 		isCodeTreeFresh,
 		loadDeviceTree,
 		useCodeTreePoll,
 		type DeviceSubtree,
 	} from "#lib/stores/codeTreeCache.svelte.ts";
-	import { forgetTranscript, transcriptKey } from "#lib/stores/agentTranscriptCache.ts";
-	import {
-		confirmDevice,
-		revokeDevice,
-		setNeverReview,
-		archiveAgent,
-		deleteAgent,
-		archiveWorkspace,
-		type CodeDeviceView,
-	} from "#lib/codeApi.ts";
+	import { confirmDevice, archiveWorkspace, type CodeDeviceView } from "#lib/codeApi.ts";
 	import {
 		isScheduledTitle,
 		type CodeAgentSession,
@@ -78,7 +65,6 @@
 	import {
 		codeDeviceList,
 		refreshCodeDevices,
-		dropCodeDevice,
 		useCodeDevicePoll,
 	} from "#lib/stores/codeDeviceList.svelte.ts";
 	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
@@ -86,35 +72,28 @@
 	import { buildEnrollCommand } from "#lib/codeEnrollCommand.ts";
 	import DeviceUpgrade from "./DeviceUpgrade.svelte";
 	import DeviceRunMode from "./DeviceRunMode.svelte";
-	import DeviceRunModeDialog from "./DeviceRunModeDialog.svelte";
-	import { knownRunMode } from "#lib/galopinRunMode.ts";
-	import LucideInfo from "~icons/lucide/info";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
 	import CloudCreateButton from "./CloudCreateButton.svelte";
-	import CloudNotices from "./CloudNotices.svelte";
-	import CloudEnvironmentCard from "./CloudEnvironmentCard.svelte";
+	import CloudCards from "./CloudCards.svelte";
+	import DeviceMenuItems from "./DeviceMenuItems.svelte";
+	import DeviceDialogs, { type DeviceRequest } from "./DeviceDialogs.svelte";
+	import { DEVICE_DOT, deviceState } from "#lib/utils/deviceState.ts";
 	import CloudEnvironmentUpdate from "./CloudEnvironmentUpdate.svelte";
 	import CloudEnvironmentStatus from "./CloudEnvironmentStatus.svelte";
 	import CloudEnvironmentPanels from "./CloudEnvironmentPanels.svelte";
-	import {
-		cloud,
-		cloudFor,
-		startCloud,
-		stopCloud,
-		useCloudPoll,
-	} from "#lib/stores/cloudEnvironments.svelte.ts";
-	import LucidePlay from "~icons/lucide/play";
-	import LucideSquare from "~icons/lucide/square";
-	import PermissionsDialog from "./PermissionsDialog.svelte";
-	import { stepOf } from "#lib/types/machineProtocolConstants.ts";
-	import MachineProfilesDialog from "./MachineProfilesDialog.svelte";
-	import { error as errorToast } from "#lib/stores/errors.ts";
-	import WorkspaceDialog from "./WorkspaceDialog.svelte";
+	import { cloudFor, useCloudPoll } from "#lib/stores/cloudEnvironments.svelte.ts";
 	import WorkspaceRenameDialog from "./WorkspaceRenameDialog.svelte";
 	import WorktreeDialog from "./WorktreeDialog.svelte";
-	import AgentRenameDialog from "./AgentRenameDialog.svelte";
+	import { visibleSessions } from "#lib/stores/codeComputers.svelte.ts";
+	import SessionMenuItems from "./SessionMenuItems.svelte";
+	import SessionDialogs, { type SessionRequest } from "./SessionDialogs.svelte";
 	import AgentDialog from "./AgentDialog.svelte";
 	import CodeConfirmDialog from "./CodeConfirmDialog.svelte";
+	import SessionMark from "../nav/SessionMark.svelte";
+	import { sessionMark } from "#lib/utils/sessionMark.ts";
+	import { isWorking } from "#lib/utils/sessionWork.ts";
+	import { pendingSessions } from "#lib/utils/agentsStart.ts";
+	import { codeNeedsYou } from "#lib/stores/codeNeedsYou.svelte.ts";
 	import {
 		SHOW_SUBAGENTS_KEY,
 		parentRow,
@@ -132,6 +111,10 @@
 		workspaceKey,
 	} from "#lib/utils/codeTreeCollapse.ts";
 
+	/** Under the sidebar's Computers branch: no heading of its own (the branch is it), and Pair
+	 * sits at the end of the list (at the top while there is no computer to list). */
+	let { inSidebar = false }: { inSidebar?: boolean } = $props();
+
 	// The subtrees live in a module cache, not here: this component mounts and
 	// unmounts as the person moves between chats and /code, and rows held in
 	// component state began empty on every visit.
@@ -139,31 +122,19 @@
 	$effect(() => bindCodeCacheOwner(page.data.user?.id));
 	const trees = $derived(codeTreeCache.trees);
 	const sk = delayedLoading(() => codeDeviceList.loading);
+	const noDevices = $derived(!codeDeviceList.loading && codeDeviceList.devices.length === 0);
 	let pairingOpen = $state(false);
-	let workspaceDialogFor = $state<string | null>(null);
-	let agentDialogFor = $state<CodeWorkspace | null>(null);
+	let agentDialogFor = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
 	/** The workspace whose rename dialog is open, with its device. */
 	let renameFor = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
 	/** The repo workspace a "New worktree…" dialog is open for, with its device. */
 	let worktreeFor = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
-	/** The machine whose delegate-profiles dialog is open. */
-	let profilesFor = $state<CodeDeviceView | null>(null);
-	/** The machine whose "How it runs" dialog is open (the old run-mode disclosure). */
-	let runModeFor = $state<CodeDeviceView | null>(null);
-	/** The agent whose rename dialog is open, with its device. */
-	let renameAgentFor = $state<{ device: CodeDeviceView; agent: CodeAgentSession } | null>(null);
-	/** The session whose Permissions dialog is open, with its device. The
-	 * dialog reads that session's rules itself, so any row's menu can open
-	 * it — the selection does not matter. */
-	let permissionsFor = $state<{ device: CodeDeviceView; agent: CodeAgentSession } | null>(null);
-	/** A removal waiting for its confirmation: which row, on which device. */
-	let confirmRequest = $state<
-		| { kind: "agent"; device: CodeDeviceView; agent: CodeAgentSession }
-		| { kind: "agent-delete"; device: CodeDeviceView; agent: CodeAgentSession }
-		| { kind: "workspace"; device: CodeDeviceView; workspace: CodeWorkspace }
-		| { kind: "device"; device: CodeDeviceView }
-		| null
-	>(null);
+	/** What a computer's menu asked for, for the one `DeviceDialogs`. */
+	let deviceRequest = $state<DeviceRequest | null>(null);
+	/** What a session's menu asked for, for the one `SessionDialogs`. */
+	let sessionRequest = $state<SessionRequest | null>(null);
+	/** A workspace's removal, waiting for its confirmation. */
+	let confirmRequest = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
 
 	// Only on /code do `device`/`ws`/`agent` name a selection: on the Schedules
 	// page they prefill the editor, and the tree must not highlight them.
@@ -171,6 +142,8 @@
 	const selectedDeviceId = $derived(onCodePage ? page.url.searchParams.get("device") : null);
 	const selectedWorkspaceId = $derived(onCodePage ? page.url.searchParams.get("ws") : null);
 	const selectedAgentId = $derived(onCodePage ? page.url.searchParams.get("agent") : null);
+
+	const pending = $derived(pendingSessions(codeNeedsYou.pending));
 
 	// The same one-liner the pairing dialog prints (§12): a device flagged
 	// `reenroll` shows it too, rather than a bare "go re-pair" pointer with
@@ -191,9 +164,9 @@
 	// entry at all, so a fresh browser or a freshly paired device starts
 	// expanded. deviceCounts is each device's last-known workspace count,
 	// carried in the same record so a collapsed device's badge still reads
-	// right after a reload even though lazy loading means it is not
-	// re-fetched to refresh it (a workspace's own session-count badge needs
-	// no such cache — see `codeTreeCollapse.ts`).
+	// right after a reload, before the device has answered (a workspace's
+	// own session-count badge needs no such cache — see
+	// `codeTreeCollapse.ts`).
 	let collapsedDevices = $state<Set<string>>(new Set());
 	let collapsedWorkspaces = $state<Set<string>>(new Set());
 	let deviceCounts = $state<Record<string, number>>({});
@@ -305,8 +278,13 @@
 		persistTreeState();
 	}
 
-	function agentsOf(tree: DeviceSubtree | undefined, workspaceId: string): CodeAgentSession[] {
-		return visibleAgents(tree?.agents ?? [], showSubagents).filter(
+	function agentsOf(
+		deviceId: string,
+		tree: DeviceSubtree | undefined,
+		workspaceId: string
+	): CodeAgentSession[] {
+		const open = deviceId === selectedDeviceId ? selectedAgentId : null;
+		return visibleAgents(visibleSessions(deviceId, tree?.agents ?? [], open), showSubagents).filter(
 			(agent) => agent.workspaceId === workspaceId
 		);
 	}
@@ -425,20 +403,6 @@
 
 	let actionFailure = $state<string | null>(null);
 
-	// Cloud environments (ADR 0130). An environment with a machine row is that row (state and actions
-	// under it); one without — being made, never paired, failed — is a card above the list.
-	const cloudRowIds = $derived(
-		new Set(
-			codeDeviceList.devices.flatMap((d) => (d.cloudEnvironmentId ? [d.cloudEnvironmentId] : []))
-		)
-	);
-	const cloudCards = $derived(cloud.environments.filter((e) => !cloudRowIds.has(e.id)));
-	/** A create still waiting on the server shows its own card until the server's row stands in for it. */
-	const pendingCard = $derived(
-		cloud.pending.length > 0 && !cloudCards.some((e) => e.state === "starting")
-			? cloud.pending[0]
-			: null
-	);
 	/** The cloud environment whose rename or delete form is open under its row. */
 	let cloudPanel = $state<{ id: string; kind: "rename" | "delete" } | null>(null);
 
@@ -449,62 +413,6 @@
 		} catch (err) {
 			actionFailure = err instanceof Error ? err.message : m["code.nav.could_not_confirm"]();
 		}
-	}
-
-	async function toggleNeverReview(id: string, value: boolean) {
-		try {
-			await setNeverReview(id, value);
-			await refreshCodeDevices();
-		} catch (err) {
-			errorToast.set(err instanceof Error ? err.message : m["code.auto.device.failed"]());
-		}
-	}
-
-	async function handleRevoke(id: string) {
-		// A failure propagates to the confirm dialog, which stays open with the
-		// reason under it (and a retry) rather than closing on a silent banner.
-		await revokeDevice(id);
-		// The server said yes: the card goes now. The list is re-read in the
-		// background, never awaited: a slow or failing re-read must not hold
-		// the dialog busy (or report a revoke that happened as a failure).
-		dropCodeDevice(id);
-		void refreshCodeDevices();
-		dropCachedTree(id);
-		if (selectedDeviceId === id) {
-			void goto(`${base}/code`, { reset: false });
-		}
-	}
-
-	/**
-	 * Archive one session. The daemon answers first, the person leaves the
-	 * archived session's address second, and the tree is re-read last — the
-	 * daemon's listings, not a local guess, decide what the tree shows.
-	 * Throw on failure: the confirm dialog holds the question open with the
-	 * daemon's own words, and nothing here pretends it worked.
-	 */
-	async function handleArchiveAgent(device: CodeDeviceView, agent: CodeAgentSession) {
-		await archiveAgent(device.id, agent.id);
-		forgetTranscript(transcriptKey(device.id, agent.id));
-		dropCachedAgent(device.id, agent.id);
-		if (selectedDeviceId === device.id && selectedAgentId === agent.id) {
-			void goto(`${base}/code?device=${device.id}&ws=${agent.workspaceId}`, { reset: false });
-		}
-		await reloadDevice(device.id);
-	}
-
-	/**
-	 * Delete one session for good: unlike archive, its attachments go with
-	 * it. Same redraw discipline as archive — the daemon answers first, the
-	 * person leaves the deleted address second, the tree is re-read last.
-	 */
-	async function handleDeleteAgent(device: CodeDeviceView, agent: CodeAgentSession) {
-		await deleteAgent(device.id, agent.id);
-		forgetTranscript(transcriptKey(device.id, agent.id));
-		dropCachedAgent(device.id, agent.id);
-		if (selectedDeviceId === device.id && selectedAgentId === agent.id) {
-			void goto(`${base}/code?device=${device.id}&ws=${agent.workspaceId}`, { reset: false });
-		}
-		await reloadDevice(device.id);
 	}
 
 	/** Whether the open address lives on a workspace that just went — its
@@ -546,8 +454,8 @@
 		// `device`: a machine row, a touch taller and always bold — it is the
 		// group's heading now that the gutter under it is gone.
 		const emphasis = device
-			? "h-9 text-sm font-medium max-sm:h-11"
-			: `h-9 text-sm max-sm:h-11${holdsSelection ? " font-medium" : ""}`;
+			? "h-9 text-sm font-medium max-sm:h-11 desk:h-8"
+			: `h-9 text-sm max-sm:h-11 desk:h-8${holdsSelection ? " font-medium" : ""}`;
 		const wash = active
 			? "bg-selected font-medium text-ink"
 			: holdsSelection
@@ -557,9 +465,11 @@
 	}
 </script>
 
-<div class="flex flex-col gap-px">
+{#snippet tools()}
 	<div class="flex items-center justify-between px-2 pt-1">
-		<span class="text-xs font-semibold text-ink-faint">{m["code.nav.devices"]()}</span>
+		{#if !inSidebar}
+			<span class="text-xs font-semibold text-ink-faint">{m["code.nav.devices"]()}</span>
+		{/if}
 		<div class="flex flex-wrap items-center justify-end gap-x-0.5">
 			<button
 				class="flex h-6 items-center gap-1 rounded-lg px-1.5 text-xs text-ink-faint hover:bg-hover"
@@ -572,13 +482,11 @@
 			<CloudCreateButton />
 		</div>
 	</div>
-	<CloudNotices />
-	{#each cloudCards as env (env.id)}
-		<CloudEnvironmentCard {env} />
-	{/each}
-	{#if pendingCard}
-		<CloudEnvironmentCard env={null} pendingName={pendingCard.name} />
-	{/if}
+{/snippet}
+
+<div class="flex flex-col gap-px">
+	{#if !inSidebar || noDevices}{@render tools()}{/if}
+	<CloudCards />
 
 	{#if actionFailure}
 		<div class="mx-2 mb-1 rounded-lg bg-danger-subtle p-2 text-xs text-danger">
@@ -640,19 +548,7 @@
 			<!-- A cloud environment's dot is its own state (the machine link can outlive a stopped
 			     container for a moment, and says nothing of one that is coming up): ready green,
 			     starting amber and pulsing, stopped grey, failed red. -->
-			{@const dotState = cloudEnv
-				? cloudEnv.state === "ready"
-					? "online"
-					: cloudEnv.state === "starting"
-						? "starting"
-						: cloudEnv.state === "failed"
-							? "failed"
-							: "offline"
-				: expired
-					? "expired"
-					: online
-						? "online"
-						: "offline"}
+			{@const dotState = deviceState(device, cloudEnv)}
 			{@const dotLabel =
 				dotState === "starting"
 					? m["code.cloud.state_starting"]()
@@ -666,7 +562,11 @@
 									? m["code.nav.connected"]()
 									: m["code.nav.not_connected"]()}
 			{@const offlineAge = formatCompactAge(device.lastSeenAt)}
-			{@const cloudBusy = cloudEnv ? cloud.busy[cloudEnv.id] : undefined}
+			<!-- What stands in for the rows a read did not bring: never "Offline" under a green dot. -->
+			{@const noAnswer =
+				online && (!cloudEnv || dotState === "online")
+					? m["code.start.unreachable"]()
+					: m["code.nav.offline_dot"]()}
 			<div>
 				<!-- The machine group: the machine's header (row, status line, notices) is a heading
 				     row, and its workspaces and sessions are its contents. No band or ground of its
@@ -727,14 +627,7 @@
 									title={dotLabel}
 									data-testid="device-status"
 									data-status={dotState}
-									class="size-2 shrink-0 rounded-full {dotState === 'expired' ||
-									dotState === 'failed'
-										? 'bg-danger'
-										: dotState === 'starting'
-											? 'animate-pulse bg-warn'
-											: dotState === 'online'
-												? 'bg-ok'
-												: 'border border-line'}"
+									class="size-2 shrink-0 rounded-full {DEVICE_DOT[dotState]}"
 								></span>
 								<span class="min-w-0 flex-1 truncate">{device.name}</span>
 								{#if offline}
@@ -774,7 +667,7 @@
 								class="flex size-6 shrink-0 items-center justify-center rounded-lg text-ink-faint hover:bg-hover hover:text-danger"
 								title={m["code.nav.reject_title"]()}
 								aria-label={m["code.nav.reject_title"]()}
-								onclick={() => (confirmRequest = { kind: "device", device })}
+								onclick={() => (deviceRequest = { kind: "remove", device })}
 							>
 								<LucideX class="size-3.5" />
 							</button>
@@ -791,13 +684,7 @@
 								onOpenChange={setMenuOpen(deviceMenu)}
 								label={m["code.nav.machine_settings"]()}
 							>
-								<DropdownMenu.Item
-									class={MENU_ITEM_DANGER}
-									onSelect={() => (confirmRequest = { kind: "device", device })}
-								>
-									<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
-									{m["code.nav.remove"]()}
-								</DropdownMenu.Item>
+								<DeviceMenuItems {device} onrequest={(request) => (deviceRequest = request)} />
 							</RowMenu>
 						{:else}
 							{#if device.cloudEnvironmentId}
@@ -830,7 +717,7 @@
 								title={m["code.nav.add_workspace_title"]()}
 								aria-label={m["code.nav.add_workspace_title"]()}
 								disabled={!online}
-								onclick={() => (workspaceDialogFor = device.id)}
+								onclick={() => (deviceRequest = { kind: "workspace", device })}
 							>
 								<LucidePlus class="size-3.5" />
 							</button>
@@ -841,93 +728,11 @@
 								onOpenChange={setMenuOpen(deviceMenu)}
 								label={m["code.nav.machine_settings"]()}
 							>
-								<DropdownMenu.Item
-									class={MENU_ITEM}
-									disabled={!online}
-									onSelect={() => (workspaceDialogFor = device.id)}
-								>
-									<LucidePlus class="size-4 opacity-90 dark:opacity-80" />
-									{m["code.nav.add_workspace"]()}
-								</DropdownMenu.Item>
-								<DropdownMenu.Item class={MENU_ITEM} onSelect={() => (profilesFor = device)}>
-									<LucideUsers class="size-4 opacity-90 dark:opacity-80" />
-									{m["code.nav.profiles"]()}
-								</DropdownMenu.Item>
-								{#if !cloudEnv && knownRunMode(device.agentRunMode)}
-									<DropdownMenu.Item
-										class={MENU_ITEM}
-										data-testid="run-mode-details"
-										onSelect={() => (runModeFor = device)}
-									>
-										<LucideInfo class="size-4 opacity-90 dark:opacity-80" />
-										{m["code.nav.run_mode_details"]()}
-									</DropdownMenu.Item>
-								{/if}
-								<!-- ADR 0107: this machine's asks never go to the decision-model reviewer. -->
-								<DropdownMenu.CheckboxItem
-									class={MENU_ITEM}
-									checked={device.neverReview === true}
-									title={m["code.auto.device.never_review_detail"]()}
-									data-testid="never-review"
-									onCheckedChange={(value) => void toggleNeverReview(device.id, value)}
-								>
-									<LucideShield class="size-4 opacity-90 dark:opacity-80" />
-									<span class="min-w-0 flex-1">{m["code.auto.device.never_review"]()}</span>
-									{#if device.neverReview}<LucideCheck class="size-4" />{/if}
-								</DropdownMenu.CheckboxItem>
-								<DropdownMenu.Separator class="my-1 h-px bg-sunken" />
-								{#if cloudEnv}
-									<!-- A cloud environment: its own lifecycle. Delete replaces Remove (it
-								     removes the machine and the environment together). -->
-									{#if cloudEnv.state === "stopped"}
-										<DropdownMenu.Item
-											class={MENU_ITEM}
-											disabled={!!cloudBusy || cloudEnv.note !== null}
-											data-testid="cloud-menu-start"
-											onSelect={() => void startCloud(cloudEnv.id)}
-										>
-											<LucidePlay class="size-4 fill-current opacity-90 dark:opacity-80" />
-											{m["code.cloud.start"]()}
-										</DropdownMenu.Item>
-									{:else}
-										<DropdownMenu.Item
-											class={MENU_ITEM}
-											disabled={!!cloudBusy || cloudEnv.creating}
-											title={cloudEnv.creating ? m["code.cloud.busy_reason"]() : undefined}
-											data-testid="cloud-menu-stop"
-											onSelect={() => void stopCloud(cloudEnv.id)}
-										>
-											<LucideSquare class="size-4 fill-current opacity-90 dark:opacity-80" />
-											{m["code.cloud.stop"]()}
-										</DropdownMenu.Item>
-									{/if}
-									<DropdownMenu.Item
-										class={MENU_ITEM}
-										data-testid="cloud-menu-rename"
-										onSelect={() => (cloudPanel = { id: cloudEnv.id, kind: "rename" })}
-									>
-										<LucidePencil class="size-4 opacity-90 dark:opacity-80" />
-										{m["code.cloud.rename"]()}
-									</DropdownMenu.Item>
-									<DropdownMenu.Item
-										class={MENU_ITEM_DANGER}
-										disabled={!!cloudBusy || cloudEnv.creating}
-										title={cloudEnv.creating ? m["code.cloud.busy_reason"]() : undefined}
-										data-testid="cloud-menu-delete"
-										onSelect={() => (cloudPanel = { id: cloudEnv.id, kind: "delete" })}
-									>
-										<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
-										{m["code.cloud.delete"]()}
-									</DropdownMenu.Item>
-								{:else}
-									<DropdownMenu.Item
-										class={MENU_ITEM_DANGER}
-										onSelect={() => (confirmRequest = { kind: "device", device })}
-									>
-										<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
-										{m["code.nav.remove"]()}
-									</DropdownMenu.Item>
-								{/if}
+								<DeviceMenuItems
+									{device}
+									onrequest={(request) => (deviceRequest = request)}
+									oncloudpanel={(panel) => (cloudPanel = panel)}
+								/>
 							</RowMenu>
 						{/if}
 					</div>
@@ -963,7 +768,7 @@
 						{#if cloudEnv}
 							<!-- Not the install-it-yourself cards: its galopin is the hosted image's. -->
 							<CloudEnvironmentUpdate env={cloudEnv} agentVersion={device.agentVersion} />
-						{:else}
+						{:else if !device.cloudEnvironmentId}
 							<DeviceUpgrade {device} origin={publicConfig.origin} />
 						{/if}
 					{/if}
@@ -981,12 +786,12 @@
 						     tree (see `loadableDevices` above), so there is
 						     nothing here to wait on. -->
 							<p class="py-0.5 pl-2 text-xs text-ink-faint">
-								{m["code.nav.offline_dot"]()}
+								{noAnswer}
 							</p>
 						{:else if tree && tree.workspaces.length === 0}
 							<button
 								class="flex items-center gap-1.5 py-0.5 pl-2 text-xs text-ink-faint hover:text-ink"
-								onclick={() => (workspaceDialogFor = device.id)}
+								onclick={() => (deviceRequest = { kind: "workspace", device })}
 							>
 								<LucidePlus class="size-3" />
 								{m["code.nav.add_workspace"]()}
@@ -995,13 +800,13 @@
 							{#if tree?.off}
 								<!-- The last read failed: the rows below are the last good ones. -->
 								<p class="py-0.5 pl-2 text-xs text-ink-faint">
-									{m["code.nav.offline_dot"]()}
+									{noAnswer}
 								</p>
 							{/if}
 							{#each tree?.workspaces ?? [] as ws (ws.id)}
 								{@const wsActive = ws.id === selectedWorkspaceId && deviceActive}
 								{@const wsExpanded = isWorkspaceExpanded(device.id, ws.id)}
-								{@const wsSessionCount = agentsOf(tree, ws.id).length}
+								{@const wsSessionCount = agentsOf(device.id, tree, ws.id).length}
 								{@const wsLabel = workspaceLabel(ws)}
 								{@const wsMenu = `w:${device.id}:${ws.id}`}
 								<div>
@@ -1063,7 +868,7 @@
 											class="nav-reveal nav-plus flex size-6 shrink-0 items-center justify-center rounded-lg text-ink-faint hover:bg-hover hover:text-accent"
 											title={m["code.nav.start_session_title"]()}
 											aria-label={m["code.nav.start_session_title"]()}
-											onclick={() => (agentDialogFor = ws)}
+											onclick={() => (agentDialogFor = { device, workspace: ws })}
 										>
 											<LucidePlus class="size-3.5" />
 										</button>
@@ -1080,7 +885,10 @@
 													{ws.path || ws.name}
 												</DropdownMenu.GroupHeading>
 											</DropdownMenu.Group>
-											<DropdownMenu.Item class={MENU_ITEM} onSelect={() => (agentDialogFor = ws)}>
+											<DropdownMenu.Item
+												class={MENU_ITEM}
+												onSelect={() => (agentDialogFor = { device, workspace: ws })}
+											>
 												<LucidePlus class="size-4 opacity-90 dark:opacity-80" />
 												{m["code.nav.new_session"]()}
 											</DropdownMenu.Item>
@@ -1105,8 +913,7 @@
 											{/if}
 											<DropdownMenu.Item
 												class={MENU_ITEM}
-												onSelect={() =>
-													(confirmRequest = { kind: "workspace", device, workspace: ws })}
+												onSelect={() => (confirmRequest = { device, workspace: ws })}
 											>
 												<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
 												{m["code.nav.archive"]()}
@@ -1127,10 +934,21 @@
 											{@const cancelledSub =
 												!!agent.parentId &&
 												!!agent.cancelled &&
-												agent.state !== "running" &&
+												!isWorking(agent) &&
 												agent.state !== "waiting-permission"}
 											{@const ownWaiting = agent.state === "waiting-permission"}
 											{@const needsYou = !cancelledSub && (ownWaiting || !!kids?.waiting)}
+											{@const mark =
+												kind === "root"
+													? sessionMark({
+															deviceId: device.id,
+															sessionId: agent.id,
+															online: online && !tree?.off,
+															session: agent,
+															agents: tree?.agents ?? [],
+															pending,
+														})
+													: null}
 											{@const age = ageOf(agent.updatedAt)}
 											{@const sessionMenu = `a:${device.id}:${agent.id}`}
 											{@const iconSize = kind === "subtask" ? "size-3" : "size-3.5"}
@@ -1157,7 +975,19 @@
 															data-testid="scheduled-badge"
 														/>
 													{/if}
-													{#if cancelledSub}
+													{#if mark}
+														<SessionMark
+															{mark}
+															title={mark === "working"
+																? m["code.nav.state_running"]()
+																: ownWaiting
+																	? m["code.nav.waiting_title"]()
+																	: m["code.nav.sub_waiting_title"]()}
+															testid={mark === "needs-you" ? "waiting-approval" : undefined}
+														/>
+													{:else if kind === "root" && (needsYou || isWorking(agent))}
+														<!-- An offline computer's state is old news: no mark. -->
+													{:else if cancelledSub}
 														<span
 															class="shrink-0 rounded-sm bg-sunken px-1 text-xs font-medium text-ink-faint"
 															title={m["code.nav.cancelled_title"]()}
@@ -1178,7 +1008,7 @@
 															<LucideCircleHelp class={iconSize} aria-hidden="true" />
 															<span class="sr-only">{m["code.nav.needs_you"]()}</span>
 														</span>
-													{:else if agent.state === "running"}
+													{:else if isWorking(agent)}
 														<span
 															class="flex shrink-0 items-center text-accent"
 															title={m["code.nav.state_running"]()}
@@ -1198,7 +1028,7 @@
 														</span>
 													{/if}
 													<!-- Idle is the common case and draws nothing. -->
-													{#if age}
+													{#if age && !mark}
 														<time
 															class="shrink-0 text-xs font-normal text-ink-faint tabular-nums"
 															datetime={agent.updatedAt}
@@ -1211,59 +1041,16 @@
 													onOpenChange={setMenuOpen(sessionMenu)}
 													label={m["code.nav.session_actions"]()}
 												>
-													{#if page.data.codeSchedulesEnabled === true}
-														<DropdownMenu.Item
-															class={MENU_ITEM}
-															onSelect={() =>
-																goto(
-																	`${base}/tools/schedules?kind=agent&new=1&device=${device.id}&ws=${agent.workspaceId}&agent=${agent.id}`
-																)}
-														>
-															<LucideClock class="size-4 opacity-90 dark:opacity-80" />
-															{m["code.nav.schedule_this"]()}
-														</DropdownMenu.Item>
-													{/if}
-													{#if !agent.parentId}
-														<!-- Permissions belong to the session, so the item
-														     lives on its row's menu, next to rename and
-														     archive; the dialog reads that session's rules
-														     itself. A subagent follows its root's setting
-														     and has no rules of its own to read. -->
-														<DropdownMenu.Item
-															class={MENU_ITEM}
-															onSelect={() => (permissionsFor = { device, agent })}
-														>
-															<LucideShield class="size-4 opacity-90 dark:opacity-80" />
-															{m["code.nav.permissions"]()}
-														</DropdownMenu.Item>
-													{/if}
-													<DropdownMenu.Item
-														class={MENU_ITEM}
-														onSelect={() => (renameAgentFor = { device, agent })}
-													>
-														<LucidePencil class="size-4 opacity-90 dark:opacity-80" />
-														{m["code.nav.rename"]()}
-													</DropdownMenu.Item>
-													<DropdownMenu.Item
-														class={MENU_ITEM}
-														onSelect={() => (confirmRequest = { kind: "agent", device, agent })}
-													>
-														<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
-														{m["code.nav.archive"]()}
-													</DropdownMenu.Item>
-													<DropdownMenu.Item
-														class={MENU_ITEM_DANGER}
-														onSelect={() =>
-															(confirmRequest = { kind: "agent-delete", device, agent })}
-													>
-														<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
-														{m["code.nav.delete"]()}
-													</DropdownMenu.Item>
+													<SessionMenuItems
+														{device}
+														{agent}
+														onrequest={(request) => (sessionRequest = request)}
+													/>
 												</RowMenu>
 											</div>
 										{/snippet}
 										<div class="ml-3 border-l border-line pl-2" data-testid="workspace-rail">
-											{#each nestSessions(agentsOf(tree, ws.id)) as node (node.agent.id)}
+											{#each nestSessions(agentsOf(device.id, tree, ws.id)) as node (node.agent.id)}
 												{@const agent = node.agent}
 												{@const sub = subagentRow(
 													agent,
@@ -1375,10 +1162,23 @@
 													{/if}
 												</div>
 											{/each}
-											{#if wsActive && agentsOf(tree, ws.id).length === 0}
-												<p class="py-0.5 pl-2 text-xs text-ink-faint">
-													{m["code.nav.no_agents"]()}
-												</p>
+											{#if !visibleSessions(device.id, tree?.agents ?? [], selectedAgentId).some((a) => a.workspaceId === ws.id)}
+												<!-- An empty workspace offers its first session where that
+												     session's row will be. -->
+												<div class="nav-row flex items-center gap-1 pr-1">
+													<button
+														type="button"
+														class="min-w-0 {row(false)}"
+														data-testid="workspace-create-session"
+														aria-label="{m['code.nav.create_session']()} · {wsLabel}"
+														onclick={() => (agentDialogFor = { device, workspace: ws })}
+													>
+														<LucidePlus class="size-3.5 shrink-0" />
+														<span class="min-w-0 flex-1 truncate"
+															>{m["code.nav.create_session"]()}</span
+														>
+													</button>
+												</div>
 											{/if}
 										</div>
 									{/if}
@@ -1390,56 +1190,22 @@
 			</div>
 		{/each}
 	{/if}
+	{#if inSidebar && !codeDeviceList.loading && !noDevices}
+		{@render tools()}
+	{/if}
 </div>
 
 {#if pairingOpen}
 	<PairDeviceDialog onclose={() => (pairingOpen = false)} onpaired={handlePaired} />
 {/if}
 
-{#if permissionsFor}
-	<!-- The Permissions detail renders as a dialog over the panel: the person
-	     usually opens it mid-turn and keeps the transcript and its approval
-	     cards in view. It reads its session's rules itself, so it can be
-	     opened for any row's menu, selected or not. On a phone the drawer's
-	     own tree holds the menu, and the dialog overlays the open drawer. -->
-	<PermissionsDialog
-		deviceId={permissionsFor.device.id}
-		agentId={permissionsFor.agent.id}
-		mode={stepOf(permissionsFor.agent.permissionMode, permissionsFor.agent.autoClasses)}
-		device={permissionsFor.device}
-		subagent={Boolean(permissionsFor.agent.parentId)}
-		onclose={() => (permissionsFor = null)}
-	/>
-{/if}
-
-{#if workspaceDialogFor}
-	<WorkspaceDialog
-		deviceId={workspaceDialogFor}
-		onclose={() => (workspaceDialogFor = null)}
-		oncreated={(workspace) => {
-			// The daemon owns the truth; reload the tree and drop the person
-			// on the workspace they just made — staying wherever they were
-			// would leave the fresh row unselected and the panel pointing at
-			// something they have already moved past. Navigation also closes
-			// the drawer.
-			const id = workspaceDialogFor;
-			workspaceDialogFor = null;
-			if (id) {
-				void reloadDevice(id);
-				void goto(`${base}/code?device=${id}&ws=${workspace.id}`, { reset: false });
-			}
-		}}
-	/>
-{/if}
+<SessionDialogs request={sessionRequest} onclose={() => (sessionRequest = null)} />
+<DeviceDialogs request={deviceRequest} onclose={() => (deviceRequest = null)} />
 
 {#if agentDialogFor}
-	{@const dialogWorkspace = agentDialogFor}
-	{@const dialogDevice =
-		selectedDeviceId ??
-		codeDeviceList.devices.find((d) =>
-			trees[d.id]?.workspaces.some((w) => w.id === dialogWorkspace.id)
-		)?.id ??
-		""}
+	<!-- The computer whose row was pressed, which need not be the one that is open. -->
+	{@const dialogWorkspace = agentDialogFor.workspace}
+	{@const dialogDevice = agentDialogFor.device.id}
 	<AgentDialog
 		deviceId={dialogDevice}
 		workspace={dialogWorkspace}
@@ -1452,82 +1218,27 @@
 			const deviceId = dialogDevice;
 			const workspaceId = dialogWorkspace.id;
 			agentDialogFor = null;
-			if (deviceId) {
-				void reloadDevice(deviceId);
-				void goto(`${base}/code?device=${deviceId}&ws=${workspaceId}&agent=${agent.id}`, {
-					reset: false,
-				});
-			}
+			void reloadDevice(deviceId);
+			void goto(`${base}/code?device=${deviceId}&ws=${workspaceId}&agent=${agent.id}`, {
+				reset: false,
+			});
 		}}
 	/>
 {/if}
 
 {#if confirmRequest}
 	{@const request = confirmRequest}
-	{#if request.kind === "agent"}
-		<CodeConfirmDialog
-			title={m["code.nav.archive_session"]()}
-			target={request.agent.title}
-			message={m["code.nav.archive_session_message"]()}
-			confirmLabel={m["code.nav.archive_session"]()}
-			busyLabel={m["code.nav.archiving"]()}
-			onconfirm={() => handleArchiveAgent(request.device, request.agent)}
-			onclose={() => (confirmRequest = null)}
-		/>
-	{:else if request.kind === "agent-delete"}
-		<CodeConfirmDialog
-			title={m["code.nav.delete_session"]()}
-			target={request.agent.title}
-			message={m["code.nav.delete_session_message"]()}
-			confirmLabel={m["code.nav.delete_session"]()}
-			busyLabel={m["code.nav.deleting"]()}
-			onconfirm={() => handleDeleteAgent(request.device, request.agent)}
-			onclose={() => (confirmRequest = null)}
-		/>
-	{:else if request.kind === "device"}
-		<CodeConfirmDialog
-			title={request.device.status === "pending"
-				? m["code.nav.reject_title"]()
-				: request.device.reenroll === "revoked"
-					? m["code.nav.remove_machine"]()
-					: m["code.nav.remove_pairing_title"]()}
-			target={request.device.name}
-			message={request.device.status === "pending"
-				? m["code.nav.reject_message"]()
-				: request.device.reenroll === "revoked"
-					? m["code.nav.remove_message"]()
-					: m["code.nav.revoke_message"]()}
-			confirmLabel={request.device.status === "pending"
-				? m["code.nav.reject_machine"]()
-				: request.device.reenroll === "revoked"
-					? m["code.nav.remove_machine_button"]()
-					: m["code.nav.revoke_pairing"]()}
-			busyLabel={request.device.reenroll === "revoked"
-				? m["code.nav.removing"]()
-				: m["code.nav.revoking"]()}
-			onconfirm={() => handleRevoke(request.device.id)}
-			onclose={() => (confirmRequest = null)}
-		/>
-	{:else}
-		<CodeConfirmDialog
-			title={m["code.nav.archive_workspace"]()}
-			target={request.workspace.name}
-			message={m["code.nav.archive_workspace_message"]()}
-			confirmLabel={m["code.nav.archive_workspace"]()}
-			busyLabel={m["code.nav.archiving"]()}
-			checkboxLabel={request.workspace.worktreeOf ? m["code.nav.remove_worktree"]() : undefined}
-			onconfirm={(removeWorktree) =>
-				handleArchiveWorkspace(request.device, request.workspace, removeWorktree)}
-			onclose={() => (confirmRequest = null)}
-		/>
-	{/if}
-{/if}
-
-{#if runModeFor}
-	<DeviceRunModeDialog device={runModeFor} onclose={() => (runModeFor = null)} />
-{/if}
-{#if profilesFor}
-	<MachineProfilesDialog device={profilesFor} onclose={() => (profilesFor = null)} />
+	<CodeConfirmDialog
+		title={m["code.nav.archive_workspace"]()}
+		target={request.workspace.name}
+		message={m["code.nav.archive_workspace_message"]()}
+		confirmLabel={m["code.nav.archive_workspace"]()}
+		busyLabel={m["code.nav.archiving"]()}
+		checkboxLabel={request.workspace.worktreeOf ? m["code.nav.remove_worktree"]() : undefined}
+		onconfirm={(removeWorktree) =>
+			handleArchiveWorkspace(request.device, request.workspace, removeWorktree)}
+		onclose={() => (confirmRequest = null)}
+	/>
 {/if}
 
 {#if renameFor}
@@ -1558,19 +1269,6 @@
 			worktreeFor = null;
 			void reloadDevice(deviceId);
 			void goto(`${base}/code?device=${deviceId}&ws=${workspace.id}`, { reset: false });
-		}}
-	/>
-{/if}
-
-{#if renameAgentFor}
-	<AgentRenameDialog
-		deviceId={renameAgentFor.device.id}
-		agent={renameAgentFor.agent}
-		onclose={() => (renameAgentFor = null)}
-		onrenamed={() => {
-			const id = renameAgentFor?.device.id;
-			renameAgentFor = null;
-			if (id) void reloadDevice(id);
 		}}
 	/>
 {/if}

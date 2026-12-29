@@ -37,6 +37,8 @@ Commands:
   serve     Local refreshing proxy shim: opencode points its baseURL here,
             the shim injects a fresh access token plus x-bill-to per request.
   run       Supervise opencode and dial out to Cerea over WSS (PROTOCOL.md).
+  engine    Install the pinned goose or Mistral Vibe beside galopin
+            ('engine install goose|vibe').
   launch    Start your own interactive opencode, goose, vibe or claude
             ('launch TOOL') set up as galopin sets it up, without dialing Cerea.
   setup     Make 'launch' your default for a tool ('setup claude' adds a
@@ -52,7 +54,7 @@ Commands:
             to the chat ('connectors list|test|login').
   files     Choose the folders this computer shares with the chat through the
             built-in cerea-files connector ('files list|add|remove|set').
-  browser   Set up and offer a browser to Cerea's browse tool ('browser
+  browser   Offer the Cerea desktop app's browser to the chat ('browser
             setup|enable|disable|status').
   policy    Show, or locally tighten, this machine's policy.json.
   reset     Return this machine's policy to the defaults (keeps credentials
@@ -87,6 +89,8 @@ func main() {
 		err = runServe(os.Args[2:])
 	case "run":
 		err = runRun(os.Args[2:])
+	case "engine":
+		err = runEngine(os.Args[2:])
 	case "launch":
 		err = runLaunch(os.Args[2:])
 	case "setup":

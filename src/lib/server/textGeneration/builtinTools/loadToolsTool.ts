@@ -7,9 +7,12 @@ export const LOAD_TOOLS_TOOL_NAME = "load_tools";
 export type LoadReport =
 	| { name: string; status: "loaded"; tools: string[] }
 	| { name: string; status: "already"; tools: string[] }
-	| { name: string; status: "unknown" }
+	/** No connector matches. `suggestions` are close real names; none of them is loaded. */
+	| { name: string; status: "unknown"; suggestions?: string[] }
 	/** More than one connector matches the name (or offers the tool): none is loaded. */
 	| { name: string; status: "ambiguous"; candidates: string[] }
+	/** A tool call no listed connector offers, while these, never listed, are not loaded. */
+	| { name: string; status: "not loaded"; candidates: string[] }
 	| { name: string; status: "switched off" }
 	| { name: string; status: "needs sign-in" }
 	/** Another connector has this name and was kept; this one is left out until renamed. */
@@ -55,12 +58,19 @@ export function connectorCatalogNotice(connectors: TurnConnector[]): string {
 
 function describe(report: LoadReport): string {
 	switch (report.status) {
+		case "not loaded":
+			return `These connectors are not loaded yet: ${report.candidates.join(", ")}.`;
 		case "loaded":
 			return `Loaded ${report.name}. Its tools are available from now on: ${report.tools.join(", ") || "none listed"}.`;
 		case "already":
 			return `${report.name} is already loaded: ${report.tools.join(", ") || "no tools listed"}.`;
 		case "unknown":
-			return `${report.name}: no connector with that name is available.`;
+			// The first sentence is read by the chat's card (`loadToolsResult.ts`): keep it.
+			return `${report.name}: no connector with that name is available.${
+				report.suggestions?.length
+					? ` Close names: ${report.suggestions.join(", ")}. If you meant one of these, call ${LOAD_TOOLS_TOOL_NAME} again with its exact name.`
+					: ""
+			}`;
 		case "ambiguous":
 			return `${report.name}: ambiguous, it could be ${report.candidates.join(", ")}. Call ${LOAD_TOOLS_TOOL_NAME} again with the exact name of the one you mean.`;
 		case "switched off":

@@ -15,7 +15,13 @@
 	saying how it went.
 -->
 <script lang="ts">
-	import { ConnectorNameTakenError } from "#lib/utils/connectorName.ts";
+	import { apiV3 } from "#lib/utils/apiV3.ts";
+	import {
+		connectorSentence,
+		isNameTaken,
+		scopeList,
+		type ConnectorUpdate,
+	} from "#lib/utils/connectorsApi.ts";
 	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
 	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonCard from "#lib/components/skeleton/SkeletonCard.svelte";
@@ -24,7 +30,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -35,15 +41,18 @@
 	import LucidePlug from "~icons/lucide/plug";
 	import Switch from "#lib/components/Switch.svelte";
 	import Rich from "#lib/i18n/Rich.svelte";
-	import ServerCardFrame from "./ServerCardFrame.svelte";
+	import ConnectorItem from "./ConnectorItem.svelte";
+	import { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 	import ConnectorTools from "./ConnectorTools.svelte";
 	import ServerCard from "./ServerCard.svelte";
-	import { getMcpServerFaviconUrl } from "#lib/utils/favicon.ts";
+	import { getMcpServerFaviconUrl, hostOf } from "#lib/utils/favicon.ts";
 	import { allMcpServers } from "#lib/stores/mcpServers.ts";
 	import type { MCPServer } from "#lib/types/Tool.ts";
-	import ConnectorDetailSheet from "./ConnectorDetailSheet.svelte";
+	import ConnectorDetails from "./ConnectorDetails.svelte";
 	import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 	import {
+		addConnector,
 		connectors,
 		connectorsLoaded,
 		refreshConnectors,
@@ -61,8 +70,28 @@
 	/** Which connector an in-flight row action belongs to, so only its icon spins. */
 	let busyConnector = $state<string | null>(null);
 	let adding = $state(false);
-	/** The connector whose detail sheet is open. */
-	let detail = $state<McpConnectorView | null>(null);
+	/** The connector whose own screen is open; one on a computer is drawn by `LocalConnectors`. */
+	const opened = $derived(
+		openConnector.current && !openConnector.current.local ? openConnector.current.id : null
+	);
+	// A form left open on one connector's screen is not there on the next.
+	$effect(() => {
+		void opened;
+		untrack(() => {
+			cancelEdit();
+			closeDetails();
+			keyFor = null;
+			keyValue = "";
+			failure = null;
+			switchError = null;
+		});
+	});
+	$effect(() => {
+		openConnector.dirty =
+			(editing !== null && editText() !== editStart) ||
+			keyValue !== "" ||
+			(credentialsFor !== null && `${rowClientId}${rowClientSecret}${rowScopes}` !== "");
+	});
 
 	// Two sections, because the two kinds of connector are not the same thing
 	// to the person reading the list: their own are theirs to edit and remove,
@@ -92,6 +121,24 @@
 				})),
 		].sort((a, b) => a.name.localeCompare(b.name))
 	);
+	/** What stops a connector from working, for its row. */
+	function problemOf(connector: McpConnectorView) {
+		const bad = (label: string, testid?: string) => ({ label, tone: "bad" as const, testid });
+		if (connector.nameClash) return bad(m["mcp.connectors.same_name"](), "name-clash");
+		if (connector.keyRefused) return bad(m["mcp.connectors.key_refused"](), "key-refused");
+		if (!connector.connected)
+			return {
+				label:
+					connector.auth === "user-key"
+						? m["mcp.connectors.no_key"]()
+						: m["mcp.detail.state.needs_login"](),
+				tone: "warn" as const,
+			};
+		if (!connector.lastError) return null;
+		return bad(
+			connector.tools?.length ? m["mcp.card.status.problem"]() : m["mcp.card.tools_failed"]()
+		);
+	}
 	const isAdmin = $derived(page.data.gatewayIsAdmin === true);
 
 	let name = $state("");
@@ -137,24 +184,10 @@
 	const outcome = $derived(page.url.searchParams.get("mcp"));
 	const outcomeDetail = $derived(page.url.searchParams.get("mcpDetail"));
 
-	async function api<T>(
-		path: string,
-		init?: { method?: string; headers?: Record<string, string>; body?: string }
-	): Promise<T> {
-		const response = await fetch(`${base}/api/v2/mcp${path}`, init);
-		if (response.status === 409) throw new ConnectorNameTakenError();
-		if (!response.ok) {
-			const parsed = (await response.json().catch(() => null)) as { message?: string } | null;
-			throw new Error(
-				parsed?.message ?? m["mcp.connectors.error.generic"]({ status: response.status })
-			);
-		}
-		return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
-	}
-
-	function json(body: unknown, method = "POST") {
-		return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
-	}
+	const update = (connector: McpConnectorView, changes: Omit<ConnectorUpdate, "id">) =>
+		apiV3("/connectors", { method: "PATCH", body: { id: connector.key, ...changes } });
+	const post = (path: string, connector: McpConnectorView) =>
+		apiV3(`/connectors/${path}`, { method: "POST", body: { id: connector.key } });
 
 	async function load() {
 		failure = null;
@@ -185,36 +218,31 @@
 		failure = null;
 		nameError = null;
 		try {
-			await api<McpConnectorView>(
-				"/connectors",
-				json({
-					name: name.trim(),
-					url: url.trim(),
-					authMode,
-					...(authMode === "token"
-						? {
-								token: token.trim(),
-								...(tokenHeader.trim()
-									? {
-											tokenHeader: tokenHeader.trim(),
-											// An `X-API-Key` takes the value bare; only
-											// `Authorization` conventionally wants a scheme.
-											tokenPrefix: /^authorization$/i.test(tokenHeader.trim()) ? "Bearer " : "",
-										}
-									: {}),
-							}
-						: {}),
-					...(authMode === "oauth_static"
-						? {
-								clientId: clientId.trim(),
-								...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}),
-							}
-						: {}),
-					...(authMode === "oauth_static" && scopesText.trim()
-						? { scopes: scopesText.trim() }
-						: {}),
-				})
-			);
+			await addConnector({
+				name: name.trim(),
+				url: url.trim(),
+				authMode,
+				...(authMode === "token"
+					? {
+							token: token.trim(),
+							...(tokenHeader.trim()
+								? {
+										tokenHeader: tokenHeader.trim(),
+										// An `X-API-Key` takes the value bare; only
+										// `Authorization` conventionally wants a scheme.
+										tokenPrefix: /^authorization$/i.test(tokenHeader.trim()) ? "Bearer " : "",
+									}
+								: {}),
+						}
+					: {}),
+				...(authMode === "oauth_static"
+					? {
+							clientId: clientId.trim(),
+							...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}),
+							scopes: scopesText,
+						}
+					: {}),
+			});
 			name = "";
 			url = "";
 			token = "";
@@ -224,12 +252,11 @@
 			scopesText = "";
 			authMode = "auto";
 			adding = false;
-			await load();
 		} catch (err) {
-			if (err instanceof ConnectorNameTakenError) {
+			if (isNameTaken(err)) {
 				nameError = m["mcp.connectors.error.name_taken"]({ name: name.trim() });
 			} else {
-				failure = err instanceof Error ? err.message : m["mcp.connectors.error.add"]();
+				failure = connectorSentence(err, m["mcp.connectors.error.add"]());
 			}
 		} finally {
 			busy = false;
@@ -240,15 +267,15 @@
 		busy = true;
 		failure = null;
 		try {
-			const { authorizeUrl } = await api<{ authorizeUrl: string }>(
-				`/connectors/${connector.id}`,
-				json({ action: "authorize", next: page.url.pathname })
-			);
+			const { authorizeUrl } = await apiV3<{ authorizeUrl: string }>("/connectors/sign-in", {
+				method: "POST",
+				body: { id: connector.key, next: page.url.pathname },
+			});
 			// A full navigation, not a fetch: this is a consent screen on
 			// another origin and it has to be the browser that goes there.
 			window.location.href = authorizeUrl;
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.sign_in_start"]();
+			failure = connectorSentence(err, m["mcp.connectors.error.sign_in_start"]());
 			busy = false;
 		}
 	}
@@ -277,6 +304,27 @@
 		}
 	}
 
+	/** The app details typed for one connector are never offered to the next. */
+	function closeDetails() {
+		credentialsFor = null;
+		rowClientId = "";
+		rowClientSecret = "";
+		rowScopes = "";
+	}
+
+	/** Everything the edit form holds, to tell whether something was typed. */
+	const editText = () =>
+		JSON.stringify([
+			editName,
+			editUrl,
+			editToken,
+			editTokenHeader,
+			editScopes,
+			editAppsAllowed,
+			clearEditToken,
+		]);
+	let editStart = "";
+
 	function beginEdit(connector: McpConnectorView) {
 		editing = connector;
 		editName = connector.name;
@@ -286,6 +334,7 @@
 		editScopes = (connector.scopes ?? []).join("\n");
 		editAppsAllowed = connector.appsAllowed !== false;
 		clearEditToken = false;
+		editStart = editText();
 		failure = null;
 		nameError = null;
 	}
@@ -303,43 +352,44 @@
 		failure = null;
 		nameError = null;
 		try {
-			await api(
-				`/connectors/${editing.id}`,
-				json({
-					action: "update",
-					name: editName.trim(),
-					url: editUrl.trim(),
-					...(editToken.trim()
+			const header = editTokenHeader.trim();
+			const key = editToken.trim();
+			await update(editing, {
+				name: editName.trim(),
+				// Only when changed, so that an address the contract would refuse stays as it is.
+				...(editUrl.trim() !== editing.url ? { url: editUrl.trim() } : {}),
+				...(clearEditToken
+					? { auth: { type: "none" } }
+					: key
 						? {
-								token: editToken.trim(),
-								...(editTokenHeader.trim()
-									? {
-											tokenHeader: editTokenHeader.trim(),
-											tokenPrefix: /^authorization$/i.test(editTokenHeader.trim()) ? "Bearer " : "",
-										}
-									: {}),
+								auth: {
+									type: "key",
+									key,
+									...(header
+										? {
+												header,
+												prefix: /^authorization$/i.test(header) ? "Bearer " : "",
+											}
+										: {}),
+								},
 							}
 						: {}),
-					...(clearEditToken ? { clearToken: true } : {}),
-					...(editAppsAllowed !== (editing.appsAllowed !== false)
-						? { appsAllowed: editAppsAllowed }
-						: {}),
-					// Always sent for a sign-in connector: empty clears them, and the
-					// server signs everybody out only when they changed.
-					// Only a change is sent: a changed value signs everyone out of this
-					// connector, and an untouched field must not look like one.
-					...(editing.auth === "oauth" && editScopes.trim() !== (editing.scopes ?? []).join("\n")
-						? { scopes: editScopes.trim() }
-						: {}),
-				})
-			);
+				...(editAppsAllowed !== (editing.appsAllowed !== false)
+					? { appsAllowed: editAppsAllowed }
+					: {}),
+				// Only a change is sent: a changed value signs everyone out of this
+				// connector, and an untouched field must not look like one. Empty clears.
+				...(editing.auth === "oauth" && editScopes.trim() !== (editing.scopes ?? []).join("\n")
+					? { scopes: scopeList(editScopes) }
+					: {}),
+			});
 			cancelEdit();
 			await load();
 		} catch (err) {
-			if (err instanceof ConnectorNameTakenError) {
+			if (isNameTaken(err)) {
 				nameError = m["mcp.connectors.error.name_taken"]({ name: editName.trim() });
 			} else {
-				failure = err instanceof Error ? err.message : m["mcp.connectors.error.save"]();
+				failure = connectorSentence(err, m["mcp.connectors.error.save"]());
 			}
 		} finally {
 			busy = false;
@@ -352,22 +402,22 @@
 		busy = true;
 		failure = null;
 		try {
-			await api(
-				`/connectors/${connector.id}`,
-				json({
-					action: "update",
+			const scopes = scopeList(rowScopes);
+			await update(connector, {
+				auth: {
+					type: "oauth_client",
 					clientId: rowClientId.trim(),
 					...(rowClientSecret.trim() ? { clientSecret: rowClientSecret.trim() } : {}),
-					...(rowScopes.trim() ? { scopes: rowScopes.trim() } : {}),
-				})
-			);
+				},
+				...(scopes.length ? { scopes } : {}),
+			});
 			rowClientId = "";
 			rowClientSecret = "";
 			rowScopes = "";
 			credentialsFor = null;
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.save_details"]();
+			failure = connectorSentence(err, m["mcp.connectors.error.save_details"]());
 		} finally {
 			busy = false;
 		}
@@ -381,12 +431,15 @@
 		busyConnector = connector.id;
 		failure = null;
 		try {
-			await api(`/connectors/${connector.id}`, json({ action: "setKey", key: keyValue.trim() }));
+			await apiV3("/connectors/key", {
+				method: "PUT",
+				body: { id: connector.key, key: keyValue.trim() },
+			});
 			keyValue = "";
 			keyFor = null;
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.key_save_failed"]();
+			failure = connectorSentence(err, m["mcp.connectors.key_save_failed"]());
 		} finally {
 			busy = false;
 			busyConnector = null;
@@ -403,10 +456,12 @@
 		busyConnector = connector.id;
 		failure = null;
 		try {
-			await api(`/connectors/${connector.id}`, json({ action }));
+			if (action === "reprobe") await post("check", connector);
+			else if (action === "disconnect") await post("sign-out", connector);
+			else await apiV3("/connectors/key", { method: "PUT", body: { id: connector.key } });
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.act"]();
+			failure = connectorSentence(err, m["mcp.connectors.error.act"]());
 		} finally {
 			busy = false;
 			busyConnector = null;
@@ -417,10 +472,10 @@
 		if (!confirm(m["mcp.connectors.confirm_remove"]({ name: connector.name }))) return;
 		busy = true;
 		try {
-			await api(`/connectors/${connector.id}`, { method: "DELETE" });
+			await apiV3(`/connectors?id=${encodeURIComponent(connector.key)}`, { method: "DELETE" });
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["mcp.connectors.error.remove"]();
+			failure = connectorSentence(err, m["mcp.connectors.error.remove"]());
 		} finally {
 			busy = false;
 		}
@@ -430,7 +485,7 @@
 {#snippet hint(text: string)}<span class="font-normal text-ink-faint">{text}</span>{/snippet}
 
 <div class="space-y-3">
-	{#if adding}
+	{#if adding && !opened}
 		<form class="space-y-2 rounded-lg border border-line p-3" onsubmit={add}>
 			<div class="flex flex-wrap gap-2">
 				<label class="flex flex-1 flex-col gap-1">
@@ -565,27 +620,34 @@
 		{#snippet connectorSwitch()}
 			<Switch
 				name={`use-connector-${connector.id}`}
+				label={connector.name}
 				disabled={!connector.connected}
 				bind:checked={() => connector.enabled && connector.connected, (on) => setOn(connector, on)}
 			/>
 		{/snippet}
-		<!-- A connector the deployment provides (the administrator's, like a `.env` one) is
-		     read-only here and shows its tools inline, with no detail sheet. The sheet stays for
-		     a person's own connectors and machines. -->
 		<!-- A connector the administrator keeps on has no switch: it stays on for everyone. -->
-		<ServerCardFrame
+		<ConnectorItem
+			id={connector.id}
+			screen={opened === connector.id}
 			toggle={connector.mode === "locked" ? undefined : connectorSwitch}
 			fixedLabel={connector.mode === "locked" ? m["mcp.card.locked"]() : undefined}
 			name={connector.name}
 			iconSrc={getMcpServerFaviconUrl(connector.url)}
-			description={connector.url}
+			description={connector.description ||
+				(opened === connector.id ? undefined : hostOf(connector.url))}
+			problem={problemOf(connector)}
+			facts={[
+				connector.connected && connector.auth === "oauth" && m["mcp.row.signed_in"](),
+				connector.connected && connector.auth === "token" && m["mcp.connectors.access_key"](),
+				connector.connected && connector.auth === "user-key" && m["mcp.connectors.key_label"](),
+				connector.tools?.length
+					? m["mcp.card.tools_count"]({ count: connector.tools.length })
+					: connector.connected &&
+						!connector.lastError &&
+						(connector.checkedAt ? m["mcp.card.tools_none"]() : m["mcp.card.tools_not_checked"]()),
+			]}
 			toggleLabel={connector.connected
 				? m["mcp.card.toggle_label"]()
-				: connector.auth === "user-key"
-					? m["mcp.connectors.add_key_first"]()
-					: m["mcp.connectors.sign_in_first"]()}
-			toggleLabelShort={connector.connected
-				? m["mcp.card.toggle_label_short"]()
 				: connector.auth === "user-key"
 					? m["mcp.connectors.add_key_first"]()
 					: m["mcp.connectors.sign_in_first"]()}
@@ -596,7 +658,6 @@
 					: connector.auth === "user-key"
 						? m["mcp.connectors.add_key_first"]()
 						: m["mcp.connectors.sign_in_first"]()}
-			onopen={connector.scope === "user" ? () => (detail = connector) : undefined}
 		>
 			{#snippet pills()}
 				{#if connector.connected}
@@ -783,8 +844,6 @@
 					</button>
 				{/if}
 			</div>
-
-			<ConnectorTools {connector} list />
 
 			{#if connector.auth === "user-key" && connector.keyRefused && keyFor !== connector.id}
 				<p class="mt-2 text-xs text-danger">
@@ -987,14 +1046,34 @@
 					</div>
 				</form>
 			{/if}
-		</ServerCardFrame>
+
+			<div class="mt-4"><ConnectorDetails {connector} status={false} /></div>
+		</ConnectorItem>
 	{/snippet}
 
-	{#if detail}
-		<ConnectorDetailSheet connector={detail} onclose={() => (detail = null)} />
+	{#if failure}
+		<p class="rounded-lg border border-danger/25 bg-danger-subtle px-3 py-2 text-sm text-danger">
+			{failure}
+		</p>
 	{/if}
 
-	{#if sk.visible}
+	{#if switchError}
+		<p
+			role="alert"
+			data-testid="switch-error"
+			class="rounded-lg border border-danger/25 bg-danger-subtle px-3 py-2 text-xs text-danger"
+		>
+			{switchError}
+		</p>
+	{/if}
+
+	{#if opened}
+		{@const server = $allMcpServers.find((entry) => entry.id === opened)}
+		{@const connector = $connectors.find((entry) => entry.id === opened)}
+		{#if connector}{@render connectorCard(connector)}{:else if server}
+			<ServerCard {server} fromEnv={isAdmin} screen />
+		{/if}
+	{:else if sk.visible}
 		<SkeletonBusy label={m["mcp.connectors.loading"]()}>
 			<SkeletonCard count={4} />
 		</SkeletonBusy>
@@ -1004,7 +1083,7 @@
 		<div>
 			<div class="flex items-start justify-between gap-3">
 				<div>
-					<h3 class="text-sm font-medium text-ink-muted">
+					<h3 class="font-medium text-ink">
 						{m["mcp.connectors.yours"]({ count: own.length })}
 					</h3>
 					<p class="text-xs text-ink-muted">
@@ -1033,24 +1112,6 @@
 				</p>
 			{/if}
 
-			{#if failure}
-				<p
-					class="mt-3 rounded-lg border border-danger/25 bg-danger-subtle px-3 py-2 text-sm text-danger"
-				>
-					{failure}
-				</p>
-			{/if}
-
-			{#if switchError}
-				<p
-					role="alert"
-					data-testid="switch-error"
-					class="mt-3 rounded-lg border border-danger/25 bg-danger-subtle px-3 py-2 text-xs text-danger"
-				>
-					{switchError}
-				</p>
-			{/if}
-
 			{#if own.length === 0}
 				<div class="mt-3 flex flex-col items-center justify-center rounded-lg bg-sunken p-6">
 					<LucidePlug class="mb-3 size-10 text-ink-faint" />
@@ -1070,11 +1131,11 @@
 					</button>
 				</div>
 			{:else}
-				<div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+				<ul class="{ROWS} mt-3">
 					{#each own as connector (connector.id)}
 						{@render connectorCard(connector)}
 					{/each}
-				</div>
+				</ul>
 			{/if}
 		</div>
 
@@ -1086,13 +1147,13 @@
 			     dialog's delete on a connector regardless of who calls it), and a
 			     `.env` server is edited in `.env`. -->
 			<div data-testid="provided-section">
-				<h3 class="text-sm font-medium text-ink-muted">
+				<h3 class="font-medium text-ink">
 					{m["mcp.connectors.built_in"]({ count: provided.length })}
 				</h3>
 				<p class="text-xs text-ink-muted">
 					{m["mcp.connectors.built_in_hint"]()}
 				</p>
-				<div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+				<ul class="{ROWS} mt-3">
 					{#each provided as item (item.id)}
 						{#if item.kind === "base"}
 							<ServerCard server={item.server} fromEnv={isAdmin} />
@@ -1100,7 +1161,7 @@
 							{@render connectorCard(item.connector)}
 						{/if}
 					{/each}
-				</div>
+				</ul>
 			</div>
 		{/if}
 	{/if}

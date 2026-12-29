@@ -41,7 +41,8 @@ function stub(answer: (call: Call) => unknown) {
 		vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const call = { url: String(input), init };
 			calls.push(call);
-			return Response.json(answer(call));
+			const body = answer(call);
+			return body === undefined ? new Response(null, { status: 204 }) : Response.json(body);
 		})
 	);
 }
@@ -57,13 +58,15 @@ const artifact = {
 	title: "Plan",
 	type: "markdown",
 	version: 1,
+	messageId: "m1",
+	latestMessageId: "m2",
 	latestVersion: 2,
 	content: "# The plan\n\nDo the thing.",
 };
 
 describe("Share link dialog", () => {
 	it("shows a preview and says plainly who will see it, for each audience", async () => {
-		stub(() => ({ enabled: true, onAppOrigin: false, data: [] }));
+		stub(() => ({ enabled: true, onAppOrigin: false, items: [], nextCursor: null }));
 		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
 		await expect.element(page.getByTestId("share-preview")).toBeVisible();
 		await expect.element(page.getByTestId("share-preview")).toMatchTextContent("The plan");
@@ -83,8 +86,9 @@ describe("Share link dialog", () => {
 						id: "a".repeat(24),
 						url: "https://share.example.org/TOKEN",
 						share: link({ audience: "anyone" }),
+						onAppOrigin: false,
 					}
-				: { enabled: true, onAppOrigin: false, data: [] }
+				: { enabled: true, onAppOrigin: false, items: [], nextCursor: null }
 		);
 		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
 		await page.getByLabelText("Anyone with the link").click();
@@ -96,9 +100,10 @@ describe("Share link dialog", () => {
 			conversationId: "b".repeat(24),
 			audience: "anyone",
 			expiryDays: 7,
-			kind: "text",
+			kind: "artifact",
 			identifier: "plan",
 			version: 1,
+			messageId: "m1",
 		});
 		await expect
 			.element(page.getByLabelText("Link", { exact: true }))
@@ -109,8 +114,9 @@ describe("Share link dialog", () => {
 	it("manages an existing link: update to latest, replace, revoke", async () => {
 		stub((call) => {
 			const method = call.init?.method ?? "GET";
-			if (method === "GET") return { enabled: true, onAppOrigin: false, data: [link()] };
-			if (method === "DELETE") return { ok: true };
+			if (method === "GET")
+				return { enabled: true, onAppOrigin: false, items: [link()], nextCursor: null };
+			if (method === "DELETE") return undefined;
 			const body = JSON.parse(String(call.init?.body));
 			return body.rotate
 				? { share: link(), url: "https://share.example.org/NEW" }
@@ -126,6 +132,8 @@ describe("Share link dialog", () => {
 			)
 			.toBe(true);
 		await expect.element(page.getByText("The link now shows the latest version.")).toBeVisible();
+		const patch = calls.find((c) => c.init?.method === "PATCH");
+		expect(JSON.parse(String(patch?.init?.body))).toEqual({ toLatest: true, messageId: "m2" });
 
 		await page.getByRole("button", { name: "Replace link" }).click();
 		await expect
@@ -142,8 +150,11 @@ describe("Share link dialog", () => {
 			"fetch",
 			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
 				init?.method === "POST"
-					? Response.json({ message: "This artifact already has a link." }, { status: 409 })
-					: Response.json({ enabled: true, onAppOrigin: false, data: [] })
+					? Response.json(
+							{ status: 409, code: "conflict", detail: "This artifact already has a link." },
+							{ status: 409 }
+						)
+					: Response.json({ enabled: true, onAppOrigin: false, items: [], nextCursor: null })
 			)
 		);
 		await renderWithApp(ShareArtifactDialog, { conversationId: "b".repeat(24), artifact });
@@ -156,14 +167,15 @@ describe("Settings → Shared links", () => {
 	it("lists the user's links and revokes one", async () => {
 		stub((call) =>
 			call.init?.method === "DELETE"
-				? { ok: true }
+				? undefined
 				: {
 						enabled: true,
 						onAppOrigin: false,
-						data: [
+						items: [
 							link(),
 							link({ id: "d".repeat(24), title: "Chart", audience: "anyone", views: 12 }),
 						],
+						nextCursor: null,
 					}
 		);
 		await renderWithApp(SharedLinksSettings, {});
@@ -181,7 +193,7 @@ describe("Settings → Shared links", () => {
 	});
 
 	it("says so when there is nothing, and when sharing is off", async () => {
-		stub(() => ({ enabled: false, onAppOrigin: false, data: [] }));
+		stub(() => ({ enabled: false, onAppOrigin: false, items: [], nextCursor: null }));
 		await renderWithApp(SharedLinksSettings, {});
 		await expect.element(page.getByText("You have not shared anything.")).toBeVisible();
 		await expect.element(page.getByText(/Sharing is turned off here/)).toBeVisible();

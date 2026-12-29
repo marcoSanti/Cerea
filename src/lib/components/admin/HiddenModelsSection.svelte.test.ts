@@ -1,5 +1,6 @@
 import HiddenModelsSection from "./HiddenModelsSection.svelte";
-import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
+import { renderScreen } from "#lib/components/__tests__/settingsScreen.ts";
+import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +34,8 @@ function stub(state: Record<string, unknown> = status) {
 	);
 }
 
-afterEach(() => {
+afterEach(async () => {
+	await unmountRendered();
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -41,29 +43,27 @@ afterEach(() => {
 describe("Administration -> Assistant -> Models hidden from the chat picker", () => {
 	it("lists a switch per model; the default and env-unlisted ones are locked", async () => {
 		stub();
-		await renderWithApp(HiddenModelsSection, {});
+		await renderScreen(HiddenModelsSection);
 		await expect.element(page.getByTestId("hide-small")).toBeEnabled();
 		await expect.element(page.getByTestId("hide-big")).toBeDisabled();
 		await expect.element(page.getByTestId("hide-old")).toBeDisabled();
 		await expect.element(page.getByTestId("hide-old")).toBeChecked();
 	});
 
-	it("saves the hidden ids", async () => {
+	it("saves one model at a time, at once", async () => {
 		stub();
-		await renderWithApp(HiddenModelsSection, {});
+		await renderScreen(HiddenModelsSection);
 		await page.getByTestId("hide-small").click();
-		await page.getByTestId("save-hidden-models").click();
 		await expect.poll(() => calls.some((c) => c.init?.method === "PUT")).toBe(true);
 		const put = calls.find((c) => c.init?.method === "PUT");
 		expect(put?.url).toContain("/api/v2/admin/hidden-models");
-		expect(JSON.parse(String(put?.init?.body))).toEqual({ hidden: ["small"] });
+		expect(JSON.parse(String(put?.init?.body))).toEqual({ model: "small", hidden: true });
 	});
 
 	it("is read-only when the deployment keeps configuration in the environment", async () => {
 		stub({ ...status, configurable: false });
-		await renderWithApp(HiddenModelsSection, {});
+		await renderScreen(HiddenModelsSection);
 		await expect.element(page.getByTestId("hide-small")).toBeDisabled();
-		await expect.element(page.getByTestId("save-hidden-models")).toBeDisabled();
-		await expect.element(page.getByText(/set HIDDEN_MODELS there/)).toBeVisible();
+		await expect.element(page.getByText(/HIDDEN_MODELS/)).toBeVisible();
 	});
 });

@@ -3,7 +3,7 @@
 	"display_name": "Mistral Vibe",
 	"pin": "vibe",
 	"home_dir": "vibe",
-	"min_context": 13334,
+	"min_context": 40000,
 	"binary": {
 		"install_dir": "galopin-vibe",
 		"path": "venv/bin/python",
@@ -52,6 +52,7 @@
 		"mcp_http": true,
 		"rewind": true,
 		"fork": true,
+		"delete_extension": true,
 		"subagents": true,
 		"hidden_commands": ["reload"]
 	},

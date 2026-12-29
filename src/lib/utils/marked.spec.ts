@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fallbackBlocks, highlightCode, processBlocksSync, processTokensSync } from "./marked";
+import { safeLinkTarget } from "./markedLight";
 
 function renderHtml(md: string): string {
 	const tokens = processTokensSync(md, []);
@@ -365,6 +366,13 @@ describe("fallbackBlocks (SSR / initial render)", () => {
 		expect(html).not.toContain("katex");
 	});
 
+	test("shows no blank lines around the text, as the rendered markdown shows none", () => {
+		const token = fallbackBlocks("\n \r\n\n    indented code\n\nmore\n\n")[0].tokens[0];
+		const html = token.type === "text" ? token.html : "";
+		// The first line's own indent stays: four spaces are a code block.
+		expect(html).toContain(">    indented code\n\nmore</div>");
+	});
+
 	test("escapes html so raw markdown content is inert", () => {
 		const blocks = fallbackBlocks("<img src=x onerror=alert(1)>");
 		const html =
@@ -495,5 +503,15 @@ describe("link and image target allowlist", () => {
 			expect(html).not.toContain("<img");
 			expect(html).toContain("<span>the alt</span>");
 		}
+	});
+});
+
+describe("pictures that name a sandbox file", () => {
+	test("shows the alt text: the page does not serve /mnt/data or /mnt/output", () => {
+		for (const path of ["/mnt/data/a.png", "/mnt/output/my%20a.png", "a.png"]) {
+			expect(safeLinkTarget(path, "image")).toBeUndefined();
+		}
+		expect(safeLinkTarget("/static/a.png", "image")).toBe("/static/a.png");
+		expect(safeLinkTarget("/mnt/data/a.png")).toBe("/mnt/data/a.png");
 	});
 });

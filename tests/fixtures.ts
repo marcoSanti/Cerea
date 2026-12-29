@@ -88,8 +88,9 @@ export const SESSION_COOKIE_NAME = process.env.COOKIE_NAME ?? "hf-chat";
 const MUTABLE_COLLECTIONS = [
 	"pushSubscriptions",
 	"conversations",
-	// Parked tool calls outlive their test: an older spec's row is what a bare `findOne` returns (C166).
+	// Parked tool calls and approvals outlive their test: an older spec's row is what a bare `findOne` returns (C166).
 	"parkedCalls",
+	"mcpElicitations",
 	"conversations.stats",
 	"abortedGenerations",
 	"generations",
@@ -102,6 +103,8 @@ const MUTABLE_COLLECTIONS = [
 	"users",
 	"codeDevices",
 	"codeAudit",
+	"agentSessionChats",
+	"agentSessionRemovals",
 	"codeRelayTickets",
 	"codeRelayLedger",
 	"codeRelayEvents",
@@ -263,6 +266,8 @@ export interface MockOpenAIControl {
 	setScenario(conversationId: string, scenario: ScenarioSelector): Promise<void>;
 	/** Script the upstream for every conversation without its own override. */
 	setDefaultScenario(scenario: ScenarioSelector): Promise<void>;
+	/** Let the answers held by a `hold` scenario go on. */
+	release(): Promise<void>;
 	/** Clear all overrides and the request log. */
 	reset(): Promise<void>;
 	/** Every upstream request seen so far, newest last. */
@@ -291,6 +296,9 @@ function mockOpenAIControl(request: APIRequestContext): MockOpenAIControl {
 			await request.post(`${MOCK_OPENAI_ORIGIN}/__control/scenario`, {
 				data: { key: "default", scenario },
 			});
+		},
+		async release() {
+			await request.post(`${MOCK_OPENAI_ORIGIN}/__control/release`, { data: {} });
 		},
 		async reset() {
 			await request.post(`${MOCK_OPENAI_ORIGIN}/__control/reset`, { data: {} });
@@ -428,7 +436,7 @@ function apiHelpers(request: APIRequestContext): ApiHelpers {
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 /** `/code`'s open route: whether the sign-in is fresh enough to use it. */
-export const CODE_STATUS_GLOB = "**/api/v2/code/status";
+export const CODE_STATUS_GLOB = "**/api/v3/me";
 
 /**
  * Waits until a chat page's own code is running. The page is server-rendered, so an input or a
@@ -440,6 +448,29 @@ export async function waitForHydration(page: Page): Promise<void> {
 	await composer.fill("x");
 	await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
 	await composer.fill("");
+}
+
+/**
+ * Open the sidebar's Computers branch (closed until the user opens it): the machine tree, with
+ * pairing and every machine action. Retried because a click before hydration is lost.
+ */
+export async function openComputers(page: Page): Promise<void> {
+	const chevron = page.getByRole("button", { name: /^(Expand|Collapse) Computers$/ });
+	await expect(async () => {
+		if ((await chevron.getAttribute("aria-expanded", { timeout: 1000 })) !== "true") {
+			await chevron.click({ timeout: 1000 });
+		}
+		await expect(chevron).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+	}).toPass({ timeout: 20_000 });
+}
+
+/**
+ * A computer's name in the sidebar's tree. Scoped there because the Computers page names a
+ * computer too while it waits for Confirm; only what is on screen counts, as a phone may hold a
+ * second, hidden copy of the sidebar.
+ */
+export function sidebarComputer(page: Page, name: string) {
+	return page.getByTestId("device-row").getByText(name).filter({ visible: true });
 }
 
 /**
@@ -479,17 +510,25 @@ function waitForHydrationAfterNavigation(page: Page): void {
  * sidebar sends it to a login that does not exist in the hermetic stack.
  */
 export async function stubCodeStatus(page: Page): Promise<void> {
-	await page.route(CODE_STATUS_GLOB, (route) =>
-		route.fulfill({
-			contentType: "application/json",
-			body: superjson.stringify({
-				enabled: true,
-				fresh: true,
-				reauthPath: `${E2E_APP_BASE}/login?reauth=1&next=${E2E_APP_BASE}/code`,
-				freshUntil: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
-			}),
-		})
-	);
+	// Only the sign-in and the agents are stood in for: other screens read the rest of `/me`.
+	await page.route(CODE_STATUS_GLOB, async (route) => {
+		// Refused for a session that signs in nobody, and then there is no rest to keep. Nor is
+		// there any when the test ends while the request is out.
+		const me = (await route
+			.fetch()
+			.then((response) => (response.ok() ? response.json() : {}))
+			.catch(() => ({}))) as { user?: unknown; features?: Record<string, boolean> };
+		await route
+			.fulfill({
+				json: {
+					...me,
+					user: me.user ?? { id: "e2e" },
+					recentSignInUntil: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+					features: { ...me.features, agents: true },
+				},
+			})
+			.catch(() => {});
+	});
 }
 
 /**
@@ -564,7 +603,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 	// Overridden to force `session` to run first, and to answer `/code`'s
 	// stale-sign-in probe. A hermetic /code spec stubs every machine route by
 	// hand and signs in nobody (its session is anonymous), so the real
-	// `GET /api/v2/code/status` would say "stale" and the panel would show its
+	// `GET /api/v3/me` would say "stale" and the panel would show its
 	// one reauth card instead of the screen under test. Registered first, so a
 	// spec that wants the real answer (or a stale one) overrides it:
 	// `page.unroute(CODE_STATUS_GLOB)`, or its own `page.route` on top.

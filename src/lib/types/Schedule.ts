@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { Timestamps } from "./Timestamps";
-import type { User } from "./User";
+import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 
 /**
  * Scheduled actions: something Cerea does for a person on a timetable.
@@ -19,6 +19,11 @@ import type { User } from "./User";
 
 export const SCHEDULE_KINDS = ["agent", "chat"] as const;
 export type ScheduleKind = (typeof SCHEDULE_KINDS)[number];
+
+export const MAX_NAME_LENGTH = 80;
+export const MAX_PROMPT_LENGTH = 8000;
+/** The most runs a stopping criterion may ask for. */
+export const MAX_OCCURRENCES = 100_000;
 
 /** What a person picks. `hours` is "every N hours", anchored on `anchorAt`;
  * the rest are wall-clock in the schedule's timezone, DST-correct. */
@@ -57,6 +62,8 @@ export type ScheduleCreator =
 			conversationId: string;
 			/** The conversation's title when it made the schedule. */
 			title: string;
+			/** The schedule whose run made this one; absent when no scheduled run did. */
+			byRunOf?: string;
 	  }
 	| {
 			kind: "agent";
@@ -65,11 +72,16 @@ export type ScheduleCreator =
 			sessionId: string;
 			/** The session's title when it made the schedule. */
 			title: string;
+			/** The schedule whose run made this one; absent when no scheduled run did. */
+			byRunOf?: string;
 	  };
+
+/** Who wrote the text of a schedule's prompt (ADR 0156): a person, the chat assistant, or a coding agent. */
+export type PromptAuthor = "person" | "chat" | "agent";
 
 export interface Schedule extends Timestamps {
 	_id: ObjectId;
-	userId: User["_id"];
+	userId: OwnerKey;
 	kind: ScheduleKind;
 	name: string;
 	/** Kind-specific and opaque to the core; shaped and checked by the executor. */
@@ -97,7 +109,30 @@ export interface Schedule extends Timestamps {
 	leaseUntil?: Date | null;
 	leaseOwner?: string | null;
 	createdBy?: ScheduleCreator;
+	/**
+	 * Who wrote the current text of `prompt`, stamped on every create and every update that changes
+	 * it (ADR 0156). Only `person` makes it the user's own words to the reviewer. Absent on rows
+	 * written before the field existed: read it with `promptIsPersons` (`schedules/promptAuthor.ts`).
+	 */
+	promptWrittenBy?: PromptAuthor;
+	/** Who chose the permission step in `target`, as above; only the user's counts as theirs. */
+	permissionWrittenBy?: PromptAuthor;
+	/**
+	 * One extra run a run of this schedule planned (`schedules/again.ts`). `nextRunAt` is the earlier
+	 * of this and the timetable's next occurrence.
+	 */
+	again?: PlannedRun;
+	/** Extra runs since the timetable last fired or the user edited it; absent reads as 0. */
+	extraRuns?: number;
 }
+
+export interface PlannedRun {
+	at: Date;
+	/** Written by the run that planned it, for the run it plans. */
+	note?: string;
+}
+
+export type ScheduleRunTrigger = "schedule" | "manual" | "again";
 
 /** The result link of a run: where the executor put its output. */
 export interface ScheduleRunResult {
@@ -112,13 +147,13 @@ export interface ScheduleRunResult {
 export interface ScheduleRun {
 	_id: ObjectId;
 	scheduleId: ObjectId;
-	userId: User["_id"];
+	userId: OwnerKey;
 	kind: ScheduleKind;
 	/** The occurrence this run stands for (the instant it was due). */
 	scheduledFor: Date;
 	firedAt: Date;
 	status: ScheduleRunStatus;
-	trigger: "schedule" | "manual";
+	trigger: ScheduleRunTrigger;
 	detail?: string;
 	result?: ScheduleRunResult;
 	/** A snapshot of the schedule's name at the time (it can be renamed or deleted later). */
@@ -141,6 +176,8 @@ export interface ScheduleView {
 	/** A warning on an enabled schedule that cannot run now (chat: background access expired); derived, gone once fixed. */
 	accessIssue?: string;
 	nextRunAt: Date | null;
+	/** A planned extra check, if a run planned one. */
+	again?: PlannedRun;
 	lastRunAt?: Date;
 	lastStatus?: ScheduleRunStatus;
 	/** The optional stopping criterion, and how far it has got. */
@@ -158,7 +195,7 @@ export interface ScheduleRunView {
 	scheduledFor: Date;
 	firedAt: Date;
 	status: ScheduleRunStatus;
-	trigger: "schedule" | "manual";
+	trigger: ScheduleRunTrigger;
 	detail?: string;
 	result?: ScheduleRunResult;
 }
@@ -170,7 +207,7 @@ export interface ScheduleRunView {
  */
 export interface ScheduleGrant {
 	_id: ObjectId;
-	userId: User["_id"];
+	userId: OwnerKey;
 	/** The refresh token, sealed (`secretBox.ts`). */
 	refreshSealed: string;
 	/** The last access token it produced, sealed, kept until shortly before it ends. */
@@ -185,6 +222,11 @@ export interface ScheduleGrant {
 	 * the account goes.
 	 */
 	scheduleUse?: boolean;
+	/**
+	 * Random, minted when the grant is made and kept while it stays. An app sign-in copies it, so it
+	 * stops working when its grant is gone even if a later login makes another. Older rows have none.
+	 */
+	generation?: string;
 	/** How long the cached access token lives, to size the refresh leeway for short-lived IdP tokens. */
 	accessLifetimeMs?: number;
 	/** The IdP's subject the login authenticated, and when that login happened (the newest login's token is the one kept). */
@@ -196,7 +238,7 @@ export interface ScheduleGrant {
 
 /** The count behind the per-user schedule cap (`server/schedules/slots.ts`). */
 export interface ScheduleCount {
-	_id: ObjectId; // the user
+	_id: OwnerKey; // the user
 	count: number;
 	movedAt?: Date; // last claim or release; the self-heal waits for it to be old
 }

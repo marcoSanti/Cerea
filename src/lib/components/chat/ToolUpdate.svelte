@@ -21,15 +21,18 @@
 	import ImageLightbox from "./ImageLightbox.svelte";
 	import ToolAppView from "./ToolAppView.svelte";
 	import { askedConnectorNames, loadedFlags } from "./loadToolsResult.ts";
+	import { toolStep } from "#lib/utils/toolStep.ts";
 
 	interface Props {
 		tool: MessageToolUpdate[];
 		loading?: boolean;
-		/** Off where the caller shows the app view itself, outside a fold. */
+		/** Off for a call made inside another run (NestedToolCalls), which shows no app view. */
 		showApp?: boolean;
+		/** Off while the row is folded into a run's summary: only its app view is left, in place. */
+		showRow?: boolean;
 	}
 
-	let { tool, loading = false, showApp = true }: Props = $props();
+	let { tool, loading = false, showApp = true, showRow = true }: Props = $props();
 
 	let isOpen = $state(false);
 
@@ -108,7 +111,8 @@
 	// `load_tools` (ADR 0104) is the assistant making a connector's tools available, not work
 	// the person asked for: one quiet line ("Loaded Maps") instead of a card to open.
 	const loadLine = $derived.by(() => {
-		if (toolFnName !== "load_tools") return null;
+		// Only Cerea's own: a connector may offer a tool of the same name.
+		if (toolFnName !== "load_tools" || !callUpdate?.builtin) return null;
 		const raw = expandJsonText(
 			(inputParameters as Record<string, unknown> | undefined)?.connectors
 		);
@@ -131,6 +135,26 @@
 	let toolError = $derived(tool.some(isMessageToolErrorUpdate));
 	let toolDone = $derived(tool.some(isMessageToolResultUpdate));
 	let isExecuting = $derived(!toolDone && !toolError && loading);
+	// What was done, in words, for a tool Cerea knows; any other keeps its name. An agent
+	// transcript reads the engines' names, a chat its own: never one for the other.
+	// In a chat only a call marked as Cerea's own is worded: a connector may offer any of its names.
+	const step = $derived(
+		toolFnName && (sessionLinks || callUpdate?.builtin)
+			? toolStep(
+					toolFnName,
+					inputParameters as Record<string, unknown> | undefined,
+					toolError ||
+						tool.some(
+							(u) => isMessageToolResultUpdate(u) && u.result.status === ToolResultStatus.Error
+						)
+						? "failed"
+						: toolDone
+							? "done"
+							: "running",
+					{ agent: Boolean(sessionLinks) }
+				)
+			: null
+	);
 	let toolProgress = $derived.by(() => {
 		for (let i = tool.length - 1; i >= 0; i -= 1) {
 			const update = tool[i];
@@ -200,14 +224,14 @@
 		return maybeText;
 	};
 
-	// A `url` is loaded only if it is EXACTLY what toolImageUrl builds: the
-	// forwarder's attachment route for one 64-hex image of a device. Any other
+	// A `url` is loaded only if it is EXACTLY what agentImageUrl builds: the
+	// image route for one 64-hex image of a computer's session. Any other
 	// path — same-origin or not — is refused, because a tool result from a
 	// remote MCP connector is also rendered here and must not be able to make
 	// the browser send a cookie-bearing request to an endpoint of its choosing.
 	const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	const attachmentUrl = new RegExp(
-		`^${escapedBase}/api/v2/code/v1/agents/[A-Za-z0-9_.~%-]+/attachments/[0-9a-f]{64}\\?device=[0-9a-f]{24}$`
+		`^${escapedBase}/api/v3/agents/images\\?computerId=[0-9a-f]{24}&agentId=[A-Za-z0-9_.~!*'()%-]+&sha256=[0-9a-f]{64}$`
 	);
 	const isAttachmentUrl = (url: string): boolean => attachmentUrl.test(url);
 
@@ -324,135 +348,144 @@
 {:else if toolFnName}
 	<BlockWrapper>
 		<!-- Header row -->
-		<div class="flex max-w-full flex-col items-start gap-1 select-none">
-			<div class="flex max-w-full items-center gap-1">
-				<button
-					type="button"
-					class="group/header flex max-w-full cursor-pointer items-center gap-1 text-left whitespace-nowrap focus:outline-hidden"
-					onclick={() => (isOpen = !isOpen)}
-					aria-label={isOpen ? m["chat.tool.collapse"]() : m["chat.tool.expand"]()}
-				>
-					<!-- Errors here are often recoverable (the model retries or works around
+		{#if showRow}
+			<div class="flex max-w-full flex-col items-start gap-1 select-none">
+				<div class="flex max-w-full items-center gap-1">
+					<button
+						type="button"
+						class="group/header flex max-w-full cursor-pointer items-center gap-1 text-left whitespace-nowrap focus:outline-hidden"
+						onclick={() => (isOpen = !isOpen)}
+						aria-label={isOpen ? m["chat.tool.collapse"]() : m["chat.tool.expand"]()}
+					>
+						<!-- Errors here are often recoverable (the model retries or works around
 				     them), so the header stays in the same muted gray as every other
 				     state; the amber icon is the only signal until the row is expanded. -->
-					<!-- One leading glyph, which says either what the row is or what
+						<!-- One leading glyph, which says either what the row is or what
 				     happened to it: a wrench for an ordinary call, the amber
 				     triangle when it failed. Not both — the text beside it already
 				     reads "Error calling tool", so nothing is lost by the swap, and
 				     a second icon in a row that also carries a label, a name and a
 				     chevron is where this stops being scannable. -->
-					{#if toolError}
-						<LucideTriangleAlert class="size-3.5 shrink-0 text-warn" />
-					{:else}
-						<LucideWrench
-							class="size-3.5 shrink-0 text-ink-faint transition-colors group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300"
-						/>
-					{/if}
-					<span
-						class="shrink-0 text-sm font-medium transition-colors group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
-							? 'text-ink-muted'
-							: 'text-ink-faint'}"
-						class:router-shimmer={isExecuting}
-					>
-						{#if coordination}{coordination.label}{:else}{toolError
-								? m["chat.tool.error_calling"]()
-								: toolDone
-									? m["chat.tool.called"]()
-									: m["chat.tool.calling"]()}{/if}
-					</span>
-					{#if !coordination}
-						<code
-							class="min-w-0 truncate rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-muted opacity-90"
-						>
-							{availableTools.find((entry) => entry.name === toolFnName)?.displayName ?? toolFnName}
-						</code>
-					{/if}
-					{#if isExecuting && progressCount}
-						<span class="shrink-0 text-xs text-ink-faint tabular-nums">({progressCount})</span>
-					{/if}
-					{#if !coordination}
-						<LucideChevronRight
-							class="size-3.5 shrink-0 transition-all duration-200 group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
-								? 'rotate-90 text-ink-muted'
-								: 'text-ink-faint'}"
-						/>
-					{/if}
-				</button>
-				{#if coordination}
-					{#if coordination.href}
-						<a
-							href={coordination.href}
-							class="min-w-0 truncate rounded-sm bg-sunken px-1 py-px text-xs text-ink-muted underline-offset-2 hover:underline"
-							data-testid="session-link">{coordination.title}</a
-						>
-					{:else}
-						<span class="min-w-0 truncate rounded-sm bg-sunken px-1 py-px text-xs text-ink-muted"
-							>{coordination.title}</span
-						>
-					{/if}
-					{#if coordination.autoApproved}
+						{#if toolError}
+							<LucideTriangleAlert class="size-3.5 shrink-0 text-warn" />
+						{:else}
+							<LucideWrench
+								class="size-3.5 shrink-0 text-ink-faint transition-colors group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300"
+							/>
+						{/if}
 						<span
-							class="shrink-0 rounded-sm bg-sunken px-1 py-px text-xs text-ink-muted"
-							title={m["chat.tool.auto_approved_title"]()}
-							data-testid="auto-approved-badge">{m["chat.tool.auto_approved"]()}</span
-						>
-					{/if}
-					<button
-						type="button"
-						class="group/chevron shrink-0 cursor-pointer focus:outline-hidden"
-						onclick={() => (isOpen = !isOpen)}
-						aria-label={isOpen ? m["chat.tool.collapse"]() : m["chat.tool.expand"]()}
-					>
-						<LucideChevronRight
-							class="size-3.5 transition-all duration-200 group-hover/chevron:text-gray-600 dark:group-hover/chevron:text-gray-300 {isOpen
-								? 'rotate-90 text-ink-muted'
+							class="{step && !coordination
+								? ''
+								: 'shrink-0'} text-sm font-medium transition-colors group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
+								? 'text-ink-muted'
 								: 'text-ink-faint'}"
-						/>
+							class:router-shimmer={isExecuting}
+							class:min-w-0={step && !coordination}
+							class:truncate={step && !coordination}
+							title={coordination ? undefined : step?.title}
+							data-testid="tool-label"
+						>
+							{#if coordination}{coordination.label}{:else if step}{step.label}{:else}{toolError
+									? m["chat.tool.error_calling"]()
+									: toolDone
+										? m["chat.tool.called"]()
+										: m["chat.tool.calling"]()}{/if}
+						</span>
+						{#if !coordination && !step}
+							<code
+								class="min-w-0 truncate rounded-sm bg-sunken px-1 py-px font-mono text-xs text-ink-muted opacity-90"
+							>
+								{availableTools.find((entry) => entry.name === toolFnName)?.displayName ??
+									toolFnName}
+							</code>
+						{/if}
+						{#if isExecuting && progressCount}
+							<span class="shrink-0 text-xs text-ink-faint tabular-nums">({progressCount})</span>
+						{/if}
+						{#if !coordination}
+							<LucideChevronRight
+								class="size-3.5 shrink-0 transition-all duration-200 group-hover/header:text-gray-600 dark:group-hover/header:text-gray-300 {isOpen
+									? 'rotate-90 text-ink-muted'
+									: 'text-ink-faint'}"
+							/>
+						{/if}
 					</button>
+					{#if coordination}
+						{#if coordination.href}
+							<a
+								href={coordination.href}
+								class="min-w-0 truncate rounded-sm bg-sunken px-1 py-px text-xs text-ink-muted underline-offset-2 hover:underline"
+								data-testid="session-link">{coordination.title}</a
+							>
+						{:else}
+							<span class="min-w-0 truncate rounded-sm bg-sunken px-1 py-px text-xs text-ink-muted"
+								>{coordination.title}</span
+							>
+						{/if}
+						{#if coordination.autoApproved}
+							<span
+								class="shrink-0 rounded-sm bg-sunken px-1 py-px text-xs text-ink-muted"
+								title={m["chat.tool.auto_approved_title"]()}
+								data-testid="auto-approved-badge">{m["chat.tool.auto_approved"]()}</span
+							>
+						{/if}
+						<button
+							type="button"
+							class="group/chevron shrink-0 cursor-pointer focus:outline-hidden"
+							onclick={() => (isOpen = !isOpen)}
+							aria-label={isOpen ? m["chat.tool.collapse"]() : m["chat.tool.expand"]()}
+						>
+							<LucideChevronRight
+								class="size-3.5 transition-all duration-200 group-hover/chevron:text-gray-600 dark:group-hover/chevron:text-gray-300 {isOpen
+									? 'rotate-90 text-ink-muted'
+									: 'text-ink-faint'}"
+							/>
+						</button>
+					{/if}
+				</div>
+				{#if coordination?.cleaned?.length || coordination?.remote?.length}
+					<ul
+						class="ml-6 flex min-w-0 flex-col gap-0.5 text-xs text-ink-muted"
+						data-testid="cleanup-list"
+					>
+						{#each coordination.cleaned ?? [] as row (row.sessionId)}
+							<li
+								class="min-w-0 truncate"
+								class:text-amber-600={row.problem}
+								class:dark:text-amber-400={row.problem}
+							>
+								{#if row.problem}
+									{m["chat.tool.cleanup_problem"]({
+										title: row.title ?? m["chat.tool.other_session"](),
+										problem: row.problem,
+									})}
+								{:else if row.stopped}
+									{m["chat.tool.cleanup_stopped"]({
+										title: row.title ?? m["chat.tool.other_session"](),
+									})}
+								{:else}
+									{m["chat.tool.cleanup_deleted"]({
+										title: row.title ?? m["chat.tool.other_session"](),
+									})}
+								{/if}
+							</li>
+						{/each}
+						{#each coordination.remote ?? [] as note (note)}
+							<li class="min-w-0 truncate text-warn">{note}</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if isExecuting && progressLines.length}
+					<div class="flex min-w-0 flex-col gap-0.5">
+						{#each progressLines as line (line)}
+							<span class="truncate text-xs text-ink-faint">{line}</span>
+						{/each}
+					</div>
 				{/if}
 			</div>
-			{#if coordination?.cleaned?.length || coordination?.remote?.length}
-				<ul
-					class="ml-6 flex min-w-0 flex-col gap-0.5 text-xs text-ink-muted"
-					data-testid="cleanup-list"
-				>
-					{#each coordination.cleaned ?? [] as row (row.sessionId)}
-						<li
-							class="min-w-0 truncate"
-							class:text-amber-600={row.problem}
-							class:dark:text-amber-400={row.problem}
-						>
-							{#if row.problem}
-								{m["chat.tool.cleanup_problem"]({
-									title: row.title ?? m["chat.tool.other_session"](),
-									problem: row.problem,
-								})}
-							{:else if row.stopped}
-								{m["chat.tool.cleanup_stopped"]({
-									title: row.title ?? m["chat.tool.other_session"](),
-								})}
-							{:else}
-								{m["chat.tool.cleanup_deleted"]({
-									title: row.title ?? m["chat.tool.other_session"](),
-								})}
-							{/if}
-						</li>
-					{/each}
-					{#each coordination.remote ?? [] as note (note)}
-						<li class="min-w-0 truncate text-warn">{note}</li>
-					{/each}
-				</ul>
-			{/if}
-			{#if isExecuting && progressLines.length}
-				<div class="flex min-w-0 flex-col gap-0.5">
-					{#each progressLines as line (line)}
-						<span class="truncate text-xs text-ink-faint">{line}</span>
-					{/each}
-				</div>
-			{/if}
-		</div>
+		{/if}
 
-		{#if !isOpen && (stripImages.length > 0 || stripNotShown > 0)}
+		{#if showRow && !isOpen && (stripImages.length > 0 || stripNotShown > 0)}
 			<!-- Its own line under the header, which stays one line on a narrow
 			     screen. Every box is size-12 whether or not its image has loaded
 			     (or is waiting for a tap), so nothing moves when one does. -->
@@ -512,15 +545,23 @@
 			</div>
 		{/if}
 
-		<!-- The page the tool linked to is the result: shown whether the row is folded or not. A run of
-		     tool rows folded into a summary shows its apps itself (ToolCallsSummary), so `showApp` is off. -->
+		<!-- The page the tool linked to is the result: shown whether the row is folded or not, and
+		     above the details, so that opening them does not move it. -->
 		{#if showApp}
 			<ToolAppView {tool} />
 		{/if}
 
 		<!-- Expandable content -->
-		{#if isOpen}
+		{#if showRow && isOpen}
 			<div class="mt-2 mb-4 space-y-3 text-ink-faint">
+				{#if step && !coordination}
+					<p class="text-xs">
+						{m["chat.step.tool_name"]()}
+						<code class="rounded-sm bg-sunken px-1 py-px font-mono text-ink-muted"
+							>{toolFnName}</code
+						>
+					</p>
+				{/if}
 				{#each tool as update, i (`${update.subtype}-${i}`)}
 					{#if update.subtype === MessageToolUpdateType.Call}
 						<div class="space-y-1">

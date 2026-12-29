@@ -29,12 +29,12 @@ async function status() {
 	};
 }
 
+/** A field that is not sent stays as it is. */
 const body = z.object({
-	enabled: z.boolean(),
-	/** Optional, so an older admin page that does not send it leaves the setting as it is. */
+	enabled: z.boolean().optional(),
 	max_file_mb: z.number().int().min(BROWSER_FILE_MB.min).max(BROWSER_FILE_MB.max).optional(),
-	sites_allow: z.array(z.string()).max(200),
-	sites_deny: z.array(z.string()).max(200),
+	sites_allow: z.array(z.string()).max(200).optional(),
+	sites_deny: z.array(z.string()).max(200).optional(),
 });
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -57,7 +57,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	}
 	const input = parsed.data;
 	// A line that is not a host would silently vanish from the list; refuse it by name.
-	for (const entry of [...input.sites_allow, ...input.sites_deny]) {
+	for (const entry of [...(input.sites_allow ?? []), ...(input.sites_deny ?? [])]) {
 		// An entry may hold several, separated by commas or line breaks: every one is checked.
 		for (const piece of entry.split(/[\n,]/)) {
 			const text = piece.trim();
@@ -70,24 +70,26 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 			}
 		}
 	}
-	const allow = parseSiteList(input.sites_allow.join("\n"));
-	const deny = parseSiteList(input.sites_deny.join("\n"));
+	const allow = input.sites_allow && parseSiteList(input.sites_allow.join("\n"));
+	const deny = input.sites_deny && parseSiteList(input.sites_deny.join("\n"));
 
 	const before = browserSettings();
-	await config.set("CHAT_BROWSER_ENABLED", input.enabled ? "true" : "false");
+	if (input.enabled !== undefined) {
+		await config.set("CHAT_BROWSER_ENABLED", input.enabled ? "true" : "false");
+	}
 	if (input.max_file_mb !== undefined) {
 		await config.set("CHAT_BROWSER_MAX_FILE_MB", String(input.max_file_mb));
 	}
-	await config.set("CHAT_BROWSER_SITES_ALLOW", allow.join("\n"));
-	await config.set("CHAT_BROWSER_SITES_DENY", deny.join("\n"));
+	if (allow) await config.set("CHAT_BROWSER_SITES_ALLOW", allow.join("\n"));
+	if (deny) await config.set("CHAT_BROWSER_SITES_DENY", deny.join("\n"));
 	// Logged with who and from what: browsing acts on users' accounts, so somebody will want to date it.
 	logger.info(
 		{
 			admin: admin.email,
 			enabledFrom: before.enabled,
 			enabledTo: input.enabled,
-			allow: allow.length,
-			deny: deny.length,
+			allow: allow?.length,
+			deny: deny?.length,
 		},
 		"browser_use_settings_changed"
 	);

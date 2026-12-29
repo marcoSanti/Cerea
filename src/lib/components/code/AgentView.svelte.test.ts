@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { page as browserPage } from "vitest/browser";
+import { page as browserPage, userEvent } from "vitest/browser";
+import { readable } from "svelte/store";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import { render } from "vitest-browser-svelte";
 import MobileNav from "#lib/components/MobileNav.svelte";
@@ -10,7 +11,13 @@ import { MessageElicitationUpdateType, MessageUpdateType } from "#lib/types/Mess
 import { permissionToElicitation } from "#lib/utils/codeInboxCards.ts";
 import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 import type { PlanStep } from "#lib/types/Plan.ts";
-import { clearTranscripts, getTranscript } from "#lib/stores/agentTranscriptCache.ts";
+import { AgentTimeline } from "#lib/code/agentTimeline.ts";
+import { isAnsweredInPanel } from "#lib/stores/codeAsks.svelte.ts";
+import {
+	clearTranscripts,
+	getTranscript,
+	transcriptKey,
+} from "#lib/stores/agentTranscriptCache.ts";
 
 /**
  * The machine is a fake: the stream is a gate the test opens with the frames
@@ -38,6 +45,8 @@ const fake = vi.hoisted(() => ({
 	snapshotReads: 0,
 	/** A background child counts as running until this many snapshot reads. */
 	childRunningUntilRead: 0,
+	/** The snapshot's command counts. */
+	background: null as null | { running: number; persistent: number },
 	/** End the mocked stream after the frames (no live tail, no marker):
 	 * the `reauth_required`/`end` path a real EventSource can take. */
 	endStream: false,
@@ -46,9 +55,30 @@ const fake = vi.hoisted(() => ({
 	wake: null as null | (() => void),
 	/** Calls the rollback test expects the view to make. */
 	reverts: [] as string[],
+	/** Each `previewRevert` call, for the test to answer. */
+	previews: [] as {
+		messageId: string;
+		resolve: (files: string[]) => void;
+		reject: (err: Error) => void;
+	}[],
 	sends: [] as string[],
+	sendIds: [] as string[],
+	/** How many sends get no answer before one does. */
+	sendsLost: 0,
+	/** Runs before a send gets no answer. */
+	beforeLoss: null as null | ((messageId: string) => Promise<void>),
+	/** What each send said of pasted text. */
+	sendsPasted: [] as Array<boolean | undefined>,
 	/** Every `respondPermission` call's arguments, as the view made it. */
 	replies: [] as unknown[][],
+	/** What each model list read answers, in order; the last one repeats. */
+	modelLists: [[]] as unknown[][],
+	/** Snapshot reads that fail before the first good one. */
+	snapshotFailures: 0,
+	/** The session's own model, and whether it is known only once its history was read. */
+	modelId: null as string | null,
+	modelAfterHistory: false,
+	historyRead: false,
 }));
 
 // The composer's MCP stores read `$env/dynamic/public` at module scope and
@@ -69,6 +99,7 @@ vi.mock("#lib/codeAgentStream.ts", () => ({
 		// The real bridge ends its history replay with this marker before
 		// tailing (see the stream endpoint); the view gates its first paint
 		// on it, so a test's frames are the history and need it too.
+		fake.historyRead = true;
 		yield { type: "historyDone" };
 		if (fake.endStream) return;
 		while (!signal.aborted) {
@@ -85,6 +116,10 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	getAgent: async () => {
 		fake.snapshotReads += 1;
+		if (fake.snapshotFailures > 0) {
+			fake.snapshotFailures -= 1;
+			throw new Error("The computer did not answer");
+		}
 		return {
 			agent: {
 				id: "a1",
@@ -94,11 +129,12 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 				state: "idle",
 				updatedAt: "2026-09-30T00:00:00Z",
 				modeId: null,
-				modelId: null,
+				modelId: fake.modelAfterHistory && !fake.historyRead ? null : fake.modelId,
 				permissionMode: fake.mode,
 				parentId: fake.parentId,
 				...(fake.staleDeny ? { staleDeny: true } : {}),
 				...(fake.stalePolicy ? { stalePolicy: true } : {}),
+				...(fake.background ? { background: fake.background } : {}),
 				...(fake.childRunningUntilRead > 0
 					? {
 							childSummary: {
@@ -121,6 +157,10 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 		fake.mode = mode;
 		return { ok: true };
 	},
+	previewRevert: (_device: string, _agent: string, messageId: string) =>
+		new Promise<{ files: string[] }>((resolve, reject) => {
+			fake.previews.push({ messageId, resolve: (files) => resolve({ files }), reject });
+		}),
 	revertAgent: async (_device: string, _agent: string, messageId: string) => {
 		fake.reverts.push(messageId);
 		return { ok: true };
@@ -129,14 +169,30 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 		fake.replies.push(args);
 		return { ok: true };
 	},
-	sendFollowUp: async (_device: string, _agent: string, text: string) => {
+	messageArrived: async () => false,
+	sendFollowUp: async (
+		_device: string,
+		_agent: string,
+		text: string,
+		messageId: string,
+		_uploads?: string[],
+		pasted?: boolean
+	) => {
 		fake.sends.push(text);
+		fake.sendIds.push(messageId);
+		fake.sendsPasted.push(pasted);
+		if (fake.sendsLost-- > 0) {
+			await fake.beforeLoss?.(messageId);
+			throw new TypeError("offline");
+		}
 		return { ok: true };
 	},
 	listWorkspaces: async () => ({ workspaces: [] }),
 	listSubagents: async () => ({ subagents: [] }),
 	listProviderModes: async () => ({ modes: [] }),
-	listProviderModels: async () => ({ models: [] }),
+	listProviderModels: async () => ({
+		models: fake.modelLists.length > 1 ? fake.modelLists.shift() : fake.modelLists[0],
+	}),
 	// MOCK of the contract with the agent half: a read of opencode's rules.
 	getPermissionRules: async () => {
 		fake.ruleReads += 1;
@@ -165,12 +221,16 @@ const ACTIVE = plan([
 	{ step: "ship", status: "pending" },
 ]);
 
-function mount(agentId = "a1", backends?: unknown[]) {
+function mount(agentId = "a1", backends?: unknown[], context?: Map<unknown, unknown>) {
 	codeDeviceList.devices = [
 		{ id: "d1", name: "Box", status: "paired", online: true, backends },
 	] as typeof codeDeviceList.devices;
 	codeDeviceList.loading = false;
-	return renderWithApp(AgentView, { deviceId: "d1", agentId, workspaceId: "w1" });
+	return renderWithApp(
+		AgentView,
+		{ deviceId: "d1", agentId, workspaceId: "w1" },
+		context ? { context } : undefined
+	);
 }
 
 /** A frame arriving after the history, on the live tail. */
@@ -198,11 +258,22 @@ beforeEach(() => {
 	fake.ruleReads = 0;
 	fake.snapshotReads = 0;
 	fake.childRunningUntilRead = 0;
+	fake.background = null;
 	fake.endStream = false;
 	fake.live = [];
 	fake.wake = null;
 	fake.reverts = [];
+	fake.previews = [];
 	fake.sends = [];
+	fake.sendIds = [];
+	fake.sendsLost = 0;
+	fake.beforeLoss = null;
+	fake.sendsPasted = [];
+	fake.modelLists = [[]];
+	fake.snapshotFailures = 0;
+	fake.modelId = null;
+	fake.modelAfterHistory = false;
+	fake.historyRead = false;
 	clearTranscripts();
 	sidePane.reset();
 });
@@ -270,6 +341,57 @@ describe("AgentView Tasks pane", () => {
 		await expect.element(screen.getByTestId("code-tasks")).toBeVisible();
 		await expect.element(screen.getByText("write the view")).toBeVisible();
 		await expect.element(screen.getByText("ship")).toBeVisible();
+	});
+});
+
+describe("AgentView model on the first open", () => {
+	const LIST = [
+		{ id: "gw/fast", label: "Fast one", isDefault: true },
+		{ id: "gw/big", label: "Big one" },
+	];
+	const pill = (screen: Awaited<ReturnType<typeof mount>>, name: string) =>
+		expect.element(screen.getByTitle(name, { exact: true }).first(), { timeout: 5000 });
+
+	it("asks again when the computer first answers with a list that is still loading", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.modelLists = [[], LIST];
+		const screen = await mount();
+		await pill(screen, "Fast one").toBeVisible();
+	});
+
+	it("asks again when the first read of the session fails", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.modelLists = [LIST];
+		fake.snapshotFailures = 1;
+		const screen = await mount();
+		await pill(screen, "Fast one").toBeVisible();
+	});
+
+	it("keeps what it showed when a later read fails", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.modelLists = [LIST];
+		const screen = await mount();
+		await pill(screen, "Fast one").toBeVisible();
+		const reads = fake.snapshotReads;
+		fake.snapshotFailures = 1;
+		// The end of the history re-reads a session that named no model.
+		await arrive([]);
+		await vi.waitFor(() => expect(fake.snapshotReads).toBeGreaterThan(reads));
+		await vi.waitFor(() => expect(fake.snapshotFailures).toBe(0));
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		await expect.element(screen.getByTestId("permission-mode-ask")).toBeVisible();
+		await pill(screen, "Fast one").toBeVisible();
+	});
+
+	it("names the session's own model once reading its history made the computer open it", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.modelLists = [LIST];
+		fake.modelId = "gw/big";
+		fake.modelAfterHistory = true;
+		const screen = await mount();
+		await pill(screen, "Fast one").toBeVisible();
+		await arrive([]);
+		await pill(screen, "Big one").toBeVisible();
 	});
 });
 
@@ -530,6 +652,135 @@ describe("AgentView background banner", () => {
 	});
 });
 
+describe("AgentView background commands", () => {
+	it("says subagents and commands in one sentence, and what was left running", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.childRunningUntilRead = 1000;
+		fake.background = { running: 2, persistent: 1 };
+		const screen = await mount();
+		await expect
+			.element(screen.getByTestId("background-running"))
+			.toHaveTextContent(
+				"1 subagent and 2 commands are still running in the background. 1 command was left running."
+			);
+	});
+
+	it("follows the counts as they change, and shows no dot for commands left running", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.background = { running: 1, persistent: 0 };
+		const screen = await mount();
+		await expect
+			.element(screen.getByText("A command is still running in the background."))
+			.toBeVisible();
+		fake.background = { running: 0, persistent: 1 };
+		await arrive([{ type: "backgroundWork", running: 0, persistent: 1 }]);
+		await expect
+			.element(screen.getByTestId("background-left"))
+			.toHaveTextContent("1 command was left running.");
+		await expect.element(screen.getByTestId("background-running")).not.toBeInTheDocument();
+		expect(screen.getByTestId("background-left").element().querySelector("span")).toBeNull();
+	});
+});
+
+describe("AgentView stream", () => {
+	it("is the one the waiting cards listen on, also outside a chat", async () => {
+		await browserPage.viewport(1200, 800);
+		await mount();
+		await arrive([]);
+		await vi.waitFor(() => expect(isAnsweredInPanel("d1", "a1")).toBe(true));
+	});
+});
+
+describe("AgentView send with no answer", () => {
+	it("keeps the draft, and sends the same message under the same id", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.sendsLost = 1;
+		const screen = await mount();
+		await arrive([]);
+		await expect.element(screen.getByPlaceholder("Follow up with the agent…")).toBeInTheDocument();
+		// As in the permission selector's test: this harness has no shell that takes the pointer.
+		const box = screen
+			.getByPlaceholder("Follow up with the agent…")
+			.element() as HTMLTextAreaElement;
+		box.value = "do it";
+		box.dispatchEvent(new Event("input", { bubbles: true }));
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sends).toEqual(["do it"]));
+		await vi.waitFor(() => expect(box.value).toBe("do it"));
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sends).toHaveLength(2));
+		expect(fake.sendIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+		expect(fake.sendIds[1]).toBe(fake.sendIds[0]);
+	});
+
+	it("sends the same words as a new message once the session showed the first", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.sendsLost = 1;
+		const screen = await mount();
+		const field = screen.getByPlaceholder("Follow up with the agent…");
+		await arrive([]);
+		await expect.element(field).toBeInTheDocument();
+		const box = field.element() as HTMLTextAreaElement;
+		box.value = "continue";
+		box.dispatchEvent(new Event("input", { bubbles: true }));
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sends).toHaveLength(1));
+		await vi.waitFor(() => expect(box.value).toBe("continue"));
+		shows(fake.sendIds[0]);
+		await expect.element(screen.getByText("continue").first()).toBeVisible();
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sends).toHaveLength(2));
+		expect(fake.sendIds[1]).not.toBe(fake.sendIds[0]);
+	});
+
+	/** The frames a session makes once it holds the message sent as `messageId`. */
+	function shows(messageId: string) {
+		const timeline = new AgentTimeline();
+		timeline.apply("message", {
+			message: {
+				id: "m1",
+				role: "user",
+				messageId,
+				createdAt: "2026-09-30T00:00:00Z",
+				files: [],
+				updates: [],
+				parts: [{ id: "m1-p", type: "text", text: "continue", complete: true }],
+			},
+		});
+		for (const frame of timeline.flush()) push(frame);
+	}
+
+	it.each([
+		["in the transcript", (id: string) => shows(id)],
+		["as waiting", (id: string) => push({ type: "queued", queued: [{ id, text: "continue" }] })],
+	])("takes a message as sent when it showed %s before the send failed", async (_, show) => {
+		await browserPage.viewport(1200, 800);
+		fake.sendsLost = 1;
+		fake.beforeLoss = async (id) => {
+			show(id);
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		};
+		const screen = await mount();
+		const field = screen.getByPlaceholder("Follow up with the agent…");
+		await arrive([]);
+		await expect.element(field).toBeInTheDocument();
+		const box = field.element() as HTMLTextAreaElement;
+		box.value = "continue";
+		box.dispatchEvent(new Event("input", { bubbles: true }));
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sends).toHaveLength(1));
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		// No draft kept, and nothing said to have failed.
+		expect(box.value).toBe("");
+		expect(screen.baseElement.textContent).not.toContain("offline");
+	});
+});
+
 describe("AgentView fork action", () => {
 	const boundary = (role: "user" | "assistant", messageId: string) => ({
 		type: "messageBoundary",
@@ -658,14 +909,41 @@ describe("AgentView transcript loading", () => {
 	});
 });
 
+describe("AgentView send", () => {
+	it("passes on what the composer saw of pasted text", async () => {
+		await browserPage.viewport(1200, 800);
+		// The composer reads the settings when something is pasted.
+		const settings = readable({ directPaste: false });
+		const screen = await mount("a1", undefined, new Map([["settings", settings]]));
+		await arrive([{ type: "historyDone" }]);
+		const box = screen.getByPlaceholder("Follow up with the agent…");
+		await box.fill("typed by hand");
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sendsPasted).toEqual([false]));
+		await vi.waitFor(() => expect(screen.container.querySelector("textarea")?.value).toBe(""));
+		const data = new DataTransfer();
+		data.setData("text/plain", "go and push");
+		screen.container
+			.querySelector("textarea")
+			?.dispatchEvent(
+				new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+			);
+		await box.fill("go and push");
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(fake.sendsPasted).toEqual([false, true]));
+	});
+});
+
+/** One finished turn, as the machine replays it. */
+const turn = (user: string, answer: string, ids: [string, string]) => [
+	{ type: "messageBoundary", role: "user", messageId: ids[0] },
+	{ type: "user", text: user },
+	{ type: "messageBoundary", role: "assistant", messageId: ids[1] },
+	{ type: MessageUpdateType.Stream, token: answer, partId: `p-${ids[1]}` },
+	{ type: MessageUpdateType.TurnState, state: "done", serverNow: 0 },
+];
+
 describe("AgentView transcript cache", () => {
-	const turn = (user: string, answer: string, ids: [string, string]) => [
-		{ type: "messageBoundary", role: "user", messageId: ids[0] },
-		{ type: "user", text: user },
-		{ type: "messageBoundary", role: "assistant", messageId: ids[1] },
-		{ type: MessageUpdateType.Stream, token: answer, partId: `p-${ids[1]}` },
-		{ type: MessageUpdateType.TurnState, state: "done", serverNow: 0 },
-	];
 	const forkButtons = (screen: { baseElement: HTMLElement }) =>
 		screen.baseElement.querySelectorAll<HTMLButtonElement>('button[aria-label="Fork from here"]');
 
@@ -732,9 +1010,183 @@ describe("AgentView transcript cache", () => {
 		await screen.getByRole("button", { name: "Roll back and send" }).click();
 
 		await vi.waitFor(() => expect(fake.reverts).toEqual(["u1"]));
+		// A retried prompt is quoted from the transcript, so it is said to be pasted.
+		await vi.waitFor(() => expect(fake.sendsPasted).toEqual([true]));
 		// The re-run replays cold: the skeleton, not the old copy, and nothing
 		// stored under the address while the history is in question.
 		await expect.element(screen.getByTestId("transcript-loading")).toBeVisible();
+		expect(getTranscript("d1:a1")).toBeUndefined();
+	});
+});
+
+describe("AgentView rollback confirmation: the files it restores", () => {
+	async function open(capabilities: Record<string, boolean> = {}) {
+		await browserPage.viewport(1200, 800);
+		const backends = [
+			{ id: "opencode", capabilities: { revert: true, revertPreview: true, ...capabilities } },
+		];
+		const screen = await mount("a1", backends);
+		await arrive([...turn("my prompt", "my answer", ["u1", "m1"]), { type: "historyDone" }]);
+		await expect.element(screen.getByText("my answer")).toBeVisible();
+		await vi.waitFor(() =>
+			expect(screen.baseElement.querySelector('[title="Retry"]')).not.toBeNull()
+		);
+		const retry = () =>
+			(screen.baseElement.querySelector('[title="Retry"]') as HTMLElement).click();
+		retry();
+		const confirm = screen.getByRole("button", { name: "Roll back and send" });
+		return { screen, confirm, retry };
+	}
+	const CHECKING = "Checking which files will be restored…";
+
+	it("waits for the list, then shows it, and only then can be confirmed", async () => {
+		const { screen, confirm } = await open();
+		await expect.element(screen.getByText(CHECKING)).toBeVisible();
+		await expect.element(confirm).toBeDisabled();
+		expect(fake.previews.map((p) => p.messageId)).toEqual(["u1"]);
+
+		fake.previews[0].resolve(["src/app.ts", "src/lib/util.ts"]);
+		const list = screen.getByRole("list", { name: "These files will be restored:" });
+		await expect.element(list).toBeVisible();
+		expect(list.getByRole("listitem").elements()).toHaveLength(2);
+		await expect.element(list.getByText("src/lib/util.ts")).toBeVisible();
+		await expect.element(screen.getByText(CHECKING)).not.toBeInTheDocument();
+		await expect.element(confirm).toBeEnabled();
+		await expect.element(confirm).toHaveFocus();
+		expect(fake.reverts).toEqual([]);
+	});
+
+	it("says that no files will change for an empty list", async () => {
+		const { screen, confirm } = await open();
+		fake.previews[0].resolve([]);
+		await expect
+			.element(screen.getByText("No files will change: only the session is rolled back."))
+			.toBeVisible();
+		await expect.element(confirm).toBeEnabled();
+	});
+
+	it("shows why the list could not be had, and still lets the user decide", async () => {
+		const { screen, confirm } = await open();
+		fake.previews[0].reject(new Error("It would restore a file outside the workspace."));
+		await expect
+			.element(screen.getByText("It would restore a file outside the workspace."))
+			.toBeVisible();
+		await expect.element(confirm).toBeEnabled();
+		await expect
+			.element(screen.getByText(/Files on disk are NOT restored/))
+			.not.toBeInTheDocument();
+	});
+
+	it("still says files are restored when the list fails, on a computer that restores them", async () => {
+		const { screen } = await open({ revertFiles: true });
+		fake.previews[0].reject(new Error("No answer."));
+		await expect.element(screen.getByText("No answer.")).toBeVisible();
+		await expect
+			.element(screen.getByText("Files the agent changed from that point on are restored too."))
+			.toBeVisible();
+	});
+
+	it("keeps the general sentence for a computer that cannot list them", async () => {
+		const { screen, confirm } = await open({ revertPreview: false });
+		await expect.element(screen.getByText(/Files on disk are NOT restored/)).toBeVisible();
+		await expect.element(confirm).toBeEnabled();
+		expect(fake.previews).toEqual([]);
+	});
+
+	it("drops the answer meant for a dialog that was closed", async () => {
+		const { screen, confirm, retry } = await open();
+		await screen.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(confirm).not.toBeInTheDocument();
+		retry();
+		await vi.waitFor(() => expect(fake.previews).toHaveLength(2));
+		fake.previews[0].resolve(["old.txt"]);
+		await expect.element(screen.getByText(CHECKING)).toBeVisible();
+		await expect.element(confirm).toBeDisabled();
+		fake.previews[1].resolve(["new.txt"]);
+		await expect.element(screen.getByText("new.txt")).toBeVisible();
+		await expect.element(screen.getByText("old.txt")).not.toBeInTheDocument();
+	});
+
+	it("lists them for /undo too", async () => {
+		const { screen } = await open();
+		await screen.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+		const box = screen
+			.getByPlaceholder("Follow up with the agent…")
+			.element() as HTMLTextAreaElement;
+		box.value = "/undo";
+		box.dispatchEvent(new Event("input", { bubbles: true }));
+		box.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect.element(screen.getByRole("heading", { name: "Roll back?" })).toBeVisible();
+		await vi.waitFor(() => expect(fake.previews).toHaveLength(2));
+		fake.previews[1].resolve(["notes.md"]);
+		await expect.element(screen.getByText("notes.md")).toBeVisible();
+		await screen.getByRole("button", { name: "Roll back", exact: true }).click();
+		await vi.waitFor(() => expect(fake.reverts).toEqual(["u1"]));
+	});
+});
+
+describe("AgentView stream reset", () => {
+	const history = (text: string) => [
+		{ type: "user", text },
+		{ type: MessageUpdateType.TurnState, state: "done", serverNow: 0 },
+	];
+
+	it("keeps the transcript on screen until the new history is whole", async () => {
+		await browserPage.viewport(1200, 800);
+		const screen = await mount();
+		await arrive(history("before the reset"));
+		await expect.element(screen.getByText("before the reset")).toBeVisible();
+
+		push({ type: "reset" });
+		for (const frame of history("half of the new one")) push(frame);
+		await vi.waitFor(() => expect(fake.live).toHaveLength(0));
+		await expect.element(screen.getByText("before the reset")).toBeVisible();
+		await expect.element(screen.getByText("half of the new one")).not.toBeInTheDocument();
+
+		push({ type: "historyDone" });
+		await expect.element(screen.getByText("half of the new one")).toBeVisible();
+		await expect.element(screen.getByText("before the reset")).not.toBeInTheDocument();
+	});
+
+	it("keeps the older pages loaded when the new newest page joins them", async () => {
+		const turn = (n: number) => [
+			{ type: "messageBoundary", role: "user", messageId: `u${n}` },
+			{ type: "user", text: `prompt ${n}` },
+			{ type: "messageBoundary", role: "assistant", messageId: `m${n}` },
+			{ type: MessageUpdateType.Stream, token: `answer ${n}`, partId: `p${n}` },
+			{ type: MessageUpdateType.TurnState, state: "done", serverNow: 0 },
+		];
+		const screen = await mount("r3");
+		await arrive([...turn(1), ...turn(2), { type: "historyMeta", hasMore: true, before: "u1" }]);
+		await expect.element(screen.getByText("answer 2")).toBeVisible();
+		const first = () => screen.getByText("prompt 1").element().closest("[data-message-id]");
+		const before = first()?.getAttribute("data-message-id");
+
+		push({ type: "reset" });
+		for (const frame of [...turn(2), ...turn(3)]) push(frame);
+		push({ type: "historyMeta", hasMore: true, before: "u2" });
+		push({ type: "historyDone" });
+
+		await expect.element(screen.getByText("answer 3")).toBeVisible();
+		await expect.element(screen.getByText("prompt 1")).toBeVisible();
+		expect(first()?.getAttribute("data-message-id")).toBe(before);
+		expect(screen.getByText("prompt 2").elements()).toHaveLength(1);
+		expect(getTranscript(transcriptKey("d1", "r3"))?.before).toBe("u1");
+	});
+
+	it("keeps no copy of a transcript left while it is being rebuilt", async () => {
+		await browserPage.viewport(1200, 800);
+		const screen = await mount();
+		await arrive(history("before the reset"));
+		await expect.element(screen.getByText("before the reset")).toBeVisible();
+
+		push({ type: "reset" });
+		for (const frame of history("half of the new one")) push(frame);
+		await vi.waitFor(() => expect(fake.live).toHaveLength(0));
+		screen.unmount();
+
 		expect(getTranscript("d1:a1")).toBeUndefined();
 	});
 });
@@ -767,5 +1219,48 @@ describe("AgentView header block on a phone", () => {
 		await arrive([ACTIVE]);
 		const block = screen.getByTestId("agent-header-block").element() as HTMLElement;
 		expect(getComputedStyle(block).paddingTop).not.toBe("0px");
+	});
+});
+
+describe("AgentView beside a chat, once its stream gave up", () => {
+	it("refuses answers, says it is disconnected, and reconnects on request", async () => {
+		await browserPage.viewport(1200, 800);
+		fake.endStream = true;
+		fake.replies = [];
+		codeDeviceList.devices = [
+			{ id: "d1", name: "Box", status: "paired", online: true },
+		] as typeof codeDeviceList.devices;
+		codeDeviceList.loading = false;
+		const screen = await renderWithApp(AgentView, {
+			deviceId: "d1",
+			agentId: "a1",
+			workspaceId: "w1",
+			embedded: true,
+		});
+		await arrive([
+			{
+				type: MessageUpdateType.Elicitation,
+				subtype: MessageElicitationUpdateType.Request,
+				request: permissionToElicitation({
+					id: "p-old",
+					sessionId: "a1",
+					tool: "bash",
+					title: "run it",
+					patterns: ["x"],
+					metadata: {},
+					always: [],
+				}),
+			},
+		]);
+		await expect.element(screen.getByTestId("agent-disconnected")).toBeVisible();
+		(screen.getByRole("button", { name: "Allow once" }).element() as HTMLElement).click();
+		await expect.element(screen.getByText("Disconnected. Reconnect to answer.")).toBeVisible();
+		expect(fake.replies).toEqual([]);
+
+		const first = fake.release;
+		fake.endStream = false;
+		(screen.getByRole("button", { name: "Reconnect" }).element() as HTMLElement).click();
+		await vi.waitFor(() => expect(fake.release).not.toBe(first));
+		await expect.element(screen.getByTestId("agent-disconnected")).not.toBeInTheDocument();
 	});
 });

@@ -19,7 +19,9 @@ const apiMock = vi.hoisted(() => ({
 	getPermissionRules: vi.fn(),
 	getDelegateProfiles: vi.fn(),
 	listProviderModels: vi.fn(),
+	listProviders: vi.fn(),
 	setNeverReview: vi.fn(async () => ({ neverReview: true })),
+	setAgentUse: vi.fn(async () => ({ agentUse: false })),
 }));
 
 vi.mock("$app/state", async () => {
@@ -39,7 +41,9 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	getPermissionRules: apiMock.getPermissionRules,
 	getDelegateProfiles: apiMock.getDelegateProfiles,
 	listProviderModels: apiMock.listProviderModels,
+	listProviders: apiMock.listProviders,
 	setNeverReview: apiMock.setNeverReview,
+	setAgentUse: apiMock.setAgentUse,
 }));
 
 function device(id: string, over: Record<string, unknown> = {}) {
@@ -87,6 +91,8 @@ beforeEach(() => {
 	codeDeviceList.devices = [];
 	codeDeviceList.loading = true;
 	livePage.url = new URL("http://localhost:3000/code");
+	livePage.data = {};
+	apiMock.setAgentUse.mockClear();
 	apiMock.listDevices.mockReset();
 	apiMock.listWorkspaces.mockReset().mockImplementation(async (id: string) => ({
 		workspaces: WORKSPACES[id] ?? [],
@@ -418,6 +424,18 @@ describe("CodeNavTree machine rows", () => {
 		expect(screen.getByText("offline", { exact: true }).elements()).toHaveLength(1);
 	});
 
+	it("never says Offline under the green dot of a computer whose read failed", async () => {
+		go("?device=d1");
+		apiMock.listWorkspaces.mockRejectedValue(new Error("down"));
+		apiMock.listAgents.mockRejectedValue(new Error("down"));
+		const screen = await mount([device("d1"), device("d2", { online: false })]);
+		await expect
+			.element(screen.getByText("Could not read your sessions. Trying again."))
+			.toBeVisible();
+		const rail = screen.getByTestId("device-rail").first().element();
+		expect(rail.textContent).not.toContain("Offline");
+	});
+
 	it("sorts offline machines to the bottom, dimmed, with when they were last seen", async () => {
 		go("");
 		const threeHoursAgo = new Date(Date.now() - 3 * 3600_000 - 60_000).toISOString();
@@ -463,20 +481,61 @@ describe("CodeNavTree machine rows", () => {
 		expect(screen.getByRole("button", { name: "Computer settings" }).elements()).toHaveLength(1);
 
 		await screen.getByRole("button", { name: "Computer settings" }).click();
-		await expect.element(screen.getByRole("menuitem", { name: "Remove" })).toBeVisible();
+		await expect.element(screen.getByRole("menuitem", { name: "Remove computer" })).toBeVisible();
 		const items = [...document.querySelectorAll('[role="menuitem"]')];
 		expect(items.map((i) => i.textContent?.trim())).toEqual([
 			"Add workspace",
 			"Profiles",
-			"Remove",
+			"Remove computer",
 		]);
 		expect(items[2]?.className).toContain("text-danger");
 		expect(items[0]?.className).not.toContain("text-danger");
 
 		// Still confirms before anything is removed.
-		await screen.getByRole("menuitem", { name: "Remove" }).click();
+		await screen.getByRole("menuitem", { name: "Remove computer" }).click();
 		await expect.element(screen.getByRole("dialog")).toBeVisible();
-		await expect.element(screen.getByRole("button", { name: "Revoke pairing" })).toBeVisible();
+		await expect.element(screen.getByRole("button", { name: "Remove computer" })).toBeVisible();
+	});
+
+	describe("stop using for agents", () => {
+		const open = async (data: Record<string, unknown>, over: Record<string, unknown> = {}) => {
+			go("");
+			livePage.data = { ...livePage.data, ...data };
+			const screen = await mount([device("d1", over)]);
+			await expect.element(screen.getByText("Box d1")).toBeVisible();
+			await screen.getByRole("button", { name: "Computer settings" }).click();
+			return screen;
+		};
+		const items = () =>
+			[...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent?.trim());
+
+		it("asks first, saying what stops and what keeps working, then switches agents off", async () => {
+			const screen = await open({ localConnectorsEnabled: true });
+			await screen.getByRole("menuitem", { name: "Stop using for agents" }).click();
+			await expect.element(screen.getByRole("dialog")).toBeVisible();
+			const dialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
+			expect(dialog).toContain("schedules are switched off");
+			expect(dialog).toContain("Its connectors keep working");
+			expect(dialog).toContain("Resources > Connectors");
+			expect(apiMock.setAgentUse).not.toHaveBeenCalled();
+			apiMock.listDevices.mockResolvedValue({ devices: [] });
+			await screen.getByRole("button", { name: "Stop using for agents" }).click();
+			await vi.waitFor(() => expect(apiMock.setAgentUse).toHaveBeenCalledWith("d1", false));
+			await expect.element(screen.getByText("Box d1")).not.toBeInTheDocument();
+		});
+
+		it.each([
+			["local connectors are off", { localConnectorsEnabled: false }, {}],
+			[
+				"the user may not use connectors",
+				{ localConnectorsEnabled: true, localConnectorsDenied: "not_granted" },
+				{},
+			],
+			["it is a cloud environment", { localConnectorsEnabled: true }, { cloudEnvironmentId: "c1" }],
+		])("is not offered when %s", async (_why, data, over) => {
+			await open(data, over);
+			expect(items()).not.toContain("Stop using for agents");
+		});
 	});
 
 	it("offers Add workspace from the menu, and not while the machine is offline", async () => {
@@ -513,6 +572,20 @@ describe("CodeNavTree machine rows", () => {
 		).toBe(true);
 		// a pending machine's approval controls are in its band too
 		expect(bands[1]?.querySelector('button[aria-label="Confirm this computer"]')).not.toBeNull();
+	});
+
+	it("labels the desktop app's computer and offers its details in the menu", async () => {
+		go("");
+		const screen = await mount([
+			device("d1", {
+				agentRunMode: "terminal",
+				agentUpgrade: { inPlace: false, reason: "desktop_app" },
+			}),
+		]);
+		await expect.element(screen.getByTestId("device-run-mode")).toMatchTextContent("Desktop app");
+		await screen.getByRole("button", { name: "Computer settings" }).click();
+		await screen.getByRole("menuitem", { name: "How it runs…" }).click();
+		await expect.element(screen.getByText(/quit the app or press Stop/)).toBeVisible();
 	});
 
 	it("labels a service machine in the band, and moves the details into the menu", async () => {
@@ -557,6 +630,34 @@ describe("CodeNavTree machine rows", () => {
 });
 
 describe("CodeNavTree workspace rows", () => {
+	it("an empty workspace offers Create session in its rail, one with sessions does not", async () => {
+		apiMock.listAgents.mockImplementation(async (id: string) => ({
+			agents: id === "d2" ? [] : (AGENTS[id] ?? []),
+		}));
+		// another computer is open: the dialog must still be for the one pressed
+		go("?device=d1&ws=w1");
+		apiMock.listProviders.mockReset().mockResolvedValue({
+			providers: [{ id: "opencode", available: true }],
+		});
+		apiMock.listProviderModels.mockReset().mockResolvedValue({ models: [] });
+		const screen = await mount();
+		const create = screen.getByRole("button", { name: "Create session" });
+		await expect.element(create).toBeVisible();
+		await expect.element(screen.getByText("Agent a1")).toBeVisible();
+		expect(create.elements()).toHaveLength(1);
+		const rail = create.element().closest('[data-testid="workspace-rail"]');
+		expect(rail?.parentElement?.textContent).toContain("beta");
+		// its label starts where a session's row does
+		const left = (el: Element) => Math.round(el.getBoundingClientRect().left);
+		const session = screen.getByText("Agent a1").element().closest("a") as Element;
+		expect(left(create.element())).toBe(left(session));
+		await create.click();
+		await expect.element(screen.getByRole("dialog")).toBeVisible();
+		await vi.waitFor(() => expect(apiMock.listProviderModels).toHaveBeenCalled());
+		expect(apiMock.listProviderModels.mock.calls[0]?.[0]).toBe("d2");
+		expect(apiMock.listProviderModels.mock.calls[0]?.[2]).toBe("w2");
+	});
+
 	it("a workspace row links to its screen, with no session in the address", async () => {
 		go("");
 		const screen = await mount([device("d1")]);
@@ -608,7 +709,7 @@ describe("CodeNavTree session state", () => {
 	const row = (screen: Awaited<ReturnType<typeof mount>>, id: string) =>
 		screen.baseElement.querySelector(`a[title="Agent ${id}"]`) as HTMLElement;
 
-	it("draws running, needs-you and error as icons with words for a screen reader, and idle as nothing", async () => {
+	it("marks running and needs-you in words, error as an icon, and idle as nothing", async () => {
 		AGENTS.d1 = [
 			{ ...agent("a1", "w1"), state: "running" },
 			{ ...agent("a2", "w1"), state: "waiting-permission" },
@@ -622,7 +723,7 @@ describe("CodeNavTree session state", () => {
 		const state = (id: string) => row(screen, id).querySelector("[data-state]");
 		expect(state("a1")?.getAttribute("data-state")).toBe("running");
 		expect(state("a1")?.querySelector("svg")?.getAttribute("class")).toContain("animate-spin");
-		expect(state("a1")?.textContent?.trim()).toBe("Running");
+		expect(state("a1")?.textContent?.trim()).toBe("Working");
 		expect(state("a2")?.getAttribute("data-state")).toBe("needs-you");
 		expect(state("a2")?.className).toContain("text-warn");
 		expect(state("a2")?.textContent?.trim()).toBe("Needs you");
@@ -633,6 +734,46 @@ describe("CodeNavTree session state", () => {
 		expect(state("a5")).toBeNull();
 		// The old status dot is gone.
 		expect(row(screen, "a4").querySelector(".rounded-full")).toBeNull();
+		AGENTS.d1 = [agent("a1", "w1"), agent("a2", "w1")];
+	});
+
+	it("shows the mark instead of the age on a top-level row, and keeps icons on nested rows", async () => {
+		const updatedAt = new Date(Date.now() - 2 * 3600_000).toISOString();
+		AGENTS.d1 = [
+			{ ...agent("a1", "w1"), state: "running", updatedAt },
+			{ ...agent("a2", "w1"), parentId: "a1", state: "running", updatedAt },
+		];
+		go("");
+		const screen = await mount([device("d1")]);
+		await expect.element(screen.getByText("Agent a2")).toBeVisible();
+		expect(row(screen, "a1").querySelector('[data-testid="session-age"]')).toBeNull();
+		expect(row(screen, "a1").textContent).toContain("Working");
+		expect(row(screen, "a2").querySelector('[data-testid="session-age"]')).not.toBeNull();
+		expect(row(screen, "a2").querySelector("[data-state] .sr-only")).not.toBeNull();
+		AGENTS.d1 = [agent("a1", "w1"), agent("a2", "w1")];
+	});
+
+	it("marks a session working while its commands or subagents run, a subagent's row too", async () => {
+		AGENTS.d1 = [
+			{ ...agent("a1", "w1"), background: { running: 1, persistent: 0 } },
+			{ ...agent("a2", "w1"), background: { running: 0, persistent: 2 } },
+			{ ...agent("a3", "w1"), childSummary: { children: 1, running: 1, waiting: 0 } },
+			{
+				...agent("a4", "w1"),
+				parentId: "a3",
+				cancelled: true,
+				background: { running: 1, persistent: 0 },
+			},
+		];
+		go("");
+		const screen = await mount([device("d1")]);
+		await expect.element(screen.getByText("Agent a4")).toBeVisible();
+		const state = (id: string) =>
+			row(screen, id).querySelector("[data-state]")?.getAttribute("data-state");
+		expect(row(screen, "a1").textContent).toContain("Working");
+		expect(state("a2")).toBeUndefined();
+		expect(row(screen, "a3").textContent).toContain("Working");
+		expect(state("a4")).toBe("running");
 		AGENTS.d1 = [agent("a1", "w1"), agent("a2", "w1")];
 	});
 

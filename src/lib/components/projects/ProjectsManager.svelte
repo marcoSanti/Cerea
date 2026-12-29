@@ -3,7 +3,7 @@
 
 	It used to be an overlay with three views (list, form, detail) and was the
 	only way to edit a project. A project is a page now (`ProjectPage`), so this
-	is only the list: each card is a link to that page, and "New project" is a
+	is only the list: each row is a link to that page, and "New project" is a
 	link to `/projects/new`. The sidebar tree is still where people mostly get
 	to a project; this is for whoever arrives from a link, or wants all of them
 	with their counts.
@@ -20,23 +20,27 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { page } from "$app/state";
-	import type { ProjectView } from "#lib/types/Project.ts";
+	import { deleteProject, listProjects, type Project } from "#lib/utils/projectsApi.ts";
+	import { accountSentence } from "#lib/utils/accountSentence.ts";
+	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
+	import LearnMore from "#lib/components/settings/LearnMore.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 	import LucidePlus from "~icons/lucide/plus";
-	import LucideMessageSquare from "~icons/lucide/message-square";
 	import LucideFolderOpen from "~icons/lucide/folder-open";
 	import LucideListChecks from "~icons/lucide/list-checks";
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import BulkDeleteModal from "#lib/components/BulkDeleteModal.svelte";
 	import SelectionBar from "#lib/components/SelectionBar.svelte";
-	import { projectsChanged } from "#lib/stores/projectsRevision.ts";
+	import { projectsDeleted } from "#lib/stores/chatSync.ts";
+	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
 
 	const knowledgeOn = $derived(
 		(page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false
 	);
 
-	let projects = $state<ProjectView[]>([]);
+	let projects = $state<Project[]>([]);
 	let loading = $state(true);
 	const sk = delayedLoading(() => loading);
 	let failure = $state<string | null>(null);
@@ -52,7 +56,7 @@
 	let selected = $state<Record<string, true>>({});
 	let confirmingDelete = $state(false);
 	const selectedIds = $derived(Object.keys(selected));
-	const ownedProjects = $derived(projects.filter((project) => project.owned));
+	const ownedProjects = $derived(projects.filter((project) => project.role === "owner"));
 
 	function stopSelecting() {
 		selecting = false;
@@ -66,27 +70,24 @@
 		} else selected = { ...selected, [id]: true };
 	}
 
-	async function deleteSelected(keepChats: boolean) {
+	const convsStore = useConversationsStore();
+
+	async function deleteSelected(keepChats: boolean, sessions: SessionsDecision) {
 		const done: string[] = [];
 		const failed: string[] = [];
 		for (const id of selectedIds) {
 			try {
-				const response = await fetch(
-					`${base}/api/v2/projects/${id}${keepChats ? "?keepChats=1" : ""}`,
-					{
-						method: "DELETE",
-					}
-				);
-				if (!response.ok) throw new Error(String(response.status));
+				await deleteProject(id, keepChats, sessions.agents);
 				done.push(id);
 			} catch {
 				failed.push(id);
 			}
 		}
+		projectsDeleted(convsStore, done, keepChats);
+		if (done.length > 0) sessions.deleted(done);
 		if (done.length > 0) {
 			const gone = new Set(done);
 			projects = projects.filter((project) => !gone.has(project.id));
-			projectsChanged();
 			toasts?.pushMessage(m["select.projects.deleted"]({ count: done.length }));
 		}
 		selected = Object.fromEntries(failed.map((id) => [id, true as const]));
@@ -97,18 +98,17 @@
 		}
 	}
 
-	const conversationTotal = $derived(
-		projects.reduce((total, project) => total + project.conversationCount, 0)
-	);
-
 	onMount(async () => {
 		try {
-			const response = await fetch(`${base}/api/v2/projects`);
-			if (!response.ok)
-				throw new Error(m["projects.manager.error_status"]({ status: response.status }));
-			projects = ((await response.json()) as { data: ProjectView[] }).data;
+			projects = await listProjects();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["projects.manager.load_failed"]();
+			const withStatus = (status: number) => m["projects.manager.error_status"]({ status });
+			failure = accountSentence(
+				err,
+				m["projects.manager.load_failed"](),
+				() => withStatus(401),
+				withStatus
+			);
 		} finally {
 			loading = false;
 		}
@@ -121,7 +121,10 @@
 	<BulkDeleteModal
 		title={m["select.projects.delete_title"]({ count: selectedIds.length })}
 		body={m["select.projects.delete_body"]({ count: selectedIds.length })}
-		checkbox={m["projects.delete.keep_chats"]()}
+		checkbox={selectedIds.length > 1
+			? m["select.projects.keep_chats"]()
+			: m["projects.delete.keep_chats"]()}
+		projectIds={selectedIds}
 		onclose={() => (confirmingDelete = false)}
 		ondelete={deleteSelected}
 	/>
@@ -138,41 +141,8 @@
 			<p class="{s.ERROR} mb-4">{failure}</p>
 		{/if}
 
-		<div class="{s.STRIP} {projects.length > 0 ? s.STRIP_ACTIVE : s.STRIP_IDLE}">
-			<div class="flex items-center gap-3">
-				<div class={s.STRIP_TILE} class:grayscale={projects.length === 0}>
-					<LucideFolderOpen class="size-5 text-accent" />
-				</div>
-				<div>
-					<p class={s.STRIP_HEADLINE}>
-						{m["projects.manager.count"]({ count: projects.length })}
-					</p>
-					<p class={s.STRIP_DETAIL}>
-						{m["projects.manager.chats_in_them"]({ count: conversationTotal })}
-					</p>
-				</div>
-			</div>
-			<div class="flex items-center gap-2">
-				{#if ownedProjects.length > 0 && !selecting}
-					<button
-						type="button"
-						class={s.SECONDARY}
-						data-testid="projects-select"
-						onclick={() => (selecting = true)}
-					>
-						<LucideListChecks class="size-4" />
-						{m["select.start"]()}
-					</button>
-				{/if}
-				<a href="{base}/projects/new" class={s.PRIMARY}>
-					<LucidePlus class="size-4" />
-					{m["projects.manager.new"]()}
-				</a>
-			</div>
-		</div>
-
 		{#if selecting}
-			<div class="mt-4">
+			<div class="mb-4">
 				<SelectionBar
 					count={selectedIds.length}
 					total={ownedProjects.length}
@@ -214,87 +184,76 @@
 				</div>
 			{:else}
 				<div>
-					<h2 class={s.SECTION_TITLE}>
-						{m["projects.manager.list_heading"]({ count: projects.length })}
-					</h2>
-					<div class={s.GRID}>
-						{#each projects as project (project.id)}
-							<div class="relative">
-								<!-- `block h-full`: inside the wrapper the link is no longer a grid item, so
-								     it would render inline and its border would break around the body. -->
-								<a
-									href="{base}/projects/{project.id}"
-									class="{s.card(
-										project.conversationCount > 0
-									)} block h-full text-left no-underline {selected[project.id]
-										? 'border-accent!'
-										: ''}"
-									onclick={(event) => {
-										if (!selecting) return;
-										event.preventDefault();
-										if (project.owned) toggle(project.id);
-									}}
+					<div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+						<h2 class="font-medium text-ink">
+							{m["projects.manager.list_heading"]({ count: projects.length })}
+						</h2>
+						<div class="flex items-center gap-2">
+							{#if ownedProjects.length > 0 && !selecting}
+								<button
+									type="button"
+									class={s.SECONDARY}
+									data-testid="projects-select"
+									onclick={() => (selecting = true)}
 								>
-									<div class="{s.CARD_BODY} {selecting && project.owned ? 'pr-12' : ''}">
-										<div class="mb-3 min-w-0">
-											<div class="mb-0.5 flex items-center gap-2">
-												<LucideFolderOpen class="size-4 flex-shrink-0 text-ink-faint" />
-												<h3 class={s.CARD_TITLE}>{project.name}</h3>
-											</div>
-											<p class={s.CARD_SUBTITLE}>
-												{project.description || m["projects.manager.no_description"]()}
-											</p>
-										</div>
-										<div class="flex flex-wrap items-center gap-2">
-											<span class="{s.PILL} {s.PILL_TONES.busy}">
-												<LucideMessageSquare class="size-3" />
-												{project.conversationCount}
-											</span>
-											{#if knowledgeOn && project.knowledgeBaseIds.length > 0}
-												<span class="text-xs text-ink-muted">
-													{m["projects.manager.bases"]({ count: project.knowledgeBaseIds.length })}
-												</span>
-											{/if}
-											{#if knowledgeOn && project.indexPastChats}
-												<span class="{s.PILL} {s.PILL_TONES.good}"
-													>{m["projects.manager.past_chats"]()}</span
-												>
-											{/if}
-											{#if !project.owned}
-												<span class="{s.PILL} {s.PILL_TONES.neutral}"
-													>{m["projects.manager.shared_with_you"]()}</span
-												>
-											{/if}
-										</div>
-									</div>
+									<LucideListChecks class="size-4" />
+									{m["select.start"]()}
+								</button>
+							{/if}
+							<!-- With no project the empty state below offers it, once. -->
+							{#if projects.length > 0}
+								<a href="{base}/projects/new" class={s.PRIMARY}>
+									<LucidePlus class="size-4" />
+									{m["projects.manager.new"]()}
 								</a>
-								{#if selecting && project.owned}
-									<input
-										type="checkbox"
-										class="absolute top-3 right-3 size-4"
-										checked={!!selected[project.id]}
-										onchange={() => toggle(project.id)}
-										aria-label={m["select.row"]({ title: project.name })}
-										data-testid="projects-row-check"
-									/>
-								{/if}
-							</div>
-						{/each}
+							{/if}
+						</div>
 					</div>
+					<ul class={ROWS}>
+						{#each projects as project (project.id)}
+							{#snippet check()}
+								<input
+									type="checkbox"
+									class="size-4"
+									checked={!!selected[project.id]}
+									onchange={() => toggle(project.id)}
+									aria-label={m["select.row"]({ title: project.name })}
+									data-testid="projects-row-check"
+								/>
+							{/snippet}
+							<ItemRow
+								title={project.name}
+								detail={project.description}
+								facts={[
+									m["projects.manager.chats"]({ count: project.conversationCount }),
+									knowledgeOn &&
+										project.knowledgeBaseIds.length > 0 &&
+										m["projects.manager.bases"]({ count: project.knowledgeBaseIds.length }),
+									project.role !== "owner" && m["projects.manager.shared_with_you"](),
+								]}
+								icon={LucideFolderOpen}
+								start={selecting && project.role === "owner" ? check : undefined}
+								testid="project-row"
+								href="{base}/projects/{project.id}"
+								onclick={(event) => {
+									if (!selecting) return;
+									event.preventDefault();
+									if (project.role === "owner") toggle(project.id);
+								}}
+							/>
+						{/each}
+					</ul>
 				</div>
 			{/if}
 
-			<div class={s.TIPS}>
-				<h4 class={s.TIPS_TITLE}>{m["projects.manager.tips.title"]()}</h4>
-				<ul class={s.TIPS_LIST}>
-					<li>{m["projects.manager.tips.instructions"]()}</li>
-					<li>{m["projects.manager.tips.shared"]()}</li>
-					<li>
-						<Rich parts={m["projects.manager.tips.knowledge"].parts({})} tags={{ strong }} />
-					</li>
-					<li>{m["projects.manager.tips.delete"]()}</li>
-				</ul>
-			</div>
+			<LearnMore>
+				<p>{m["projects.manager.tips.instructions"]()}</p>
+				<p>{m["projects.manager.tips.shared"]()}</p>
+				<p>
+					<Rich parts={m["projects.manager.tips.knowledge"].parts({})} tags={{ strong }} />
+				</p>
+				<p>{m["projects.manager.tips.delete"]()}</p>
+			</LearnMore>
 		</div>
 	</div>
 </div>

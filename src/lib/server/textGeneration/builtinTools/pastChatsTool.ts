@@ -1,3 +1,4 @@
+import { tokenNow } from "../utils/freshAuth";
 import { base } from "#lib/utils/base.ts";
 import type { ObjectId } from "mongodb";
 import { logger } from "#lib/server/logger.ts";
@@ -27,10 +28,9 @@ export const NO_PAST_CHAT_MATCH = "No earlier chat in this project matched.";
  * turn, the model asks for them when the user refers to earlier work.
  *
  * Offered by the caller only in a chat of a project that indexes its chats, with knowledge on and
- * a signed-in member (`projectForPastChats`, re-checked each turn). Who may read which chat is
- * `searchPastChats`'s rule (the space is read as it always was); the current chat is never
- * returned. Read-only, so no approval card. The output is other people's and earlier words:
- * fenced as retrieved content, and classed as external (`untrusted.ts`).
+ * a signed-in member (`projectForPastChats`, re-checked each turn). Only the user's
+ * own chats are searched (`searchPastChats`), never another member's, and never the current one.
+ * Read-only, so no approval card. The output is earlier words, some of them from outside: fenced as retrieved content, and classed as external (`untrusted.ts`).
  */
 export function createPastChatsBuiltins(params: {
 	project: Project;
@@ -60,7 +60,7 @@ export function createPastChatsBuiltins(params: {
 					const hits = await searchPastChats({
 						project: await currentProject(project),
 						caller,
-						token,
+						token: await tokenNow(token, ctx.freshToken),
 						query,
 						limit,
 						...(ctx.conversationId ? { excludeConversationId: ctx.conversationId } : {}),
@@ -69,10 +69,7 @@ export function createPastChatsBuiltins(params: {
 					const text = hits
 						.map((hit) => {
 							const date = hit.date ? ` (${hit.date.slice(0, 10)})` : "";
-							// Another member's chat is theirs alone: its words are the project's to search, its page is not.
-							const link = hit.own
-								? `${base}/conversation/${hit.conversationId}`
-								: "another member's chat (no link)";
+							const link = `${base}/conversation/${hit.conversationId}`;
 							return `## ${hit.title}${date}\nChat: ${link}\n${hit.text}`;
 						})
 						.join("\n\n");

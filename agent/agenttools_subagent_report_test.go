@@ -273,7 +273,7 @@ func TestRootAndSpawnedRootSendStillAutoApprove(t *testing.T) {
 			if err != nil {
 				t.Fatalf("send: %v", err)
 			}
-			if res != `{"autoApproved":true}` {
+			if res != `{"answerComesBack":true,"autoApproved":true}` {
 				t.Errorf("a root send answered %q, want autoApproved", res)
 			}
 			if asks := r.asks(); len(asks) != 0 {

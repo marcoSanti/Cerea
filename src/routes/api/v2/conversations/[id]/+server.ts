@@ -5,20 +5,19 @@ import { superjsonResponse } from "#lib/server/api/utils/superjsonResponse.ts";
 import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
 import { resolveConversation } from "#lib/server/api/utils/resolveConversation.ts";
 import { collections } from "#lib/server/database.ts";
-import { authCondition } from "#lib/server/auth.ts";
+import { ownerCondition } from "#lib/server/identity/ownerCondition.ts";
 import { ObjectId } from "mongodb";
-import { validModelIdSchema } from "#lib/server/models.ts";
-import { isSelectableCatalogueId } from "#lib/server/visibleModels.ts";
-import { conversationOwnerFilter, isSelectableModel } from "#lib/server/customModels.ts";
-import { applyConversationSettings } from "#lib/server/conversationSettings.ts";
+import { conversationOwnerFilter } from "#lib/server/customModels.ts";
+import { maySelectModel } from "#lib/server/conversation/selectableModel.ts";
 import {
-	knowledgeBaseViews,
-	parseAttachedKnowledgeBaseIds,
-	projectAccess,
-	viewerPrincipals,
-} from "#lib/server/projects.ts";
+	deleteConversation,
+	markConversationRead,
+	projectOfChat,
+} from "#lib/server/conversation/manage.ts";
+import { ringChats } from "#lib/server/bus/channels.ts";
+import { applyConversationSettings } from "#lib/server/conversationSettings.ts";
+import { knowledgeBaseViews, parseAttachedKnowledgeBaseIds } from "#lib/server/projects.ts";
 import type { TurnStateSnapshot } from "#lib/types/TurnState.ts";
-import { deleteConversationStorage } from "#lib/server/conversationStorage.ts";
 import { moveConversationToProject } from "#lib/server/conversationProject.ts";
 import { setConversationArchived } from "#lib/server/conversationArchive.ts";
 import { withRunFiles } from "#lib/server/execution/runFiles.ts";
@@ -29,14 +28,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	const conversation = await resolveConversation(params.id ?? "", locals);
 
 	// Opening a conversation a scheduled run answered in reads it.
-	if (locals.user && "scheduledUnread" in conversation) {
-		await collections.conversations
-			.updateOne(
-				{ _id: new ObjectId(conversation._id), userId: locals.user._id },
-				{ $unset: { scheduledUnread: "" } }
-			)
-			.catch(() => undefined);
-	}
+	if ("scheduledUnread" in conversation) await markConversationRead(locals, conversation._id);
 
 	// The last assistant message's authoritative liveness, alongside the
 	// snapshot it describes. `serverNow` lets the client correct clock skew so
@@ -61,41 +53,12 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		: undefined;
 
 	// Project defaults ride along so a first-opened chat can seed its per-chat
-	// state (web search) without a second round trip.
-	let projectDefaults: { defaultWebSearch?: boolean } | undefined;
-	// The project's name, for the chat's way back to it. Only a project this
-	// user can still read yields one: a chat whose project is gone, or whose
-	// share was withdrawn, shows no link.
-	let projectName: string | undefined;
-	try {
-		if ("projectId" in conversation && conversation.projectId && locals.user) {
-			const found = await collections.projects.findOne(
-				{ _id: new ObjectId(conversation.projectId) },
-				{ projection: { name: 1, defaultWebSearch: 1, userId: 1 } }
-			);
-			// The owner needs no group lookup; anyone else is checked against the shares.
-			const access = !found
-				? null
-				: found.userId.equals(locals.user._id)
-					? { project: found }
-					: await projectAccess(
-							conversation.projectId.toString(),
-							locals.user._id,
-							await viewerPrincipals(locals.user, locals.token)
-						);
-			if (access) {
-				const { project } = access;
-				projectDefaults = {
-					...(typeof project.defaultWebSearch === "boolean"
-						? { defaultWebSearch: project.defaultWebSearch }
-						: {}),
-				};
-				if (project.name) projectName = project.name;
-			}
-		}
-	} catch {
-		// No defaults is a valid answer; the chat falls back to app defaults.
-	}
+	// state (web search) without a second round trip, and the project's name for
+	// the chat's way back to it.
+	const { projectName, projectDefaults } = await projectOfChat(
+		locals,
+		"projectId" in conversation ? conversation.projectId : undefined
+	);
 
 	// A code block's and an artifact cell's stored files, on their messages.
 	const messages = (
@@ -103,7 +66,9 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 			conversation._id,
 			await withRunFiles(conversation._id, conversation.messages)
 		)
-	).map((message) => reconcileWithTurnState(message, turnState));
+	)
+		// The timezone is kept for a resume alone.
+		.map(({ timezone: _, ...message }) => reconcileWithTurnState(message, turnState));
 
 	return superjsonResponse({
 		messages,
@@ -132,6 +97,10 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		plan: "plan" in conversation ? conversation.plan : undefined,
 		prunedArtifactVersions:
 			"prunedArtifactVersions" in conversation ? conversation.prunedArtifactVersions : undefined,
+		archivedSubAgents:
+			"archivedSubAgents" in conversation ? conversation.archivedSubAgents : undefined,
+		deletedSubAgents:
+			"deletedSubAgents" in conversation ? conversation.deletedSubAgents : undefined,
 		turnState,
 	});
 };
@@ -143,15 +112,9 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 	if (!ObjectId.isValid(id)) {
 		error(400, "Invalid conversation ID");
 	}
-	const res = await collections.conversations.deleteOne({
-		_id: new ObjectId(id),
-		...authCondition(locals),
-	});
-
-	if (res.deletedCount === 0) {
+	if (!(await deleteConversation(locals, new ObjectId(id)))) {
 		error(404, "Conversation not found");
 	}
-	await deleteConversationStorage(new ObjectId(id));
 
 	return superjsonResponse({ success: true });
 };
@@ -203,7 +166,7 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 		model !== undefined && ObjectId.isValid(params.id ?? "")
 			? (
 					await collections.conversations.findOne(
-						{ _id: new ObjectId(params.id), ...authCondition(locals) },
+						{ _id: new ObjectId(params.id), ...ownerCondition(locals) },
 						{ projection: { model: 1 } }
 					)
 				)?.model
@@ -212,10 +175,10 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 	if (
 		model !== undefined &&
 		model !== currentModel &&
-		!(await isSelectableModel(
+		!(await maySelectModel(
+			locals,
 			model,
-			conversationOwnerFilter({ userId: locals.user?._id, sessionId: locals.sessionId }),
-			(id) => isSelectableCatalogueId(locals, id, (i) => validModelIdSchema.safeParse(i).success)
+			await conversationOwnerFilter({ userId: locals.user?._id, sessionId: locals.sessionId })
 		))
 	) {
 		error(400, "Invalid model ID");
@@ -247,7 +210,7 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 	// model without recording who produced the existing turns, and the next
 	// request would replay one model's reasoning onto another.
 	const res = await applyConversationSettings(
-		{ _id: new ObjectId(id), ...authCondition(locals) },
+		{ _id: new ObjectId(id), ...ownerCondition(locals) },
 		{
 			title,
 			model,
@@ -265,10 +228,12 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 		const patch: Record<string, unknown> = { updatedAt: new Date() };
 		patch.model = model;
 		await collections.conversations.updateOne(
-			{ _id: new ObjectId(id), ...authCondition(locals) },
+			{ _id: new ObjectId(id), ...ownerCondition(locals) },
 			{ $set: patch }
 		);
 	}
+
+	if (title !== undefined) ringChats(locals);
 
 	return superjsonResponse({ success: true });
 };

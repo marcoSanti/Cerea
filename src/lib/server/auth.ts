@@ -1,6 +1,7 @@
+import type { ObjectId } from "mongodb";
+import { userIdOfOwner, withUsableFormerIds } from "#lib/server/identity/personKey.ts";
 import {
 	Configuration,
-	ClientSecretBasic,
 	ClientSecretPost,
 	allowInsecureRequests,
 	authorizationCodeGrant,
@@ -25,10 +26,11 @@ import {
 } from "openid-client";
 import { fillLogoutTemplate } from "#lib/server/oidcLogout.ts";
 import type { RequestEvent } from "@sveltejs/kit";
-import { addHours, addWeeks, differenceInMinutes, subMinutes } from "date-fns";
+import { addHours, addWeeks, differenceInMinutes } from "date-fns";
 import {
 	OIDC_REQUEST_TIMEOUT_MS,
 	discoverViaInternal,
+	isRefusal,
 	oidcFetch,
 } from "#lib/server/oidcBackchannel.ts";
 import { forgetGatewaySession, gatewaySessionCheck } from "#lib/server/gatewaySession.ts";
@@ -43,7 +45,9 @@ import { adminTokenManager } from "./adminToken";
 import type { User } from "#lib/types/User.ts";
 import type { Session } from "#lib/types/Session.ts";
 import { base } from "#lib/utils/base.ts";
-import { acquireLock, isDBLocked, releaseLock } from "#lib/migrations/lock.ts";
+import { isDBLocked } from "#lib/migrations/lock.ts";
+import { retried, RefreshLocks, tokenUseEnd } from "#lib/server/refreshLock.ts";
+import { open, seal, sealingAvailable } from "#lib/server/mcp/secretBox.ts";
 import { Semaphores } from "#lib/types/Semaphore.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { isAlternativeRedirectUrl } from "#lib/server/alternativeRedirectUrls.ts";
@@ -74,11 +78,22 @@ export interface OIDCUserInfo {
 	userData: UserinfoResponse;
 }
 
-/** application/x-www-form-urlencoded, as RFC 6749 section 2.3.1 asks of the Basic credentials. */
-function formUrlEncode(value: string): string {
-	return encodeURIComponent(value)
-		.replace(/%20/g, "+")
-		.replace(/[-_.!~*'()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+/**
+ * How the Basic credentials are encoded: as openid-client 5 did, so `- _ . ! ~ * ' ( )` stay as they
+ * are. openid-client 6's own `ClientSecretBasic` escapes those too. A provider that decodes the
+ * credentials (RFC 6749 section 2.3.1) reads both forms alike; one that does not (GitLab) knows only
+ * the unescaped form, and refuses the client otherwise.
+ */
+function encodeCredential(value: string): string {
+	return encodeURIComponent(value).replace(/%20/g, "+");
+}
+
+/** HTTP Basic client authentication; an empty secret is sent as such (`ClientSecretBasic("")` throws). */
+function basicAuth(secret: string): ClientAuth {
+	return (_as, client, _body, headers) => {
+		const credentials = `${encodeCredential(client.client_id)}:${encodeCredential(secret)}`;
+		headers.set("authorization", `Basic ${btoa(credentials)}`);
+	};
 }
 
 function toTokenSet(response: TokenEndpointResponse & TokenEndpointResponseHelpers): TokenSet {
@@ -218,6 +233,24 @@ export function clearLoginRetryCookie(cookies: Cookies) {
 	cookies.delete(loginRetryCookieName, { path: "/" });
 }
 
+/**
+ * What a failed code exchange may put in the log: which check failed and what the provider called it.
+ * Never the error itself, whose `cause` holds the provider's answer or the ID token's claims; of that
+ * only a string `code` is kept, which is where a network or certificate failure says what it was.
+ */
+export function signInFailureFields(err: unknown): Record<string, unknown> {
+	const { name, message, code, error, status, cause } = (err ?? {}) as Record<string, unknown>;
+	const causeCode = (cause as { code?: unknown } | undefined)?.code;
+	return {
+		name,
+		reason: message,
+		code,
+		error,
+		status,
+		...(cause instanceof Error && typeof causeCode === "string" ? { causeCode } : {}),
+	};
+}
+
 export function refreshSessionCookie(cookies: Cookies, sessionId: string) {
 	cookies.set(appConfig.COOKIE_NAME, sessionId, {
 		path: "/",
@@ -236,7 +269,7 @@ export function refreshSessionCookie(cookies: Cookies, sessionId: string) {
  * Loaded lazily: the grant module itself calls back into this one for the IdP's refresh and revoke.
  */
 async function refreshSessionViaGrant(
-	userId: Session["userId"],
+	userId: ObjectId,
 	current: NonNullable<Session["oauth"]>
 ): Promise<Session["oauth"] | "refused" | undefined> {
 	if (!userId) return undefined;
@@ -248,19 +281,95 @@ async function refreshSessionViaGrant(
 			// A request does not wait long for another refresh in flight.
 			lockWaitMs: grants.SESSION_LOCK_WAIT_MS,
 		});
-		if (access.value === current.token.value) return undefined;
-		return {
-			...current,
-			token: { value: access.value, expiresAt: subMinutes(access.expiresAt, 1) },
-		};
+		// The same token is nothing new only while the session's own copy has time.
+		if (access.value === current.token.value && current.token.expiresAt.getTime() > Date.now()) {
+			return undefined;
+		}
+		const expiresAt = tokenUseEnd(access.expiresAt);
+		if (expiresAt.getTime() <= Date.now()) throw new NoVerdictError();
+		return { ...current, token: { value: access.value, expiresAt } };
 	} catch (err) {
 		if (err instanceof grants.GrantMissingError) return undefined;
 		if (err instanceof grants.GrantRefusedError) return "refused";
-		// Anything else (another refresh holding the lock, the IdP unreachable or failing) is not a
-		// verdict on the grant: the session keeps the token it has for as long as that is good.
+		// Anything else (the database, another refresh holding the lock, the IdP unreachable) is not a
+		// verdict on the grant: the session keeps a token that is still good, else the request fails.
+		if (current.token.expiresAt.getTime() <= Date.now()) throw new NoVerdictError(err);
 		logger.warn({ err }, "Session token refresh failed; keeping the current token while it lasts");
-		return current.token.expiresAt.getTime() > Date.now() ? undefined : "refused";
+		return undefined;
 	}
+}
+
+/** The refresh of an expired token gave no verdict: the request is neither signed in nor out. */
+export class NoVerdictError extends Error {
+	constructor(cause?: unknown) {
+		super(
+			cause instanceof Error
+				? cause.message
+				: "The session's token could not be refreshed yet. Try again.",
+			{ cause }
+		);
+		this.name = "NoVerdictError";
+	}
+}
+
+/** The session store failed, which says nothing about the sign-in. */
+class SessionStoreError extends Error {}
+
+const fromSessionStore = <T>(query: Promise<T>): Promise<T> =>
+	query.catch((cause) => {
+		throw new SessionStoreError("The session store failed", { cause });
+	});
+
+/** A session's own refreshed tokens, and the spent refresh token they replace. */
+interface UnstoredSession {
+	replaces: string;
+	oauth: NonNullable<Session["oauth"]>;
+}
+
+function mapSecrets(
+	{ replaces, oauth }: UnstoredSession,
+	f: (secret: string) => string
+): UnstoredSession {
+	return {
+		replaces: f(replaces),
+		oauth: {
+			token: { ...oauth.token, value: f(oauth.token.value) },
+			refreshToken: oauth.refreshToken && f(oauth.refreshToken),
+			idToken: oauth.idToken && f(oauth.idToken),
+		},
+	};
+}
+
+/** Held sealed where there is a key to seal with. */
+const sessionLocks = new RefreshLocks<UnstoredSession>({
+	expiresAt: ({ oauth }) => oauth.token.expiresAt,
+	hide: (tokens) => (sealingAvailable() ? mapSecrets(tokens, seal) : tokens),
+	show: (tokens) => (sealingAvailable() ? mapSecrets(tokens, open) : tokens),
+});
+
+const sessionLockKey = (sessionId: string) => `${Semaphores.OAUTH_TOKEN_REFRESH}:${sessionId}`;
+
+/** Drops the tokens kept for a session that is over. */
+export const forgetSessionTokens = (sessionId: string): Promise<void> =>
+	sessionLocks.forget(sessionLockKey(sessionId));
+
+/** Stores them over the token they replace only; false when the database will not take them. */
+function storeSessionTokens(
+	sessionId: string,
+	{ replaces, oauth }: { replaces: string; oauth: NonNullable<Session["oauth"]> }
+): Promise<boolean> {
+	return retried(() =>
+		collections.sessions.updateOne(
+			{ sessionId, "oauth.refreshToken": replaces },
+			{ $set: { oauth, updatedAt: new Date() } }
+		)
+	).then(
+		() => true,
+		(err) => {
+			logger.warn({ err }, "Could not store the session's refreshed tokens");
+			return false;
+		}
+	);
 }
 
 export async function findUser(
@@ -285,22 +394,34 @@ export async function findUser(
 		return { user: null, invalidateSession: true };
 	}
 
+	// The row may carry the person key (ADR 0161); the request acts as the Cerea user.
+	const userId = session.userId ? await userIdOfOwner(session.userId) : null;
+
 	// A person with a background grant (every login writes one when the IdP issues a refresh
 	// token) is refreshed through it, never with a copy of the session's own: IdPs rotate refresh
 	// tokens, so sessions and scheduled runs must share one serialised, rotating token.
 	if (
 		session.oauth?.token &&
-		session.userId &&
+		userId &&
 		differenceInMinutes(session.oauth.token.expiresAt, new Date()) < 5
 	) {
-		const viaGrant = await refreshSessionViaGrant(session.userId, session.oauth);
+		const viaGrant = await refreshSessionViaGrant(userId, session.oauth);
 		if (viaGrant === "refused") return { user: null, invalidateSession: true };
 		if (viaGrant) {
-			await collections.sessions.updateOne(
-				{ sessionId },
-				{ $set: { oauth: viaGrant, updatedAt: new Date() } }
-			);
-			session.oauth = viaGrant;
+			// The grant holds the token: a session row that cannot be written asks it again next time.
+			// Over the token read above only: a sign-in may have given the session a newer one since.
+			const written = await collections.sessions
+				.updateOne(
+					{ sessionId, "oauth.token.value": session.oauth.token.value },
+					{ $set: { oauth: viaGrant, updatedAt: new Date() } }
+				)
+				.catch((err) => {
+					logger.warn({ err }, "Could not store the session's token");
+					return undefined;
+				});
+			const newer =
+				written?.matchedCount === 0 ? await collections.sessions.findOne({ sessionId }) : null;
+			session.oauth = newer?.oauth ?? viaGrant;
 		}
 	}
 
@@ -310,69 +431,100 @@ export async function findUser(
 		session.oauth.refreshToken &&
 		differenceInMinutes(session.oauth.token.expiresAt, new Date()) < 5
 	) {
-		// If token expires in less than 5 minutes, refresh it
-		if (differenceInMinutes(session.oauth.token.expiresAt, new Date()) < 5) {
-			const lockKey = `${Semaphores.OAUTH_TOKEN_REFRESH}:${sessionId}`;
+		const lockKey = sessionLockKey(sessionId);
 
-			// Acquire lock for token refresh
-			const lockId = await acquireLock(lockKey);
-			if (lockId) {
-				try {
+		// Acquire lock for token refresh
+		// A database error is not "another refresh holds it": with a token that is still good, or a
+		// newer one kept here, the request goes on, else the error stands (it must not sign out).
+		const expiresAt = session.oauth.token.expiresAt;
+		let failed: unknown;
+		const lock = await sessionLocks.take(lockKey).catch((err) => {
+			failed = err;
+			logger.warn({ err }, "Could not take the token refresh lock");
+			return false as const;
+		});
+		if (lock) {
+			try {
+				// Read again: another request may have refreshed, and rotated the token, since.
+				const current = await fromSessionStore(collections.sessions.findOne({ sessionId }));
+				if (!current) {
+					lock.unstored = undefined;
+					return { user: null, invalidateSession: false };
+				}
+				session.oauth = current.oauth;
+				// Kept tokens count only while the session still has the token they replace.
+				if (current.oauth?.refreshToken !== lock.unstored?.replaces) lock.unstored = undefined;
+				if (lock.unstored) session.oauth = lock.unstored.oauth;
+				const held = session.oauth;
+				if (held?.refreshToken && differenceInMinutes(held.token.expiresAt, new Date()) < 5) {
 					// Attempt to refresh the token
 					const newTokenSet = await refreshOAuthToken(
 						{ redirectURI: `${appConfig.PUBLIC_ORIGIN}${base}/login/callback` },
-						session.oauth.refreshToken,
+						held.refreshToken,
 						url
 					);
+					const answered = newTokenSet && tokenSetToSessionOauth(newTokenSet);
+					if (!answered) throw new Error("The identity provider returned no access token.");
 
-					if (!newTokenSet || !newTokenSet.access_token) {
-						// Token refresh failed, invalidate session
-						return { user: null, invalidateSession: true };
-					}
-
-					// Update session with new token information
-					const updatedOAuth = tokenSetToSessionOauth(newTokenSet);
-
-					if (!updatedOAuth) {
-						// Token refresh failed, invalidate session
-						return { user: null, invalidateSession: true };
-					}
-
-					await collections.sessions.updateOne(
-						{ sessionId },
-						{
-							$set: {
-								oauth: updatedOAuth,
-								updatedAt: new Date(),
-							},
-						}
-					);
-
+					// A token the answer does not repeat stays (RFC 6749 section 6).
+					const updatedOAuth = {
+						...answered,
+						refreshToken: answered.refreshToken ?? held.refreshToken,
+						idToken: answered.idToken ?? held.idToken,
+					};
+					lock.unstored = {
+						replaces: lock.unstored?.replaces ?? held.refreshToken,
+						oauth: updatedOAuth,
+					};
 					session.oauth = updatedOAuth;
-				} catch (err) {
+				}
+				if (lock.unstored && (await storeSessionTokens(sessionId, lock.unstored))) {
+					lock.unstored = undefined;
+				}
+			} catch (err) {
+				// Only a refusal by the provider ends the sign-in.
+				if (await isRefusal(err)) {
+					lock.unstored = undefined;
 					logger.error(err, "Error during token refresh:");
 					return { user: null, invalidateSession: true };
-				} finally {
-					await releaseLock(lockKey, lockId);
 				}
-			} else if (new Date() > session.oauth.token.expiresAt) {
-				// If the token has expired, we need to wait for the token refresh to complete
-				let attempts = 0;
-				do {
-					await new Promise((resolve) => setTimeout(resolve, 200));
-					attempts++;
-					if (attempts > 20) {
-						return { user: null, invalidateSession: true };
-					}
-				} while (await isDBLocked(lockKey));
-
-				const updatedSession = await collections.sessions.findOne({ sessionId });
-				if (!updatedSession || updatedSession.oauth?.token === session.oauth.token) {
-					return { user: null, invalidateSession: true };
+				const cause = err instanceof SessionStoreError ? err.cause : err;
+				// As when the lock cannot be taken: go on with a token that is still good.
+				if (new Date() > (session.oauth?.token.expiresAt ?? expiresAt)) {
+					throw new NoVerdictError(cause);
 				}
-
-				session.oauth = updatedSession.oauth;
+				logger.warn({ err: cause }, "Could not refresh the session's token");
+			} finally {
+				await lock.release();
 			}
+		} else {
+			const kept = sessionLocks.kept(lockKey);
+			if (
+				kept &&
+				kept.replaces === session.oauth.refreshToken &&
+				new Date() < kept.oauth.token.expiresAt
+			) {
+				session.oauth = kept.oauth;
+			} else if (new Date() > expiresAt) {
+				if (failed) throw new NoVerdictError(failed);
+				// Another refresh has the lock: give it a while.
+				for (let attempts = 0; attempts < 20 && (await isDBLocked(lockKey)); attempts++) {
+					await new Promise((resolve) => setTimeout(resolve, 200));
+				}
+
+				const updated = await collections.sessions.findOne({ sessionId });
+				if (!updated) return { user: null, invalidateSession: true };
+				const newer = sessionLocks.kept(lockKey);
+				session.oauth =
+					newer && newer.replaces === updated.oauth?.refreshToken ? newer.oauth : updated.oauth;
+				if (!session.oauth) throw new NoVerdictError();
+			}
+		}
+		// Whatever happened above, an expired token is never passed as signed in.
+		if (session.oauth?.token && new Date() > session.oauth.token.expiresAt) {
+			if (!session.oauth.refreshToken) return { user: null, invalidateSession: true };
+			// A lock that is still held says nothing about the sign-in: fail this request only.
+			throw new NoVerdictError();
 		}
 	} else if (session.oauth?.token && !session.oauth.refreshToken) {
 		if (new Date() > session.oauth.token.expiresAt) {
@@ -381,12 +533,18 @@ export async function findUser(
 	}
 
 	return {
-		user: await collections.users.findOne({ _id: session.userId }),
+		user: userId ? await loadUser(userId) : null,
 		invalidateSession: false,
 		oauth: session.oauth,
 		authTime: session.authTime,
 	};
 }
+/** The request's user, without any former person key another account lays claim to (ADR 0161). */
+async function loadUser(userId: ObjectId) {
+	const user = await collections.users.findOne({ _id: userId });
+	return user && (await withUsableFormerIds(user));
+}
+
 export const authCondition = (locals: App.Locals) => {
 	if (!locals.user && !locals.sessionId) {
 		throw new Error("User or sessionId is required");
@@ -406,7 +564,7 @@ export function tokenSetToSessionOauth(tokenSet: TokenSet): Session["oauth"] {
 		token: {
 			value: tokenSet.access_token,
 			expiresAt: tokenSet.expires_at
-				? subMinutes(new Date(tokenSet.expires_at * 1000), 1)
+				? tokenUseEnd(new Date(tokenSet.expires_at * 1000))
 				: addWeeks(new Date(), 2),
 		},
 		refreshToken: tokenSet.refresh_token || undefined,
@@ -620,7 +778,7 @@ async function getOIDCClient(_settings: OIDCSettings, url: URL): Promise<Configu
 	const useSecretPost =
 		methods && !methods.includes("client_secret_basic") && methods.includes("client_secret_post");
 	// No secret configured: 5 still sent the credentials, with an empty secret; 6 refuses to
-	// (both `ClientSecretPost("")` and `ClientSecretBasic("")` throw).
+	// (`ClientSecretPost("")` throws).
 	const auth: ClientAuth = useSecretPost
 		? secret
 			? ClientSecretPost(secret)
@@ -628,11 +786,7 @@ async function getOIDCClient(_settings: OIDCSettings, url: URL): Promise<Configu
 					body.set("client_id", client.client_id);
 					body.set("client_secret", "");
 				}
-		: secret
-			? ClientSecretBasic(secret)
-			: (_as, client, _body, headers) => {
-					headers.set("authorization", `Basic ${btoa(`${formUrlEncode(client.client_id)}:`)}`);
-				};
+		: basicAuth(secret);
 
 	const config = new Configuration(metadata, clientId, client_config, auth);
 	config.timeout = OIDC_REQUEST_TIMEOUT_MS / 1000;
@@ -891,7 +1045,9 @@ export async function getCoupledCookieHash(cookie: CookieRecord): Promise<string
 export async function authenticateRequest(
 	cookie: CookieRecord,
 	url: URL
-): Promise<App.Locals & { secretSessionId: string; gatewayUnavailable?: boolean }> {
+): Promise<
+	App.Locals & { secretSessionId: string; gatewayUnavailable?: boolean; unverified?: boolean }
+> {
 	const token = cookie.get(appConfig.COOKIE_NAME);
 
 	let secretSessionId: string | null = null;
@@ -901,7 +1057,17 @@ export async function authenticateRequest(
 		secretSessionId = token;
 		sessionId = await sha256(token);
 
-		const result = await findUser(sessionId, await getCoupledCookieHash(cookie), url);
+		const result = await findUser(sessionId, await getCoupledCookieHash(cookie), url).catch(
+			(err) => {
+				if (!(err instanceof NoVerdictError)) throw err;
+				logger.warn({ err }, "Could not check the sign-in");
+				return null;
+			}
+		);
+		// The cookie and the session stay: a later request may get the verdict.
+		if (!result) {
+			return { user: undefined, sessionId, secretSessionId, isAdmin: false, unverified: true };
+		}
 
 		// The gateway decides admin and whether the account is still active
 		// (gatewaySession.ts, ADR 0093 §4.4): `ended` on the session's own

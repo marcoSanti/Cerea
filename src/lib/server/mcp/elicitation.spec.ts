@@ -433,4 +433,38 @@ describe("submitElicitationAnswer", () => {
 
 		expect(result).toMatchObject({ ok: false, status: 409 });
 	});
+
+	it("says a withdrawn, expired or stopped request is no longer waiting", async () => {
+		const gone = {
+			ok: false,
+			status: 409,
+			error: "This request is no longer waiting for an answer.",
+			reason: "closed",
+		};
+		const answer = { conversationId, action: "accept" as const, content: { name: "Ada" } };
+
+		const closed = await pendingRow();
+		await collections.mcpElicitations.updateOne(
+			{ elicitationId: closed },
+			{ $set: { status: "resolved", action: "cancel" } }
+		);
+		expect(await submitElicitationAnswer({ ...answer, elicitationId: closed })).toEqual(gone);
+
+		const expired = await pendingRow({ expiresAt: new Date(Date.now() - 1) });
+		expect(await submitElicitationAnswer({ ...answer, elicitationId: expired })).toEqual(gone);
+
+		// An approval of a turn that ended says the same, in the user's language.
+		const ended = await pendingRow();
+		await collections.mcpElicitations.updateOne(
+			{ elicitationId: ended },
+			{ $set: { pending: { kind: "tool-approval", messageId: "ended" } as never } }
+		);
+		await collections.turnStates.insertOne({
+			_id: new ObjectId(),
+			conversationId,
+			messageId: "ended",
+			status: "failed",
+		} as never);
+		expect(await submitElicitationAnswer({ ...answer, elicitationId: ended })).toEqual(gone);
+	});
 });

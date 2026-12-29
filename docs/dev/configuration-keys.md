@@ -20,6 +20,7 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | `WEB_SEARCH_MODEL` | string / helper | empty | string | config | empty (the screen's choice, then the group's search policy) | webSearch/config.ts |
 | `CHAT_IMAGE_MODEL` | string / helper | empty | string | config | empty (none) | imageGeneration.ts |
 | `CHAT_TRANSCRIPTION_MODEL` | string / helper | empty | string | config | empty (none) | transcription.ts |
+| `CHAT_SPEECH_MODEL` | string / helper | absent | string | config | empty (the first speech model) |  |
 | `TRANSCRIPTION_MODEL` | string / helper | empty | string | config | empty | transcription.ts, routes/api/transcribe/+server.ts |
 | `TRANSCRIPTION_BASE_URL` | string / helper | empty | url | config | empty | transcription.ts |
 | `RATE_LIMIT` | string / helper | empty | string | config | empty (no limit) | usageLimits.ts |
@@ -34,6 +35,7 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | --- | --- | --- | --- | --- | --- | --- |
 | `CHAT_DICTATION` | string / helper | empty | string | config | empty (decided from the legacy transcription settings) | dictation.ts |
 | `CHAT_CODE_MODE` | `!==false` | empty | boolean, on unless exactly "false" | config | on | codeMode.ts |
+| `CHAT_COMPACTION_PERCENT` | string / helper | absent | number (parsed by compactionPercent.ts, not the schema) | config | 80 (outside the range is clamped; unreadable reads as 80) |  |
 | `CHAT_DELEGATION` | `!==false` | empty | boolean, on unless exactly "false" | config | on | delegation.ts |
 | `CHAT_MEMORY_ENABLED` | `!==false` | empty | boolean, on unless exactly "false" | config | on | memoryEnabled.ts |
 | `CHAT_KNOWLEDGE_ENABLED` | `!==false` | empty | boolean, on unless exactly "false" | config | on | knowledgeEnabled.ts |

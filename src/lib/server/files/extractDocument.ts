@@ -61,6 +61,21 @@ import {
 	type ExtractorCandidate,
 } from "#lib/server/knowledge/extractorResolution.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
+import {
+	closedToYouSentence,
+	directPdfOnlySentence,
+	directTooLargeSentence,
+	emptyOcrSentence,
+	FORMAT_LABELS,
+	INDEX_SENTENCES,
+	NO_STAND_IN,
+	noLocalReaderSentence,
+	readerClosedSentence,
+	readerDownSentence,
+	readerRateLimitedSentence,
+	readerTimeoutSentence,
+	withheldSentence,
+} from "#lib/server/knowledge/indexSentences.ts";
 
 /** Document types worth sending to an extractor. Images go the vision route. */
 export const DOCUMENT_MIME_ALLOWLIST = [
@@ -216,7 +231,7 @@ export function ocrTimeoutMs(): number {
 
 /** The sentence a person sees when the reader outlasts `ocrTimeoutMs()`. */
 function readerTimeoutReason(model: string, timeoutMs: number): string {
-	return `The document reader ${model} took longer than ${Math.round(timeoutMs / 1000)}s, so the file was stored without text. An administrator can raise CHAT_OCR_TIMEOUT_MS for large documents.`;
+	return readerTimeoutSentence(model, Math.round(timeoutMs / 1000));
 }
 
 function warnReaderTimeout(
@@ -401,8 +416,8 @@ export function assertOcrConfigValid(): void {
  * act on it (a different reader, or a quota to raise).
  */
 function readerFailureReason(status: number, model: string): string {
-	if (status === 429) return `The document reader ${model} is rate-limited by its provider.`;
-	return `The document reader ${model} is unavailable right now — its provider answered ${status}.`;
+	if (status === 429) return readerRateLimitedSentence(model);
+	return readerDownSentence(model, status);
 }
 
 /** The text of an OCR response, or null when it carries none. Shared by both routes. */
@@ -466,6 +481,8 @@ export interface ExtractionFailure {
 	withheld?: WithheldByPrivacy;
 	/** The reader refused the `pages` selection by name (`pages_not_supported`). */
 	pagesNotSupported?: boolean;
+	/** `reason` quotes the gateway or provider, which only the web interface may show. */
+	gatewayText?: boolean;
 }
 
 /**
@@ -634,8 +651,7 @@ async function chosenReader(
 }
 
 /** Nothing anywhere to read with — not the document's fault, the deployment's. */
-export const NO_READER_MESSAGE =
-	"No document reader is set up yet, so PDFs and Office files cannot be read. An administrator can pick one on the Knowledge screen.";
+export const NO_READER_MESSAGE: string = INDEX_SENTENCES.noReader;
 
 const NO_READER: ExtractionFailure = {
 	ok: false,
@@ -645,11 +661,11 @@ const NO_READER: ExtractionFailure = {
 };
 
 function formatLabel(mime: string): string {
-	if (mime.includes("word") || mime === "application/msword") return "Word documents";
-	if (mime.includes("excel") || mime.includes("spreadsheet")) return "spreadsheets";
-	if (mime.includes("powerpoint") || mime.includes("presentation")) return "presentations";
-	if (mime === "application/epub+zip") return "e-books";
-	return "this kind of document";
+	if (mime.includes("word") || mime === "application/msword") return FORMAT_LABELS.word;
+	if (mime.includes("excel") || mime.includes("spreadsheet")) return FORMAT_LABELS.sheet;
+	if (mime.includes("powerpoint") || mime.includes("presentation")) return FORMAT_LABELS.slides;
+	if (mime === "application/epub+zip") return FORMAT_LABELS.book;
+	return FORMAT_LABELS.other;
 }
 
 /**
@@ -708,6 +724,8 @@ export async function extractDocument(options: {
 	 * one (`readerSelectsPages`); `pagesSelected` on the result says whether it did.
 	 */
 	pages?: number[];
+	/** Aborted when the caller gives the read up: the call to the reader ends, and this throws. */
+	signal?: AbortSignal;
 }): Promise<Extraction> {
 	// What actually read it, recorded on the result so the document and the
 	// attachment can say so; the fallback case is flagged.
@@ -728,14 +746,13 @@ async function extractDocumentTraced(
 	options: Parameters<typeof extractDocument>[0],
 	trace: { model?: string; fallback: boolean; pagesSelected?: boolean }
 ): Promise<Extraction> {
-	const { bytes, mime, filename, token } = options;
+	const { bytes, mime, filename, token, signal } = options;
 	if (!token) {
 		return {
 			ok: false,
 			kind: "no-credential",
 			status: 401,
-			reason:
-				"The document cannot be read because your sign-in is incomplete. Sign out and back in.",
+			reason: INDEX_SENTENCES.noSignIn,
 		};
 	}
 
@@ -753,7 +770,7 @@ async function extractDocumentTraced(
 			const baseUrl = directOcrBaseUrl();
 			if (baseUrl) {
 				const model = appConfig.CHAT_OCR_MODEL?.trim() ?? "";
-				return extractDocumentDirect({ bytes, mime, filename, baseUrl, model });
+				return extractDocumentDirect({ bytes, mime, filename, baseUrl, model, signal });
 			}
 			const label = formatLabel(mime);
 			logger.info(
@@ -764,11 +781,11 @@ async function extractDocumentTraced(
 				ok: false,
 				kind: "no-reader",
 				status: 503,
-				reason: `No reader for ${label} is configured: this deployment has no local document reader, and an OCR model cannot read them. An administrator needs to enable the local reader on the Knowledge screen.`,
+				reason: noLocalReaderSentence(label),
 			};
 		}
 		trace.model = reader;
-		return extractViaGateway({ bytes, mime, filename, token, model: reader });
+		return extractViaGateway({ bytes, mime, filename, token, model: reader, signal });
 	}
 
 	const model = picked?.id ?? (await resolveExtractorModel(token));
@@ -797,8 +814,7 @@ async function extractDocumentTraced(
 			ok: false,
 			kind: "refused",
 			status: 403,
-			reason:
-				"The local reader chosen for this document is not available to you, and the default reader would send it to an outside OCR service. Choose another reader, or ask an administrator for access.",
+			reason: INDEX_SENTENCES.localReaderGone,
 		};
 	}
 
@@ -808,7 +824,15 @@ async function extractDocumentTraced(
 		const selection =
 			options.pages?.length && mime === "application/pdf" ? options.pages : undefined;
 		if (selection) trace.pagesSelected = true;
-		return extractDocumentDirect({ bytes, mime, filename, baseUrl, model, pages: selection });
+		return extractDocumentDirect({
+			bytes,
+			mime,
+			filename,
+			baseUrl,
+			model,
+			pages: selection,
+			signal,
+		});
 	}
 	// Page images are for the local reader only: a remote OCR model reads a scan
 	// itself, and is never sent the request. The same rule for the fallback below.
@@ -829,6 +853,7 @@ async function extractDocumentTraced(
 		model,
 		pages: selection,
 		imagePages,
+		signal,
 	});
 	if (!first.ok && first.pagesNotSupported && selection) {
 		// A stale card (or none): the gateway named the reason, so this is the one retry that is
@@ -841,7 +866,7 @@ async function extractDocumentTraced(
 			);
 		}
 		trace.pagesSelected = false;
-		first = await extractViaGateway({ bytes, mime, filename, token, model, imagePages });
+		first = await extractViaGateway({ bytes, mime, filename, token, model, imagePages, signal });
 	}
 	if (first.ok || mime !== "application/pdf" || first.kind === "no-credential") return first;
 	// A privacy rule withheld it: the local reader must not get a turn, that
@@ -854,9 +879,7 @@ async function extractDocumentTraced(
 	// or, for pages that are pictures, rendered them.
 	const local = await resolveOfficeReader(token);
 	if (!local || local === model) {
-		return first.status === 403
-			? closedToYou(first, "There is no local reader to fall back to")
-			: first;
+		return first.status === 403 ? closedToYou(first, NO_STAND_IN.none) : first;
 	}
 	const fallback = await extractViaGateway({
 		bytes,
@@ -865,12 +888,11 @@ async function extractDocumentTraced(
 		token,
 		model: local,
 		imagePages: wantsPages ? pdfImagePageLimit() : 0,
+		signal,
 	});
 	if (!fallback.ok) {
 		if (fallback.withheld) return fallback;
-		return first.status === 403
-			? closedToYou(first, "The local reader could not read it either")
-			: first;
+		return first.status === 403 ? closedToYou(first, NO_STAND_IN.failed) : first;
 	}
 	trace.model = local;
 	trace.pagesSelected = false;
@@ -889,7 +911,7 @@ async function extractDocumentTraced(
 function closedToYou(first: ExtractionFailure, why: string): ExtractionFailure {
 	return {
 		...first,
-		reason: `${first.reason} ${why}, so the file was stored without text. An administrator can enable the local reader or grant access to the model.`,
+		reason: closedToYouSentence(first.reason, why),
 	};
 }
 
@@ -927,8 +949,9 @@ async function extractViaGateway(options: {
 	imagePages?: number;
 	/** 1-based pages to read; only for a reader that honours the selection. */
 	pages?: number[];
+	signal?: AbortSignal;
 }): Promise<Extraction> {
-	const { bytes, mime, filename, token, model, imagePages = 0, pages } = options;
+	const { bytes, mime, filename, token, model, imagePages = 0, pages, signal } = options;
 
 	// A `data:` URI rather than a URL, deliberately: the other form has the
 	// provider fetch the document, which means this deployment never holds it
@@ -953,7 +976,7 @@ async function extractViaGateway(options: {
 					? { page_images: { max_pages: imagePages, long_side: PAGE_IMAGE_LONG_SIDE } }
 					: {}),
 			},
-			{ timeoutMs }
+			{ timeoutMs, signal }
 		);
 		// Pages that are pictures come back beside the pages that are text; put
 		// them back in order. Without any, it is an ordinary answer.
@@ -987,7 +1010,7 @@ async function extractViaGateway(options: {
 					ok: false,
 					kind: "empty",
 					status: 422,
-					reason: `The local reader found no text in this document. It may be empty, or hold only images or drawings.`,
+					reason: INDEX_SENTENCES.localFoundNothing,
 				};
 			}
 			const localReader = await resolveOfficeReader(token);
@@ -998,19 +1021,20 @@ async function extractViaGateway(options: {
 					ok: false,
 					kind: "empty",
 					status: 422,
-					reason: `The OCR model ${model} returned no text for this document. Try again, or pick another reader on the Knowledge screen.`,
+					reason: emptyOcrSentence(model),
 				};
 			}
 			return {
 				ok: false,
 				kind: "no-text",
 				status: 422,
-				reason:
-					"This document has no readable text. A scan needs an OCR model — this deployment's own reader reads text layers only.",
+				reason: INDEX_SENTENCES.needsOcr,
 			};
 		}
 		return { ok: true, ...extracted };
 	} catch (err) {
+		// Given up by the caller: not a failure of the reader, and no other one gets a turn.
+		signal?.throwIfAborted();
 		if (err instanceof GatewayTimeout) {
 			warnReaderTimeout({ filename, model }, err.elapsedMs, timeoutMs);
 			return {
@@ -1028,8 +1052,9 @@ async function extractViaGateway(options: {
 		// often just the upstream's status wrapped, e.g. "the provider answered
 		// 429" — so this names the reader instead of leaving the upload looking
 		// like nothing works at all.
-		let reason = "The document reader could not be reached, so the file was stored without text.";
+		let reason: string = INDEX_SENTENCES.readerUnreachable;
 		let kind: ExtractionFailureKind = "unreachable";
+		let gatewayText = false;
 		const withheld = privacyRefusal(err);
 		if (withheld) {
 			logger.warn(
@@ -1040,25 +1065,27 @@ async function extractViaGateway(options: {
 				ok: false,
 				kind: "refused",
 				status,
-				reason: `Withheld by the privacy rule '${withheld.rule}'${withheld.pipeline ? ` (pipeline '${withheld.pipeline}')` : ""}.`,
+				reason: withheldSentence(withheld.rule, withheld.pipeline),
 				withheld,
 			};
 		}
 		if (err instanceof GatewayCallFailed) {
 			if (status === 422) {
 				reason = err.message;
+				gatewayText = true;
 				kind = "refused";
 			} else if (status === 403) {
 				// Restricted to a group this caller is not in. The gateway's own
 				// wording is a bare code; name the reader instead.
-				reason = `The document reader ${model} isn't available to your groups.`;
+				reason = readerClosedSentence(model);
 				kind = "refused";
 			} else if (isQuotaError(err)) {
-				reason = "The file was stored without text because your usage quota is used up.";
+				reason = INDEX_SENTENCES.quotaReader;
 			} else if (status === 429 || status >= 500) reason = readerFailureReason(status, model);
 			else {
 				// Any other refusal (400, 415…) is the reader's own word on this file.
 				reason = err.message || reason;
+				gatewayText = true;
 				kind = "refused";
 			}
 		}
@@ -1076,6 +1103,7 @@ async function extractViaGateway(options: {
 			kind,
 			status,
 			reason,
+			...(gatewayText ? { gatewayText } : {}),
 			...(pages?.length && err instanceof GatewayCallFailed && err.code === "pages_not_supported"
 				? { pagesNotSupported: true }
 				: {}),
@@ -1103,17 +1131,16 @@ async function extractDocumentDirect(options: {
 	baseUrl: string;
 	model: string;
 	pages?: number[];
+	signal?: AbortSignal;
 }): Promise<Extraction> {
-	const { bytes, mime, filename, baseUrl, model, pages } = options;
+	const { bytes, mime, filename, baseUrl, model, pages, signal } = options;
 
 	if (!(DIRECT_OCR_MIME_ALLOWLIST as readonly string[]).includes(mime)) {
 		return {
 			ok: false,
 			kind: "unsupported",
 			status: 422,
-			reason: `This deployment's OCR endpoint reads PDFs only; "${filename}" is ${
-				mime || "not a recognized document type"
-			}, which needs a gateway reader instead.`,
+			reason: directPdfOnlySentence(filename, mime || "not a recognized document type"),
 		};
 	}
 
@@ -1122,9 +1149,7 @@ async function extractDocumentDirect(options: {
 			ok: false,
 			kind: "unsupported",
 			status: 413,
-			reason: `This document is too large to send directly to the configured OCR endpoint (limit ${Math.floor(
-				DIRECT_OCR_MAX_BYTES / (1024 * 1024)
-			)} MB). Use a smaller file, or ask an administrator to configure a gateway reader instead.`,
+			reason: directTooLargeSentence(Math.floor(DIRECT_OCR_MAX_BYTES / (1024 * 1024))),
 		};
 	}
 
@@ -1136,7 +1161,7 @@ async function extractDocumentDirect(options: {
 	const started = Date.now();
 	try {
 		response = await fetch(`${baseUrl.replace(/\/$/, "")}/ocr`, {
-			signal: AbortSignal.timeout(timeoutMs),
+			signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
@@ -1149,6 +1174,7 @@ async function extractDocumentDirect(options: {
 			}),
 		});
 	} catch (err) {
+		signal?.throwIfAborted();
 		if (err instanceof Error && err.name === "TimeoutError") {
 			warnReaderTimeout({ filename, model, baseUrl }, Date.now() - started, timeoutMs);
 			return {
@@ -1166,7 +1192,7 @@ async function extractDocumentDirect(options: {
 			ok: false,
 			kind: "unreachable",
 			status: 502,
-			reason: "The document reader could not be reached, so the file was stored without text.",
+			reason: INDEX_SENTENCES.readerUnreachable,
 		};
 	}
 
@@ -1195,13 +1221,14 @@ async function extractDocumentDirect(options: {
 		const fallback =
 			response.status === 429 || response.status >= 500
 				? readerFailureReason(response.status, model)
-				: "The document reader could not be reached, so the file was stored without text.";
+				: INDEX_SENTENCES.readerUnreachable;
 		return {
 			ok: false,
 			kind:
 				response.status === 429 || response.status >= 500 ? ("unreachable" as const) : "refused",
 			status: response.status,
 			reason: detail ?? fallback,
+			...(detail ? { gatewayText: true } : {}),
 		};
 	}
 
@@ -1209,6 +1236,7 @@ async function extractDocumentDirect(options: {
 	try {
 		answer = (await response.json()) as OcrResponse;
 	} catch (err) {
+		signal?.throwIfAborted();
 		logger.warn(
 			{ filename, model, baseUrl, err },
 			"document_extraction_failed: the direct OCR endpoint returned an unreadable response"
@@ -1217,7 +1245,7 @@ async function extractDocumentDirect(options: {
 			ok: false,
 			kind: "unreachable",
 			status: 502,
-			reason: "The document reader could not be reached, so the file was stored without text.",
+			reason: INDEX_SENTENCES.readerUnreachable,
 		};
 	}
 
@@ -1231,8 +1259,7 @@ async function extractDocumentDirect(options: {
 			ok: false,
 			kind: "no-text",
 			status: 422,
-			reason:
-				"The configured OCR endpoint returned no text for this document — it may be blank, corrupted, or a file the endpoint could not parse.",
+			reason: INDEX_SENTENCES.endpointFoundNothing,
 		};
 	}
 	return { ok: true, ...extracted };

@@ -6,12 +6,14 @@ import { requireAuth } from "#lib/server/api/utils/requireAuth.ts";
 import { isMachineOnline } from "#lib/server/code/machines.ts";
 import { machineIssuer } from "#lib/server/code/machineAuth.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { refuse } from "#lib/server/code/panel/refusal.ts";
 import {
 	upgradeRunView,
 	type GalopinUpgradeCapability,
 	type UpgradeRun,
 } from "#lib/galopinUpgrade.ts";
 import { machineMode } from "#lib/types/machineProtocol.ts";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 
 /**
  * `enrolledIssuer`/`revokedAt`/`revokedReason` (ADR 0093 §4.7, §12) land on
@@ -39,13 +41,13 @@ export async function requireCodeAgents(locals: App.Locals): Promise<void> {
 		error(401, "Login required");
 	}
 	if (!codeAgentsEnabled()) {
-		error(404, "Coding agents are not turned on here.");
+		refuse(404, "not_found", "Coding agents are not turned on here.");
 	}
 	// ADR 0096: the person's own answer, cached with the session's /v1/me —
 	// no gateway call per request. A 404 like the switch-off above, so the
 	// panel reads as hidden rather than as a refusal to argue with.
 	if (!(await codeAgentsAllowedFor(locals))) {
-		error(404, "Coding agents are not available for your account.");
+		refuse(404, "not_found", "Coding agents are not available for your account.");
 	}
 }
 
@@ -66,6 +68,10 @@ export interface CodeDeviceView {
 	/** How galopin is kept running there (`hello.agent.runMode`): service, terminal, mac_app, docker.
 	 * REMOVE AFTER v0.69.0: `mac_app` is the retired Cerea connector app on macOS (ADR 0124), kept for old installs only. */
 	agentRunMode?: string;
+	/** The Cerea desktop app runs its galopin. Set by the page's own rows (`code/deviceRow.ts`). */
+	desktopApp?: true;
+	/** Switched off for agents, and can be switched on again. Set there too. */
+	agentsOff?: true;
 	/** The upgrade started from Cerea, as shown now (a run past its timeout reads failed). */
 	upgrade?: UpgradeRun;
 	policy: CodeDevice["policy"];
@@ -143,7 +149,7 @@ export async function listDevices(locals: App.Locals): Promise<CodeDeviceView[]>
 	// person needs to see it, so they know to re-enroll.
 	const devices = await collections.codeDevices
 		.find({
-			userId: locals.user._id,
+			userId: await ownerFilterValue(locals.user._id),
 			$or: [{ status: { $ne: "revoked" } }, { revokedAt: { $exists: true } }],
 			// A connectors machine (ADR 0102) runs no coding agent: it belongs to the Local
 			// connectors tab and never appears in the Agents panel.
@@ -167,14 +173,19 @@ export async function getOwnedDevice(
 ): Promise<CodeDevice> {
 	if (!locals.user) error(401, "Login required");
 	if (!deviceId) error(400, "A paired device is required: pass ?device=.");
+	// To an app an id that cannot be one is a computer that does not exist.
+	const unknown = { detail: "No such computer." };
 	let objectId: ObjectId;
 	try {
 		objectId = new ObjectId(deviceId);
 	} catch {
-		error(400, "Not a valid device id.");
+		refuse(400, "not_found", "Not a valid device id.", unknown);
 	}
-	const device = await collections.codeDevices.findOne({ _id: objectId, userId: locals.user._id });
-	if (!device) error(404, "No such paired device.");
+	const device = await collections.codeDevices.findOne({
+		_id: objectId,
+		userId: await ownerFilterValue(locals.user._id),
+	});
+	if (!device) refuse(404, "not_found", "No such paired device.", unknown);
 	return device;
 }
 
@@ -184,11 +195,26 @@ export async function getPairedDevice(
 	deviceId: string | null | undefined
 ): Promise<CodeDevice> {
 	const device = await getOwnedDevice(locals, deviceId);
-	if (device.status !== "paired") error(409, "That device is not paired yet.");
+	if (device.status !== "paired") {
+		const old = "That device is not paired yet.";
+		if (device.status === "revoked") {
+			// A removed computer is gone to an app; one the gateway revoked waits to be enrolled again.
+			if ((device as CodeDevice & DeviceIdentityFields).revokedAt) {
+				refuse(409, "conflict", old, { detail: "That computer must be enrolled again first." });
+			}
+			refuse(409, "not_found", old, { detail: "No such computer." });
+		}
+		refuse(409, "computer_not_confirmed", old, { detail: "That computer is not confirmed yet." });
+	}
 	// Nothing of the Agents panel's reaches a connectors machine: it answers every non-mcp op
 	// `unsupported` (PROTOCOL.md §10.2), so the panel does not poll it at all.
-	if (machineMode(device.machine) === "connectors") error(404, "No such paired device.");
+	if (machineMode(device.machine) === "connectors") noAgentDevice();
 	return device;
+}
+
+/** A connectors machine, to whatever asks for one that runs agents. */
+function noAgentDevice(): never {
+	refuse(404, "not_found", "No such paired device.", { detail: "No such computer." });
 }
 
 /** One of the caller's own devices that can run coding agents: a connectors machine is a 404 (as in `getPairedDevice`), paired or not. */
@@ -197,6 +223,6 @@ export async function getAgentDevice(
 	deviceId: string | null | undefined
 ): Promise<CodeDevice> {
 	const device = await getOwnedDevice(locals, deviceId);
-	if (machineMode(device.machine) === "connectors") error(404, "No such paired device.");
+	if (machineMode(device.machine) === "connectors") noAgentDevice();
 	return device;
 }

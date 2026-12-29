@@ -1,12 +1,9 @@
-/**
- * The old `/admin/voice` address: that section now lives on the `assistant` tab.
- * Permanent, and carrying the section's anchor so a bookmark still lands on it.
- */
+/** The old `/admin/voice` address: that section is now a screen under Assistant. */
 
 import { redirect } from "@sveltejs/kit";
 import { base } from "#lib/utils/base.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async () => {
-	redirect(308, `${base}/admin/assistant#voice`);
+	redirect(308, `${base}/admin/assistant/voice`);
 };

@@ -11,11 +11,11 @@
 import { test, expect, E2E_APP_BASE } from "./fixtures";
 import type { Page } from "playwright/test";
 
-const SETTINGS = `${E2E_APP_BASE}/settings/application`;
+const SETTINGS = `${E2E_APP_BASE}/settings/appearance`;
 
 const saved = (page: Page) =>
 	page.waitForResponse(
-		(r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/settings")
+		(r) => r.request().method() === "PATCH" && new URL(r.url()).pathname.endsWith("/settings")
 	);
 
 /** The computed colour a probe element gets from the compiled stylesheet. */
@@ -232,5 +232,23 @@ test.describe("Appearance", () => {
 		await save;
 		await expect(html).not.toHaveAttribute("data-sidebar", /.*/);
 		await expect(html).not.toHaveAttribute("data-background", /.*/);
+	});
+
+	test("a focused field shows the accent on its own border, with nothing outside to be cut off", async ({
+		page,
+	}) => {
+		for (const [path, field] of [
+			["/chats", page.getByTestId("chats-search")],
+			["/models", page.getByRole("searchbox", { name: "Search models by name" })],
+			["/settings/language", page.locator("#language-select")],
+		] as const) {
+			await page.goto(`${E2E_APP_BASE}${path}`);
+			await field.focus();
+			await expect(field).toBeFocused();
+			await expect(field).toHaveCSS("border-top-color", "rgb(29, 78, 216)"); // --colour-accent, blue-700
+			// Tailwind composes box-shadow from transparent layers, so only a painted one counts.
+			const shadow = await field.evaluate((el) => getComputedStyle(el).boxShadow);
+			expect(shadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, "")).toMatch(/^(none)?$/);
+		}
 	});
 });

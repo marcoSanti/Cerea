@@ -34,6 +34,9 @@ function factsOf(row: Row): ToolFacts {
 		...(row.tool === "ownGate" ? { ownGate: true } : {}),
 		...(row.tool === "readOnly" ? { readOnly: true } : {}),
 		...(alwaysConfirms(row) ? { alwaysConfirm: true } : {}),
+		...(row.tool === "schedule" || row.tool === "scheduleNobody"
+			? { noStandingGrant: true as const }
+			: {}),
 	};
 }
 
@@ -126,7 +129,13 @@ describe("the review step", () => {
 		const seen: unknown[] = [];
 		const withContext = {
 			...ask,
-			context: { userWords: "do it", targets: null, agentDid: null, modelPrompts: null },
+			context: {
+				userWords: "do it",
+				requestsKnown: false,
+				targets: null,
+				agentDid: null,
+				modelPrompts: null,
+			},
 		};
 		const decision = decide(
 			"interactive",

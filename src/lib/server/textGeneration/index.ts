@@ -14,15 +14,21 @@ import { mergeAsyncGenerators } from "#lib/utils/mergeAsyncGenerators.ts";
 import type { TextGenerationContext } from "./types";
 import { logger } from "#lib/server/logger.ts";
 import { modelReadsImages } from "./utils/modelReadsImages";
+import { wholePairs } from "./utils/wholePairs";
 import { resolvePreprompt } from "./preprompt";
 import { webSearchNoticeFor } from "./webSearchNotice";
+import { toolsUnavailableNote } from "./toolsUnavailableNotice";
 import { locationLine } from "#lib/utils/location.ts";
 import { collections } from "#lib/server/database.ts";
 import { projectContextParts } from "#lib/server/projects.ts";
 import { userPromptsFor } from "./userPrompts";
+import { compactHistory, withoutCoveredFiles } from "./compaction";
 import { adminInstructionsBlock } from "#lib/server/adminInstructions.ts";
 import { executionBackend } from "#lib/server/codeExecution/backend.ts";
 import { releaseTurnLock } from "#lib/server/documents/live/turnLock.ts";
+import { pendingPdfEditsNote } from "#lib/server/pdfEditor/save.ts";
+import { appEditsTurn, pendingAppEditsNote } from "#lib/server/files/appEditNews.ts";
+import { findSettings } from "#lib/server/settingsStore.ts";
 
 /** Updates that mean the user has already been shown something for this turn. */
 function isVisibleWork(update: MessageUpdate): boolean {
@@ -74,12 +80,19 @@ export async function* textGeneration(ctx: TextGenerationContext) {
 	// keep alive until textGen is done
 
 	try {
-		yield* mergeAsyncGenerators([titleGen, textGen, keepAliveGen]);
+		yield* wholePairs(mergeAsyncGenerators([titleGen, textGen, keepAliveGen]));
 	} finally {
 		// The turn is over, however it ended: a file the assistant had locked out of the user's
 		// editors is theirs again (ADR 0135). A stopped turn also releases it from its abort signal.
 		if (ctx.messageId) await releaseTurnLock(ctx.conv._id, ctx.messageId);
 	}
+}
+
+/** The turn's message, where its code runs in a server sandbox. */
+function serverSandboxOf(ctx: TextGenerationContext) {
+	return executionBackend(ctx.clientAbilities).kind === "server"
+		? { messageId: ctx.messageId }
+		: undefined;
 }
 
 /**
@@ -93,11 +106,12 @@ export async function* resumeSubAgents(
 ): AsyncGenerator<MessageUpdate, void, undefined> {
 	const messages = await withArtifactEdits(ctx.conv._id, ctx.messages);
 	const processed = await preprocessMessages(
-		messages,
+		withoutCoveredFiles(messages),
 		ctx.conv._id,
 		modelReadsImages(ctx.model, ctx.forceMultimodal),
 		ctx.conv.messages,
-		ctx.model.contextLength
+		ctx.model.contextLength,
+		serverSandboxOf(ctx)
 	);
 	yield* runMcpFlow({
 		model: ctx.model,
@@ -109,12 +123,15 @@ export async function* resumeSubAgents(
 		reasoningOverride: ctx.reasoningOverride,
 		artifactsOverride: ctx.artifactsOverride,
 		locals: ctx.locals,
+		clientAbilities: ctx.clientAbilities,
 		abortSignal: ctx.abortController.signal,
 		abortController: ctx.abortController,
+		subAgentTime: ctx.subAgentTime,
 		promptedAt: ctx.promptedAt,
 		generationId: ctx.generationId,
 		messageId: ctx.messageId,
 		resumeSubAgentsOnly: true,
+		reviewMessages: messages,
 	});
 }
 
@@ -182,7 +199,9 @@ async function* textGenerationWithoutTitle(
 		// A scheduled run has nobody's browser: it can run code only on a backend that
 		// needs no page (a server sandbox).
 		executionAvailable:
-			ctx.locals?.scheduledRun === undefined || executionBackend().supportsUnattended,
+			ctx.locals?.scheduledRun === undefined ||
+			executionBackend(ctx.clientAbilities).supportsUnattended,
+		clientAbilities: ctx.clientAbilities,
 	});
 
 	// Web search the model cannot use (no tools) or the user has not switched on: one line,
@@ -209,7 +228,7 @@ async function* textGenerationWithoutTitle(
 		if (memoryUserId) {
 			const { memoryEnabled } = await import("#lib/server/memoryEnabled.ts");
 			if (memoryEnabled()) {
-				const settings = await collections.settings.findOne({ userId: memoryUserId as never });
+				const settings = await findSettings({ userId: memoryUserId });
 				if (settings?.memoryEnabled === true) {
 					const { memoryContext } = await import("#lib/server/memory/service.ts");
 					const block = await memoryContext(memoryUserId);
@@ -263,13 +282,66 @@ async function* textGenerationWithoutTitle(
 		}
 	}
 
-	const processedMessages = await preprocessMessages(
-		messages,
+	ctx.givenTexts?.push(preprompt ?? "", turnContext ?? "");
+	/** A note added to the prompt once the tools are known. */
+	const given = (note: string | null) => {
+		if (note) ctx.givenTexts?.push(note);
+		return note;
+	};
+
+	// A PDF the user edited in the viewer and no tool has read since (ADR 0168): an attached PDF's
+	// text is already in the conversation without the notes, so the turn says there is more. What
+	// it says depends on whether this turn has a tool that reads PDFs, so it is asked for once the
+	// tools are known.
+	const branchIds = new Set(messages.map((message) => message.id));
+	const notes = new Map<string | null, Promise<string | null>>();
+	const pdfEditsNote = (readWith: string | null) => {
+		let note = notes.get(readWith);
+		if (!note) {
+			note = pendingPdfEditsNote(convId, branchIds, readWith)
+				.catch(() => null)
+				.then(given);
+			notes.set(readWith, note);
+		}
+		return note;
+	};
+	// A file the user saved from their own app since the assistant last had its content: likewise
+	// said once the turn's tools are known. Asked once per set: saying "no tool" is remembered.
+	let appEdits: Promise<string | null> | undefined;
+	const appEditsNote = (tools: ReadonlySet<string> | null) =>
+		(appEdits ??= appEditsTurn(convId, {
+			messageId: ctx.messageId,
+			contextLength: ctx.model.contextLength,
+			serverSandbox: serverSandboxOf(ctx) !== undefined,
+		})
+			.then((turn) => pendingAppEditsNote(convId, branchIds, tools, turn))
+			.catch(() => null)
+			.then(given));
+	/** The turn's context for a generation without tools. */
+	const withoutTools = async () => {
+		const noTools = toolsUnavailableNote({
+			toolsEnabled: Boolean(ctx.forceTools ?? ctx.model.supportsTools),
+			messages,
+		});
+		const parts = [turnContext, await pdfEditsNote(null), await appEditsNote(null), noTools];
+		return parts.filter(Boolean).join("\n\n") || undefined;
+	};
+
+	const preprocessed = await preprocessMessages(
+		withoutCoveredFiles(messages),
 		convId,
 		modelReadsImages(ctx.model, ctx.forceMultimodal),
 		conv.messages,
-		ctx.model.contextLength
+		ctx.model.contextLength,
+		serverSandboxOf(ctx)
 	);
+	// A long chat: its oldest messages may be summarised for the model first (ADR 0171).
+	const compacted = yield* compactHistory(ctx, preprocessed, messages, preprompt);
+	if (compacted.stopped) {
+		done.abort();
+		return;
+	}
+	const processedMessages = compacted.messages;
 
 	let mcpProducedOutput = false;
 
@@ -279,23 +351,35 @@ async function* textGenerationWithoutTitle(
 			model: ctx.model,
 			conv,
 			messages: processedMessages,
+			historyFits: compacted.historyFits,
 			forceMultimodal: ctx.forceMultimodal,
 			forceTools: ctx.forceTools,
 			reasoningEffort: ctx.reasoningEffort,
 			reasoningOverride: ctx.reasoningOverride,
 			artifactsOverride: ctx.artifactsOverride,
 			locals: ctx.locals,
+			clientAbilities: ctx.clientAbilities,
+			givenTexts: ctx.givenTexts,
 			preprompt,
 			turnContext,
+			pdfEditsNote,
+			appEditsNote,
 			// Also handed over on its own: the tool contract and connector notices
 			// are added ahead of `preprompt` there, and the administrator's block
 			// must still be the first thing in the system prompt.
 			adminInstructions: adminBlock,
 			abortSignal: ctx.abortController.signal,
 			abortController: ctx.abortController,
+			subAgentTime: ctx.subAgentTime,
 			promptedAt: ctx.promptedAt,
 			generationId: ctx.generationId,
 			messageId: ctx.messageId,
+			ip: ctx.ip,
+			resumed: ctx.resumed,
+			onMadeWay: ctx.onMadeWay,
+			// What the user wrote, as stored: the reviewer's view is built from this, not from the
+			// preprocessed copy, where a clipboard paste sits ahead of the typed text.
+			reviewMessages: messages,
 		});
 
 		let step = await mcpGen.next();
@@ -310,7 +394,7 @@ async function* textGenerationWithoutTitle(
 		// throw, and re-running would discard whatever the user has already been shown.
 		if (mcpResult === "not_applicable" && !mcpProducedOutput) {
 			// fallback to normal text generation
-			yield* generate({ ...ctx, messages: processedMessages }, preprompt, turnContext);
+			yield* generate({ ...ctx, messages: processedMessages }, preprompt, await withoutTools());
 		}
 		// Every other result already emitted a final answer; falling back would replace it.
 	} catch (err) {
@@ -328,7 +412,7 @@ async function* textGenerationWithoutTitle(
 			throw err;
 		} else {
 			// Nothing was shown yet, so a clean tool-free retry is a real recovery.
-			yield* generate({ ...ctx, messages: processedMessages }, preprompt, turnContext);
+			yield* generate({ ...ctx, messages: processedMessages }, preprompt, await withoutTools());
 		}
 	}
 	done.abort();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractMainLinks, formatLinks, MAX_LINKS, MAX_LINKS_BYTES } from "./links";
+import { extractMainLinks, formatLinks, MAX_LINKS, MAX_LINKS_BYTES, parseContent } from "./links";
 
 const BASE = "https://news.example.test/front/";
 
@@ -53,6 +53,19 @@ describe("extractMainLinks", () => {
 		expect(links.map((l) => l.text)).toEqual(["Headline of the day"]);
 	});
 
+	it("does not take an article of the sidebar for the content", () => {
+		const links = (name: string) =>
+			[1, 2, 3].map((n) => `<a href="/${name}-${n}">${name} ${n}</a>`).join("");
+		const html =
+			`<body class="sidebar-right"><div class="sidebar"><article>${links("Promo")}</article></div>` +
+			`<article>${links("Story")}</article></body>`;
+		expect(extractMainLinks(html, "https://a.test/").map((link) => link.text)).toEqual([
+			"Story 1",
+			"Story 2",
+			"Story 3",
+		]);
+	});
+
 	it("keeps links outside main when main holds almost nothing", () => {
 		const links = extractMainLinks(
 			page(
@@ -66,6 +79,7 @@ describe("extractMainLinks", () => {
 	it("returns nothing for a page without links or for junk", () => {
 		expect(extractMainLinks(page("<p>text</p>"), BASE)).toEqual([]);
 		expect(extractMainLinks("", BASE)).toEqual([]);
+		expect(parseContent("plain text, no element", BASE)).toBeNull();
 	});
 });
 

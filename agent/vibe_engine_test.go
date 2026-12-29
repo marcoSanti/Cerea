@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -48,12 +49,13 @@ func TestVibeConfigPointsAtTheShimOnlyAndSaysTheFloor(t *testing.T) {
 		`enable_auto_update = false`,
 		`enable_auto_approve = false`,
 		`enable_connectors = false`,
-		`experimental_enable_model_catalog = false`,
+		`enable_model_catalog = false`,
 		`outside_workdir = "ask"`,
-		`default_agent = "ask"`,
+		`default_approval_policy = "ask"`,
 		`applied_migrations = ["bash_read_only_defaults_v1"]`,
 		"[tools.bash]\npermission = \"ask\"\nallowlist = []",
 		"[tools.read_file]\npermission = \"ask\"",
+		"[tools.web_fetch]\npermission = \"ask\"\nsource = \"local\"",
 		`api_base = "http://127.0.0.1:41871/v1"`,
 		`api_style = "openai"`,
 		`extra_headers = { Authorization = "Bearer s3cret\"x" }`,
@@ -74,7 +76,7 @@ func TestVibeConfigPointsAtTheShimOnlyAndSaysTheFloor(t *testing.T) {
 	// every top-level key comes before the first table: a TOML key after a table
 	// header belongs to the table
 	first := strings.Index(cfg, "\n[")
-	for _, key := range []string{"active_model", "allowed_models", "enable_auto_approve", "outside_workdir", "default_agent", "applied_migrations"} {
+	for _, key := range []string{"active_model", "allowed_models", "enable_auto_approve", "outside_workdir", "default_approval_policy", "applied_migrations"} {
 		if i := strings.Index(cfg, "\n"+key+" ="); i < 0 || i > first {
 			t.Errorf("%s is not before the first table", key)
 		}
@@ -104,7 +106,7 @@ func TestTomlStringEscapes(t *testing.T) {
 func TestWriteVibeEngineConfigAndReadItBack(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	models := []gatewayModel{{ID: "m1", ContextWindow: 64000}, {ID: "m2", ContextWindow: 30000}}
+	models := []gatewayModel{{ID: "m1", ContextWindow: 64000}, {ID: "m2", ContextWindow: 50000}}
 	if err := writeVibeEngineConfig(home, creds, models); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +115,7 @@ func TestWriteVibeEngineConfigAndReadItBack(t *testing.T) {
 		t.Errorf("config.toml: %v %v (it holds the proxy secret: owner only)", fi, err)
 	}
 	got, err := readVibeModels(path)
-	if err != nil || got["m1"] != 64000 || got["m2"] != 30000 || len(got) != 2 {
+	if err != nil || got["m1"] != 64000 || got["m2"] != 50000 || len(got) != 2 {
 		t.Errorf("read back %v, %v", got, err)
 	}
 	// the trust list is empty, and put back if something filled it
@@ -303,6 +305,9 @@ func TestEnrollEngineVibeIsRecordedKeptAndWritesGalopinsOwnHome(t *testing.T) {
 	if rec, _ = loadCredentials(creds); rec.Engine != "" || rec.OpencodeConfig == "" {
 		t.Errorf("switch back: engine=%q opencode_config=%q", rec.Engine, rec.OpencodeConfig)
 	}
+	if _, err := os.Stat(rec.OpencodeConfig); err != nil {
+		t.Errorf("switching to opencode wrote no config: %v", err)
+	}
 }
 
 // Which models offer thinking efforts is galopin's record beside the config; the config
@@ -330,6 +335,26 @@ func TestVibeReasoningModelsGetAnEffortsRecordNotConfigLevels(t *testing.T) {
 	}
 }
 
+// The record holds each model's declared levels, limited to what Vibe's thinking
+// option has; a model left with none is not recorded.
+func TestVibeEffortsRecordFollowsDeclaredLevels(t *testing.T) {
+	reasoning := []string{"reasoning"}
+	dir := t.TempDir()
+	if err := writeVibeEngineConfig(dir, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{
+		{ID: "nano", SupportedFeatures: reasoning, ReasoningEfforts: []string{"max", "low", "high"}},
+		{ID: "wide", SupportedFeatures: reasoning, ReasoningEfforts: []string{"minimal", "medium", "xhigh"}},
+		{ID: "none-left", SupportedFeatures: reasoning, ReasoningEfforts: []string{"minimal", "xhigh"}},
+		{ID: "off-only", SupportedFeatures: reasoning, ReasoningEfforts: []string{"off"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := readVibeEfforts(dir)
+	want := map[string][]string{"nano": {"low", "high", "max"}, "wide": {"medium"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("efforts record = %v, want %v", got, want)
+	}
+}
+
 // The engine's static model list (answered before any session exists) is the list
 // writeVibeEngineConfig wrote: same ids (the aliases), labels, windows, images and the
 // active model, and nothing when the config is absent.
@@ -341,7 +366,7 @@ func TestVibeConfiguredModelsAreWhatWriteVibeEngineConfigWrote(t *testing.T) {
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
 	models := []gatewayModel{
 		{ID: "zeta", DisplayName: "Zeta Large", ContextWindow: 64000, InputModalities: []string{"text", "image"}},
-		{ID: "alpha", ContextWindow: 30000},
+		{ID: "alpha", ContextWindow: 50000},
 		{ID: "embed", Kind: "embedding"},
 	}
 	if err := writeVibeEngineConfig(home, creds, models); err != nil {
@@ -355,7 +380,7 @@ func TestVibeConfiguredModelsAreWhatWriteVibeEngineConfigWrote(t *testing.T) {
 		images    bool
 		def       bool
 	}{
-		{"alpha", "alpha", 30000, false, true},
+		{"alpha", "alpha", 50000, false, true},
 		{"zeta", "Zeta Large", 64000, true, false},
 	}
 	if len(got) != len(want) {

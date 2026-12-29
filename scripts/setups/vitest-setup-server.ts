@@ -10,13 +10,18 @@ import { resolve } from "path";
 import fs from "fs";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { mongoMemoryVersion } from "../../src/lib/server/mongoMemoryVersion";
+import { emptyTestDatabases } from "./emptyTestDatabase";
 import { ensureLegacyOpenssl } from "./legacyOpenssl";
+import { forcePersonKey } from "./personKeyForced";
 import { MODELS_FIXTURE, TEST_OPENAI_BASE_URL } from "../../src/lib/server/__fixtures__/models";
 
 // Without AVX the in-memory Mongo is 4.4, which needs OpenSSL 1.1. This runs for every
 // worker, ahead of any spec, because specs that mock the env without a MONGODB_URL
 // reach `database.ts`'s own in-memory start as well as the one below.
 ensureLegacyOpenssl();
+
+// Before the spec file is imported, so its own start-up writes stay.
+if (process.env.TEST_MONGODB_URL) await emptyTestDatabases(process.env.TEST_MONGODB_URL);
 
 let mongoServer: MongoMemoryServer;
 // Load the .env file
@@ -146,9 +151,17 @@ vi.mock("$env/dynamic/private", async () => {
 });
 
 afterAll(async () => {
+	// A spec file that never awaited the database may still be connecting to it.
+	await Promise.all(
+		(globalThis as { cereaDatabaseStarts?: Promise<void>[] }).cereaDatabaseStarts ?? []
+	);
 	globalThis.fetch = realFetch;
 
 	if (mongoServer) {
 		await mongoServer.stop();
 	}
 });
+
+// ADR 0161: the whole server suite with the re-key forced on (see `personKeyForced.ts`).
+const forced = process.env.PERSON_KEY_FORCE;
+if (forced === "running" || forced === "done") forcePersonKey(forced);

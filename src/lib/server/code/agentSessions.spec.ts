@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { busyReason, modelDrivable, modelRefusalMessage, sessionState } from "./agentSessions";
+import { ObjectId } from "mongodb";
+import {
+	AgentStepError,
+	busyReason,
+	holdPlan,
+	modelDrivable,
+	modelRefusalMessage,
+	sessionState,
+	startAgentSession,
+} from "./agentSessions";
 import { OpError, type Session } from "#lib/types/machineProtocol.ts";
 import type { MachineLink } from "#lib/server/code/machines.ts";
 import type { Model } from "#lib/types/machineProtocol.ts";
@@ -90,7 +99,7 @@ describe("modelDrivable", () => {
 	});
 
 	it("words each refusal honestly", () => {
-		expect(modelRefusalMessage("policy")).toContain("enrolled without --allow-free-models");
+		expect(modelRefusalMessage("policy")).toContain("offers only the gateway's models");
 		expect(modelRefusalMessage("not-offered")).toContain("does not offer that model");
 		expect(modelRefusalMessage("unreachable")).toContain("could not be asked");
 		expect(modelRefusalMessage("policy", "The target computer")).toContain("The target computer");
@@ -119,5 +128,108 @@ describe("a parent whose subagents run in the background", () => {
 			childSummary: { children: 1, running: 1, waiting: 0 },
 		} as Session;
 		expect(busyReason(stuck)).toBeNull();
+	});
+});
+
+describe("commands left running in the background", () => {
+	const running = { ...idle, background: { running: 1, persistent: 0 } } as Session;
+
+	it("count as work, but still let a prompt in when asked to", () => {
+		expect(sessionState(running)).toBe("working");
+		expect(sessionState({ ...running, status: "error" })).toBe("working");
+		expect(busyReason(running)).toBe("has background commands still running");
+		expect(busyReason(running, { commands: false })).toBeNull();
+	});
+
+	it("do not count when left running on purpose", () => {
+		const kept = { ...idle, background: { running: 0, persistent: 2 } } as Session;
+		expect(sessionState(kept)).toBe("idle");
+		expect(busyReason(kept)).toBeNull();
+	});
+});
+
+/** What `session.create` with modeId "plan" answers, by engine and galopin age. */
+const ENGINES = [
+	{ engine: "opencode", backend: "opencode", modeId: "plan", word: "ask", hold: false },
+	{ engine: "Claude Code", backend: "acp:claude-code", modeId: "plan", word: "ask", hold: false },
+	{ engine: "Vibe, new galopin", backend: "acp:vibe", modeId: "ask", word: "deny", hold: true },
+	{ engine: "Vibe, older galopin", backend: "acp:vibe", modeId: "ask", word: "ask", hold: true },
+	{
+		engine: "goose, older galopin",
+		backend: "acp:goose",
+		modeId: "approve",
+		word: "ask",
+		hold: true,
+	},
+] as const;
+
+/** A link that answers a new session as `over` says, and records what it is asked. */
+function startLink(over: Record<string, unknown>, permission?: () => never) {
+	const calls: string[] = [];
+	let word = over.permissionMode as string;
+	const link = {
+		sessionCreate: async () => ({
+			session: { ...idle, id: `s-${Math.random()}`, workspaceId: "ws1", ...over },
+		}),
+		sessionSetPermissionMode: async ({ mode }: { mode: string }) => {
+			calls.push(`permission:${mode}`);
+			permission?.();
+			word = mode;
+			return {};
+		},
+		sessionPrompt: async () => {
+			calls.push(`prompt:${word}`);
+			return {};
+		},
+		autoClassesOnWire: (map: unknown) => map,
+	} as unknown as MachineLink;
+	return { link, calls };
+}
+
+const start = (link: MachineLink, modeId: string | undefined) =>
+	startAgentSession(link, {
+		workspaceId: "ws1",
+		title: "t",
+		modeId,
+		permissionMode: "allow",
+		prompt: "go",
+		sender: { userId: new ObjectId(), deviceId: "d1", source: { origin: "chat" } },
+	});
+
+describe("Plan only reads on every engine", () => {
+	it.each(ENGINES)("$engine", async ({ backend, modeId, word, hold }) => {
+		for (const asked of ["plan", undefined]) {
+			const { link, calls } = startLink({ backend, modeId, permissionMode: word });
+			await start(link, asked);
+			// A held session is on Deny when the prompt goes, whatever step the caller passed.
+			expect(calls.at(-1)).toBe(hold ? "prompt:deny" : "prompt:allow");
+		}
+	});
+
+	it("leaves the step alone when Plan was not asked for", async () => {
+		const { link, calls } = startLink({ modeId: "ask", permissionMode: "ask" });
+		await start(link, "build");
+		expect(calls).toEqual(["permission:allow", "prompt:allow"]);
+	});
+
+	it.each(["unsupported", "unavailable"] as const)(
+		"sends no prompt when Deny cannot be set (%s)",
+		async (code) => {
+			const { link, calls } = startLink({ modeId: "ask", permissionMode: "ask" }, () => {
+				throw new OpError(code, "no");
+			});
+			await expect(start(link, "plan")).rejects.toBeInstanceOf(AgentStepError);
+			expect(calls).toEqual(["permission:deny"]);
+		}
+	);
+
+	it("holdPlan says Deny on the session it gives back", async () => {
+		const { link } = startLink({ modeId: "ask", permissionMode: "ask" });
+		const held = await holdPlan(
+			link,
+			{ ...idle, id: "s", modeId: "ask", permissionMode: "ask" },
+			"plan"
+		);
+		expect(held.permissionMode).toBe("deny");
 	});
 });

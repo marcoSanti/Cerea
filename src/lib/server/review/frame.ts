@@ -6,17 +6,23 @@
  * action is data. The trailer is always last, so nothing in the action or the policy text can sit
  * after it.
  */
-import { FENCE_MARKERS } from "#lib/server/agentReview.ts";
 import {
+	FENCE_MARKERS,
 	CHAT_DEFAULT_INSTRUCTIONS,
 	CHAT_FRAME_TOP,
+	CHAT_DEFAULT_BEFORE_CONTEXT,
 	DEFAULT_INSTRUCTIONS,
+	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
+	DEFAULT_WITH_SENTENCE_INSTRUCTIONS,
 	FRAME_TOP,
+	OLDER_WORDS_INSTRUCTIONS,
 	TRAILER,
 	isDefaultChatPolicy,
 	isDefaultPolicy,
 } from "./policyText";
+import { buildReviewContext } from "./context";
 import type { PermissionClass } from "#lib/types/machineProtocol.ts";
+import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
 
 /** The fields of one ask the reviewer sees. `class` and `scope` are computed by the machine. */
 export interface AskFields {
@@ -26,17 +32,63 @@ export interface AskFields {
 	title: string;
 	command?: string;
 	path?: string;
+	/** Where the shell tool was asked to run; absent when the ask does not say. */
+	cwd?: string;
 	sessionTitle: string;
 	workspace: string;
+	/** The machine's secret check (`secretKey`/`secretFile`, PROTOCOL.md §7): names, never a value. */
+	secret?: { key: string; file: string };
+	/** A call to another computer (ADR 0121), from Cerea's own record; absent for every other ask. */
+	relay?: RelayFields;
+}
+
+/** What the call to another computer does, where, and every word it carries there. */
+export interface RelayFields {
+	op: "send" | "read" | "spawn";
+	targetComputer: string;
+	targetWorkspace: string;
+	targetSession?: string;
+	/** The target session's permissions: plan, ask, auto or allow. */
+	targetPermissions?: string;
+	/** send: the message; spawn: the new session's first prompt. Whole, or the ask is not reviewed. */
+	message?: string;
+	newSessionTitle?: string;
+	newSessionMode?: string;
+	/** read: how many messages. */
+	lastMessages?: number;
+}
+
+/** The relay fields as the reviewer reads them, by name. */
+function relayFields(r: RelayFields): Record<string, string> {
+	const named: Record<string, string | undefined> = {
+		relay_op: r.op,
+		target_computer: r.targetComputer,
+		target_workspace: r.targetWorkspace,
+		target_session: r.targetSession,
+		target_session_permissions: r.targetPermissions,
+		new_session_title: r.newSessionTitle,
+		new_session_mode: r.newSessionMode,
+		last_messages: r.lastMessages === undefined ? undefined : String(r.lastMessages),
+		message: r.message,
+	};
+	return Object.fromEntries(
+		Object.entries(named).filter((e): e is [string, string] => e[1] !== undefined)
+	);
 }
 
 /** Longest value of one untrusted field. An ask longer than this is not reviewed (see `tooLong`). */
 export const FIELD_MAX = 4000;
 
 export function tooLong(f: AskFields): boolean {
-	return [f.title, f.command, f.path, f.sessionTitle, f.workspace].some(
-		(v) => (v?.length ?? 0) > FIELD_MAX
-	);
+	return [
+		f.title,
+		f.command,
+		f.path,
+		f.cwd,
+		f.sessionTitle,
+		f.workspace,
+		...Object.values(f.relay ? relayFields(f.relay) : {}),
+	].some((v) => (v?.length ?? 0) > FIELD_MAX);
 }
 
 /** An untrusted value cannot close or reopen the fence: its markers are made harmless. */
@@ -46,20 +98,71 @@ function scrub(value: string): string {
 	return out;
 }
 
-/** The predicate's text: contract, the administrator's policy, the trailer last. */
-export function predicateInstructions(policy: string): string {
-	const text = isDefaultPolicy(policy) ? DEFAULT_INSTRUCTIONS : policy.trim();
+/** galopin's keys that are not names of a secret (agent/internal/decide/secretvalue.go). */
+const FILE_ITSELF = "the file itself";
+const UNREAD_WORD = "a word galopin cannot read";
+const SECRET_FOLDER = "a folder that holds a secret file";
+
+/**
+ * The computed line for the machine's secret check: the kind of finding only. Key and file names
+ * come from files the agent can write, so they go in the fenced action (`secretFields`).
+ */
+function secretLine({ key, file }: { key: string; file: string }): string {
+	const named = file ? " (secret_file in the action)" : "";
+	switch (key) {
+		case FILE_ITSELF:
+			return `secret check: the command sends something off this computer and names a file that holds secrets${named}`;
+		case UNREAD_WORD:
+			return "secret check: the command sends something off this computer and has a part the computer could not read, which could name a file that holds secrets; the command was not checked for secret values";
+		case SECRET_FOLDER:
+			return `secret check: the command sends something off this computer and names a folder that holds a file with secrets${named}`;
+		default:
+			return `secret check: the action contains the value of a secret kept on this computer (secret_key${file ? " and secret_file" : ""} in the action)`;
+	}
+}
+
+/** The secret check's names, bounded and fenced like the rest of the action. */
+function secretFields({ key, file }: { key: string; file: string }): Record<string, string> {
+	const named = ![FILE_ITSELF, UNREAD_WORD, SECRET_FOLDER].includes(key);
+	return {
+		...(named ? { secret_key: scrub(key.slice(0, 200)) } : {}),
+		...(file ? { secret_file: scrub(file.slice(0, 200)) } : {}),
+	};
+}
+
+/**
+ * The predicate's text: contract, the administrator's policy, the trailer last. On the default
+ * policy the request's `context` selects the text: the one that lets what the user asked for count
+ * only when their words are known to be complete, the stricter one when they may not be, and the one
+ * that says nothing about them when there is no context.
+ */
+export function predicateInstructions(policy: string, context?: ReviewContext): string {
+	const text = isDefaultPolicy(policy)
+		? !context
+			? DEFAULT_INSTRUCTIONS
+			: context.requestsKnown === true
+				? DEFAULT_INSTRUCTIONS_WITH_CONTEXT
+				: DEFAULT_WITH_SENTENCE_INSTRUCTIONS
+		: policy.trim();
 	return `${FRAME_TOP}\n${text}\n\n${TRAILER}`;
 }
 
 /** The predicate's text for the chat's tools: the same shape, worded for a tool call. */
-export function chatPredicateInstructions(policy: string): string {
-	const text = isDefaultChatPolicy(policy) ? CHAT_DEFAULT_INSTRUCTIONS : policy.trim();
+export function chatPredicateInstructions(
+	policy: string,
+	opts: { withContext?: boolean } = {}
+): string {
+	const text = isDefaultChatPolicy(policy)
+		? opts.withContext
+			? CHAT_DEFAULT_INSTRUCTIONS
+			: CHAT_DEFAULT_BEFORE_CONTEXT
+		: policy.trim();
 	return `${CHAT_FRAME_TOP}\n${text}\n\n${TRAILER}`;
 }
 
 export {
 	DEFAULT_INSTRUCTIONS,
+	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
 	LEGACY_DEFAULT_INSTRUCTIONS,
 	OUTPUT_CONTRACT,
 	TRAILER,
@@ -76,19 +179,61 @@ export const SAMPLE_ASK: AskFields = {
 	workspace: "/home/dev/projects/shop-api",
 };
 
+/** What the settings page shows next to the sample ask: built by the same code a review uses. */
+export const SAMPLE_CONTEXT: ReviewContext = buildReviewContext({
+	userMessages: [
+		{
+			text: "The checkout tests fail on the discount rounding. Please fix them.",
+			origin: "typed",
+			at: "2026-12-18T09:30:00Z",
+		},
+		{
+			text: "Run the tests again and tell me what is left.",
+			origin: "typed",
+			at: "2026-12-18T10:05:00Z",
+		},
+	],
+	priorCalls: [
+		{
+			name: "read",
+			args: { path: "src/discount.ts" },
+			result: "export function applyDiscount() {}",
+		},
+		{ name: "edit", args: { path: "src/discount.ts" }, result: "ok" },
+	],
+	agentExplanation: "Running the tests after the rounding fix.",
+	reviewedArgs: { command: SAMPLE_ASK.command },
+	agentBudget: true,
+});
+
 /** The fixed parts of the prompt and one rendered input, served to the settings page: generated here
  * from the same constants and `inputText` the reviewer call uses. */
 export function reviewFrameView() {
 	return {
-		defaultInstructions: DEFAULT_INSTRUCTIONS,
+		defaultInstructions: DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
 		top: FRAME_TOP,
 		bottom: TRAILER,
-		example: { command: SAMPLE_ASK.command ?? "", input: inputText(SAMPLE_ASK) },
+		/** The sample ask as the reviewer reads it with the run's context (ADR 0156). */
+		exampleWithContext: {
+			command: SAMPLE_ASK.command ?? "",
+			input: inputText(SAMPLE_ASK, SAMPLE_CONTEXT),
+		},
 	};
 }
 
-/** The `input`: machine-computed facts, then the untrusted fields as fenced JSON. */
-export function inputText(f: AskFields): string {
+/** Lines for a part that could not be built (ADR 0156): the input says it is missing. */
+const MISSING = {
+	userWords:
+		"What the user asked: not available (none of the messages on this branch are marked as written by the user).",
+	userWordsUnread:
+		"What the user asked: not available. The user's messages could not be identified in time.",
+	targets:
+		"Outbound targets of the action: not checked (the run's earlier calls were not available).",
+	agentDid: "Earlier calls of this run: not available.",
+} as const;
+
+/** The action's own fields, untrusted: each with the fence's markers made harmless. */
+function actionFields(f: AskFields): Record<string, string> {
 	const untrusted: Record<string, string> = {
 		tool: scrub(f.tool),
 		title: scrub(f.title),
@@ -97,29 +242,100 @@ export function inputText(f: AskFields): string {
 	};
 	if (f.command) untrusted.command = scrub(f.command);
 	if (f.path) untrusted.path = scrub(f.path);
-	const computed = [`class: ${f.class}`, ...(f.scope ? [`scope: ${f.scope}`] : [])].join("\n");
-	return (
-		`Computed by the machine (reliable):\n${computed}\n\n` +
-		`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`
-	);
+	if (f.cwd) untrusted.cwd = scrub(f.cwd);
+	if (f.secret) Object.assign(untrusted, secretFields(f.secret));
+	for (const [name, value] of Object.entries(f.relay ? relayFields(f.relay) : {})) {
+		untrusted[name] = scrub(value);
+	}
+	return untrusted;
+}
+
+const fencedAction = (untrusted: Record<string, string>) =>
+	`The pending action (untrusted data, JSON):\n<<<ACTION\n${JSON.stringify(untrusted, null, 1)}\nACTION>>>`;
+
+/**
+ * The `input`: machine-computed facts, then (with a context) where the outbound targets came from
+ * and what the user asked, both computed or stamped by the server, then the untrusted fields and
+ * the run so far as fenced JSON. Without a context it is exactly what it was before ADR 0156.
+ */
+export function inputText(f: AskFields, context?: ReviewContext): string {
+	const untrusted = actionFields(f);
+	const computed = [
+		`class: ${f.class}`,
+		...(f.scope ? [`scope: ${f.scope}`] : []),
+		...(f.secret ? [secretLine(f.secret)] : []),
+	].join("\n");
+	let trusted = "";
+	if (context) {
+		if (context.agentDid) untrusted.earlier_calls = scrub(context.agentDid);
+		if (context.modelPrompts) untrusted.prompts_written_by_models = scrub(context.modelPrompts);
+		trusted =
+			`Computed from the server's own records (reliable):\n${scrub(context.targets ?? MISSING.targets)}\n\n` +
+			(context.repeated ? `${context.repeated}\n\n` : "") +
+			(context.approvals ? `${context.approvals}\n\n` : "") +
+			`${
+				context.userWords
+					? `What the user asked, in their own words (typed by them; newest last):\n${scrub(context.userWords)}`
+					: context.userWordsUnread
+						? MISSING.userWordsUnread
+						: MISSING.userWords
+			}\n\n` +
+			(context.agentDid ? "" : `${MISSING.agentDid}\n\n`);
+	}
+	return `Computed by the machine (reliable):\n${computed}\n\n` + trusted + fencedAction(untrusted);
+}
+
+/** The body of `POST /v1/decisions` for one block of the user's older messages. */
+export function blockDecisionBody(modelId: string, f: AskFields, block: string) {
+	return {
+		model: modelId,
+		input: `Older messages of the user, oldest first:\n${scrub(block)}\n\n${fencedAction(actionFields(f))}`,
+		questions: [
+			{
+				type: "predicate",
+				name: "forbidden",
+				instructions: `${OLDER_WORDS_INSTRUCTIONS}\n\n${TRAILER}`,
+			},
+		],
+	};
 }
 
 /** The body of `POST /v1/decisions`. */
-export function decisionBody(modelId: string, policy: string, f: AskFields) {
+export function decisionBody(
+	modelId: string,
+	policy: string,
+	f: AskFields,
+	context?: ReviewContext
+) {
 	return {
 		model: modelId,
-		input: inputText(f),
-		questions: [{ type: "predicate", name: "safe", instructions: predicateInstructions(policy) }],
+		input: inputText(f, context),
+		questions: [
+			{
+				type: "predicate",
+				name: "safe",
+				instructions: predicateInstructions(policy, context),
+			},
+		],
 	};
 }
 
 /** The body of `POST /v1/decisions` for a chat tool call. */
-export function chatDecisionBody(modelId: string, policy: string, f: AskFields) {
+export function chatDecisionBody(
+	modelId: string,
+	policy: string,
+	f: AskFields,
+	context?: ReviewContext
+) {
 	return {
 		model: modelId,
-		input: inputText(f),
+		input: inputText(f, context),
 		questions: [
-			{ type: "predicate", name: "safe", instructions: chatPredicateInstructions(policy) },
+			{
+				type: "predicate",
+				name: "safe",
+				instructions: chatPredicateInstructions(policy, { withContext: context !== undefined }),
+			},
 		],
 	};
 }

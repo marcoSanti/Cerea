@@ -22,7 +22,7 @@ import (
 
 // ruleBackend is a Backend with a permission surface: replies are recorded,
 // rules canned, a selector (mode and exceptions) held per root session, and
-// every call RestartForPolicy, EnsureRules and ApplyChildRules receives is kept.
+// every call EnsureRules and ApplyChildRules receives is kept.
 type ruleBackend struct {
 	*fakeBackend
 	mu       sync.Mutex
@@ -987,7 +987,7 @@ func TestOverbroadAlwaysIsNeverStoredPerClass(t *testing.T) {
 	}{
 		{"bash star falls back to the command", "bash", []string{"git status"}, []string{"*"}, []string{"git status"}},
 		{"bash stores the exact command, not opencode's prefix", "bash", []string{"go test ./..."}, []string{"go test *"}, []string{"go test ./..."}},
-		{"bash stores each exact command of a chain", "bash", []string{"ls", "rm -rf build"}, []string{"ls *", "rm *"}, []string{"ls", "rm -rf build"}},
+		{"bash with no full line stores each command of a chain", "bash", []string{"ls", "rm -rf build"}, []string{"ls *", "rm *"}, []string{"ls", "rm -rf build"}},
 		{"bash star command stores nothing", "bash", []string{"rm *"}, []string{"*"}, nil},
 		{"webfetch star falls back to the url", "webfetch", []string{"https://example.com/a"}, []string{"*"}, []string{"https://example.com/a"}},
 		{"external_directory keeps the directory", "external_directory", []string{"/opt/x/*"}, []string{"/opt/x/*"}, []string{"/opt/x/*"}},

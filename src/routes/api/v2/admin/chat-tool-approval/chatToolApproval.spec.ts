@@ -49,6 +49,24 @@ describe("admin chat tool approval", () => {
 		).rejects.toMatchObject({ status: 400 });
 	});
 
+	it("leaves alone what was not sent", async () => {
+		await call(PUT, {
+			mode: "auto",
+			decisionModelId: "judge",
+			threshold: 0.9,
+			instructions: "Mine",
+		});
+		const { settings } = await (await call(PUT, { threshold: 0.7 })).json();
+		expect(settings).toMatchObject({
+			mode: "auto",
+			decisionModelId: "judge",
+			threshold: 0.7,
+			instructions: "Mine",
+		});
+		// Auto still needs its model.
+		await expect(call(PUT, { decisionModelId: null })).rejects.toMatchObject({ status: 400 });
+	});
+
 	it("refuses a threshold under the floor and fence markers", async () => {
 		await expect(
 			call(PUT, { mode: "auto", decisionModelId: "judge", threshold: 0.2, instructions: "" })

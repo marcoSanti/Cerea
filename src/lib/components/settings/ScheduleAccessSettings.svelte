@@ -1,5 +1,5 @@
 <!--
-	Settings → Application: the background access scheduled chats run on.
+	Settings → Chats: the background access scheduled chats run on.
 
 	A chat schedule runs while its owner is away, so it needs an access of its own to the
 	deployment's models (an OIDC refresh token the person gave once). This shows whether it is
@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
+	import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import {
 		getScheduleGrant,
@@ -41,7 +42,7 @@
 			stoppedNote = disabled;
 			await load();
 		} catch (err) {
-			failure = err instanceof Error ? err.message : m["settings.schedule_access.could_not_stop"]();
+			failure = thrownSentence(err, m["settings.schedule_access.could_not_stop"]());
 		} finally {
 			busy = false;
 		}
@@ -49,11 +50,11 @@
 </script>
 
 {#if status?.required}
-	<div class="mt-6 flex flex-col gap-1.5" data-testid="schedule-access">
-		<h2 class="text-sm font-medium text-ink">
+	<div class="flex flex-col gap-1.5" data-testid="schedule-access">
+		<h2 class="text-md font-semibold text-ink">
 			{m["settings.schedule_access.title"]()}
 		</h2>
-		<p class="text-xs text-ink-faint">
+		<p class="text-sm text-ink-muted">
 			{status.active
 				? m["settings.schedule_access.granted"]({ count: status.chatSchedules })
 				: status.granted

@@ -1,26 +1,50 @@
 import type { ObjectId } from "mongodb";
+import type { OwnerKey } from "./OwnerKey";
 import type { Timestamps } from "./Timestamps";
 
 /** Automatic wakes (turns) a chat gets per hour from its sessions ending; past it an end only notifies. */
 export const WAKE_MAX_PER_HOUR = 20;
 
 /**
- * Which chat started, or last prompted, a coding-agent session (ADR 0106 amendment): the chat that
- * is picked up when the session ends. One row per (user, machine, session); `agent_start` and
- * `agent_send` write it, a later prompt from another chat takes it over. Owner-keyed: a session
- * of another user never matches. Expires 30 days after its last prompt.
+ * The chats of a coding-agent session (ADR 0106 amendment): `conversationId`, the chat that
+ * started or last prompted it, and `startedIn`, the chat that started it. One row per
+ * (user, machine, session); `agent_start` and `agent_send` write it. A later prompt from another
+ * chat takes over `conversationId`, never `startedIn`. Owner-keyed: a session of another user
+ * never matches.
+ *
+ * A chat OWNS the sessions it started (`startedIn`): such a row lives as long as its chat. A row
+ * with no owner expires 30 days after its last prompt (`expiresAt`).
  */
 export interface AgentSessionChat extends Timestamps {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	deviceId: string;
 	sessionId: string;
+	/** The chat that started or last prompted it: the one woken when it ends, that may stop it, and
+	 * that the reviewer and the file list (`artifactsList`) go by. */
 	conversationId: ObjectId;
+	/** The chat that started it, the only one the sidebar files it under
+	 * (`/api/v3/agents/conversations`). Null: no chat did, or it is not known. Absent only on rows
+	 * made before the field, until the migration or the next prompt fills it. */
+	startedIn?: ObjectId | null;
+	/** The user kept the session as its own: it has no owner, never gets one again, and this row
+	 * never expires. It also ends the walk up to the session that started it (`chatOfChain`). */
+	detached?: boolean;
+	/** When the row goes. Set and refreshed only while it has no owner and is not `detached`. */
+	expiresAt?: Date;
 	/** The title and names the chat knew the session by when it was started (never the machine's later renames). */
 	title: string;
 	machine: string;
 	workspaceId: string;
 	workspace: string;
+	/** The `sessionId` of the app whose reply last prompted it (ADR 0169). Absent when the web did since. */
+	appSession?: string;
+	/** The chat stopped the session: its end wakes nothing, but the session is still this chat's.
+	 * Cleared by the next prompt from a chat. */
+	stopped?: boolean;
+	/** The chat has been told of the end that followed its last prompt; cleared by the next prompt.
+	 * Counts only for a session the chat did not start. */
+	answered?: boolean;
 }
 
 export type WakeOutcome = "ended" | "failed";
@@ -34,6 +58,12 @@ export interface WakeSession {
 	machine: string;
 	workspace: string;
 	outcome: WakeOutcome;
+	/** When the chat had last prompted it, as known when it ended. Absent on rows from before the field. */
+	promptedAt?: Date;
+	/** Commands the session left running in the background on purpose, read when the wake runs. */
+	commandsLeft?: number;
+	/** As on `AgentSessionChat`: the app the turn is held to. */
+	appSession?: string;
 }
 
 /** One background task that ended (ADR 0143), as the woken turn's header names it. */
@@ -43,6 +73,8 @@ export interface WakeTask {
 	outcome: "done" | "failed" | "needs_user" | "interrupted";
 	/** The assistant message the task was started in: the wake goes to the branch that holds it. */
 	originMessageId?: string;
+	/** As on the task: the app the turn is held to. */
+	appSession?: string;
 }
 
 /**
@@ -53,7 +85,7 @@ export interface WakeTask {
  */
 export interface ChatWake extends Timestamps {
 	_id: ObjectId;
-	userId: ObjectId;
+	userId: OwnerKey;
 	conversationId: ObjectId;
 	sessions: WakeSession[];
 	/** Background tasks that ended, joined into the same wake as sessions. Absent on rows made before tasks. */

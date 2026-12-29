@@ -1,6 +1,6 @@
 <!--
 	The Permissions sheet, opened from the shield beside the composer's Plan / Ask / Auto step (and
-	from a session's menu in the agents sidebar): what reaches the user on this machine, class by
+	from a session's menu in the sidebar): what reaches the user on this machine, class by
 	class (ADR 0107 section 3), from the machine's limits (its hello), the administrator's rows and
 	the reviewer's availability. Then the session's Exceptions (what "Always allow" on a card left
 	behind, with Remove). The exceptions are read from
@@ -69,8 +69,8 @@
 
 	/** The machine's `permission.rules` answer for this session, read here:
 	 * the dialog owns its read, so it can be opened for any session's row,
-	 * selected or not. A failed read keeps the last good answer; a 404 (a
-	 * galopin that predates the op) is said, not retried. */
+	 * selected or not. A failed read keeps the last good answer; that the
+	 * computer has no such op (an older galopin) is said, not retried. */
 	let result = $state<PermissionRulesResult | null>(null);
 	let missing = $state(false);
 	let loading = $state(true);
@@ -87,7 +87,7 @@
 			}
 		} catch (err) {
 			if (token === loadToken) {
-				missing = err instanceof CodeApiError && err.status === 404;
+				missing = err instanceof CodeApiError && err.code === "not_supported_by_computer";
 				if (missing) result = null;
 			}
 		} finally {
@@ -138,6 +138,11 @@
 						? m["code.permissions.step_allow"]()
 						: ""
 	);
+
+	/** A link to another page: the dialog goes, unless the link opens in a new tab. */
+	function leave(event: MouseEvent) {
+		if (!event.ctrlKey && !event.metaKey && !event.shiftKey) onclose();
+	}
 
 	async function remove(id: string) {
 		if (removing) return;
@@ -211,13 +216,15 @@
 							</tbody>
 						</table>
 						<a
-							href="{base}/workspace?tab=agents"
+							href="{base}/resources?tab=agents&topic=rules"
+							onclick={leave}
 							class="mt-1 mr-3 inline-block text-xs text-ink-muted underline hover:text-ink"
 							data-testid="permission-agents-link">{m["code.permissions.agents_link"]()}</a
 						>
 						{#if reviewerFor(setup)}
 							<a
 								href="{base}/settings/review-log"
+								onclick={leave}
 								class="mt-1 inline-block text-xs text-ink-muted underline hover:text-ink"
 								data-testid="permission-review-log-link"
 								>{m["code.permissions.review_log_link"]()}</a

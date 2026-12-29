@@ -76,6 +76,35 @@ describe("the managed browser in a turn", () => {
 		await setSwitch(user, localConnectorId(laptop, "cerea-playwright"), false);
 		const locals = await mcpLocalsFor({ loadedConnectors: [] }, user);
 		expect(locals.servers).toEqual([]);
+		// Said, so the assistant can point at the switch.
+		expect(locals.blocked).toEqual([
+			{
+				key: localConnectorId(laptop, "cerea-playwright"),
+				name: "Browser · on Laptop",
+				reason: "switched off",
+			},
+		]);
+	});
+
+	it("says nothing of the browser of a computer that paired itself, until it is turned on", async () => {
+		const _id = new ObjectId();
+		await collections.codeDevices.insertOne({ _id, userId: user, pairedVia: "hello" } as never);
+		state.views = [view(_id.toString(), "cerea-playwright", "Browser · on Laptop")];
+		const locals = await mcpLocalsFor({ loadedConnectors: [] }, user);
+		expect(locals.servers).toEqual([]);
+		expect(locals.blocked).toEqual([]);
+		await collections.codeDevices.deleteOne({ _id });
+	});
+
+	it("does not mention a switched-off browser while another is on, or while it is offline", async () => {
+		await setSwitch(user, localConnectorId(laptop, "cerea-playwright"), false);
+		state.views = [
+			view(laptop, "cerea-playwright", "Browser · on Laptop"),
+			view(desk, "cerea-playwright", "Browser · on Desk"),
+		];
+		expect((await mcpLocalsFor({ loadedConnectors: [] }, user)).blocked).toEqual([]);
+		state.views = [view(laptop, "cerea-playwright", "Browser · on Laptop", "offline")];
+		expect((await mcpLocalsFor({ loadedConnectors: [] }, user)).blocked).toEqual([]);
 	});
 
 	it("loads only the default computer's browser when there are several, else the first", async () => {

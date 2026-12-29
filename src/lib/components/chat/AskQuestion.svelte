@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useRevealAsk } from "#lib/utils/scroll/revealAsk.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import LucideArrowLeft from "~icons/lucide/arrow-left";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
@@ -32,9 +33,13 @@
 			action: ElicitationAction,
 			content?: Record<string, ElicitationValue>
 		) => Promise<{ ok: boolean; error?: string }>;
+		/** Drawn inside another card: no box of its own. */
+		flat?: boolean;
 	}
 
-	let { conversationId, request, onanswer }: Props = $props();
+	let { conversationId, request, onanswer, flat = false }: Props = $props();
+	/** The jump arrows stay off the options and buttons; the view does not move for them. */
+	const keepClear = useRevealAsk(() => true);
 
 	const fields = $derived(request.fields ?? []);
 
@@ -160,7 +165,9 @@
 </script>
 
 <div
-	class="mb-2 flex max-h-[60vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-lg"
+	class="flex max-h-[60vh] w-full max-w-4xl flex-col overflow-hidden {flat
+		? ''
+		: 'mb-2 rounded-xl border border-line bg-surface p-4 shadow-lg'}"
 	role="group"
 	aria-label={m["chat.ask.label"]()}
 >
@@ -194,7 +201,7 @@
 		</div>
 
 		{#if !minimized}
-			<div class="min-h-0 overflow-y-auto">
+			<div class="min-h-0 overflow-y-auto" use:keepClear>
 				<div class="flex max-h-[38vh] flex-col gap-1.5 overflow-y-auto border-y border-line py-2">
 					{#each options as option (option.value)}
 						{@const picked = chosen(select.name).includes(option.value)}

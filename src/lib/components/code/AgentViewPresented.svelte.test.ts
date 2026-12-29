@@ -39,6 +39,9 @@ const cerea = vi.hoisted(() => ({
 	bodies: {} as Record<string, string>,
 	served: [] as string[],
 	prunes: [] as string[],
+	/** The bodies posted to an artifact's edit route, and what it answers (status, JSON). */
+	edits: [] as Record<string, unknown>[],
+	editAnswer: { status: 200, body: {} } as { status: number; body: unknown },
 }));
 
 vi.mock("$env/dynamic/public", () => ({
@@ -252,6 +255,8 @@ beforeEach(async () => {
 	cerea.bodies = {};
 	cerea.served = [];
 	cerea.prunes = [];
+	cerea.edits = [];
+	cerea.editAnswer = { status: 200, body: {} };
 	clearTranscripts();
 	sidePane.reset();
 	await browserPage.viewport(1280, 800);
@@ -362,6 +367,15 @@ describe("an agent shows the user a page", () => {
 		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("Annual numbers"));
 	});
 
+	it("says so in the panel when the file is too large to read", async () => {
+		fake.files = { "out/report.html": { revision: "r1", text: PAGE, size: 50 << 20 } };
+		const screen = await mount();
+		await arrive(presentedFrames({ revision: "r1" }));
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await expect.element(screen.getByTestId("presented-unreadable")).toBeVisible();
+		expect(document.querySelector("aside")?.textContent).not.toContain("Generating");
+	});
+
 	it("says which files a page refers to were not loaded", async () => {
 		const withCss =
 			'<html><head><link rel="stylesheet" href="style.css"></head><body><img src="https://x.example/a.png"><img src="../up.png">x</body></html>';
@@ -468,6 +482,22 @@ describe("an agent shows the user other kinds of file", () => {
 		await expect.element(screen.getByText("All good.")).toBeVisible();
 	});
 
+	it("covers the empty table of a file it could not read with the reason", async () => {
+		fake.files = { "t.csv": { revision: "t1", text: "a,b", size: 50 << 20 } };
+		const screen = await mount();
+		await arrive(presentedFrames({ path: "t.csv", kind: "csv", title: "Parts", revision: "t1" }));
+		await press(screen.getByRole("button", { name: "Open file: Parts" }));
+		const note = screen.getByTestId("presented-unreadable");
+		await expect.element(note).toBeVisible();
+		const box = note.element().getBoundingClientRect();
+		const top = document.elementFromPoint(box.x + box.width / 2, box.y + 24);
+		expect(top).toBe(note.element());
+		expect(box.height).toBeCloseTo(
+			note.element().parentElement?.getBoundingClientRect().height ?? 0,
+			0
+		);
+	});
+
 	it("opens a source file as code", async () => {
 		fake.files = { "tool.py": { revision: "c1", text: 'print("hello from the agent")' } };
 		const screen = await mount();
@@ -506,7 +536,7 @@ describe("an agent shows the user other kinds of file", () => {
 		await vi.waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("graph TD"));
 	});
 
-	it("shows a file card with Download for a pdf, reading the bytes from the computer", async () => {
+	it("a file card nothing could open offers Download, reading the bytes from the computer", async () => {
 		const fetched: string[] = [];
 		vi.stubGlobal(
 			"fetch",
@@ -522,7 +552,12 @@ describe("an agent shows the user other kinds of file", () => {
 		);
 		await expect.element(screen.getByTestId("file-artifact-card")).toBeVisible();
 		await expect.element(screen.getByTestId("file-artifact-card")).toMatchTextContent("doc.pdf");
-		// a pdf is kept in Cerea on its first open (ADR 0150 item 3); Download reads the computer until then
+		// A pdf is kept in Cerea on its first open (ADR 0150 item 3). When no copy could be made, nothing
+		// opens and the card offers the computer's own file.
+		await expect
+			.element(screen.getByRole("button", { name: "Download doc.pdf" }))
+			.not.toBeInTheDocument();
+		await press(screen.getByRole("button", { name: "Open doc.pdf" }));
 		await press(screen.getByRole("button", { name: "Download doc.pdf" }));
 		await vi.waitFor(() => expect(fetched).toContain("/dl/out/doc.pdf"));
 	});
@@ -575,28 +610,34 @@ describe("an agent shows the user other kinds of file", () => {
 	});
 });
 
-/** What `/api/v2/code/artifacts` answers in these tests (and the computer's own downloads). */
+/** What `/api/v3/agents/artifacts` answers in these tests (and the computer's own downloads). */
 function stubCerea() {
 	vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = String(input);
-		if (url.includes("/api/v2/code/artifacts")) {
-			const { pathname } = new URL(url, "http://localhost");
-			if (init?.method === "POST" && pathname.endsWith("/prune")) {
+		if (url.includes("/api/v3/agents/artifacts")) {
+			const { pathname, search } = new URL(url, "http://localhost");
+			if (init?.method === "DELETE") {
 				cerea.prunes.push(pathname);
-				return Response.json({ deleted: 1, keptShared: 1, kept: [SHA2] });
+				return Response.json({ deleted: 1, keptShared: 1, keptVersionIds: [`v${SHA2}`] });
+			}
+			if (init?.method === "POST" && pathname.endsWith("/versions")) {
+				cerea.edits.push(JSON.parse(String(init.body)));
+				return Response.json(cerea.editAnswer.body, { status: cerea.editAnswer.status });
 			}
 			if (init?.method === "POST") {
 				cerea.posts.push(JSON.parse(String(init.body)));
 				return Response.json(cerea.answer ?? { copied: false, reason: "unavailable" });
 			}
+			// /api/v3/agents/artifacts/<id>/versions/<versionId>/content
 			const parts = pathname.split("/");
-			if (parts.length > 6) {
-				// /api/v2/code/artifacts/<id>/<sha>
-				cerea.served.push(`${parts[5]}/${parts[6]}${new URL(url, "http://localhost").search}`);
-				const body = cerea.bodies[parts[6]];
+			if (pathname.endsWith("/content")) {
+				const sha = parts[7].slice(1);
+				cerea.served.push(`${parts[5]}/${sha}${search}`);
+				const body =
+					cerea.bodies[new URLSearchParams(search).get("file") ?? sha] ?? cerea.bodies[sha];
 				return body === undefined ? new Response("gone", { status: 404 }) : new Response(body);
 			}
-			return Response.json({ machine: cerea.machine, artifacts: cerea.list });
+			return Response.json({ computerName: cerea.machine, items: cerea.list, nextCursor: null });
 		}
 		const path = url.replace("/dl/", "");
 		const f = fake.files[path];
@@ -611,27 +652,32 @@ function copyOf(
 	path: string,
 	versions: Array<{
 		sha256: string;
+		author?: string;
 		callId?: string;
 		callIds?: string[];
 		revision?: string;
 		shownRevision?: string;
 		changedSinceShown?: boolean;
-		files?: { relPath: string; size: number }[];
+		files?: { path: string; size: number }[];
 		size?: number;
 	}>
 ) {
 	return {
 		id: "f1",
 		path,
-		versions: versions.map((v) => ({
+		versions: versions.map(({ sha256, ...v }) => ({
+			id: `v${sha256}`,
+			web: { sha256 },
 			size: 10,
-			mime: "text/html",
+			type: "text/html",
 			author: "agent",
-			at: "2026-12-20T10:00:00Z",
+			createdAt: "2026-12-20T10:00:00Z",
 			revision: "r1",
 			shownRevision: "r1",
 			changedSinceShown: false,
 			callId: "call_1",
+			callIds: [],
+			files: [],
 			...v,
 		})),
 	};
@@ -650,7 +696,7 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		await press(card);
 		await vi.waitFor(() => expect(cerea.posts).toHaveLength(1));
 		expect(cerea.posts[0]).toMatchObject({
-			device: "d1",
+			computerId: "d1",
 			workspaceId: "w1",
 			sessionId: "a1",
 			path: "out/report.html",
@@ -676,7 +722,10 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		await arrive(presentedFrames());
 		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
 		await vi.waitFor(() => expect(cerea.served.length).toBeGreaterThan(0));
-		expect(cerea.posts).toEqual([]);
+		// Only this file: a copy an earlier test's view was still making can land here.
+		expect(
+			cerea.posts.filter((post) => (post as { path: string }).path === "out/report.html")
+		).toEqual([]);
 	});
 
 	it("opens a copied page with the computer offline, bundling the files kept with it", async () => {
@@ -684,9 +733,7 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 			'<html><head><link rel="stylesheet" href="style.css"></head><body><h1>Styled</h1></body></html>';
 		stubCerea();
 		cerea.list = [
-			copyOf("out/report.html", [
-				{ sha256: SHA1, files: [{ relPath: "out/style.css", size: 13 }] },
-			]),
+			copyOf("out/report.html", [{ sha256: SHA1, files: [{ path: "out/style.css", size: 13 }] }]),
 		];
 		cerea.bodies[SHA1] = page;
 		const screen = await mount();
@@ -769,7 +816,9 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		await expect.element(screen.getByTestId("version-author")).toMatchTextContent("Agent on Box");
 		await press(screen.getByTestId("delete-older-versions"));
 		await press(screen.getByRole("button", { name: "Delete", exact: true }));
-		await vi.waitFor(() => expect(cerea.prunes).toEqual(["/api/v2/code/artifacts/f1/prune"]));
+		await vi.waitFor(() =>
+			expect(cerea.prunes).toEqual(["/api/v3/agents/artifacts/f1/older-versions"])
+		);
 		await expect.element(screen.getByTestId("delete-older-note")).toBeVisible();
 		await expect
 			.element(screen.getByTestId("delete-older-note"))
@@ -877,5 +926,188 @@ describe("a copy in Cerea of what the agent showed (ADR 0150 item 3)", () => {
 		);
 		await expect.element(screen.getByRole("button", { name: "Open memo.docx" })).toBeVisible();
 		expect(screen.getByTestId("agent-presented-other-copy").elements()).toHaveLength(0);
+	});
+});
+
+describe("editing a copy and writing it back to the computer (ADR 0150 item 4)", () => {
+	const TABLE = "name,qty\nbolts,4\n";
+	const SHA_T = "3".repeat(64);
+	const SHA_U = "4".repeat(64);
+	const tableCopy = (extra: Parameters<typeof copyOf>[1] = []) =>
+		copyOf("data/t.csv", [{ sha256: SHA_T, revision: "r1", shownRevision: "r1" }, ...extra]);
+
+	/** A computer that may write files, unless the test takes that away. */
+	function mountEditable(
+		device: { fileWrite?: boolean; policy?: Record<string, unknown> } = {},
+		pageData: Record<string, unknown> = {}
+	) {
+		codeDeviceList.devices = [
+			{
+				id: "d1",
+				name: "Box",
+				status: "paired",
+				online: true,
+				backends: [{ id: "opencode", capabilities: { showUser: true } }],
+				machine: {
+					capabilities: {
+						files: true,
+						fileDownload: true,
+						fileWrite: device.fileWrite ?? true,
+						fileTransfer: true,
+					},
+				},
+				policy: device.policy ?? { fileWrite: "allowed" },
+			},
+		] as unknown as typeof codeDeviceList.devices;
+		codeDeviceList.loading = false;
+		return renderWithApp(
+			AgentView,
+			{ deviceId: "d1", agentId: "a1", workspaceId: "w1" },
+			{ page: { data: { codeFilesEnabled: true, codeFileWriteEnabled: true, ...pageData } } }
+		);
+	}
+	const open = async (screen: Awaited<ReturnType<typeof mountEditable>>, title = "Stock") => {
+		// The composer takes the focus two frames after it mounts: before that, it would take it from
+		// a cell being filled, and the text with it.
+		await expect.element(screen.getByRole("combobox")).toHaveFocus();
+		await arrive(
+			presentedFrames({
+				path: "data/t.csv",
+				kind: "csv",
+				title,
+				revision: "r1",
+				size: TABLE.length,
+			})
+		);
+		await press(screen.getByRole("button", { name: `Open file: ${title}` }));
+	};
+	const arrange = () => {
+		stubCerea();
+		fake.files = { "data/t.csv": { revision: "r1", text: TABLE } };
+		cerea.list = [tableCopy()];
+		cerea.bodies[SHA_T] = TABLE;
+	};
+
+	it("offers Edit on a copied table where the computer may write files", async () => {
+		arrange();
+		const screen = await mountEditable();
+		await open(screen);
+		await expect.element(screen.getByTestId("table-edit")).toBeVisible();
+	});
+
+	it.each([
+		["the deployment has file saving off", {}, { codeFileWriteEnabled: false }],
+		["this galopin cannot save files", { fileWrite: false }, {}],
+		["the computer's policy does not allow writing", { policy: { fileWrite: "denied" } }, {}],
+		["the computer's files policy is off", { policy: { files: "off", fileWrite: "allowed" } }, {}],
+	])("offers no Edit when %s", async (_why, device, pageData) => {
+		arrange();
+		const screen = await mountEditable(device, pageData);
+		await arrive(
+			presentedFrames({ path: "data/t.csv", kind: "csv", title: "Stock", revision: "r1", size: 17 })
+		);
+		const card = screen.getByRole("button", { name: "Open file: Stock" });
+		if ((await card.query()) === null) return; // a files policy of off shows no card at all
+		await press(card);
+		await expect.element(screen.getByText("bolts")).toBeVisible();
+		await expect.element(screen.getByTestId("table-edit")).not.toBeInTheDocument();
+	});
+
+	it("offers no Edit on the file as it is on the computer, which has no copy yet", async () => {
+		stubCerea();
+		fake.files = { "data/t.csv": { revision: "r1", text: TABLE } };
+		cerea.list = [];
+		cerea.answer = { copied: false, reason: "unavailable" };
+		const screen = await mountEditable();
+		await open(screen);
+		await expect.element(screen.getByText("bolts")).toBeVisible();
+		await expect.element(screen.getByTestId("table-edit")).not.toBeInTheDocument();
+	});
+
+	it("offers no Edit on a page, a source file or an Office file", async () => {
+		stubCerea();
+		cerea.list = [copyOf("out/report.html", [{ sha256: SHA1 }])];
+		cerea.bodies[SHA1] = PAGE;
+		const screen = await mountEditable();
+		await arrive(presentedFrames());
+		await press(screen.getByRole("button", { name: "Open file: Quarterly report" }));
+		await expect.element(screen.getByTitle("File preview")).toBeVisible();
+		await expect.element(screen.getByTestId("artifact-edit-button")).not.toBeInTheDocument();
+		await expect.element(screen.getByTestId("table-edit")).not.toBeInTheDocument();
+	});
+
+	it("writes a table edit back with the version edited, and lists it as the user's version", async () => {
+		arrange();
+		const screen = await mountEditable();
+		await open(screen);
+		await press(screen.getByTestId("table-edit"));
+		await screen.getByRole("textbox").nth(3).fill("9");
+		cerea.editAnswer = {
+			status: 200,
+			body: {
+				saved: true,
+				artifact: tableCopy([
+					{
+						sha256: SHA_U,
+						author: "user",
+						callId: undefined,
+						shownRevision: undefined,
+						revision: "r2",
+					},
+				]),
+			},
+		};
+		cerea.bodies[SHA_U] = "name,qty\nbolts,9\n";
+		await press(screen.getByTestId("table-edit-done"));
+		await vi.waitFor(() => expect(cerea.edits).toHaveLength(1));
+		expect(cerea.edits[0]).toMatchObject({
+			baseVersionId: `v${SHA_T}`,
+			content: "name,qty\nbolts,9\n",
+		});
+		expect(cerea.edits[0].editSession).toBeTruthy();
+		// the saved edit is a version of its own, marked as the user's, and is the one on show
+		await expect.element(screen.getByTestId("version-author")).toBeVisible();
+		await vi.waitFor(() =>
+			expect(screen.getByTestId("version-author").element().textContent).toContain("Your edits")
+		);
+		await expect.element(screen.getByTestId("table-edit")).toBeVisible();
+	});
+
+	it("shows a conflict as one, keeps the edit open and shows the current file on request", async () => {
+		arrange();
+		const screen = await mountEditable();
+		await open(screen);
+		await press(screen.getByTestId("table-edit"));
+		await screen.getByRole("textbox").nth(3).fill("9");
+		cerea.editAnswer = { status: 409, body: { code: "file_changed", status: 409, detail: "no" } };
+		// the agent has since rewritten the file
+		fake.files = { "data/t.csv": { revision: "r7", text: "name,qty\nnuts,1\n" } };
+		await press(screen.getByTestId("table-edit-done"));
+		await expect.element(screen.getByTestId("agent-edit-failed")).toBeVisible();
+		expect(screen.getByTestId("agent-edit-failed").element().getAttribute("data-reason")).toBe(
+			"conflict"
+		);
+		await expect.element(screen.getByTestId("table-edit-done")).toBeVisible();
+		// dropping the draft is asked first
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await press(screen.getByTestId("agent-edit-reload"));
+		await expect.element(screen.getByText("nuts")).toBeVisible();
+		expect(cerea.edits).toHaveLength(1);
+	});
+
+	it("says the computer is offline when saving is refused for that, and queues nothing", async () => {
+		arrange();
+		const screen = await mountEditable();
+		await open(screen);
+		await press(screen.getByTestId("table-edit"));
+		await screen.getByRole("textbox").nth(3).fill("9");
+		cerea.editAnswer = {
+			status: 503,
+			body: { code: "computer_offline", status: 503, detail: "no" },
+		};
+		await press(screen.getByTestId("table-edit-done"));
+		await expect.element(screen.getByTestId("agent-edit-failed")).toBeVisible();
+		expect(screen.getByTestId("agent-edit-failed").element().textContent).toContain("offline");
+		expect(cerea.edits).toHaveLength(1);
 	});
 });

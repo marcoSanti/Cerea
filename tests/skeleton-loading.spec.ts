@@ -5,7 +5,14 @@
  * The slow endpoint is delayed with `page.route`; the app is reached by client navigation from `/`
  * so the sidebar stays on screen while the page under test loads.
  */
-import { test, expect, seedConversation, E2E_APP_BASE } from "./fixtures.ts";
+import {
+	test,
+	expect,
+	seedConversation,
+	E2E_APP_BASE,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures.ts";
 import { randomUUID } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import type { Page } from "playwright/test";
@@ -156,8 +163,8 @@ async function connectFakeMachine(sub: string, name: string): Promise<FakeMachin
 
 async function pairAndStartSession(page: Page, name: string) {
 	await page.goto(`${E2E_APP_BASE}/code`);
-	await page.getByRole("button", { name: "Agents", exact: true }).click();
-	await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+	await openComputers(page);
+	await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 	await page.getByRole("button", { name: "Confirm this computer" }).click();
 	await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 	await page.getByLabel("Directory on the computer").fill("/repo");
@@ -224,7 +231,7 @@ for (const vp of VIEWPORTS) {
 		}) => {
 			const userId = await installUserSession(db, session.sessionId);
 			await seedProjects(db, userId, ["Alpha", "Bravo", "Charlie", "Delta"]);
-			await delay(page, /\/api\/v2\/projects$/, 1500);
+			await delay(page, /\/api\/v3\/projects\?/, 1500);
 			await page.goto(`${E2E_APP_BASE}/projects`, { waitUntil: "domcontentloaded" });
 
 			const region = page.locator("[data-region=projects]");
@@ -258,18 +265,19 @@ for (const vp of VIEWPORTS) {
 				instructions: "",
 				knowledgeBaseIds: [],
 				indexPastChats: false,
-				hasMemory: false,
-				retrievalLimit: 6,
-				owned: true,
-				shares: [],
+				hasSearchSpace: false,
+				role: "owner",
+				shared: false,
 				conversationCount: 0,
-				othersCount: 0,
 				updatedAt: now,
 			});
 			await answerInPage(page, [
 				[
-					"/api/v2/projects$",
-					{ data: [project("a".repeat(24), "Alpha"), project("b".repeat(24), "Bravo")] },
+					"/api/v3/projects\\?",
+					{
+						items: [project("a".repeat(24), "Alpha"), project("b".repeat(24), "Bravo")],
+						nextCursor: null,
+					},
 				],
 			]);
 			await page.goto(`${E2E_APP_BASE}/projects`);
@@ -293,7 +301,7 @@ for (const vp of VIEWPORTS) {
 			}
 			await page.goto(`${E2E_APP_BASE}/`);
 			// Only the project names arrive late: the rows must wait for them.
-			await delay(page, /\/api\/v2\/projects$/, 1500);
+			await delay(page, /\/api\/v3\/projects\?/, 1500);
 			await page.goto(`${E2E_APP_BASE}/chats`, { waitUntil: "domcontentloaded" });
 
 			await expect(page.locator("[data-region=chats]")).toBeVisible();
@@ -320,7 +328,7 @@ for (const vp of VIEWPORTS) {
 					});
 				}
 				await page.goto(`${E2E_APP_BASE}/`);
-				await page.route(/\/api\/v2\/projects$/, async (route) => {
+				await page.route(/\/api\/v3\/projects\?/, async (route) => {
 					if (mode === "fails") return route.abort();
 					if (mode === "hangs") return new Promise(() => {});
 					await new Promise((resolve) => setTimeout(resolve, 3500));
@@ -339,7 +347,7 @@ for (const vp of VIEWPORTS) {
 			});
 		}
 
-		test("notifications settings: header and tabs do not move when the pane arrives", async ({
+		test("notifications settings: the title does not move when the pane arrives", async ({
 			page,
 			db,
 			session,
@@ -347,7 +355,7 @@ for (const vp of VIEWPORTS) {
 			await installUserSession(db, session.sessionId);
 			await delay(page, /\/api\/v2\/push$/, 1500);
 			await page.goto(`${E2E_APP_BASE}/settings/notifications`, { waitUntil: "domcontentloaded" });
-			const heading = page.getByRole("heading", { name: "Settings", exact: true });
+			const heading = page.getByRole("heading", { name: "Notifications", exact: true });
 			await expect(page.locator("[data-region=notifications]")).toBeVisible();
 			const before = await heading.boundingBox();
 			await expect(page.locator("[data-region=notifications]")).toHaveCount(0, {
@@ -374,71 +382,69 @@ for (const vp of VIEWPORTS) {
 			await expect(title).toHaveCSS("opacity", "1");
 		});
 
-		test("the application pane is one skeleton, then every setting at once", async ({
+		test("the Chats screen is one skeleton, then every setting at once", async ({
 			page,
 			db,
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
-			// The document reader row and the gateway URL come from requests of their own.
+			// The document reader row comes from a request of its own.
 			await delay(page, /\/api\/v2\/user\/document-reader$/, 1500);
-			await delay(page, /\/api\/v2\/debug\/config$/, 600);
-			await page.goto(`${E2E_APP_BASE}/settings/application`, { waitUntil: "domcontentloaded" });
+			await page.goto(`${E2E_APP_BASE}/settings/chats`, { waitUntil: "domcontentloaded" });
 
-			const region = page.locator("[data-region=application]");
-			const heading = page.getByRole("heading", { name: "Settings", exact: true });
+			const region = page.locator("[data-region=chats]");
+			const heading = page.getByRole("heading", { name: "Chats", exact: true });
 			await expect(region).toBeVisible();
 			await expect(region).toHaveAttribute("aria-busy", "true");
 			const before = await heading.boundingBox();
 			// Nothing of the pane shows while its skeleton does, not even the settings that need no request.
-			await expect(page.getByTestId("about-server")).toBeHidden();
+			await expect(page.getByTestId("delete-all-chats")).toBeHidden();
 			await expect(page.getByTestId("document-reader-setting")).toBeHidden();
 
 			// First moment any setting is visible, all of them are, and the skeleton is gone.
-			await expect(page.getByTestId("about-server")).toBeVisible({ timeout: 20_000 });
+			await expect(page.getByTestId("delete-all-chats")).toBeVisible({ timeout: 20_000 });
 			await expect(page.getByTestId("document-reader-setting")).toBeVisible({ timeout: 1 });
-			await expect(page.locator("[data-region=application]")).toHaveCount(0);
+			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			expect(await heading.boundingBox()).toEqual(before);
 		});
 
-		test("the application pane shows no skeleton when its requests are fast", async ({
+		test("the Chats screen shows no skeleton when its requests are fast", async ({
 			page,
 			db,
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
-			await watchSkeletons(page, "application");
+			await watchSkeletons(page, "chats");
 			// Every request the pane waits on answers at once, so the rule is the only variable.
 			await answerInPage(page, [
-				["/api/v2/user/schedule-grant$", { required: false }],
-				["/api/v2/debug/config$", {}],
+				["/api/v3/schedules/access$", { required: false }],
 				[
 					"/api/v2/user/document-reader$",
 					{ reader_model: null, reader_models: ["test-reader"], reader_default: "test-reader" },
 				],
 			]);
-			await page.goto(`${E2E_APP_BASE}/settings/application`);
+			await page.goto(`${E2E_APP_BASE}/settings/chats`);
 			await expect(page.getByTestId("document-reader-setting")).toBeVisible();
 			await page.waitForTimeout(600);
 			expect(await skeletonsSeen(page)).toBe(0);
 		});
 
-		test("application pane: a hung request does not hide the settings", async ({
+		test("Chats screen: a hung request does not hide the settings", async ({
 			page,
 			db,
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
 			await page.route(/\/api\/v2\/user\/document-reader$/, () => new Promise(() => {}));
-			await page.goto(`${E2E_APP_BASE}/settings/application`, { waitUntil: "domcontentloaded" });
-			// Past the cap the pane shows, theme and language controls included.
-			await expect(page.getByTestId("about-server")).toBeVisible({ timeout: 10_000 });
-			await expect(page.getByText("Theme", { exact: true }).first()).toBeVisible();
-			await expect(page.locator("[data-region=application]")).toHaveCount(0);
+			await page.goto(`${E2E_APP_BASE}/settings/chats`, { waitUntil: "domcontentloaded" });
+			// Past the cap the pane shows, the other settings included.
+			await expect(page.getByTestId("delete-all-chats")).toBeVisible({ timeout: 10_000 });
+			await expect(page.getByText("How replies appear", { exact: true })).toBeVisible();
+			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			await expect(page.getByTestId("document-reader-setting")).toHaveCount(0);
 		});
 
-		test("application pane: the skeleton and the settings are never on screen together", async ({
+		test("Chats screen: the skeleton and the settings are never on screen together", async ({
 			page,
 			db,
 			session,
@@ -448,8 +454,8 @@ for (const vp of VIEWPORTS) {
 				const w = window as unknown as { __both: number };
 				w.__both = 0;
 				const tick = () => {
-					const about = document.querySelector("[data-testid=about-server]");
-					if (document.querySelector("[data-region=application]") && about?.getClientRects().length)
+					const last = document.querySelector("[data-testid=delete-all-chats]");
+					if (document.querySelector("[data-region=chats]") && last?.getClientRects().length)
 						w.__both++;
 					requestAnimationFrame(tick);
 				};
@@ -457,9 +463,9 @@ for (const vp of VIEWPORTS) {
 			});
 			// The slowest request answers at about 250 ms: the skeleton shows (after 150 ms) and is held.
 			await delay(page, /\/api\/v2\/user\/document-reader$/, 250);
-			await page.goto(`${E2E_APP_BASE}/settings/application`);
+			await page.goto(`${E2E_APP_BASE}/settings/chats`);
 			await expect(page.getByTestId("document-reader-setting")).toBeVisible();
-			await expect(page.locator("[data-region=application]")).toHaveCount(0);
+			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			expect(await page.evaluate(() => (window as unknown as { __both: number }).__both)).toBe(0);
 		});
 
@@ -481,7 +487,7 @@ for (const vp of VIEWPORTS) {
 				createdAt: now,
 				updatedAt: now,
 			});
-			await page.route(/\/api\/v2\/gateway\/vector_stores$/, (route) => route.abort());
+			await page.route(/\/api\/v3\/knowledge-bases\?/, (route) => route.abort());
 			await page.goto(`${E2E_APP_BASE}/knowledge/${baseId}`);
 			await expect(page.getByText("Nothing in it yet")).toBeVisible();
 			await page.waitForTimeout(500);
@@ -522,7 +528,7 @@ for (const vp of VIEWPORTS) {
 				createdAt: now,
 				updatedAt: now,
 			});
-			await delay(page, /\/api\/v2\/gateway\/vector_stores\/[0-9a-f]{24}$/, 1500);
+			await delay(page, /\/api\/v3\/knowledge-bases\/[0-9a-f]{24}$/, 1500);
 			await page.goto(`${E2E_APP_BASE}/knowledge/${baseId}`, { waitUntil: "domcontentloaded" });
 
 			const region = page.locator("[data-region=knowledge-detail]");
@@ -560,19 +566,23 @@ for (const vp of VIEWPORTS) {
 			await watchSkeletons(page, "knowledge-detail");
 			const base = {
 				id: String(baseId),
-				created_at: Math.floor(now.getTime() / 1000),
+				createdAt: now.toISOString(),
 				name: "Handbook",
 				description: "",
-				file_counts: { in_progress: 0, completed: 0, failed: 0, total: 0 },
+				documentCounts: { inProgress: 0, completed: 0, failed: 0, total: 0 },
 				dimensions: null,
-				embedding_model: "test-embedding",
+				embeddingModelId: "test-embedding",
+				embeddingModelChosen: false,
+				documentReaderId: null,
+				stale: false,
 				owned: true,
 				role: "owner",
+				project: null,
 			};
 			await answerInPage(page, [
-				[`/api/v2/gateway/vector_stores/${baseId}$`, base],
-				[`/api/v2/gateway/vector_stores/${baseId}/files$`, { data: [] }],
-				["/api/v2/gateway/billing/groups$", { data: [] }],
+				[`/api/v3/knowledge-bases/${baseId}$`, base],
+				[`/api/v3/knowledge-bases/${baseId}/documents$`, { items: [], nextCursor: null }],
+				["/api/v3/billing-accounts$", { items: [], nextCursor: null }],
 			]);
 			await page.goto(`${E2E_APP_BASE}/knowledge/${baseId}`);
 			await expect(page.getByText("Handbook").first()).toBeVisible();
@@ -653,43 +663,36 @@ test.describe("agent session surfaces", () => {
 		machine.model.transcripts.set(sessionId, seededTranscript(3));
 		// The transcript is the agent stream (an EventSource through the server to the machine), so
 		// its speed on a loaded runner is not what this test is about. The first visit records the
-		// stream's frames as the real server sent them; the second plays them back from the page
+		// stream as the real server sent it; the second plays it back from the page
 		// itself, in the first task after the stream opens, so the answer is inside
 		// SKELETON_DELAY_MS whatever the machine is doing.
 		await page.addInitScript(() => {
-			const RealEventSource = window.EventSource;
-			const KEY = "__skeleton_stream_frames";
+			const realFetch = window.fetch.bind(window);
+			const KEY = "__skeleton_stream";
 			const replay = sessionStorage.getItem("__skeleton_replay") === "1";
-			const frames: { type: string; data: string }[] = replay
-				? JSON.parse(sessionStorage.getItem(KEY) ?? "[]")
-				: [];
-			class ReplayEventSource extends EventTarget {
-				readyState = 1;
-				constructor(readonly url: string) {
-					super();
-					setTimeout(() => {
-						this.dispatchEvent(new Event("open"));
-						for (const frame of frames)
-							this.dispatchEvent(new MessageEvent(frame.type, { data: frame.data }));
-					}, 0);
+			let recorded = "";
+			window.fetch = async (input, init) => {
+				if (!String(input).includes("/api/v3/agents/events?")) return realFetch(input, init);
+				if (replay) {
+					const text = new TextEncoder().encode(sessionStorage.getItem(KEY) ?? "");
+					return new Response(
+						new ReadableStream({ start: (controller) => controller.enqueue(text) })
+					);
 				}
-				close() {
-					this.readyState = 2;
-				}
-			}
-			window.EventSource = new Proxy(RealEventSource, {
-				construct(target, args: [string | URL, EventSourceInit?]) {
-					if (!/\/code\/agents\/[^/]+\/stream/.test(String(args[0]))) return new target(...args);
-					if (replay) return new ReplayEventSource(String(args[0]));
-					const source = new target(...args);
-					for (const type of ["update", "end"])
-						source.addEventListener(type, (event) => {
-							frames.push({ type, data: (event as MessageEvent).data });
-							sessionStorage.setItem(KEY, JSON.stringify(frames));
-						});
-					return source;
-				},
-			}) as typeof EventSource;
+				const response = await realFetch(input, init);
+				const [kept, passed] = (response.body as ReadableStream<Uint8Array>).tee();
+				void (async () => {
+					const reader = kept.getReader();
+					const decoder = new TextDecoder();
+					for (;;) {
+						const { done, value } = await reader.read();
+						if (done) return;
+						recorded += decoder.decode(value, { stream: true });
+						sessionStorage.setItem(KEY, recorded);
+					}
+				})().catch(() => {});
+				return new Response(passed, response);
+			};
 		});
 		const url = `${E2E_APP_BASE}/code?device=${machine.deviceId}&agent=${sessionId}`;
 		await page.goto(url);

@@ -1,6 +1,8 @@
 import type { ConversationStats } from "#lib/types/ConversationStats.ts";
 import { CONVERSATION_STATS_COLLECTION, collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { onExit } from "#lib/server/exitHandler.ts";
+import { every } from "#lib/server/jobs/index.ts";
 import type { ObjectId } from "mongodb";
 import { acquireLock, refreshLock } from "#lib/migrations/lock.ts";
 import { Semaphores } from "#lib/types/Semaphore.ts";
@@ -298,8 +300,25 @@ async function computeStats(params: {
 
 let hasLock = false;
 let lockId: ObjectId | null = null;
+let stopped = false;
+let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function maintainLock() {
+	try {
+		await keepLock();
+	} catch (err) {
+		// A database error says nothing about the lock: try again at the next round.
+		logger.warn({ err }, "Could not take or refresh the conversation stats lock");
+		hasLock = false;
+		lockId = null;
+	}
+
+	if (stopped) return;
+	lockTimer = setTimeout(maintainLock, 10_000);
+	lockTimer.unref?.();
+}
+
+async function keepLock() {
 	if (hasLock && lockId) {
 		hasLock = await refreshLock(Semaphores.CONVERSATION_STATS, lockId);
 
@@ -310,22 +329,22 @@ async function maintainLock() {
 		lockId = (await acquireLock(Semaphores.CONVERSATION_STATS)) || null;
 		hasLock = !!lockId;
 	}
-
-	setTimeout(maintainLock, 10_000);
 }
 
 export function refreshConversationStats() {
 	const ONE_HOUR_MS = 3_600_000;
 
-	maintainLock().then(async () => {
-		if (await shouldComputeStats()) {
-			computeAllStats();
-		}
+	const failed = "Could not refresh the conversation stats";
+	const pass = async () => {
+		if (await shouldComputeStats()) await computeAllStats();
+	};
 
-		setInterval(async () => {
-			if (await shouldComputeStats()) {
-				computeAllStats();
-			}
-		}, 24 * ONE_HOUR_MS);
+	onExit(() => {
+		stopped = true;
+		clearTimeout(lockTimer);
 	});
+	every(24 * ONE_HOUR_MS, pass, failed);
+	maintainLock()
+		.then(pass)
+		.catch((err) => logger.error({ err }, failed));
 }

@@ -95,6 +95,17 @@ describe("the administrator's instructions API", () => {
 		expect(state.values.ADMIN_INSTRUCTIONS_VISIBLE).toBe("false");
 	});
 
+	it("leaves alone what was not sent", async () => {
+		await PUT(put({ instructions: "Be brief.", visible: false }));
+		await PUT(put({ visible: true }));
+		expect(state.values.ADMIN_INSTRUCTIONS).toBe("Be brief.");
+		await PUT(put({ instructions: "Be kind." }));
+		expect(state.values).toMatchObject({
+			ADMIN_INSTRUCTIONS: "Be kind.",
+			ADMIN_INSTRUCTIONS_VISIBLE: "true",
+		});
+	});
+
 	it("enforces the cap: the limit is accepted, one more is refused", async () => {
 		const limit = "a".repeat(ADMIN_INSTRUCTIONS_MAX);
 		expect((await PUT(put({ instructions: limit, visible: true }))).status).toBe(200);

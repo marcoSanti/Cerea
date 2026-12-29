@@ -69,7 +69,16 @@ func IsWildcard(key string) bool { return strings.ContainsAny(key, "*?") }
 // Match is opencode's Wildcard.match: `*` is any run, `?` any one character,
 // the whole string must match, and a trailing " *" also matches the bare
 // command ("ls *" matches "ls" and "ls -la"). Backslashes are slashes.
-func Match(s, pattern string) bool {
+func Match(s, pattern string) bool { return match(s, pattern, true) }
+
+// MatchException is how a stored "always" matches: `*` is its only wildcard and
+// every other character, `?` included, stands for itself, so that a text stored
+// as it was asked (a URL, a search, a command) covers that text and no other.
+func MatchException(s, pattern string) bool {
+	return s == pattern || strings.Contains(pattern, "*") && match(s, pattern, false)
+}
+
+func match(s, pattern string, anyOne bool) bool {
 	s = strings.ReplaceAll(s, `\`, "/")
 	pattern = strings.ReplaceAll(pattern, `\`, "/")
 	var b strings.Builder
@@ -83,7 +92,11 @@ func Match(s, pattern string) bool {
 		case '*':
 			b.WriteString(".*")
 		case '?':
-			b.WriteString(".")
+			if anyOne {
+				b.WriteString(".")
+			} else {
+				b.WriteString(`\?`)
+			}
 		default:
 			b.WriteString(regexp.QuoteMeta(string(r)))
 		}

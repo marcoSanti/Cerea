@@ -118,8 +118,11 @@ tools/gen-pystino-deploy --kit-tag vX.Y.Z --check DIR   # exit 1 if DIR differs;
 It writes `compose.yaml` (the services with no profile, plus the `gateway`, `authelia` and
 `redaction` profiles with the gateway services always on, project name `pystino`),
 `.env.example` (only the variables those services read), `caddy/` (gateway mode, no chat or
-share routes), `authelia/` (without the `cerea` client), `tools/pin`, and the upstream image
-lines of `release.env`. Each file starts with "generated from Cerea kit <tag> — do not edit".
+share routes; its 404 page carries Pystino's mark, and Authelia's sign-in page keeps Authelia's
+own look), `authelia/` (without the `cerea` client), `tools/pin`, and the upstream image lines of
+`release.env` (written exactly as this directory's `compose.yaml` defaults them, digest included:
+the kit pins its upstream images, and Pystino's `release-pin` pins only the Cerea and Playwright
+images). Each file starts with "generated from Cerea kit <tag> — do not edit".
 It never writes or deletes `ci/`, `dev/`, `providers.d/`, `proxy.d/`, `.gitignore` or the other
 lines of `release.env`. Text transformation only, standard library only; if the kit changes
 shape so that a rewrite no longer matches, it stops and says which. Change a service, a route
@@ -128,6 +131,12 @@ or the Authelia file here, never in the generated tree. ADR 0162 has the reasoni
 compose file.
 
 ## Upgrading
+
+> [!WARNING]
+> **Upgrading from v0.94.1 or older rewrites the chat's database, once, and there is no way back
+> without a backup.** Stop the chat first, then back up, then upgrade: follow
+> [Upgrading to the release that moves to the gateway's user ids](#upgrading-to-the-release-that-moves-to-the-gateways-user-ids),
+> not the short commands below.
 
 ```sh
 cd cerea/kit
@@ -163,6 +172,127 @@ An upgrade lands on a tested pair of versions: check the
 then run the commands. The CHANGELOG also says when a release needs
 something more, such as re-running the install line on each agent machine.
 
+### Upgrading to the release that moves to the gateway's user ids
+
+From the first release after v0.94.1, the chat files each user's data under the gateway's id for that user. At its
+first start it rewrites what is stored, while the chat is up. With the `generic` preset (no
+gateway) nothing is rewritten and the usual commands are enough.
+
+- **Stop the chat first, then back up, then upgrade**, in that order, so that nothing is written
+  after the backup.
+- **No rolling upgrade**: stop every replica of the chat, on every host, before the new one starts.
+- **No downgrade.** To go back you restore the backup and run the old release; what was written
+  after the backup is lost.
+- **It takes about 25 minutes per 100,000 conversations** (longer for long ones). Until it ends, a
+  user whose accounts were merged may see only part of their data, and account merges wait.
+
+Stop the chat and leave the rest running:
+
+```sh
+cd cerea/kit
+docker compose stop chat
+```
+
+With the restic sidecar, back up:
+
+```sh
+docker compose exec backup cerea-backup now
+```
+
+**Go on only if that ended with `BACKUP OK`**; if it did not, run it again.
+Then fetch its files **now, before you upgrade**, into `cerea/kit/restore` (a directory that must not
+exist yet). `SNAP` is the id in the line `snapshot … saved` that the backup printed, so that you get
+this backup and not another one in the same repository:
+
+```sh
+SNAP=xxxxxxxx
+```
+
+```sh
+: "${SNAP:?set it to the id the backup printed}" &&
+  mkdir -m 700 restore &&
+  docker compose run --rm --no-deps --cap-add CHOWN -e BACKUP_RESTORE_CHOWN="$(id -u):$(id -g)" \
+    -v "$PWD/restore:/restore" backup restore "$SNAP" &&
+  [ -s restore/.env ] && [ -s restore/postgres.sql ] &&
+  [ -s restore/chat-mongo.archive.gz ] && [ -s restore/authelia.tgz ] &&
+  echo "FETCHED: now upgrade"
+```
+
+Upgrade only if it ends with `FETCHED: now upgrade`. If it does not, look at the error
+and at `sudo ls -la restore` (all four files must be there and not empty), delete the directory with
+`sudo rm -rf restore`, and run it again. With the chat's files in S3 and `BACKUP_OBJECTS=no`, the
+sidecar does not hold those files: copy the bucket yourself before you upgrade.
+
+Going back needs these files, and the repository may not keep them: with the default retention the
+next scheduled backup of the same day replaces this one. It also shows that the backup can be read.
+`restore` holds every secret in the clear: delete it once you are sure you stay on the new release.
+
+Without the sidecar, take the whole backup of [Backup and restore](#backup-and-restore) now:
+`.env`, Postgres, Mongo, the Authelia volumes and, with the chat's files in S3
+(`CHAT_BLOB_STORE=s3`), **the bucket**. The Mongo backup alone does not hold those files. Check
+that the backup is complete, then upgrade:
+
+```sh
+sh get-kit.sh --upgrade
+./configure --check
+docker compose pull
+docker compose up -d
+```
+
+(`--upgrade --version vX.Y.Z` takes a given release.)
+
+**Check that it finished:** the log ends with `person_key_rekey_done`.
+
+```sh
+docker compose logs chat | grep person_key
+docker compose exec chat-mongo mongosh chat-ui --quiet --eval '
+  printjson(db.personKeyMigration.findOne({ _id: "person-key-v1" },
+    { state: 1, finishedAt: 1, leftovers: 1, pendingUsers: 1, orphanMerges: 1, error: 1 }))'
+```
+
+On MongoDB 4.4 the shell is `mongo`, not `mongosh`. Finished is `state: "done"`. A few
+`pendingUsers` are normal: each is moved at their next sign-in. If it says anything else, do not
+downgrade: restart the chat once, and see "When it is not `done`" in
+[the upgrade notes](https://github.com/paoloviviani/Cerea/blob/stable/docs/dev/person-key.md#operating-the-upgrade),
+which also explain every log line.
+
+**To go back**, restore the whole backup into empty databases, under the old release. Restoring over
+the databases in use does not work: the Postgres dump does not replace what is there.
+
+**Keep this page open on GitHub, or copy this section and [Backup and restore](#backup-and-restore)
+first**: checking out the old release also puts its older README on disk.
+
+It needs the files of the backup you took before the upgrade, in a directory under `cerea/kit`:
+`restore` with the restic sidecar, the `backup-…` directory with a backup by hand.
+
+Set the two values, that directory and the release you came from:
+
+```sh
+cd cerea/kit
+B=backup-YYYYMMDD-HHMMSS
+OLD=vX.Y.Z
+```
+
+Then remove the databases. Each step runs only if the one before it worked, so nothing is deleted
+when a file is missing or the old release cannot be fetched. (`down` is without `-v`, on purpose.)
+
+```sh
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
+[ -s "$B/.env" ] && [ -s "$B/postgres.sql" ] && [ -s "$B/chat-mongo.archive.gz" ] && [ -s "$B/authelia.tgz" ] &&
+  docker compose down &&
+  sh get-kit.sh --upgrade --version "$OLD" &&
+  docker volume rm "${P}_postgres-data" "${P}_chat-mongo-data" &&
+  echo "REMOVED: now restore"
+```
+
+**Go on only if it ends with `REMOVED: now restore`**, and do not run the "Next:" commands that
+`get-kit.sh` prints before that: they would start the old release on the rewritten databases.
+
+Then follow the restore steps in
+[Backup and restore](#backup-and-restore), from `cp "$B/.env" .env` to the end. With the chat's
+files in S3, use the variant with the bucket and add `--one-way` to `rc check`: files added since
+the backup are still in the bucket, and do no harm.
+
 ## Moving from a `cerea-deploy` install
 
 The kit used to be its own repository, `cerea-deploy`. If you installed it by cloning that,
@@ -171,7 +301,7 @@ The kit used to be its own repository, `cerea-deploy`. If you installed it by cl
 ```sh
 curl -fsSL https://raw.githubusercontent.com/paoloviviani/Cerea/stable/kit/get-kit.sh |
   sh -s -- --from /path/to/cerea-deploy --dir /path/to/cerea     # installs; changes nothing in the old directory
-cd /path/to/cerea-deploy && docker compose down                  # step 1, yours: stop the old stack, WITHOUT -v
+cd /path/to/cerea-deploy && docker compose down                  # step 1, yours: stop the old stack and keep its volumes
 cd /path/to/cerea/kit && docker compose up -d --wait             # step 2, yours: start it from the new place
 ```
 
@@ -382,7 +512,7 @@ large scan delays other Docling uploads, not the stack.
 ### Cloud environments (their own switch, off by default)
 
 A user's own hosted galopin with opencode and a headless browser, in a gVisor container
-(ADR 0130). They appear in the Agents panel as one more computer, with the same approvals and Plan / Ask / Allow.
+(ADR 0130). They appear under **Computers** in the sidebar as one more computer, with the same approvals and Plan / Ask / Allow.
 Their switch, manager address and token are their own (ADR 0134), independent of `--sandbox` (code execution):
 `CLOUD_ENVIRONMENTS` in `.env`, set with `./configure`.
 
@@ -408,7 +538,7 @@ and tells the containers to reach Cerea and the gateway through this stack's pub
 names `chat` and `gateway` do not resolve on another host, and `./configure --check` refuses them with `remote`.
 The cloud host runs `kit/sandbox/compose.yaml`, set up with `kit/sandbox/configure --cloud-host --cloud-egress-always
 CHAT_HOST:443` (`SANDBOX_MACHINES_ENABLED=true`, `SANDBOX_EXEC_ENABLED=false`, `SANDBOX_EGRESS_ALWAYS` naming the chat's
-public `host:port`; `docs/sandboxes.md`, "Cloud environments on another host").
+public `host:port`; `docs/cloud-environments.md`, "Cloud environments on another host").
 
 `SANDBOX_MACHINES_ENABLED` is only the manager's own switch (derived by `./configure` from `CLOUD_ENVIRONMENTS=local`)
 and the chat no longer reads it: if you turned cloud environments on in 0.69.1, run
@@ -420,7 +550,7 @@ and the chat no longer reads it: if you turned cloud environments on in 0.69.1, 
   deny-by-default proxy. It reaches Cerea and the gateway, and only the hosts in `--cloud-egress-allow` (none by default).
 - **No user secret enters it.** Cerea mints a one-time code for the environment; galopin trades it for an
   environment credential. No identity-provider token, password or session cookie is ever in the container.
-- **Limits** (per environment, set by you), the idle stop and the volume: `.env.example`, `docs/sandboxes.md`.
+- **Limits** (per environment, set by you), the idle stop and the volume: `.env.example`, `docs/cloud-environments.md`.
 - An administrator can turn them off for the deployment in Administration.
 
 ### Server sandboxes (`sandbox` profile)
@@ -1001,7 +1131,8 @@ applications build every URL from it.
 
 In `upstream` mode, have the front:
 - pass the original `Host`;
-- forward WebSocket upgrades, at least for `/chat/api/v2/code/machine`, where each agent machine holds its link;
+- forward WebSocket upgrades, at least for `/chat/api/v2/code/machine`, where each agent machine
+  holds its link, and `/chat/api/v2/code/browser`, where the browser extension holds its own;
 - not buffer responses, because chat and completions stream.
 
 The proxy trusts `X-Forwarded-For` only from `TRUSTED_PROXIES` (default
@@ -1146,7 +1277,7 @@ enabled. Put its Application ID in `OIDC_MACHINE_CLIENT_ID` (GitLab cannot
 have the default `opencode-enrollment`). Its tokens cannot be introspected,
 since the application has no secret, so the gateway checks them at GitLab's
 `/oauth/token/info` with the token itself; see
-[Agent machines](https://paoloviviani.github.io/Cerea/docs/agent-machines/#with-gitlab-as-the-identity-provider).
+[Installing and running galopin](https://paoloviviani.github.io/Cerea/docs/galopin/#signing-in-with-gitlab).
 
 Interactive `./configure` asks for galopin's client id (**galopin client id**)
 whenever coding agents are on, and `--machine-client-id` sets it. If the old
@@ -1472,7 +1603,7 @@ the last 7 days; the machine's own link to the chat is not affected.
 `galopin run` stops with its terminal. On Linux the machine's owner keeps it
 running as a systemd user unit, on macOS as a LaunchAgent (both files ship in
 `agent/packaging/`; the steps are in
-[Keeping it running](https://paoloviviani.github.io/Cerea/docs/agent-machines/#keeping-it-running)).
+[Keeping it running](https://paoloviviani.github.io/Cerea/docs/galopin/#keeping-it-running)).
 After re-running the install line, `systemctl --user restart galopin` starts
 the new binary.
 
@@ -1537,7 +1668,7 @@ B=backup-$(date +%Y%m%d-%H%M%S); mkdir -m 700 "$B"
 cp .env "$B/"
 docker compose exec -T postgres pg_dumpall -U gateway > "$B/postgres.sql"
 docker compose exec -T chat-mongo mongodump --quiet --archive --gzip > "$B/chat-mongo.archive.gz"
-P=cerea    # COMPOSE_PROJECT_NAME: the volumes are named after it
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
 docker run --rm -v ${P}_authelia-config:/authelia-config:ro -v ${P}_authelia-data:/authelia-data:ro \
   -v "$PWD/$B:/out" alpine tar czf /out/authelia.tgz -C / authelia-config authelia-data
 ```
@@ -1546,7 +1677,7 @@ With the chat's files in S3, copy the bucket out **after** the Mongo dump (a fil
 
 ```sh
 set -a; . ./.env; set +a
-P=cerea    # COMPOSE_PROJECT_NAME
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
 NET="--network ${P}_objects"      # the bundled RustFS; with your own S3: NET=
 export RCLONE_CONFIG_CHAT_TYPE=s3 RCLONE_CONFIG_CHAT_PROVIDER=Other RCLONE_CONFIG_CHAT_NO_CHECK_BUCKET=true \
   RCLONE_CONFIG_CHAT_ENDPOINT="$CHAT_S3_ENDPOINT" RCLONE_CONFIG_CHAT_FORCE_PATH_STYLE="${CHAT_S3_FORCE_PATH_STYLE:-true}" \
@@ -1562,7 +1693,9 @@ rc sync "CHAT:$CHAT_S3_BUCKET" /data/objects      # after the mongodump above
 Prefer it automatic, scheduled and off the box? The [restic sidecar](#example-backups-with-restic)
 writes exactly these files, and the bucket's objects, encrypted, to a repository of your choice.
 
-To restore into a fresh install with the same `.env`:
+To restore into a fresh install with the same `.env` (`psql` prints two errors that are expected, that
+the role and the database `gateway` already exist; `P` is the compose project's name, which the
+volumes are named after):
 
 ```sh
 cp "$B/.env" .env && chmod 600 .env
@@ -1571,7 +1704,7 @@ docker compose exec -T postgres psql -U gateway -d postgres < "$B/postgres.sql"
 docker compose exec -T chat-mongo mongorestore --quiet --archive --gzip --drop < "$B/chat-mongo.archive.gz"
 # The archive stores `authelia-config/` and `authelia-data/` at its root;
 # unpack, then move each into its volume.
-P=cerea    # COMPOSE_PROJECT_NAME
+P=$(sed -n "s/^COMPOSE_PROJECT_NAME=//p" .env | tr -d "'\""); P=${P:-cerea}
 docker run --rm -v ${P}_authelia-config:/c -v ${P}_authelia-data:/d -v "$PWD/$B:/in:ro" \
   alpine sh -c "tar xzf /in/authelia.tgz -C /tmp && cp -a /tmp/authelia-config/. /c/ && cp -a /tmp/authelia-data/. /d/"
 docker compose up -d --wait

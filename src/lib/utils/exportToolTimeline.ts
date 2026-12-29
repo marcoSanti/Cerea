@@ -41,6 +41,7 @@ export interface ExportApproval {
 		| "approved"
 		| "approved for this chat"
 		| "approved for this site"
+		| "approved for this task"
 		| "always allowed"
 		| "declined"
 		| "cancelled"
@@ -99,6 +100,7 @@ export type ExportTurnEvent =
 	| {
 			kind: "backgroundTask";
 			taskId: string;
+			command?: string;
 			state: string;
 			summary?: string;
 			text?: string;
@@ -391,6 +393,7 @@ export function buildToolTimeline(message: Message): ExportToolTimeline {
 				const next: ExportTurnEvent = {
 					kind: "backgroundTask",
 					taskId: update.taskId,
+					...(update.command ? { command: update.command } : {}),
 					state: update.state,
 					...(update.summary ? { summary: update.summary } : {}),
 					...(update.text ? { text: update.text } : {}),
@@ -440,5 +443,6 @@ function approvalOutcome(
 	if (scope === "always") return "always allowed";
 	if (scope === "conversation") return "approved for this chat";
 	if (scope === "site") return "approved for this site";
+	if (scope === "task") return "approved for this task";
 	return "approved";
 }

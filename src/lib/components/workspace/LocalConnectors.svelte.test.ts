@@ -5,10 +5,14 @@
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
 
+import { openRow } from "#lib/components/__tests__/openRow.ts";
+import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 import LocalConnectors from "./LocalConnectors.svelte";
+import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 import type { LocalMachineView } from "#lib/types/LocalConnectors.ts";
 import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 import { renderWithApp, unmountRendered } from "../__tests__/renderWithApp";
+import { connectorListing, LIST_URL } from "../__tests__/connectorListing";
 
 vi.mock("$env/dynamic/public", () => ({ env: { PUBLIC_APP_NAME: "chat-ui" } }));
 
@@ -38,7 +42,7 @@ function connectorsOf(machines: LocalMachineView[]): McpConnectorView[] {
 			manageable: false,
 			connected: server.state === "ready",
 			canAuthorize: false,
-			updatedAt: new Date().toISOString(),
+			updatedAt: "2026-12-01T09:00:00.000Z",
 			local: {
 				deviceId: machine.id,
 				machineName: machine.name,
@@ -50,6 +54,38 @@ function connectorsOf(machines: LocalMachineView[]): McpConnectorView[] {
 		}))
 	);
 }
+
+/** The machine as `GET /api/v3/computers` lists it. */
+function computer(view: LocalMachineView) {
+	return {
+		id: view.id,
+		name: view.name,
+		kind: view.cloud ? "cloud_environment" : view.extension ? "browser" : "computer",
+		pending: view.status === "pending",
+		online: view.online,
+		lastSeenAt: view.lastSeenAt ?? null,
+		createdAt: view.createdAt,
+		updatedAt: view.createdAt,
+		agents: {
+			used: view.mode === "agent",
+			switchable: view.canUseForAgents === true,
+			// Only computers with this are in the Agents list.
+			...(view.mode === "agent"
+				? { detail: { engines: [], capabilities: [], policy: {}, credential: "ok" } }
+				: {}),
+		},
+		connectors: {
+			servers: view.servers,
+			browser: view.browser ?? null,
+			browserDefault: view.browserDefault === true,
+			browserReason: null,
+			offered: true,
+		},
+	};
+}
+
+const refusal = (code: string, detail = "old") =>
+	Response.json({ status: 401, code, detail }, { status: 401 });
 
 interface Seen {
 	method: string;
@@ -70,9 +106,10 @@ function stubApi(
 				url: String(input),
 				body: init?.body as string,
 			};
-			if (call.url.includes("/api/v2/mcp/connectors"))
-				return Response.json({ data: connectorsOf(list()) });
-			if (call.method === "GET") return Response.json({ machines: list() });
+			if (call.url.includes(LIST_URL)) return connectorListing(connectorsOf(list()));
+			if (call.method === "GET") {
+				return Response.json({ items: list().map(computer), nextCursor: null });
+			}
 			seen.push(call);
 			return answer(call) ?? Response.json({});
 		})
@@ -113,42 +150,58 @@ describe("LocalConnectors", () => {
 		expect(text(screen)).not.toContain("Connect a computer");
 	});
 
-	it("shows the browser card, with this deployment's commands, only when browser use is on", async () => {
+	const byId = (screen: Awaited<ReturnType<typeof mount>>, id: string) =>
+		screen.baseElement.querySelector(`[data-testid="${id}"]`);
+
+	it("offers the extension's download and install steps only when browser use is on", async () => {
 		stubApi(() => [machine({ id: "m1", browser: "ready" }), machine({ id: "m2", name: "desk" })]);
 		const off = await mount();
 		await expect.element(off.getByText("laptop").first()).toBeInTheDocument();
-		expect(off.baseElement.querySelector('[data-testid="local-browser-card"]')).toBeNull();
+		expect(byId(off, "local-browser-card")).toBeNull();
 		await off.unmount();
 
 		stubApi(() => [machine({ id: "m1", browser: "ready" }), machine({ id: "m2", name: "desk" })]);
 		const on = await mount({ browserUseEnabled: true });
 		await expect
-			.element(on.getByRole("heading", { name: "Use the browser on your computer" }))
+			.element(on.getByRole("heading", { name: "Let the assistant use your browser" }))
 			.toBeInTheDocument();
-		const byId = (id: string) =>
-			on.baseElement.querySelector(`[data-testid="${id}"]`)?.textContent ?? "";
-		// The status is on the computer's own section; the card is the setup steps, folded away until asked for.
-		expect(on.baseElement.querySelector('[data-testid="local-browser-states"]')).toBeNull();
+		const link = byId(on, "local-browser-download") as HTMLAnchorElement;
+		expect(link.getAttribute("href")).toBe("/api/v2/browser-extension/download");
+		expect(link.hasAttribute("download")).toBe(true);
+		expect(link.textContent).toContain("Download the extension");
+		expect(text(on)).toContain("Needs Chrome or Edge 125 or newer on a computer.");
+		expect(byId(on, "local-browser-install-steps")).toBeNull();
+		const toggle = byId(on, "local-browser-toggle") as HTMLButtonElement;
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+		await on.getByRole("button", { name: "How to install" }).click();
+		expect(toggle.getAttribute("aria-expanded")).toBe("true");
+		expect(toggle.textContent).toContain("Hide");
+		expect(byId(on, "local-browser-chrome")?.textContent).toBe("chrome://extensions");
+		expect(byId(on, "local-browser-edge")?.textContent).toBe("edge://extensions");
+		expect(byId(on, "local-browser-address")?.textContent).toBe("http://localhost:3000");
+		expect(text(on)).toContain("Choose Load unpacked and pick the unzipped folder.");
+		expect(text(on)).toContain("To update, download it again");
+		// No galopin commands on the card.
+		expect(byId(on, "local-browser-card")?.textContent).not.toContain("galopin");
+		// A browser set up through galopin is still listed, with its controls.
 		expect(text(on)).toContain("Browser: ready");
-		expect(on.baseElement.querySelector('[data-testid="local-browser-setup-steps"]')).toBeNull();
-		expect(on.baseElement.querySelector('[data-testid="local-browser-install"]')).toBeNull();
-		expect(text(on)).not.toContain("Node.js 22.18");
-		await on.getByRole("button", { name: "Set up a browser" }).click();
-		expect(
-			on.baseElement.querySelector('[data-testid="local-browser-toggle"]')?.textContent
-		).toContain("Hide");
-		expect(byId("local-browser-install")).toContain("http://localhost:3000/galopin/install.sh");
-		expect(byId("local-browser-enroll")).toContain("--connectors-only");
-		// Short by default: this Cerea tells the binary its issuer; the long form is one click away.
-		expect(byId("local-browser-enroll")).not.toContain("--issuer");
-		expect(byId("local-browser-enroll")).toContain("--cerea 'http://localhost:3000'");
-		expect(byId("local-browser-explicit")).toContain("--issuer 'https://auth.example.org'");
-		expect(text(on)).toContain("Using an older galopin?");
-		expect(byId("local-browser-setup")).toBe(
-			"~/.local/bin/galopin browser setup\n~/.local/bin/galopin browser enable"
+		expect(byId(on, "local-machine-open-browser")).not.toBeNull();
+		expect(byId(on, "local-machine-browser-default")).not.toBeNull();
+		expect(byId(on, "local-machine-revoke")).not.toBeNull();
+	});
+
+	it("says to use a computer instead of offering the download on a phone", async () => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+			"Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
 		);
-		expect(byId("local-browser-run")).toBe("~/.local/bin/galopin run");
-		expect(text(on)).toContain("Node.js 22.18");
+		stubApi(() => []);
+		const screen = await mount({ browserUseEnabled: true });
+		await expect
+			.element(screen.getByText("Open this page in Chrome or Edge on a computer to download it."))
+			.toBeInTheDocument();
+		expect(byId(screen, "local-browser-download")).toBeNull();
+		vi.restoreAllMocks();
 	});
 
 	it("shows the machine's browser instead of saying it lists no servers", async () => {
@@ -242,7 +295,7 @@ describe("LocalConnectors", () => {
 			() => [machine({ id: "m1", status: approved ? "paired" : "pending" })],
 			seen,
 			(call) => {
-				if (call.method === "PATCH") approved = true;
+				if (call.method === "POST") approved = true;
 				return undefined;
 			}
 		);
@@ -251,9 +304,9 @@ describe("LocalConnectors", () => {
 		await expect.element(screen.getByText("Waiting for approval (1)")).toBeInTheDocument();
 		await screen.getByRole("button", { name: "Approve" }).click();
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
-		expect(seen[0].method).toBe("PATCH");
-		expect(seen[0].url).toContain("/api/v2/local-connectors/machines/m1");
-		expect(JSON.parse(seen[0].body as string)).toEqual({ action: "confirm" });
+		expect(seen[0].method).toBe("POST");
+		expect(seen[0].url).toContain("/api/v3/computers/confirm");
+		expect(JSON.parse(seen[0].body as string)).toEqual({ id: "m1" });
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 	});
 
@@ -261,10 +314,7 @@ describe("LocalConnectors", () => {
 		stubApi(
 			() => [machine({ id: "m1", status: "pending" })],
 			[],
-			(call) =>
-				call.method === "PATCH"
-					? Response.json({ code: "reauth_required", message: "old" }, { status: 401 })
-					: undefined
+			(call) => (call.method === "POST" ? refusal("reauth_required") : undefined)
 		);
 		const screen = await mount();
 		await screen.getByRole("button", { name: "Approve" }).click();
@@ -318,38 +368,172 @@ describe("LocalConnectors", () => {
 		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
 		const body = text(screen);
 		for (const word of [
-			"Ready",
 			"Needs sign-in",
 			"Disabled",
 			"Invalid",
 			"Offline",
 			"Connected",
-			"Revoke",
+			"Remove computer",
 		]) {
 			expect(body, word).toContain(word);
 		}
-		expect(body).toContain("Needs a sign-in");
-		expect(body).toContain("galopin connectors login crm");
-		expect(body).toContain("${API_KEY} is not set");
+		// Why, and what to do about it, are on the connector's own screen.
+		await openRow("crm");
+		expect(text(screen)).toContain("Needs a sign-in");
+		expect(text(screen)).toContain("galopin connectors login crm");
+		openConnector.close();
+		await openRow("broken");
+		expect(text(screen)).toContain("${API_KEY} is not set");
+		openConnector.close();
 	});
 
-	it("revokes only after a confirmation, and never offers it for an agent machine", async () => {
+	it("revokes only after a confirmation", async () => {
 		const seen: Seen[] = [];
-		vi.stubGlobal("confirm", () => true);
-		stubApi(
-			() => [machine({ id: "m1" }), machine({ id: "m2", name: "coder", mode: "agent" })],
-			seen
-		);
+		const asked: string[] = [];
+		let answer = false;
+		vi.stubGlobal("confirm", (question: string) => {
+			asked.push(question);
+			return answer;
+		});
+		stubApi(() => [machine({ id: "m1" })], seen);
 		const screen = await mount();
-		await expect.element(screen.getByRole("heading", { name: "laptop" })).toBeInTheDocument();
-		const revokes = screen.getByRole("button", { name: "Revoke" });
-		await expect.element(revokes).toBeInTheDocument();
-		expect(screen.baseElement.querySelectorAll("button").length).toBeGreaterThan(0);
-		await revokes.click();
+		await screen.getByRole("button", { name: "Remove computer" }).click();
+		await vi.waitFor(() => expect(asked).toHaveLength(1));
+		expect(asked[0]).toContain("shared folders, connectors or its browser");
+		expect(asked[0]).not.toContain("coding sessions");
+		expect(seen).toHaveLength(0);
+		answer = true;
+		await screen.getByRole("button", { name: "Remove computer" }).click();
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
 		expect(seen[0]).toMatchObject({ method: "DELETE" });
-		expect(seen[0].url).toContain("/machines/m1");
-		expect(text(screen)).toContain("Manage in Agents");
+		expect(seen[0].url).toContain("/api/v3/computers?id=m1");
+		expect(screen.baseElement.querySelector('[data-testid="local-machine-managed"]')).toBeNull();
+	});
+
+	it("removes a computer that runs coding agents, saying that they end, and links to Agents", async () => {
+		const seen: Seen[] = [];
+		const asked: string[] = [];
+		vi.stubGlobal("confirm", (question: string) => {
+			asked.push(question);
+			return true;
+		});
+		let gone = false;
+		stubApi(
+			// The shared list is dropped from first and then read again: both leave the other computer.
+			() => [
+				gone
+					? machine({ id: "other", mode: "agent" })
+					: machine({ id: "m2", name: "coder", mode: "agent" }),
+			],
+			seen,
+			(call) => {
+				if (call.method === "DELETE") gone = true;
+				return undefined;
+			}
+		);
+		// The list the sidebar reads again stays unanswered until the check below is done.
+		let release = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const answered = globalThis.fetch;
+		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (gone && String(input).includes("include=agents")) await held;
+			return answered(input, init);
+		});
+		codeDeviceList.devices = [{ id: "m2" }, { id: "other" }] as typeof codeDeviceList.devices;
+		const screen = await mount({ codeAgentsEnabled: true });
+		await expect
+			.element(screen.getByRole("link", { name: "Manage under Computers" }))
+			.toHaveAttribute("href", expect.stringMatching(/\/code$/));
+		await screen.getByRole("button", { name: "Remove computer" }).click();
+		await vi.waitFor(() => expect(seen).toHaveLength(1));
+		expect(seen[0]).toMatchObject({ method: "DELETE" });
+		expect(seen[0].url).toContain("/api/v3/computers?id=m2");
+		expect(asked[0]).toContain("Its coding sessions and terminals stop");
+		await vi.waitFor(() => expect(codeDeviceList.devices.map((d) => d.id)).toEqual(["other"]));
+		release();
+		codeDeviceList.devices = [];
+	});
+
+	it("shows a computer with agents off as connectors only, and switches them on again", async () => {
+		const seen: Seen[] = [];
+		let on = false;
+		stubApi(
+			() => [
+				machine({
+					id: "m1",
+					...(on ? { mode: "agent" as const } : { canUseForAgents: true as const }),
+				}),
+			],
+			seen,
+			(call) => {
+				on = call.url.includes("/api/v3/computers");
+				return undefined;
+			}
+		);
+		const screen = await mount();
+		await expect.element(screen.getByText("Connectors only")).toBeInTheDocument();
+		await screen.getByRole("button", { name: "Use for agents" }).click();
+		await expect.element(screen.getByText("Coding agents and connectors")).toBeInTheDocument();
+		const patch = seen.find((call) => call.method === "PATCH");
+		expect(patch?.url).toContain("/api/v3/computers");
+		expect(JSON.parse(patch?.body ?? "")).toEqual({ id: "m1", agents: true });
+		expect(
+			screen.baseElement.querySelector('[data-testid="local-machine-use-for-agents"]')
+		).toBeNull();
+	});
+
+	it("asks for a fresh sign-in when switching agents on needs one", async () => {
+		stubApi(
+			() => [machine({ id: "m1", canUseForAgents: true })],
+			[],
+			() => refusal("reauth_required")
+		);
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Use for agents" }).click();
+		await expect
+			.element(screen.getByText("Sign in again to use a computer for agents."))
+			.toBeInTheDocument();
+		await expect
+			.element(screen.getByText(/Using a computer for agents lets Cerea run work on it/))
+			.toBeInTheDocument();
+		expect(screen.baseElement.textContent).not.toContain("Approving a computer");
+		const link = screen.getByRole("link", { name: "Sign in again" });
+		await expect.element(link).toHaveAttribute("href", expect.stringContaining("reauth=1"));
+	});
+
+	it("offers no agents switch for a computer that enrolled connectors only", async () => {
+		stubApi(() => [machine({ id: "m1" })]);
+		const screen = await mount();
+		await expect.element(screen.getByText("Connectors only")).toBeInTheDocument();
+		expect(
+			screen.baseElement.querySelector('[data-testid="local-machine-use-for-agents"]')
+		).toBeNull();
+	});
+
+	it("shows no link to Agents to a user without coding agents, who can still remove the computer", async () => {
+		stubApi(() => [machine({ id: "m2", name: "coder", mode: "agent" })]);
+		const screen = await mount({ codeAgentsEnabled: false });
+		await expect.element(screen.getByRole("button", { name: "Remove computer" })).toBeVisible();
+		expect(screen.baseElement.querySelector('[data-testid="local-machine-managed"]')).toBeNull();
+	});
+
+	it("offers a cloud environment only the link to Agents", async () => {
+		stubApi(() => [machine({ id: "m1", name: "cloud", mode: "agent", cloud: true })]);
+		const screen = await mount({ codeAgentsEnabled: true });
+		await expect
+			.element(screen.getByRole("link", { name: "Manage under Computers" }))
+			.toBeInTheDocument();
+		expect(screen.baseElement.querySelector('[data-testid="local-machine-revoke"]')).toBeNull();
+	});
+
+	it("says when each computer was added, to tell two of one name apart", async () => {
+		stubApi(() => [
+			machine({ id: "m1", createdAt: "2026-12-22T12:00:00.000Z" }),
+			machine({ id: "m2", createdAt: "2026-11-03T12:00:00.000Z" }),
+		]);
+		const screen = await mount();
+		await expect.element(screen.getByText("Added Dec 22, 2026")).toBeInTheDocument();
+		await expect.element(screen.getByText("Added Nov 3, 2026")).toBeInTheDocument();
 	});
 
 	describe("browser actions on a computer's card", () => {
@@ -393,8 +577,8 @@ describe("LocalConnectors", () => {
 				() => [machine({ id: "m1", name: "Laptop", browser: "ready" })],
 				seen,
 				(call) =>
-					call.url.endsWith("/api/v2/browser/open")
-						? Response.json({ opened: true, computer: "Laptop", tied: false })
+					call.url.endsWith("/api/v3/browser/open")
+						? Response.json({ computer: "Laptop", title: "", url: "", tied: false })
 						: undefined
 			);
 			const screen = await mount({ browserUseEnabled: true });
@@ -402,9 +586,9 @@ describe("LocalConnectors", () => {
 			openButton(screen)?.click();
 			await vi.waitFor(() => expect(seen).toHaveLength(1));
 			expect(seen[0].method).toBe("POST");
-			expect(seen[0].url).toContain("/api/v2/browser/open");
+			expect(seen[0].url).toContain("/api/v3/browser/open");
 			// No conversation: nothing here ties the page to a chat.
-			expect(JSON.parse(seen[0].body ?? "{}")).toEqual({ deviceId: "m1" });
+			expect(JSON.parse(seen[0].body ?? "{}")).toEqual({ computerId: "m1" });
 		});
 
 		it("shows the server's reason when it cannot open (busy)", async () => {
@@ -412,9 +596,9 @@ describe("LocalConnectors", () => {
 				() => [machine({ id: "m1", browser: "ready" })],
 				[],
 				(call) =>
-					call.url.endsWith("/api/v2/browser/open")
+					call.url.endsWith("/api/v3/browser/open")
 						? Response.json(
-								{ error: "busy", message: "The browser on laptop is busy with a task." },
+								{ code: "computer_busy", detail: "The browser on laptop is busy with a task." },
 								{ status: 409 }
 							)
 						: undefined
@@ -436,11 +620,11 @@ describe("LocalConnectors", () => {
 			defaultBox(screen)?.click();
 			await vi.waitFor(() => expect(seen).toHaveLength(1));
 			expect(seen[0]).toMatchObject({ method: "PUT" });
-			expect(JSON.parse(seen[0].body ?? "{}")).toEqual({ deviceId: "m1" });
+			expect(JSON.parse(seen[0].body ?? "{}")).toEqual({ computerId: "m1" });
 			await vi.waitFor(() => expect(defaultBox(screen)?.checked).toBe(true));
 			defaultBox(screen)?.click();
 			await vi.waitFor(() => expect(seen).toHaveLength(2));
-			expect(JSON.parse(seen[1].body ?? "{}")).toEqual({ deviceId: null });
+			expect(JSON.parse(seen[1].body ?? "{}")).toEqual({ computerId: null });
 		});
 
 		it("shows which computer is the default", async () => {
@@ -458,18 +642,53 @@ describe("LocalConnectors", () => {
 			await vi.waitFor(() => expect(boxes()).toHaveLength(2));
 			expect(boxes().map((b) => b.checked)).toEqual([true, false]);
 		});
+
+		it("unticks the default again, and keeps saying why, when it could not be saved", async () => {
+			stubApi(
+				() => [machine({ id: "m1", name: "a", browser: "ready" })],
+				[],
+				() => {
+					throw new TypeError("Failed to fetch");
+				}
+			);
+			const screen = await mount({ browserUseEnabled: true });
+			const box = screen.getByTestId("local-machine-browser-default");
+			await box.click();
+			await expect
+				.element(screen.getByText("Could not change the default computer."))
+				.toBeInTheDocument();
+			await expect.element(box).not.toBeChecked();
+		});
+	});
+});
+
+describe("a browser connected by the Cerea extension (ADR 0149)", () => {
+	afterEach(() => {
+		unmountRendered();
+		vi.unstubAllGlobals();
 	});
 
-	describe("the browser's state", () => {
-		it("says a computer that still has the retired browser needs galopin updated, with no Open browser", async () => {
-			stubApi(() => [machine({ id: "m1", name: "a", browser: "problem", browserRetired: true })]);
-			const screen = await mount({ browserUseEnabled: true });
-			await expect
-				.element(screen.getByText(/Browser: an old version, update galopin/))
-				.toBeInTheDocument();
-			expect(
-				screen.baseElement.querySelector('[data-testid="local-machine-open-browser"]')
-			).toBeNull();
-		});
+	it("reads as a browser, with no galopin wording about it, and keeps the how-to", async () => {
+		stubApi(() => [
+			machine({
+				id: "b1",
+				name: "Chrome on Mac",
+				extension: true,
+				online: false,
+				browser: "offline",
+			}),
+		]);
+		const screen = await mount({ browserUseEnabled: true });
+		await expect.element(screen.getByText("Browser: not open")).toBeInTheDocument();
+		const card = () =>
+			screen.baseElement.querySelector('[data-testid="local-machine"]')?.textContent ?? "";
+		expect(card()).toContain("Browser extension");
+		expect(card()).toContain("Remove");
+		expect(card()).not.toContain("galopin");
+		// A browser is not a computer running galopin: the how-to for one is still offered.
+		expect(screen.baseElement.querySelector('[data-testid="local-howto"]')).not.toBeNull();
+		expect(
+			screen.baseElement.querySelector('[data-testid="local-browser-download"]')
+		).not.toBeNull();
 	});
 });

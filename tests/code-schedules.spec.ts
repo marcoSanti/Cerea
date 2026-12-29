@@ -6,7 +6,15 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright/test";
-import { test, expect, E2E_APP_BASE, E2E_APP_URL, MOCK_OIDC_ISSUER } from "./fixtures";
+import {
+	test,
+	expect,
+	E2E_APP_BASE,
+	E2E_APP_URL,
+	MOCK_OIDC_ISSUER,
+	openComputers,
+	sidebarComputer,
+} from "./fixtures";
 import { seedUser } from "./machineHarness";
 import { FakeMachine, type FakeMachineOptions } from "./fake-machine";
 
@@ -36,8 +44,8 @@ async function connectFakeMachine(
 /** Pair the machine, add a workspace and start one session, through the tree. */
 async function pairAndStartSession(page: Page, name: string) {
 	await page.goto(`${E2E_APP_BASE}/code`);
-	await page.getByRole("button", { name: "Agents", exact: true }).click();
-	await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+	await openComputers(page);
+	await expect(sidebarComputer(page, name)).toBeVisible({ timeout: 15_000 });
 	await page.getByRole("button", { name: "Confirm this computer" }).click();
 	await page.getByRole("button", { name: "Add a workspace to this computer" }).click();
 	await page.getByLabel("Directory on the computer").fill("/repo");
@@ -120,8 +128,9 @@ test.describe("scheduled actions, hermetic", () => {
 
 		await editor.getByRole("button", { name: "Create schedule" }).click();
 
-		// The list names where it runs and when.
-		const row = page.getByTestId("schedule-row").filter({ hasText: "Nightly suite" });
+		// Its own screen, opened from the list, names where it runs and when.
+		await page.getByTestId("schedule-row").getByRole("link", { name: "Nightly suite" }).click();
+		const row = page.getByTestId("schedule-details");
 		await expect(row).toBeVisible();
 		await expect(row.getByTestId("schedule-target")).toHaveText(`${name} › repo › new session`);
 		await expect(row.getByTestId("next-run")).not.toHaveText("—");
@@ -160,8 +169,7 @@ test.describe("scheduled actions, hermetic", () => {
 			},
 		});
 
-		// The history shows the run, with a link into its session.
-		await row.getByRole("link", { name: "History" }).click();
+		// The history below shows the run, with a link into its session.
 		const history = page.getByTestId("run-row");
 		await expect(history).toHaveCount(1);
 		await expect(history.first()).toContainText("Sent");
@@ -172,10 +180,10 @@ test.describe("scheduled actions, hermetic", () => {
 
 		// The session the schedule started carries the schedule's marker in the tree.
 		// The old address redirects to the one Schedules page, on its agents filter;
-		// the sidebar is on Chats there until the switch is flipped.
+		// the tree is under the sidebar's Computers branch.
 		await page.goto(`${E2E_APP_BASE}/code?view=schedules`);
 		await expect(page).toHaveURL(/\/tools\/schedules\?kind=agent/);
-		await page.getByTestId("sidebar-view-agents").first().click();
+		await openComputers(page);
 		await expect(page.getByTestId("scheduled-badge").first()).toBeAttached();
 	});
 
@@ -209,7 +217,11 @@ test.describe("scheduled actions, hermetic", () => {
 		const id = created.ok ? (created.result as { schedule: { id: string } }).schedule.id : "";
 
 		await page.goto(`${E2E_APP_BASE}/code?view=schedules`);
-		const row = page.getByTestId("schedule-row").filter({ hasText: "Check CI after the refactor" });
+		await page
+			.getByTestId("schedule-row")
+			.getByRole("link", { name: "Check CI after the refactor" })
+			.click();
+		const row = page.getByTestId("schedule-details");
 		await expect(row.getByTestId("schedule-target")).toHaveText(
 			`${name} › repo › Refactor the parser`
 		);
@@ -235,7 +247,9 @@ test.describe("scheduled actions, hermetic", () => {
 		);
 		expect(paused.ok).toBe(true);
 		await page.goto(`${E2E_APP_BASE}/code?view=schedules`);
-		await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+		const listed = page.getByTestId("schedule-row");
+		await expect(listed.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+		await listed.getByRole("link", { name: "Check CI after the refactor" }).click();
 		await expect(row.getByTestId("next-run")).toHaveText("Off");
 		const audit = await db
 			.collection("codeAudit")
@@ -296,7 +310,8 @@ test.describe("scheduled actions, hermetic", () => {
 		await editor.getByLabel("Directory on the computer").fill("/work/fresh");
 		await editor.getByLabel("Title (optional)").fill("fresh");
 		await editor.getByRole("button", { name: "Create schedule" }).click();
-		const row = page.getByTestId("schedule-row").filter({ hasText: "Fresh checkout" });
+		await page.getByTestId("schedule-row").getByRole("link", { name: "Fresh checkout" }).click();
+		const row = page.getByTestId("schedule-details");
 		await expect(row.getByTestId("schedule-target")).toHaveText(`${name} › fresh › new session`);
 		const stored = await db.collection("schedules").findOne({ name: "Fresh checkout" });
 		expect(stored?.target.workspaceId).toBe("ws-created");
@@ -347,7 +362,8 @@ test.describe("scheduled actions, hermetic", () => {
 		await expect(editor.getByLabel("Can find, read and message other sessions")).toHaveCount(0);
 		await expect(editor.getByLabel("Can start new sessions")).toHaveCount(0);
 		await editor.getByRole("button", { name: "Create schedule" }).click();
-		const row = page.getByTestId("schedule-row").filter({ hasText: "Orchestrator" });
+		await page.getByTestId("schedule-row").getByRole("link", { name: "Orchestrator" }).click();
+		const row = page.getByTestId("schedule-details");
 		await expect(row).toBeVisible();
 
 		await row.getByRole("button", { name: "Run now" }).click();

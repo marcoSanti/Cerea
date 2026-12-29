@@ -26,6 +26,7 @@ import {
 } from "../../../../routes/api/v2/code/__tests__/forwarder";
 import { PATCH as devicesPATCH } from "../../../../routes/api/v2/code/devices/+server";
 import { resetRelayViews } from "./views";
+import { isAskHeld } from "#lib/server/review/wording.ts";
 import type { CallResFrame, Policy, Session } from "#lib/types/machineProtocol.ts";
 
 export interface Mach {
@@ -52,6 +53,8 @@ export interface ConnectOptions {
 	unpaired?: boolean;
 	/** hello.machine.capabilities.relayedCoordination (default true). */
 	relay?: boolean;
+	/** hello.machine.capabilities.relayedByRule (default true). */
+	byRule?: boolean;
 	policy?: Partial<Policy>;
 }
 
@@ -85,7 +88,12 @@ export async function startWorld(): Promise<World> {
 			`ws://127.0.0.1:${port}/api/v2/code/machine`,
 			{},
 			{
-				machine: { capabilities: { relayedCoordination: opts.relay !== false } },
+				machine: {
+					capabilities: {
+						relayedCoordination: opts.relay !== false,
+						relayedByRule: opts.byRule !== false,
+					},
+				},
 				policy: {
 					workspaceRoots: [],
 					allowFreeModels: false,
@@ -279,7 +287,10 @@ export async function raiseRelayAsk(
 	return id;
 }
 
-/** Wait for Cerea to have recorded (or refused) the ticket of an ask. */
+/**
+ * Wait for Cerea to have recorded the ticket of an ask and released it: the ticket is written before
+ * the card's view is kept, so the ticket alone does not mean the card can be drawn.
+ */
 export async function waitForTicket(
 	deviceId: string,
 	requestId: string,
@@ -288,7 +299,7 @@ export async function waitForTicket(
 	const end = Date.now() + timeoutMs;
 	for (;;) {
 		const t = await collections.codeRelayTickets.findOne({ deviceId, requestId });
-		if (t) return t;
+		if (t && !isAskHeld(requestId)) return t;
 		if (Date.now() > end) throw new Error(`no ticket for ${requestId}`);
 		await new Promise((r) => setTimeout(r, 25));
 	}

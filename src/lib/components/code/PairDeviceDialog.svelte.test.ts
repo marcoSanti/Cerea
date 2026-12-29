@@ -184,6 +184,9 @@ describe("every exposed flag has a control", () => {
 		expect(Object.keys(FLAG_CONTROLS).sort()).toEqual(exposedFlags().sort());
 		const screen = await mount();
 		await openAdvanced(screen);
+		// Vibe's web search switch shows for Vibe with its own providers.
+		await screen.getByTestId("enroll-engine").selectOptions("vibe");
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
 		// Terminals are on by default, so their cap is on the screen too.
 		for (const testid of Object.values(FLAG_CONTROLS)) {
 			await expect.element(screen.getByTestId(testid)).toBeInTheDocument();
@@ -211,7 +214,6 @@ describe("each control emits exactly its flag", () => {
 		["enroll-allow-command-shell", "--no-command-shell", "command shell off", true],
 		["enroll-allow-background-subagents", "--no-background-subagents", "background off", true],
 		["enroll-no-agent-tools", "--no-agent-tools", "no agent tools", true],
-		["enroll-allow-free-models", "--allow-free-models", "free models", true],
 		["enroll-allow-opencode-provider", "--allow-opencode-provider", "opencode provider", true],
 		["enroll-no-files", "--no-files", "no files", true],
 		["enroll-no-default-file-deny", "--no-default-file-deny", "no default deny", true],
@@ -438,7 +440,7 @@ describe("project config and opencode's own providers", () => {
 });
 
 describe("keeping the engine's own providers", () => {
-	it("names Vibe with the Vibe engine, says who signs in and who pays, and prints the one flag next to Allow free models", async () => {
+	it("names Vibe with the Vibe engine, says who signs in and who pays, and prints the one flag", async () => {
 		const screen = await mount();
 		await openAdvanced(screen);
 		const control = () =>
@@ -454,17 +456,33 @@ describe("keeping the engine's own providers", () => {
 		expect(text).toContain("not tracked here");
 		expect(text).not.toContain("deployment");
 		expect(text).toContain("Mistral's terms");
-		// Independent of Allow free models: ticking one never ticks the other.
 		await screen.getByTestId("enroll-allow-opencode-provider").click();
-		await expect.element(screen.getByTestId("enroll-allow-free-models")).not.toBeChecked();
 		expect(policyPart(screen)).toBe("--engine vibe --default-group --allow-opencode-provider");
-		await screen.getByTestId("enroll-allow-free-models").click();
-		expect(policyPart(screen)).toBe(
-			"--engine vibe --default-group --allow-free-models --allow-opencode-provider"
-		);
-		// goose has no providers of its own to keep: the control stays as it was.
+		// Vibe's web search switch sits under its own providers, and prints only then.
+		await screen.getByTestId("enroll-no-vibe-search").click();
+		expect(policyPart(screen)).toContain("--allow-opencode-provider --no-vibe-search");
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
+		await expect.element(screen.getByTestId("enroll-no-vibe-search")).not.toBeInTheDocument();
+		expect(policyPart(screen)).not.toContain("--no-vibe-search");
+		// goose has no providers of its own to keep: no control, and a tick made before is not printed.
+		await screen.getByTestId("enroll-allow-opencode-provider").click();
+		expect(policyPart(screen)).toContain("--allow-opencode-provider");
 		await screen.getByTestId("enroll-engine").selectOptions("goose");
-		expect(control()?.textContent).toContain("opencode");
+		await expect
+			.element(screen.getByTestId("enroll-allow-opencode-provider"))
+			.not.toBeInTheDocument();
+		expect(policyPart(screen)).not.toContain("--allow-opencode-provider");
+	});
+
+	it("is the only way to other models: no free models option, and opencode's text includes them", async () => {
+		const screen = await mount();
+		await openAdvanced(screen);
+		await expect.element(screen.getByTestId("enroll-allow-free-models")).not.toBeInTheDocument();
+		expect(screen.container.textContent).not.toContain("Allow free models");
+		const control = screen.getByTestId("enroll-allow-opencode-provider");
+		expect(control.element().closest("label")?.textContent).toContain("opencode's free models");
+		await control.click();
+		expect(policyPart(screen)).toBe("--default-group --allow-opencode-provider");
 	});
 });
 
@@ -484,7 +502,6 @@ describe("the risky ones read as risky", () => {
 		for (const testid of [
 			"enroll-allow-background-subagents",
 			"enroll-no-agent-tools",
-			"enroll-allow-free-models",
 			"enroll-no-files",
 			"enroll-install-opencode",
 		]) {

@@ -20,11 +20,12 @@ vi.mock("#lib/server/codeDevices.ts", async (importOriginal) => ({
 vi.mock("#lib/server/logger.ts", () => ({
 	logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("#lib/server/visibleModels.ts", () => ({
-	visibleModels: vi.fn(async () =>
+vi.mock("#lib/server/visibleModels.ts", () => {
+	const list = vi.fn(async () =>
 		state.catalogue.map((id) => ({ id, name: id, displayName: id.split("/")[1] }))
-	),
-}));
+	);
+	return { visibleModels: list, webModels: list };
+});
 vi.mock("#lib/server/agentReviewModels.ts", () => ({
 	probeDecisionModels: vi.fn(async () => ({
 		models: state.models,
@@ -244,23 +245,41 @@ describe("/api/v2/code/auto-approval/settings", () => {
 	});
 
 	it("serves the fixed prompt and the default policy from the server's constants; an empty policy stays empty", async () => {
-		const { DEFAULT_INSTRUCTIONS, TRAILER, OUTPUT_CONTRACT } =
-			await import("#lib/server/review/frame.ts");
-		await PUT_SETTINGS(as(alice, { ...mine, instructions: DEFAULT_INSTRUCTIONS }));
+		const {
+			DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
+			SAMPLE_CONTEXT,
+			TRAILER,
+			OUTPUT_CONTRACT,
+			predicateInstructions,
+		} = await import("#lib/server/review/frame.ts");
+		await PUT_SETTINGS(as(alice, { ...mine, instructions: DEFAULT_INSTRUCTIONS_WITH_CONTEXT }));
 		const view = (await (await GET_SETTINGS(as(alice))).json()) as {
 			settings: { instructions: string };
 			frame: {
 				defaultInstructions: string;
 				top: string;
 				bottom: string;
-				example: { input: string };
+				exampleWithContext: { input: string };
 			};
 		};
 		expect(view.settings.instructions).toBe("");
-		expect(view.frame.defaultInstructions).toBe(DEFAULT_INSTRUCTIONS);
+		expect(view.frame.defaultInstructions).toBe(DEFAULT_INSTRUCTIONS_WITH_CONTEXT);
+		// the text shown is the text an agent's ask with context is judged with
+		expect(predicateInstructions(view.settings.instructions, SAMPLE_CONTEXT)).toBe(
+			`${view.frame.top}\n${view.frame.defaultInstructions}\n\n${view.frame.bottom}`
+		);
 		expect(view.frame.top).toContain(OUTPUT_CONTRACT);
 		expect(view.frame.bottom).toBe(TRAILER);
-		expect(view.frame.example.input).toContain("<<<ACTION");
+		expect(view.frame.exampleWithContext.input).toContain("<<<ACTION");
+	});
+
+	it("keeps a custom policy unchanged, paragraphs included", async () => {
+		const custom = "Allow reads.\n\nRefuse the rest.";
+		await PUT_SETTINGS(as(alice, { ...mine, instructions: custom }));
+		const view = (await (await GET_SETTINGS(as(alice))).json()) as {
+			settings: { instructions: string };
+		};
+		expect(view.settings.instructions).toBe(custom);
 	});
 
 	it("refuses a model the user may not use, a threshold below 0.50, loop off you, runs for secrets", async () => {

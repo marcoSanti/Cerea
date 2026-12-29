@@ -2,13 +2,12 @@
 	All of the signed-in person's chats, as the `/chats` page, in the same shape
 	as the projects list: a header, a tinted strip, then cards.
 
-	The sidebar's Chats branch is the recent ones, grouped by day, and a chat
-	inside a project is shown under the project instead. This is the "find
-	anything" list: **every** chat, project chats included (marked with their
-	project), newest first, filtered on the server —
-	`GET /api/v2/conversations?q=` — so a chat from last year is found without
+	The sidebar's list is the latest ones, grouped by day, loaded as it scrolls.
+	This is the "find anything" list: **every** chat, project chats included
+	(marked with their project), newest first, filtered on the server —
+	`GET /api/v3/conversations?q=` — so a chat from last year is found without
 	scrolling to it. Titles match as you type; message text is searched too
-	(`content=1`) once the words are finished: the input ends with a space, Enter
+	(`content`) once the words are finished: the input ends with a space, Enter
 	is pressed, or typing pauses for a moment. Those rows show a snippet.
 
 	The search box has focus when the page opens, filters as you type (after a
@@ -19,16 +18,18 @@
 	server, where a relative fetch has no origin.
 -->
 <script lang="ts">
+	import type { SessionsDecision } from "#lib/stores/startedSessions.svelte.ts";
+	import { deleteChat as removeConversation, listChats } from "#lib/utils/chatApi.ts";
+	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount, tick, untrack } from "svelte";
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
-	import { handleResponse, useAPIClient } from "#lib/APIClient.ts";
 	import { MAX_TITLE_QUERY_LENGTH } from "#lib/constants/pagination.ts";
 	import { formatRelativeTime } from "#lib/utils/relativeTime.ts";
 	import { formatDateTime } from "#lib/i18n/format.ts";
 	import { FULL_DATE_TIME } from "#lib/i18n/dateOptions.ts";
-	import type { ProjectView } from "#lib/types/Project.ts";
+	import { listProjects } from "#lib/utils/projectsApi.ts";
 	import ChatSnippet from "./ChatSnippet.svelte";
 	import ArtifactsList from "#lib/components/artifacts/ArtifactsList.svelte";
 	import LucideShapes from "~icons/lucide/shapes";
@@ -51,7 +52,10 @@
 	import { useArchiveConversation } from "#lib/utils/useArchiveConversation.ts";
 	import { useConversationsStore } from "#lib/stores/conversations.svelte.ts";
 	import { useNotificationsStore } from "#lib/stores/notifications.svelte.ts";
-	import { projectsChanged } from "#lib/stores/projectsRevision.ts";
+	import { chatDeleted, chatsDeleted } from "#lib/stores/chatSync.ts";
+	import { chatsHeld, mayBeLate, onChatChanges, type ChatChanges } from "#lib/stores/chatFollow.ts";
+	import { headLimit, archivedEarlier, mergeHead } from "#lib/utils/mergeHead.ts";
+	import { reconcileById } from "#lib/utils/reconcileById.ts";
 	import { delayedLoading } from "#lib/utils/delayedLoading.svelte.ts";
 	import SkeletonBusy from "#lib/components/skeleton/SkeletonBusy.svelte";
 	import SkeletonRows from "#lib/components/skeleton/SkeletonRows.svelte";
@@ -64,12 +68,13 @@
 		updatedAt: Date;
 		/** When the user last talked in it; the list shows this, not `updatedAt`. */
 		lastActivityAt?: Date;
+		/** When it was archived: the order of the Archived list. */
+		archivedAt?: Date;
 		projectId?: string;
 		/** Set when the chat was found by what was said in it. */
 		snippet?: { text: string; spans: [number, number][]; from: "user" | "assistant" };
 	}
 
-	const client = useAPIClient();
 	const moveConversation = useMoveConversation();
 	const archiver = useArchiveConversation();
 	const convsStore = useConversationsStore();
@@ -104,15 +109,12 @@
 	 * confirmation modal and the same endpoint. The row goes once the server
 	 * has agreed; the sidebar's flat list and the Projects tree are told.
 	 */
-	async function deleteChat(row: ChatRow) {
+	async function deleteChat(row: ChatRow, sessions: SessionsDecision) {
 		try {
-			await client
-				.conversations({ id: String(row.id) })
-				.delete()
-				.then(handleResponse);
+			await removeConversation(String(row.id), sessions.agents);
+			sessions.deleted();
 			rows = rows.filter((entry) => String(entry.id) !== String(row.id));
-			convsStore?.remove(String(row.id));
-			projectsChanged();
+			chatDeleted(convsStore, String(row.id));
 		} catch (err) {
 			console.error(err);
 			toasts?.pushMessage(m["nav.projects.delete_chat_failed"](), "error");
@@ -176,21 +178,21 @@
 		}
 	}
 
-	async function deleteSelected() {
+	async function deleteSelected(_: boolean, sessions: SessionsDecision) {
 		const done: string[] = [];
 		const failed: string[] = [];
 		for (const id of selectedIds) {
 			try {
-				await client.conversations({ id }).delete().then(handleResponse);
+				await removeConversation(id, sessions.agents);
 				done.push(id);
-				convsStore?.remove(id);
 			} catch (err) {
 				console.error(err);
 				failed.push(id);
 			}
 		}
+		if (done.length > 0) sessions.deleted(done);
+		chatsDeleted(convsStore, done);
 		if (done.length > 0) {
-			projectsChanged();
 			toasts?.pushMessage(m["select.chats.deleted"]({ count: done.length }));
 		}
 		afterBulk(done, failed);
@@ -209,7 +211,7 @@
 	let searchEl: HTMLInputElement | undefined = $state();
 
 	let namesReady: Promise<unknown> | undefined;
-	let nextPage = 0;
+	let cursor: string | null = null;
 	/** Bumped on every new search, so a slow answer to an old one is dropped. */
 	let generation = 0;
 	let debounce: ReturnType<typeof setTimeout> | undefined;
@@ -259,10 +261,9 @@
 	 * not in the answer (or a failed request) is badged as just "Project" rather than blocking.
 	 */
 	function ensureNames(): Promise<unknown> {
-		namesReady ??= fetch(`${base}/api/v2/projects`, { signal: AbortSignal.timeout(15_000) })
-			.then((response) => (response.ok ? response.json() : { data: [] }))
-			.then(({ data }: { data: ProjectView[] }) => {
-				projectNames = Object.fromEntries(data.map((project) => [project.id, project.name]));
+		namesReady ??= listProjects({ signal: AbortSignal.timeout(15_000) })
+			.then((projects) => {
+				projectNames = Object.fromEntries(projects.map((project) => [project.id, project.name]));
 			})
 			.catch(() => undefined);
 		return namesReady;
@@ -272,23 +273,19 @@
 		if (reset) {
 			selected = {};
 			generation++;
-			nextPage = 0;
+			cursor = null;
 			loading = true;
 		}
 		const mine = generation;
-		const asked = nextPage;
+		const asked = cursor;
 		const names = ensureNames();
 		try {
-			const result = await client.conversations
-				.get({
-					query: {
-						p: asked,
-						...(archivedTab ? { archived: 1 } : {}),
-						...(query.trim() ? { q: query.trim() } : {}),
-						...(query.trim() && withContent ? { content: 1 } : {}),
-					},
-				})
-				.then(handleResponse);
+			const result = await listChats({
+				cursor: asked,
+				archived: archivedTab,
+				q: query.trim(),
+				content: withContent,
+			});
 			// The project badges' names arrive from a second request: reveal the rows only once
 			// both are in, so a badge never says "Project" and then changes to the name.
 			if (!namesGaveUp) {
@@ -300,17 +297,88 @@
 				clearTimeout(timer);
 			}
 			if (mine !== generation) return;
-			rows = reset ? result.conversations : [...rows, ...result.conversations];
-			hasMore = result.hasMore;
-			nextPage = asked + 1;
+			rows = reset ? result.chats : [...rows, ...result.chats];
+			hasMore = result.nextCursor !== null;
+			cursor = result.nextCursor;
 			failure = null;
 		} catch (err) {
 			if (mine !== generation) return;
-			failure = err instanceof Error ? err.message : m["chat.list.load_failed"]();
+			failure = errorSentence(err, m["chat.list.load_failed"]());
 			hasMore = false;
 		} finally {
 			if (mine === generation) loading = false;
 		}
+	}
+
+	/** Chats changed elsewhere. False: the list moved on meanwhile, so try again. */
+	async function follow({ reset, changes }: ChatChanges): Promise<boolean | "failed"> {
+		if (loading) return false;
+		// What leaves this list goes at once; anything else is read.
+		const leaves = ["deleted", archivedTab ? "unarchived" : "archived"];
+		const gone = new Set<string>();
+		let read = reset;
+		for (const [id, kinds] of changes) {
+			const late = !archivedTab && kinds.has("archived") && !kinds.has("deleted") && mayBeLate(id);
+			if (late) read = true;
+			else if (leaves.some((kind) => kinds.has(kind))) gone.add(id);
+			if ([...kinds].some((kind) => !leaves.includes(kind) && kind !== "deleted")) read = true;
+		}
+		if (rows.some((row) => gone.has(String(row.id)))) {
+			rows = rows.filter((row) => !gone.has(String(row.id)));
+		}
+		dropSelectedUnlisted();
+		// A search deeper than one read can cover is left as it is.
+		if (!read || (searching && rows.length > 100)) return true;
+		const mine = generation;
+		const before = rows;
+		let result: Awaited<ReturnType<typeof listChats>>;
+		try {
+			result = await listChats({
+				archived: archivedTab,
+				q: query.trim(),
+				content: withContent,
+				limit: headLimit(rows.length),
+			});
+		} catch {
+			// The list stays, and is read again shortly.
+			return "failed";
+		}
+		if (mine !== generation) return true;
+		if (rows !== before || loading || chatsHeld()) return false;
+		// A search is in an order of its own: the fresh read replaces it. The other lists keep
+		// what was paged in below it, each by its own order.
+		const merged = searching
+			? {
+					rows: reconcileById(
+						rows as (ChatRow & { id: string })[],
+						result.chats as (ChatRow & { id: string })[]
+					) as ChatRow[],
+					nextCursor: result.nextCursor,
+				}
+			: mergeHead<ChatRow>(
+					rows,
+					cursor,
+					{ chats: result.chats, nextCursor: result.nextCursor },
+					archivedTab ? archivedEarlier : undefined
+				);
+		if (merged.rows !== rows) rows = merged.rows;
+		cursor = merged.nextCursor;
+		hasMore = cursor !== null;
+		failure = null;
+		dropSelectedUnlisted();
+		if (rows.some((row) => row.projectId && !(row.projectId in projectNames))) {
+			namesReady = undefined;
+			void ensureNames();
+		}
+		return true;
+	}
+
+	function dropSelectedUnlisted() {
+		const listed = new Set(rows.map((row) => String(row.id)));
+		if (selectedIds.every((id) => listed.has(id))) return;
+		selected = Object.fromEntries(
+			selectedIds.filter((id) => listed.has(id)).map((id) => [id, true as const])
+		);
 	}
 
 	/** The end of the list came into view; the observer repeats until it leaves. */
@@ -372,7 +440,9 @@
 	onMount(() => {
 		searchEl?.focus();
 		void load(true);
+		const stopFollowing = onChatChanges(follow);
 		return () => {
+			stopFollowing();
 			clearTimeout(debounce);
 			clearTimeout(idle);
 		};
@@ -398,11 +468,12 @@
 	<DeleteConversationModal
 		open={true}
 		title={deleting.title}
+		conversationId={String(deleting.id)}
 		onclose={() => (deleting = null)}
-		ondelete={() => {
+		ondelete={(sessions) => {
 			const target = deleting;
 			deleting = null;
-			if (target) void deleteChat(target);
+			if (target) void deleteChat(target, sessions);
 		}}
 	/>
 {/if}
@@ -411,6 +482,7 @@
 	<BulkDeleteModal
 		title={m["select.chats.delete_title"]({ count: selectedIds.length })}
 		body={m["select.chats.delete_body"]({ count: selectedIds.length })}
+		conversationIds={selectedIds}
 		onclose={() => (confirmingBulkDelete = false)}
 		ondelete={deleteSelected}
 	/>
@@ -503,9 +575,10 @@
 			</div>
 
 			<!-- Pinned to the top of the scrolling area, on the page's own
-		     background so the rows pass behind it rather than through it. -->
+			     background so the rows pass behind it. Over a background pattern the bar has no
+			     fill (appearance.css) and only the solid field covers them, so the hint is outside. -->
 			<div
-				class="chats-sticky sticky top-0 z-10 mb-4 bg-page pt-1 pb-2"
+				class="chats-sticky sticky top-0 z-10 bg-page pt-1 pb-1.5"
 				data-testid="chats-search-bar"
 			>
 				<div class="relative">
@@ -549,10 +622,10 @@
 						</button>
 					{/if}
 				</div>
-				<p id="chats-search-hint" class="mt-1.5 text-xs text-ink-faint">
-					{m["chat.list.search_hint"]()}
-				</p>
 			</div>
+			<p id="chats-search-hint" class="mb-6 text-xs text-ink-faint">
+				{m["chat.list.search_hint"]()}
+			</p>
 
 			{#if failure}
 				<p class="{s.ERROR} mb-4">{failure}</p>

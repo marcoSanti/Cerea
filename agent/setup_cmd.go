@@ -434,7 +434,10 @@ func setupDesktop(tool string, makeDefault, remove, noConnectors bool, credsFlag
 	}
 	path := credsFlag
 	if path == "" {
-		p, err := resolveDefaultCredsPath()
+		if err := migrateLegacyState(); err != nil {
+			return err
+		}
+		p, err := pickCredsPath(stateFlag)
 		if err != nil {
 			return err
 		}

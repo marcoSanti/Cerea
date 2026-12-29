@@ -2,7 +2,8 @@
  * The event bus (ADR 0160): doorbells between chat processes.
  *
  * A doorbell says "look now": it carries nothing a reader needs for
- * correctness. Mongo stays the record and the replay source, and every reader
+ * correctness. What must be shared but never travel on the bus (a reply's drafts) is kept in
+ * short-lived keys beside it (`keys`). Mongo stays the record and the replay source, and every reader
  * keeps a safety poll, so a lost doorbell costs latency and never an event.
  *
  * Two modes behind one interface:
@@ -30,6 +31,11 @@ export interface Transport {
 	/** Idempotent. The bus repeats it for every channel each time the transport comes up. */
 	subscribe(channel: string): Promise<unknown>;
 	unsubscribe(channel: string): Promise<unknown>;
+	/** Short-lived values beside the doorbells: one hash per key, which `ttlMs` expires. */
+	hashSet(key: string, field: string, value: string, ttlMs: number): Promise<unknown>;
+	hashGetAll(key: string): Promise<Record<string, string>>;
+	/** Without fields, the whole key. */
+	hashDelete(key: string, fields?: string[]): Promise<unknown>;
 	onMessage(handler: (channel: string, message: string) => void): void;
 	/** The connection became usable (first connect or reconnect), or stopped being. */
 	onState(handler: (up: boolean) => void): void;
@@ -39,9 +45,10 @@ export interface Transport {
 /**
  * Called on a doorbell, and also whenever the bus goes up or down: "look again
  * now", so a reader drains once after a reconnect and drops to the short poll the
- * moment the connection is lost. A spurious call costs one read.
+ * moment the connection is lost. A spurious call costs one read. `state` tells those
+ * calls from a doorbell, for a listener to whom a spurious one costs more.
  */
-export type Listener = () => void;
+export type Listener = (state?: "up" | "down") => void;
 
 export type BusStatus = "unconfigured" | "down" | "up";
 
@@ -68,7 +75,7 @@ export class Bus {
 			if (up === this.up && !up) return;
 			if (!up) {
 				this.up = false;
-				for (const set of this.listeners.values()) this.call(set);
+				for (const set of this.listeners.values()) this.call(set, "down");
 				return;
 			}
 			// Up means the subscriptions are live again: say so once they are, so a reader that
@@ -76,7 +83,7 @@ export class Bus {
 			const markUp = () => {
 				if (this.up || !this.transport?.isUp()) return;
 				this.up = true;
-				for (const set of this.listeners.values()) this.call(set);
+				for (const set of this.listeners.values()) this.call(set, "up");
 			};
 			if (this.listeners.size === 0) return markUp();
 			void Promise.allSettled([...this.listeners.keys()].map((c) => this.wire(c))).then(markUp);
@@ -86,6 +93,11 @@ export class Bus {
 	/** Valkey is connected and the subscriptions are live. */
 	isUp(): boolean {
 		return this.up;
+	}
+
+	/** Where to keep short-lived shared values, or null while Valkey cannot be used. */
+	keys(): Pick<Transport, "hashSet" | "hashGetAll" | "hashDelete"> | null {
+		return this.up ? this.transport : null;
 	}
 
 	status(): BusStatus {
@@ -141,10 +153,11 @@ export class Bus {
 		if (set) this.call(set);
 	}
 
-	private call(set: Set<Listener>): void {
+	private call(set: Set<Listener>, state?: "up" | "down"): void {
 		for (const listener of [...set]) {
 			try {
-				listener();
+				if (state) listener(state);
+				else listener();
 			} catch (err) {
 				logger.error(err, "[bus] a doorbell listener threw");
 			}

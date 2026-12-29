@@ -22,6 +22,7 @@ import {
 	lastAssistantErrorOf,
 	newThinkingState,
 	parseBackgroundTaskXml,
+	parseShellResult,
 	permissionRequestToUpdate,
 	providerRefusalReason,
 	trackedErrorReason,
@@ -571,6 +572,22 @@ describe("eventToUpdates: one live event at a time", () => {
 		]);
 	});
 
+	it("keeps a turn cut short by a restart failed through the idle, with one reason", () => {
+		const message = "The agent process restarted before this turn ended.";
+		const { updates } = foldEnvelopeEvents([
+			{
+				sessionId: "s1",
+				epoch: "e1",
+				seq: 1,
+				event: { kind: "error", message, code: "process_restarted" },
+			},
+			{ sessionId: "s1", epoch: "e1", seq: 2, event: { kind: "status", status: "idle" } },
+		]);
+		const states = updates.filter((u) => u.type === MessageUpdateType.TurnState);
+		expect(states).toHaveLength(2);
+		for (const state of states) expect(state).toMatchObject({ state: "failed", reason: message });
+	});
+
 	it("keeps the hint on the failed turn through the idle that follows the error event", () => {
 		// The real order (pinned by the real-opencode IT): the error event, then
 		// the idle. The caller tracks the framed reason the event left behind,
@@ -619,6 +636,42 @@ describe("eventToUpdates: one live event at a time", () => {
 		});
 		expect(lastAssistantErrorOf(transcript)).toBe(
 			"The model's provider refused the request: AuthenticationError: Insufficient Balance."
+		);
+	});
+
+	it("shows an error that is not a provider refusal as it is, live, at idle and on reload", () => {
+		const text = "the agent stopped: the model's output token limit was reached";
+		const message = { ...assistantMessage("a1", text), errorVerbatim: true };
+		const transcript: Transcript = {
+			messages: [{ message, parts: [] }],
+			permissions: [],
+			status: "idle",
+			usage: null,
+			todos: [],
+		};
+		const envelope = (seq: number, event: Envelope["event"]) => ({
+			sessionId: "s1",
+			epoch: "e1",
+			seq,
+			event,
+		});
+		const live = foldEnvelopeEvents([
+			envelope(1, { kind: "message", message }),
+			envelope(2, { kind: "error", message: text, code: "-32603" }),
+			envelope(3, { kind: "status", status: "idle" }),
+		]).updates;
+		const reasons = [...live, ...snapshotToUpdates(transcript)].flatMap((u) =>
+			u.type === MessageUpdateType.TurnState ? [u.reason] : []
+		);
+		expect(reasons).toEqual([text, text, text]);
+		expect(lastAssistantErrorOf(transcript)).toBe(text);
+		// an earlier failed turn, replayed from history
+		const later = {
+			...transcript,
+			messages: [...transcript.messages, { message: assistantMessage("a2", undefined), parts: [] }],
+		};
+		expect(snapshotToUpdates(later)).toContainEqual(
+			expect.objectContaining({ state: "failed", reason: text })
 		);
 	});
 
@@ -2292,5 +2345,151 @@ describe("a file the agent showed the user (PROTOCOL.md §7 presented)", () => {
 	it("is a plain call for a machine that lists nothing (an older galopin)", () => {
 		const outputs = outputsOf(showPart({ presented: undefined }))!;
 		expect(outputs.some((o) => "presented" in o)).toBe(false);
+	});
+});
+
+describe("a background command's result", () => {
+	const result = (command: string, body: string, state = "completed") =>
+		`<background-result kind="shell" id="sh_1" state="${state}" command="${command}">\n${body}\n</background-result>`;
+
+	it("reads the command as it is written, unescaped", () => {
+		const command = `echo "a<b>&c"; echo '<x y="1">'`;
+		expect(parseShellResult(result(command, "a<b>&c\n"))).toEqual({
+			id: "sh_1",
+			state: "completed",
+			command,
+			text: "a<b>&c",
+		});
+	});
+
+	it("says failed for a non-zero exit, which opencode reports as completed", () => {
+		expect(parseShellResult(result("false", "one\n\n\nExit code: 1"))?.state).toBe("error");
+		expect(
+			parseShellResult(
+				result("sleep 9", "x\n\nCommand timed out after 1 seconds.\nExit code: 143 (SIGTERM)")
+			)?.state
+		).toBe("error");
+		expect(parseShellResult(result("make", "boom", "error"))?.state).toBe("error");
+		expect(parseShellResult(result("sleep 60", "Cancelled", "cancelled"))?.state).toBe("cancelled");
+	});
+
+	it("keeps only the end of a long output", () => {
+		const text = parseShellResult(result("yes", `${"y".repeat(9000)}end`))?.text ?? "";
+		expect(text.length).toBeLessThan(4100);
+		expect(text.startsWith("…")).toBe(true);
+		expect(text.endsWith("end")).toBe(true);
+	});
+
+	it("takes nothing but the whole text being that one element", () => {
+		expect(parseShellResult(`Look: ${result("ls", "a")}`)).toBeNull();
+		expect(parseShellResult(`${result("ls", "a")} trailing`)).toBeNull();
+		expect(
+			parseShellResult('<background-result kind="subagent" sessionID="s" state="completed">')
+		).toBeNull();
+		expect(
+			parseBackgroundTaskXml(result("cat t", '<task id="x" state="error"></task>'))
+		).toBeNull();
+	});
+
+	it("does not say failed for an exit line the command printed itself", () => {
+		expect(parseShellResult(result("make", "ok\n\nExit code: 7\n"))?.state).toBe("completed");
+	});
+
+	it("reads a large text that does not close in linear time", () => {
+		const open = '<background-result kind="shell" id="a" state="completed" command="';
+		const started = performance.now();
+		expect(parseShellResult(`${open}${'">\n'.repeat(350_000)}`)).toBeNull();
+		for (const tag of ["summary", "task_result", "task_error"]) {
+			const text = `<task id="t" state="error">${`<${tag}>`.repeat(100_000)}`;
+			expect(parseBackgroundTaskXml(text)).toEqual({ id: "t", state: "error" });
+		}
+		expect(performance.now() - started).toBeLessThan(1000);
+	});
+
+	it("becomes a row from a synthetic part, and the counts a frame of their own", () => {
+		const updates = eventToUpdates({
+			kind: "part",
+			part: {
+				id: "p",
+				messageId: "m",
+				role: "assistant",
+				type: "text",
+				synthetic: true,
+				text: result("npm test", "ok"),
+			},
+		});
+		expect(updates).toEqual([
+			{
+				type: MessageUpdateType.BackgroundTask,
+				taskId: "sh_1",
+				state: "completed",
+				command: "npm test",
+				text: "ok",
+				automatic: true,
+			},
+		]);
+		expect(eventToUpdates({ kind: "background", running: 1, persistent: 2 })).toEqual([
+			{ type: "backgroundWork", running: 1, persistent: 2 },
+		]);
+	});
+});
+
+describe("a failed turn's reason", () => {
+	const envelopes = (...events: NormalizedEvent[]): Envelope[] =>
+		events.map((event, i) => ({ sessionId: "s", epoch: "e", seq: i + 1, event }));
+	const turns = (updates: AgentStreamUpdate[]) =>
+		updates.flatMap((u) =>
+			u.type === MessageUpdateType.TurnState ? [[u.state, u.reason ?? ""]] : []
+		);
+	const failed = {
+		kind: "error",
+		message: "Internal error",
+		code: "-32603",
+	} as NormalizedEvent;
+	const status = (s: "busy" | "idle") => ({ kind: "status", status: s }) as NormalizedEvent;
+	const answer = (error?: string) =>
+		({
+			kind: "message",
+			message: {
+				id: "a1",
+				role: "assistant",
+				createdAt: "2026-01-01T00:00:00Z",
+				...(error ? { error } : {}),
+			},
+		}) as NormalizedEvent;
+
+	it("stays through the idle that ends the turn, whatever the code", () => {
+		for (const error of [failed, { kind: "error", message: "Internal error" } as NormalizedEvent]) {
+			const { updates } = foldEnvelopeEvents(envelopes(status("busy"), error, status("idle")));
+			expect(turns(updates).at(-1)).toEqual(["failed", "Internal error"]);
+		}
+	});
+
+	it("is forgotten when the next turn starts", () => {
+		const { updates } = foldEnvelopeEvents(
+			envelopes(failed, status("idle"), status("busy"), status("idle"))
+		);
+		expect(turns(updates).at(-1)).toEqual(["done", ""]);
+	});
+
+	it("keeps the message's own words when the message records the failure too", () => {
+		const { updates } = foldEnvelopeEvents(
+			envelopes(status("busy"), answer("Internal error"), failed, status("idle"))
+		);
+		expect(turns(updates).at(-1)).toEqual([
+			"failed",
+			"The model's provider refused the request: Internal error",
+		]);
+	});
+
+	it("is not left over from an earlier turn under a running one", () => {
+		const transcript = {
+			status: "busy",
+			messages: [
+				{ message: { id: "a1", role: "assistant", error: "old" }, parts: [] },
+				{ message: { id: "u2", role: "user" }, parts: [] },
+			],
+		} as unknown as Transcript;
+		expect(lastAssistantErrorOf(transcript)).toBeUndefined();
 	});
 });

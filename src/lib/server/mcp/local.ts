@@ -21,6 +21,7 @@ import { connectorNameKey } from "#lib/utils/connectorName.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
+import { ringComputers } from "#lib/server/bus/channels.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
 import { localConnectorsEnabled } from "#lib/server/codeEnabled.ts";
 import { isEnabled, loadSwitches } from "./deploymentModes";
@@ -36,6 +37,7 @@ import {
 	parseLocalConnectorId,
 	type LocalServerRef,
 } from "./localUrl";
+import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 
 /** The longest a listing waits on a machine; past it the last known list is used. */
 const LIST_TIMEOUT_MS = 4_000;
@@ -87,10 +89,11 @@ function toStored(server: McpServer): StoredServer {
 /**
  * One device's servers. Online: asked of the machine (bounded, cached) and remembered on the
  * row; anything else, or a machine that did not answer in time: what the row last held.
+ * `stored`: the machine is not asked, and what was last heard is answered.
  */
 export async function serversOf(
 	device: CodeDevice,
-	options: { fresh?: boolean } = {}
+	options: { fresh?: boolean; stored?: boolean } = {}
 ): Promise<{ servers: StoredServer[]; live: boolean }> {
 	const deviceId = device._id.toString();
 	const stored = device.mcpServers ?? [];
@@ -98,6 +101,7 @@ export async function serversOf(
 		return { servers: stored, live: false };
 	}
 	const cached = listCache.get(deviceId);
+	if (options.stored) return { servers: cached?.servers ?? stored, live: false };
 	if (cached && !options.fresh && Date.now() - cached.at < LIST_TTL_MS) {
 		return { servers: cached.servers, live: true };
 	}
@@ -115,6 +119,9 @@ export async function serversOf(
 		listCache.set(deviceId, { at: Date.now(), servers });
 		void collections.codeDevices
 			.updateOne({ _id: device._id }, { $set: { mcpServers: servers, mcpServersAt: new Date() } })
+			.then(() => {
+				if (JSON.stringify(servers) !== JSON.stringify(stored)) ringComputers(device.userId);
+			})
 			.catch((err) => logger.warn({ err, deviceId }, "mcp_local_list_not_stored"));
 		return { servers, live: true };
 	} catch (err) {
@@ -133,7 +140,7 @@ export function localDisplayName(server: string, machineName: string): string {
 /** The paired devices of a person that can serve connectors, newest first. */
 export async function localDevicesOf(userId: ObjectId): Promise<CodeDevice[]> {
 	const devices = await collections.codeDevices
-		.find({ userId, status: "paired" })
+		.find({ userId: await ownerFilterValue(userId), status: "paired" })
 		.sort({ updatedAt: -1 })
 		.toArray();
 	return devices.filter(servesLocalConnectors);
@@ -158,7 +165,12 @@ function viewOf(
 		...(description ? { description } : {}),
 		state,
 		...(state === "offline"
-			? { detail: `${device.name} is not connected. Start galopin there to use it.` }
+			? {
+					detail:
+						device.machine?.capabilities?.browserPipe === true
+							? `${device.name} is not connected. Open that browser to use it.`
+							: `${device.name} is not connected. Start galopin there to use it.`,
+				}
 			: server.detail
 				? { detail: server.detail }
 				: {}),
@@ -242,7 +254,11 @@ export async function resolveLocalSelection(options: {
 
 	const deviceIds = [...new Set(wanted.map((ref) => ref.deviceId))];
 	const devices = await collections.codeDevices
-		.find({ _id: { $in: deviceIds.map((id) => new ObjectId(id)) }, userId, status: "paired" })
+		.find({
+			_id: { $in: deviceIds.map((id) => new ObjectId(id)) },
+			userId: await ownerFilterValue(userId),
+			status: "paired",
+		})
 		.toArray();
 	const byId = new Map(devices.map((device) => [device._id.toString(), device]));
 	const lists = new Map<string, Awaited<ReturnType<typeof serversOf>>>();
