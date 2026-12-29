@@ -458,5 +458,7 @@
 	/>
 {/if}
 
-<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
+{#if workspaceRequest}
+	<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
+{/if}
 <DeviceDialogs request={deviceRequest} onclose={() => (deviceRequest = null)} />

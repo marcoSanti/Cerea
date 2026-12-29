@@ -1133,7 +1133,9 @@
 <SessionDialogs request={sessionRequest} onclose={() => (sessionRequest = null)} />
 <DeviceDialogs request={deviceRequest} onclose={() => (deviceRequest = null)} />
 
-<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
+{#if workspaceRequest}
+	<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
+{/if}
 
 <style>
 	/* A row's ＋ and ⋯ show on hover and on keyboard focus anywhere inside the

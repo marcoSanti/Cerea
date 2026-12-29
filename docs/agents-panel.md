@@ -389,7 +389,8 @@ with an older galopin on an engine other than opencode cannot confirm a delete: 
 come back, and updating galopin there fixes it.
 
 To remove a workspace, use **Archive** in its **⋯** menu, under **Computers** or on the Computers page. Its
-sessions are archived with it; files on the computer are untouched.
+sessions are archived with it; files on the computer are untouched, unless you choose to remove a git
+worktree's folder too.
 
 A chat **owns** the sessions it started, and the ones those sessions started on the same computer.
 You can still open and steer them; writing in one does not change that.
