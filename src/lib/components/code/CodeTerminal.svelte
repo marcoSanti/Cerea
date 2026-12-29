@@ -1122,7 +1122,7 @@
 		     horizontal ones stay the page's. -->
 		<div
 			bind:this={host}
-			class="h-full touch-pan-x overscroll-contain bg-surface p-2 {narrowViewport.current
+			class="h-full touch-pan-x overscroll-contain bg-surface p-1 {narrowViewport.current
 				? 'select-none [-webkit-touch-callout:none]'
 				: ''}"
 		></div>
