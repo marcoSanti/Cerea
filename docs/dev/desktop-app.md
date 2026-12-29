@@ -655,7 +655,7 @@ has the old code and its tests.
   `desktop/package.json` keeps `0.0.0`; nothing has to be bumped by hand.
 - **galopin knows it is the app's.** The app sets `CEREA_DESKTOP_APP=1` on every galopin it runs
   (`galopinEnv`), and galopin then reports `hello.agent.upgrade.reason` `"desktop_app"` (PROTOCOL.md):
-  Cerea shows "galopin updates with the Cerea desktop app" with a link to the releases and no install
+  Cerea shows "galopin is part of the Cerea app on that computer" with a link to the releases and no install
   command, which would put a second galopin beside the app's. A `galopin service` the app installed runs
   without the env var (launchd or systemd starts that one); the app instead writes a marker file next
   to the stable copy (`<userData>/bin/.cerea-desktop-app`, written every start), and galopin reads the

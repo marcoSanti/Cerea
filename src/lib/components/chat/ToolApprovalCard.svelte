@@ -18,6 +18,7 @@
 		summarizeApproval,
 		type RiskTag,
 	} from "#lib/utils/approvalSummary.ts";
+	import { shownArguments } from "#lib/utils/askMetadata.ts";
 	import type { PermissionClass } from "#lib/types/machineProtocol.ts";
 	import type { RelayCardView } from "#lib/types/CodeRelay.ts";
 	import { isDetailsOpen, setDetailsOpen } from "#lib/stores/approvalDetails.ts";
@@ -312,18 +313,43 @@
 		void send("accept", onanswer ? "always" : "conversation");
 	}
 
+	/** A coding agent's own arguments, without the engine's wrapping. */
+	const shownArgs = $derived(
+		onanswer && toolApproval?.args && !galopin && !relay
+			? shownArguments(toolApproval.args)
+			: toolApproval?.args
+	);
 	const argsJson = $derived.by(() => {
 		if (!toolApproval) return "";
 		try {
-			return JSON.stringify(toolApproval.args, null, 2);
+			return JSON.stringify(shownArgs, null, 2);
 		} catch {
 			return String(toolApproval.args);
 		}
 	});
+	/** Its card shows everything the ask carries, so the settled row needs no raw arguments. */
+	const acpCommand = $derived(summary?.command && toolApproval?.args?.acp !== undefined);
+	/** What the call does exactly: a command as it is, else its arguments. */
+	const exactText = $derived(summary?.command ? (summary.detail ?? argsJson) : argsJson);
 </script>
 
 {#snippet code(text: string)}
 	<code class="rounded-sm bg-sunken px-1 py-px font-mono text-ink-muted">{text}</code>
+{/snippet}
+
+{#snippet commandFacts()}
+	{#if summary?.facts}
+		<dl class="mt-2 space-y-1 text-sm" data-testid="command-facts">
+			{#each summary.facts as fact, i (i)}
+				<div class="flex flex-wrap gap-x-2">
+					<dt class="text-xs font-medium text-ink-faint">{fact.label}</dt>
+					<dd class="max-h-24 min-w-0 overflow-y-auto wrap-anywhere whitespace-pre-wrap text-ink">
+						{fact.value}
+					</dd>
+				</div>
+			{/each}
+		</dl>
+	{/if}
 {/snippet}
 
 {#if !toolApproval}
@@ -378,7 +404,10 @@
 					{m["chat.approval.arguments"]()}
 				</div>
 				<pre
-					class="overflow-x-auto rounded-lg bg-sunken p-2 font-mono text-xs whitespace-pre-wrap text-ink-muted">{argsJson}</pre>
+					class="overflow-x-auto rounded-lg bg-sunken p-2 font-mono text-xs whitespace-pre-wrap text-ink-muted">{acpCommand
+						? exactText
+						: argsJson}</pre>
+				{#if acpCommand}{@render commandFacts()}{/if}
 			</div>
 		{/if}
 	</BlockWrapper>
@@ -635,6 +664,7 @@
 						{/if}
 					</div>
 				{/if}
+				{@render commandFacts()}
 				<button
 					type="button"
 					class="mt-3 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-ink-faint hover:text-ink"
@@ -655,10 +685,7 @@
 							/>
 						</div>
 						<pre
-							class="max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-ink-muted">{summary?.detail &&
-							toolApproval.tool.toLowerCase() === "bash"
-								? summary.detail
-								: argsJson}</pre>
+							class="max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-ink-muted">{exactText}</pre>
 					</div>
 				{/if}
 			{/if}

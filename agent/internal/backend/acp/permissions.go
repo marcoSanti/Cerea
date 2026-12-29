@@ -294,7 +294,7 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		}
 	}
 	if raw, ok := toolCall["rawInput"].(map[string]any); ok {
-		if c := getStr(raw, "command"); c != "" {
+		if c := commandLine(raw, getStr(toolCall, "kind")); c != "" {
 			// The environment the call sets goes in front of the command, so that the
 			// card, the reviewer and the decision all read what will run.
 			if env := envAssigns(raw["env"]); len(env) > 0 {
@@ -307,12 +307,25 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		if d := getStr(raw, "workdir", "cwd", "workingDirectory"); d != "" {
 			meta["workdir"] = d
 		}
-		if p := getStr(raw, "path", "file_path", "filePath"); p != "" {
-			paths = append(paths, p)
+		// every file it names, not only the first: one of them is where it writes
+		keys := pathKeys
+		if k := meta["kind"]; k == "edit" || k == "delete" || k == "move" {
+			keys = append(slices.Clone(pathKeys), targetKeys...)
 		}
+		for _, k := range keys {
+			if p := getStr(raw, k); p != "" && !slices.Contains(paths, p) {
+				paths = append(paths, p)
+			}
+		}
+	} else if line := inputLine(toolCall["rawInput"]); line != "" && meta["kind"] == "execute" {
+		meta["command"] = line
 	}
 	if len(paths) > 0 {
 		meta["paths"] = paths
+	}
+	// A call that runs no command is judged and shown by its arguments, all of them.
+	if raw := toolCall["rawInput"]; meta["command"] == nil && !emptyInput(raw) {
+		meta["input"] = raw
 	}
 	out := map[string]any{"acp": meta}
 	// Vibe calls its web search a "search", which would read as one over files. A call
@@ -324,6 +337,154 @@ func askMetadata(toolCall map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// The names an engine gives the file a call works on, and the one it writes to.
+var (
+	pathKeys   = []string{"path", "file_path", "filePath"}
+	targetKeys = []string{"destination", "destination_path", "dest", "new_path", "newPath", "target", "to"}
+)
+
+// inputLine is a shell call's input that is no object: a text is the command.
+func inputLine(raw any) string {
+	if s, ok := raw.(string); ok {
+		return s
+	}
+	if emptyInput(raw) {
+		return ""
+	}
+	return "export " + strings.Join(assigns("input", raw), " ")
+}
+
+func emptyInput(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case string:
+		return v == ""
+	case map[string]any:
+		return len(v) == 0
+	case []any:
+		return len(v) == 0
+	}
+	return false
+}
+
+// commandLine is what a call with a command runs: the command with its plain arguments, and
+// in front, as `export ARG_<name>='<value>'`, whatever else the call carries that is not known
+// to leave the command as it is. The card, the reviewer and the decision read this line; one
+// with such a prefix is never read-only and never covered by an "always".
+func commandLine(raw map[string]any, kind string) string {
+	line, readable := plainWords(raw["command"])
+	if s, ok := raw["command"].(string); ok {
+		line, readable = s, true
+	}
+	command := raw["command"] != nil && raw["command"] != ""
+	if !command && kind != "execute" {
+		return ""
+	}
+	var other []string
+	for _, k := range slices.Sorted(maps.Keys(raw)) {
+		v := raw[k]
+		switch k {
+		case "command":
+			if readable {
+				continue
+			}
+		case "env":
+			continue
+		case "timeout", "timeout_secs", "timeout_seconds", "timeout_ms":
+			if _, ok := v.(float64); ok || v == nil {
+				continue
+			}
+		case "description":
+			// only a shell's own: another tool may act on it
+			if _, ok := v.(string); ok && kind == "execute" && command {
+				continue
+			}
+		case "workdir", "cwd", "workingDirectory":
+			if v == any(getStr(raw, "workdir", "cwd", "workingDirectory")) {
+				continue
+			}
+		case "path", "file_path", "filePath":
+			if v == any(getStr(raw, "path", "file_path", "filePath")) {
+				continue
+			}
+		case "args", "arguments":
+			// Quoted or not, a word that a shell reads specially may run or not: only the
+			// tool knows. After a comment or an unclosed quote no word is read as one.
+			if words, ok := plainWords(v); ok && line != "" && !strings.ContainsAny(line, "#\"'\\\n") {
+				if words != "" {
+					line += " " + words
+				}
+				continue
+			}
+		}
+		other = append(other, assigns(k, v)...)
+	}
+	if len(other) == 0 {
+		return line
+	}
+	return strings.TrimSuffix("export "+strings.Join(other, " ")+"; "+line, "; ")
+}
+
+// plainWords is a text or a list of texts as the words of a command line, when no shell
+// reads any of them specially.
+func plainWords(v any) (string, bool) {
+	var words []string
+	switch v := v.(type) {
+	case string:
+		words = strings.Fields(v)
+	case []any:
+		for _, w := range v {
+			s, ok := w.(string)
+			if !ok {
+				return "", false
+			}
+			words = append(words, s)
+		}
+	default:
+		return "", false
+	}
+	for _, w := range words {
+		if !plainWord.MatchString(w) {
+			return "", false
+		}
+	}
+	return strings.Join(words, " "), true
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:@%+,=-]+$`)
+
+// assigns is a value as assignments to ARG_<name>, one for each text or number in it, as they
+// are, so that a path or a secret in one is found. An empty value is one too: it may mean "all". A name a shell cannot hold goes in the value.
+func assigns(name string, v any) []string {
+	var out []string
+	switch v := v.(type) {
+	case map[string]any:
+		if len(v) == 0 {
+			break
+		}
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			out = append(out, assigns(name+"_"+k, v[k])...)
+		}
+		return out
+	case []any:
+		if len(v) == 0 {
+			break
+		}
+		for _, e := range v {
+			out = append(out, assigns(name, e)...)
+		}
+		return out
+	case string:
+		if !envName.MatchString("ARG_" + name) {
+			return []string{"ARG_NAME=" + shellQuote(name), "ARG_VALUE=" + shellQuote(v)}
+		}
+		return []string{"ARG_" + name + "=" + shellQuote(v)}
+	}
+	text, _ := json.Marshal(v)
+	return assigns(name, string(text))
 }
 
 // envAssigns is a call's `env` (a map, or a list of {name, value} or "K=V") as
@@ -391,7 +552,7 @@ func inferKind(toolCall map[string]any) string {
 	if kind != "" && kind != "other" {
 		return kind
 	}
-	if raw, ok := toolCall["rawInput"].(map[string]any); ok && getStr(raw, "command") != "" {
+	if raw, ok := toolCall["rawInput"].(map[string]any); ok && commandLine(raw, kind) != "" {
 		return "execute"
 	}
 	// goose titles an ask "<tool> · <argument>".

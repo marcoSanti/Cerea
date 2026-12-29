@@ -33,6 +33,7 @@ import type {
 	Question,
 } from "#lib/types/machineProtocol.ts";
 import type { z } from "zod";
+import { acpCommandOf, acpPathsOf, shownArguments } from "#lib/utils/askMetadata.ts";
 import { argumentsText, questionWords } from "./approvals.ts";
 import { ApiProblem } from "./problem.ts";
 
@@ -118,15 +119,15 @@ function filesNamed(metadata: Record<string, unknown>): string[] {
  */
 export function alwaysCovers(request: PendingPermission["request"]): string[] {
 	const metadata = request.metadata ?? {};
-	const acp = (metadata.acp ?? {}) as { command?: unknown; paths?: unknown };
+	const acpCommand = texts(acpCommandOf(metadata));
 	const tool = request.tool.toLowerCase();
-	const command = request.class === "command" || tool === "bash" || texts(acp.command).length > 0;
+	const command = request.class === "command" || tool === "bash" || acpCommand.length > 0;
 	const files = request.class === "edit" || tool === "edit" || tool === "read";
 	const outside = request.class === "outside" || tool === "external_directory";
-	const named = [...filesNamed(metadata), ...texts(acp.paths)];
+	const named = [...filesNamed(metadata), ...acpPathsOf(metadata)];
 	const found = [
 		...request.patterns,
-		...texts(acp.command),
+		...acpCommand,
 		...(command ? [] : named),
 		// A command or a file is stored exactly, never the wider pattern the engine proposes.
 		...(command || files ? [] : request.always),
@@ -215,7 +216,8 @@ export function permissionItem(row: PendingPermission, computerId: string): Agen
 		title = summary.title;
 		item.risks = summary.tags.map((id) => ({ id, label: RISK_LABELS[id]() }));
 		// What the card shows behind "Show details": a command as it is, else the arguments.
-		exact = summary.detail && tool.toLowerCase() === "bash" ? summary.detail : argumentsText(args);
+		exact = summary.command ? summary.detail : argumentsText(shownArguments(args));
+		item.facts = summary.facts ?? [];
 	}
 
 	const offersAlways = !galopin && !relay && tool !== "doom_loop";

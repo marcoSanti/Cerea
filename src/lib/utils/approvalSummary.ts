@@ -3,6 +3,16 @@ import { m } from "#lib/paraglide/messages.js";
 import { readShellCommand, remoteScript } from "#lib/utils/describeCommand.ts";
 import type { PermissionClass } from "#lib/types/machineProtocol.ts";
 import { safeSlice } from "#lib/utils/cutText.ts";
+import {
+	acpCommandOf,
+	acpKindOf,
+	acpOnlyPathOf,
+	besidesCommand,
+	commandOf,
+	queryOf,
+	urlOf,
+	workingDirOf,
+} from "#lib/utils/askMetadata.ts";
 
 /**
  * Plain words for a tool-approval card: a title a non-developer can read, and
@@ -61,6 +71,10 @@ export interface ApprovalSummary {
 	tags: RiskTag[];
 	/** The exact thing that will run, when there is one (a command, a path, a URL). */
 	detail?: string;
+	/** `detail` is a shell command: shown as it is, in place of the raw arguments. */
+	command?: true;
+	/** What else decides what a command does or where: shown with it, never left out. */
+	facts?: { label: string; value: string }[];
 	/** Why the user is asked, where the tool alone does not say. */
 	reason?: string;
 }
@@ -76,8 +90,10 @@ function first(args: Record<string, unknown>, keys: string[]): string {
 }
 
 function clip(value: string, max = 60): string {
-	const line = value.split("\n")[0];
-	return line.length > max ? `${safeSlice(line, 0, max - 1)}…` : line;
+	const line = value.split(/[\n\r\u2028\u2029]/)[0];
+	// A cut shows, also at a line break: what follows may change what the name means.
+	if (line.length > max) return `${safeSlice(line, 0, max - 1)}…`;
+	return line.length < value.length ? `${line}…` : line;
 }
 
 function baseName(path: string): string {
@@ -189,28 +205,56 @@ function connectorSummary(input: ApprovalInput): ApprovalSummary {
 	};
 }
 
+/** Where a command runs and whatever else its ask carries. */
+function commandFacts(args: Record<string, unknown>): { label: string; value: string }[] {
+	const folder = workingDirOf(args);
+	const { files, variables, other } = besidesCommand(args);
+	return [
+		...(folder ? [{ label: m["chat.approval.fact.runs_in"](), value: folder }] : []),
+		...(variables ? [{ label: m["chat.approval.fact.variables"](), value: variables }] : []),
+		...(files ? [{ label: m["chat.approval.fact.files"](), value: files }] : []),
+		...other.map(({ name, value }) => ({ label: name, value })),
+	];
+}
+
 export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 	if (input.chat) return webReadSummary(input) ?? connectorSummary(input);
 	const cls = classOf(input);
 	const tool = input.tool.toLowerCase();
 	const { args } = input;
-	const path = first(args, ["filepath", "filePath", "file_path", "path", "file"]);
+	const kind = acpKindOf(args);
+	const path =
+		first(args, ["filepath", "filePath", "file_path", "path", "file"]) ||
+		// Several files are never named by one of them, nor a move by one of its ends.
+		(kind === "move" ? "" : (acpOnlyPathOf(args) ?? ""));
 	let title: string = m["chat.approval.title.tool"]({ tool: input.tool });
 	let detail: string | undefined;
+	let isCommand = false;
 	const tags: RiskTag[] = [];
 
-	if (tool === "bash" || cls === "command") {
-		const command = first(args, ["command", "cmd"]);
+	// An ACP call that carries a command runs it, whatever its kind and class say (galopin's rule).
+	if (tool === "bash" || cls === "command" || acpCommandOf(args)) {
+		const command = text(commandOf(args)) || first(args, ["cmd"]);
 		if (command) {
 			const analysed = analyseCommand(command);
 			title = analysed.title;
 			detail = command;
+			// Any other tool's arguments are shown whole: they may say more than its command.
+			isCommand = tool === "bash" || acpCommandOf(args) !== undefined;
 			tags.push(...analysed.extra);
 		} else {
 			title = m["chat.approval.title.run_generic"]();
 		}
 		if (input.readOnly === true && tags.length === 0) tags.push("readonly");
 		else tags.unshift("runs");
+	} else if (cls === "edit" && kind === "delete") {
+		title = path
+			? m["chat.approval.title.delete_path"]({ path: clip(path, 70) })
+			: m["chat.approval.title.delete_generic"]();
+		detail = path || undefined;
+	} else if (cls === "edit" && kind === "move") {
+		title = m["chat.approval.title.move_generic"]();
+		tags.push("changes");
 	} else if (cls === "edit") {
 		title = path
 			? m["chat.approval.title.edit_file"]({ name: clip(baseName(path)) })
@@ -227,8 +271,8 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 		detail = path || pattern || undefined;
 		tags.push("readonly");
 	} else if (cls === "web") {
-		const url = first(args, ["url"]);
-		const query = first(args, ["query"]);
+		const url = text(urlOf(args));
+		const query = text(queryOf(args));
 		title = url
 			? m["chat.approval.title.open_url"]({ url: clip(url.replace(/^https?:\/\//, ""), 60) })
 			: query
@@ -253,10 +297,18 @@ export function summarizeApproval(input: ApprovalInput): ApprovalSummary {
 	} else if (cls === "tools") {
 		tags.push("connector");
 	}
+	if (kind === "delete" && !isCommand) tags.push("deletes");
 	// The machine's class always shows, even when the tool name said something else.
 	if (cls === "secrets" || cls === "outside" || cls === "web") {
 		const own: RiskTag = cls === "web" ? "network" : cls;
 		if (!tags.includes(own)) tags.push(own);
 	}
-	return { title, tags: [...new Set(tags)], detail };
+	const facts = isCommand ? commandFacts(args) : [];
+	return {
+		title,
+		tags: [...new Set(tags)],
+		detail,
+		...(isCommand ? { command: true as const } : {}),
+		...(facts.length ? { facts } : {}),
+	};
 }

@@ -573,7 +573,8 @@ markdown, a withheld file as a notice). Revoking or removing a device deletes ev
 The tool and the `presented` field of its tool part are in `agent/PROTOCOL.md` ("Presented files"). The copy is
 `server/transfer/agentArtifacts.ts` over `copyFromMachine` (routes under `/api/v2/code/artifacts`; see
 [File storage](file-storage.md)). The card is `AgentPresentedCard` over the chat's `ArtifactCard` /
-`FileArtifactCard`; the panel is the chat's `ArtifactPanel` fed by `presentedArtifacts.ts`; `presentedFile.ts` derives
+`FileArtifactCard`; the session's Artifacts view is `CodeArtifacts`, whose rows are the files the loaded
+transcript shows plus those known only from their copy (`keptOnlyFiles`); the panel is the chat's `ArtifactPanel` fed by `presentedArtifacts.ts`; `presentedFile.ts` derives
 the kind from the extension and `pageBundle.ts` inlines a page's files. A record without `view` or with an older
 `kind` still opens by extension.
 
