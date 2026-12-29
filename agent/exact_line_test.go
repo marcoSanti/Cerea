@@ -104,7 +104,7 @@ func TestAskInAnotherFolderIsNotReadOnly(t *testing.T) {
 			"acp": {SessionID: "s1", Tool: "bash", Patterns: []string{"ls"},
 				Metadata: map[string]any{"acp": map[string]any{"command": "ls", "workdir": workdir}}},
 		} {
-			if _, ro := mc.askClass(dir, req); ro != want {
+			if _, ro, _ := mc.askClass(dir, req); ro != want {
 				t.Errorf("%s workdir %q: read-only %v", name, workdir, ro)
 			}
 		}
@@ -135,5 +135,42 @@ func TestPinVibeShellTools(t *testing.T) {
 		if want := "managed_shell_tools_enabled = false\n" + rest; string(got) != want {
 			t.Errorf("after %q: %q", before, got)
 		}
+	}
+}
+
+// A listing outside the workspace is marked as such, never read-only; the marks
+// are the machine's own, and a rule may answer the marked ask only.
+func TestOutsideListingIsMarkedAndARuleMayAnswerIt(t *testing.T) {
+	mc, rb, _ := newRuleMachine(t, policy.Default())
+	dir, _, operr := mc.resolveSession("s1")
+	if operr != nil {
+		t.Fatal(operr)
+	}
+	ls := "ls /nonexistent/AGENTS.md 2>/dev/null" // not under /tmp, a safe folder
+	echo := `echo "exit: $?"`
+	if _, ro, out := mc.askClass(dir, lineAsk(ls+"; "+echo, "", ls, echo)); ro || !out {
+		t.Errorf("read-only %v, outside listing %v", ro, out)
+	}
+	for id, line := range map[string]string{"per_1": ls + "; " + echo, "per_2": "rm x"} {
+		req := lineAsk(line, "", line)
+		req.ID, req.ReadOnly, req.OutsideListing = id, false, true // the agent's claim
+		mc.mat.ApplyBackendEvent(context.Background(), backend.BackendEvent{WorkspaceDir: dir, SessionID: "s1",
+			Event: backend.Event{Kind: backend.EventPermissionAsked, Request: &req}})
+	}
+	if a := mc.askedRequest("s1", "per_1"); a == nil || a.ReadOnly || !a.OutsideListing {
+		t.Fatalf("per_1: %+v", a)
+	}
+	if a := mc.askedRequest("s1", "per_2"); a == nil || a.ReadOnly || a.OutsideListing {
+		t.Fatalf("per_2: %+v", a)
+	}
+	rule := map[string]any{"kind": "rule"}
+	if _, operr := mc.opPermissionReply(context.Background(), replyArgs(t, "per_2", "once", rule)); operr == nil {
+		t.Error("a rule answered an unmarked ask")
+	}
+	if _, operr := mc.opPermissionReply(context.Background(), replyArgs(t, "per_1", "once", rule)); operr != nil {
+		t.Error(operr)
+	}
+	if len(rb.replies) != 1 || rb.replies[0] != backend.DecisionOnce {
+		t.Errorf("replies = %v", rb.replies)
 	}
 }

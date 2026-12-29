@@ -269,6 +269,10 @@ type PermissionRequest struct {
 	// the ask is a bash command provably a plain read inside the workspace
 	// (decide.ReadOnlyCommand). Cerea answers it by rule in an Auto session.
 	ReadOnly bool `json:"readOnly,omitempty"`
+	// OutsideListing is set by galopin alone: the command only reads, but lists
+	// names outside the workspace (decide.OutsideListing). Never set with
+	// ReadOnly, so an older Cerea keeps it an ordinary ask.
+	OutsideListing bool `json:"outsideListing,omitempty"`
 	// SecretKey and SecretFile are set by galopin alone: the command or tool call
 	// carries the value of that key in that local file (C73). Names only, never the
 	// value. Such an ask is a card in every mode.

@@ -30,6 +30,7 @@ export const permissionDigest = (request: PermissionRequest) => {
 		always,
 		reviewNote,
 		readOnly: request.readOnly === true,
+		outsideListing: request.outsideListing === true,
 		// A computer may send one that is not there as null or leave it out.
 		secretKey: request.secretKey ?? undefined,
 		secretFile: request.secretFile ?? undefined,

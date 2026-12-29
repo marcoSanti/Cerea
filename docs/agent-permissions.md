@@ -298,10 +298,19 @@ If nothing at all about the session can be gathered in time, the reviewer gets a
 nothing about your requests. A policy you write yourself is sent as written and replaces all of
 this.
 
-**Plain reads skip it.** With a reviewer on and the commands row on Reviewer, a command galopin can
-prove is a harmless read inside the workspace (such as `git status` or `docker compose ps`) runs at
-once, marked _Auto-allowed: read-only_. A command that names a `.env` file or a credential store is
-never treated this way.
+**Plain reads skip it.** With the reviewer on and the commands row on **Reviewer**, a command galopin can
+prove is harmless runs at once, marked _Auto-allowed: read-only_:
+
+- reading files of the project or a safe directory, and looking at its state: `cat`, `grep`, `find`,
+  `sort`, `git status`, `docker compose ps`
+- printing text or facts about the computer: `echo "exit: $?"`, `pwd`, `date`, `which node`
+- listing names outside the project: `ls ~/notes`, `stat`, `test -f`. The names and details of files, never
+  what is in them, and not a whole folder tree. With outside access on **You**, these are judged like
+  any other command.
+
+A wildcard in a file name (`ls docs/*.md`, `cat *.log`) works too, when every file it matches passes.
+A command that names or matches a `.env` file, a credential store or galopin's own files is never
+treated this way. Listing outside the project, and wildcards, need a current galopin.
 
 An allowed card says _Auto-allowed by reviewer model_; a card sent to you says why. Under the message
 box, **Auto: reviewer unavailable** or a notice that no reviewer model is set tells you that asks are

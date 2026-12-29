@@ -48,12 +48,27 @@ func TestBashAskShape(t *testing.T) {
 		if req.Command != c.cmd {
 			t.Errorf("%q: the decision request carries command %q", c.cmd, req.Command)
 		}
-		class, ro := r.mc.askClass(r.work, *ask)
+		class, ro, _ := r.mc.askClass(r.work, *ask)
 		if ro {
 			t.Errorf("%q: stamped read-only", c.cmd)
 		}
 		if c.cmd == "git show HEAD:.env" && class != string(decide.ClassSecrets) {
 			t.Errorf("%q: class %q, want secrets", c.cmd, class)
 		}
+	}
+}
+
+// A listing outside the workspace is one ask on the real opencode: the command,
+// with no external_directory ask before it, carrying the outside-listing mark.
+func TestOutsideListingAskShape(t *testing.T) {
+	r := newPermRig(t, permRigOpts{})
+	cmd := "ls /nonexistent/AGENTS.md 2>/dev/null; echo \"exit: $?\""
+	ask, _, _ := r.tryCall(r.session("listing", ""), "bash", bashArgs(cmd))
+	if ask == nil {
+		t.Fatal("no ask")
+	}
+	class, ro, out := r.mc.askClass(r.work, *ask)
+	if class != string(decide.ClassCommand) || ro || !out {
+		t.Errorf("tool %q patterns %q: class %q, read-only %v, outside listing %v", ask.Tool, ask.Patterns, class, ro, out)
 	}
 }

@@ -176,7 +176,7 @@ func TestConnectorCallOnAskRaisesAToolsCardAndDeclineRunsNothing(t *testing.T) {
 	// The card's class is tools, so Auto routes it like any MCP tool.
 	dir, _, _ := r.mc.resolveSession("caller")
 	asks[0].ID = "gp_x"
-	if class, _ := r.mc.askClass(dir, asks[0]); class != "tools" {
+	if class, _, _ := r.mc.askClass(dir, asks[0]); class != "tools" {
 		t.Fatalf("class = %q", class)
 	}
 	// Accepting it runs the call.

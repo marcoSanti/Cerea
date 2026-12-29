@@ -158,7 +158,7 @@ func TestVibeEngineWebSearchAsksAsWeb(t *testing.T) {
 	}
 	ask := asks[0]
 	key, patterns := r.classify(ask)
-	class, readOnly := mc.askClass(r.work, ask)
+	class, readOnly, _ := mc.askClass(r.work, ask)
 	t.Logf("ask tool=%q title=%q metadata=%v -> key=%q patterns=%v class=%q", ask.Tool, ask.Title, ask.Metadata, key, patterns, class)
 	if ask.Tool != "websearch" || key != "websearch" || class != "web" || readOnly {
 		t.Errorf("tool=%q key=%q class=%q readOnly=%v", ask.Tool, key, class, readOnly)

@@ -23,7 +23,8 @@
 				"callId": "call_01",
 				"messageId": "msg_02",
 				"always": ["npm *"],
-				"class": "command"
+				"class": "command",
+				"outsideListing": true
 			}
 		}
 	}

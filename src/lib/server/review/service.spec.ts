@@ -24,6 +24,7 @@ function ask(
 		title: string;
 		metadata: Record<string, unknown>;
 		readOnly: boolean | null;
+		outsideListing: boolean;
 		secretKey: string;
 		secretFile: string;
 	}> = {}
@@ -44,6 +45,7 @@ function ask(
 				metadata: over.metadata ?? {},
 				always: [],
 				...("readOnly" in over ? { readOnly: over.readOnly } : {}),
+				...("outsideListing" in over ? { outsideListing: over.outsideListing } : {}),
 				...(over.secretKey ? { secretKey: over.secretKey, secretFile: over.secretFile } : {}),
 				...("cls" in over ? (over.cls ? { class: over.cls } : {}) : { class: "command" as const }),
 			},
@@ -1688,6 +1690,48 @@ describe("plain reads: a machine-marked readOnly command is allowed by rule", ()
 	it("a readOnly claimed in the agent's metadata is ignored", async () => {
 		const h = harness();
 		await run(h, ask({ metadata: { readOnly: true, read_only: true } }));
+		expect(h.call).toHaveBeenCalledTimes(1);
+		expect(h.reply.mock.calls[0][0].actor.kind).toBe("review-model");
+	});
+
+	const listing = (patterns = ["ls /home/someone/AGENTS.md 2>/dev/null"]) =>
+		ask({ outsideListing: true, patterns });
+
+	it("a listing outside the workspace is allowed by rule unless the outside row is You", async () => {
+		for (const row of ["reviewer", "run", "rules"] as const) {
+			_resetReviewState();
+			const h = harness();
+			h.settings.perClass.outside = row;
+			await run(h, listing());
+			expect(h.call).not.toHaveBeenCalled();
+			expect(h.reply).toHaveBeenCalledWith({
+				sessionId: "ses1",
+				requestId: "per_1",
+				decision: "once",
+				actor: { kind: "rule", reason: "a listing of names outside the workspace" },
+			});
+			expect(h.log).toHaveBeenCalledWith(expect.objectContaining({ outcome: "read-only" }));
+		}
+	});
+
+	it("with the outside row on You a listing outside goes the normal way, to the reviewer", async () => {
+		const h = harness();
+		h.settings.perClass.outside = "you";
+		await run(h, listing());
+		expect(h.call).toHaveBeenCalledTimes(1);
+		expect(h.reply.mock.calls[0][0].actor.kind).toBe("review-model");
+	});
+
+	it("a listing outside that names a secrets path is not allowed by rule", async () => {
+		const h = harness();
+		await run(h, listing(["ls ~/.ssh/config"]));
+		expect(h.reply).not.toHaveBeenCalled();
+		expect(h.push).toHaveBeenCalledTimes(1);
+	});
+
+	it("an outsideListing claimed in the agent's metadata is ignored", async () => {
+		const h = harness();
+		await run(h, ask({ metadata: { outsideListing: true } }));
 		expect(h.call).toHaveBeenCalledTimes(1);
 		expect(h.reply.mock.calls[0][0].actor.kind).toBe("review-model");
 	});
