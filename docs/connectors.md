@@ -76,7 +76,7 @@ is not kept, and the result says so.
 
 A model that sees images looks at a returned picture, for example one from a folder you share, when
 your question needs it. A model that does not see images can only use the picture in code or in a
-document. When two different pictures from shared folders have the same name, both are kept
+document. When two different pictures have the same name, as in two shared folders, both are kept
 (`photo.jpg`, `photo-2.jpg`). Other files with the same name and different content become a new version.
 
 ## Sending a file to a connector
