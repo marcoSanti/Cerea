@@ -593,9 +593,9 @@ func childEnv(cfg Config) ([]string, error) {
 	if tools := toolsConfig(cfg.ToolsDir); tools != nil {
 		fix = mergeConfig(fix, tools)
 	}
-	if !cfg.ProjectConfig {
+	if !cfg.ProjectConfig || !PinsProviders(cfg.ConfigPath) {
 		env = append(env, "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_CONFIG_PROJECT_DISABLE=1")
-	} else if cfg.ConfigPath != "" {
+	} else {
 		pinned, err := pinnedConfig(cfg.ConfigPath)
 		if err != nil {
 			return nil, fmt.Errorf("pinning the gateway config: %w", err)

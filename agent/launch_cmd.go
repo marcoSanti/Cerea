@@ -412,6 +412,7 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 		}
 	}
 	defer removeAllWritable(launchDir)
+	ignoreUnpinnedProjectConfig(&pol, configPath, logf)
 	live := policy.NewLive(pol.Permission)
 	cfg := backendopencode.Config{
 		Bin:                 bin,

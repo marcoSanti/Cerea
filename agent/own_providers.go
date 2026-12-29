@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	backendopencode "galopin/internal/backend/opencode"
 	"galopin/internal/decide"
 	"galopin/internal/policy"
 )
@@ -64,6 +66,17 @@ func loadMachinePolicy(stateDir string, creds *credentials) (policy.Policy, erro
 		}
 	}
 	return pol, err
+}
+
+// ignoreUnpinnedProjectConfig turns project config off for this run when the opencode.json
+// opencode starts with has no provider allowlist: opencode is started that way then, and what
+// galopin reports has to match.
+func ignoreUnpinnedProjectConfig(pol *policy.Policy, configPath string, logf func(string, ...any)) {
+	if !pol.ProjectConfigAllowed() || backendopencode.PinsProviders(configPath) {
+		return
+	}
+	pol.ProjectConfig = policy.TerminalDenied
+	logf("warning: project config is ignored: opencode's config (%s) lists no enabled_providers", cmp.Or(configPath, "none"))
 }
 
 // goesTogether is enroll's rule that opencode's own providers and a repo's project config are

@@ -50,7 +50,7 @@ func pluginsOf(t *testing.T, cfg Config) []string {
 func TestThePluginsListKeepsEveryPlugin(t *testing.T) {
 	state, tools := t.TempDir(), t.TempDir()
 	pinned := filepath.Join(state, "opencode.json")
-	if err := os.WriteFile(pinned, []byte(`{"plugins":["pinned-plugin"]}`), 0o600); err != nil {
+	if err := os.WriteFile(pinned, []byte(`{"enabled_providers":["pystino"],"plugins":["pinned-plugin"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	floor := filepath.Join(state, "opencode-floor")

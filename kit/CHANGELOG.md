@@ -8,7 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **Fixed: pairing a computer again with opencode kept its old engine.** The command from **Pair a computer** left the engine out when it was opencode, so a computer paired before with Mistral Vibe or goose went on starting that one. The command now always names the engine. The computer's other settings are still kept, and the dialog now says so; `galopin reset` returns its permissions and features to the defaults.
-- **galopin: pairing again checks the options you choose together with those the computer already has.** Options that cannot be combined are now refused in that case too, before the sign-in, with the command that resolves it. Update galopin on your computers to get this.
+- **galopin: pairing again checks the options you choose together with those the computer already has.** Options that cannot be combined are now refused in that case too, before the sign-in, with the command that resolves it. A computer that already has both keeps opencode's own providers and ignores a project's own opencode setup, and galopin says so when it starts. Update galopin on your computers to get this.
 - **Fixed: a schedule could run a coding agent on another model without saying so.** With Vibe and goose, when a run started a new session and the engine did not take the schedule's model, the run went on with the engine's own. Now the prompt is not sent, and the run is marked failed with the model and the reason; as with any failure, three in a row switch the schedule off. No galopin update needed.
 
 ## v0.106.0 — 2026-12-29

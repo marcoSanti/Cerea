@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -207,7 +208,8 @@ func TestReEnrollRefusesOwnProvidersOnKeptProjectConfig(t *testing.T) {
 		return string(a) + string(b)
 	}
 	before := read()
-	err := runEnroll(enrollArgs(srv.URL, creds, "--allow-opencode-provider"))
+	// Refused before the sign-in: with no server to sign in to, the reason is still this one.
+	err := runEnroll(enrollArgs("http://127.0.0.1:1", creds, "--allow-opencode-provider"))
 	if err == nil || !strings.Contains(err.Error(), "policy set --no-project-config") {
 		t.Fatalf("err = %v, want a refusal that names the way out", err)
 	}
@@ -244,6 +246,67 @@ func TestMachinePolicyIgnoresProjectConfigBesideOwnProviders(t *testing.T) {
 		got, err := loadMachinePolicy(dir, &credentials{Engine: engine})
 		if err != nil || got.ProjectConfigAllowed() != want || !got.OwnProviders() {
 			t.Errorf("engine %q: project config %v, own providers %v, err %v", engine, got.ProjectConfigAllowed(), got.OwnProviders(), err)
+		}
+	}
+}
+
+// The opencode.json opencode starts with decides, also where policy.json does not know: no
+// provider allowlist, no project config.
+func TestProjectConfigNeedsAnAllowlistInTheOpencodeJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opencode.json")
+	for body, want := range map[string]bool{
+		`{"enabled_providers":["pystino"]}`: true, `{"enabled_providers":[]}`: false, `{}`: false, `{`: false, "": false,
+	} {
+		_ = os.Remove(path)
+		if body != "" {
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pol := policy.Default()
+		pol.ProjectConfig = policy.TerminalAllowed
+		ignoreUnpinnedProjectConfig(&pol, path, t.Logf)
+		if pol.ProjectConfigAllowed() != want {
+			t.Errorf("%q: project config = %v, want %v", body, !want, want)
+		}
+	}
+}
+
+// policy set says what run does, and saves only what was set.
+func TestPolicySetReportsProjectConfigAsRunReadsIt(t *testing.T) {
+	r := newLaunchRig(t, 0, "0")
+	pol := loadPol(t, r.creds)
+	pol.ProjectConfig, pol.AllowEngineProviders = policy.TerminalAllowed, boolPtr(true)
+	if err := policy.Save(policyPathFor(r.creds), pol); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStderr(t, func() {
+		if err := runPolicySet([]string{"--creds", r.creds, "--max-terminals", "1"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, "Project config: IGNORED") {
+		t.Errorf("printed:\n%s", out)
+	}
+	if !loadPol(t, r.creds).ProjectConfigAllowed() {
+		t.Error("the file was changed beyond what was set")
+	}
+}
+
+// launch opencode holds to it as well.
+func TestLaunchIgnoresProjectConfigBesideOwnProviders(t *testing.T) {
+	for _, kept := range []bool{false, true} {
+		r := newLaunchRig(t, 0, "0")
+		pol := loadPol(t, r.creds)
+		pol.ProjectConfig, pol.AllowEngineProviders = policy.TerminalAllowed, &kept
+		if err := policy.Save(policyPathFor(r.creds), pol); err != nil {
+			t.Fatal(err)
+		}
+		if err := launchOpencode(context.Background(), r.opts()); err != nil {
+			t.Fatal(err)
+		}
+		if off := strings.Contains(r.recorded(t), "OPENCODE_DISABLE_PROJECT_CONFIG=1"); off != kept {
+			t.Errorf("own providers %v: project config off = %v", kept, off)
 		}
 	}
 }

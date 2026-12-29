@@ -12,6 +12,22 @@ import (
 // is the config file's own key).
 const gatewayProviderID = "pystino"
 
+// PinsProviders reports whether the config file at path carries a provider allowlist. A
+// project's own config is loaded only above one that does.
+func PinsProviders(path string) bool {
+	if path == "" {
+		return false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var cfg struct {
+		EnabledProviders []string `json:"enabled_providers"`
+	}
+	return json.Unmarshal(raw, &cfg) == nil && len(cfg.EnabledProviders) > 0
+}
+
 // pinnedConfig is the gateway config file, re-rendered for
 // OPENCODE_CONFIG_CONTENT: the same provider block and enabled_providers
 // (absent when the operator passed --allow-opencode-provider, then there is
