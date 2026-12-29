@@ -258,7 +258,14 @@ export const listComputersEndpoint = defineEndpoint({
 			),
 	}),
 	errors: ["forbidden", "not_found", "invalid_cursor", "reauth_required"],
-	response: pageOf(computer),
+	response: pageOf(computer).extend({
+		removedIds: z
+			.array(z.string())
+			.optional()
+			.describe(
+				"With `include=agents`, on the first page: the ids of the computers the user removed. Their sessions are gone for good, so an app can drop what it still shows of them. A computer missing from `items` that is not here was not removed: the user may only not have the right to see it now. One paired again has a new id."
+			),
+	}),
 });
 
 export const updateComputerEndpoint = defineEndpoint({

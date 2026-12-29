@@ -194,6 +194,8 @@ enroll --cerea … --loopback`, with `GALOPIN_NO_BROWSER=1` to be handed the add
   left out. It needs a recent sign-in, as that route does. It asks no computer for its connectors
   (they are what each last said): a session screen reads it every few seconds. The web's cookie
   session also gets `agents.detail.web` (the shared folders, how galopin runs and is upgraded).
+  Its first page names the computers the user removed (`removedIds`): one that is only missing from
+  `items` was not.
 - **The web interface** draws Resources > Connectors from this list (`localConnectorsApi.ts`):
   the computers with `connectors.offered`, newest `updatedAt` first. Both its screens change a
   computer here. The Agents panel lists from `?include=agents` (`code/deviceRow.ts`); only a cloud
