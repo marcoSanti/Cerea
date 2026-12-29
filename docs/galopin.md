@@ -435,7 +435,7 @@ If you paired the computer with Vibe and chose **Keep Vibe's own providers**,
 [your own Mistral plan](agent-engines.md#using-your-own-mistral-plan), marked **(your
 Mistral account)**, and Vibe's web search, once you are signed in to Mistral
 (`galopin launch vibe -- --setup`). Those are billed to your Mistral account. Vibe
-starts on the gateway's model; **Default** in its `/model` list is Mistral Large 4 on your account.
+starts on the gateway's model; **Default** in its `/model` list is a model on your account, usually Mistral Large 4.
 
 !!! warning "Not supervised"
 

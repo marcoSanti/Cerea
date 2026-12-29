@@ -7,6 +7,10 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Vibe lists the models your own Mistral plan has.** On a computer that keeps Vibe's own providers, galopin now asks Mistral which models your plan offers in Vibe, instead of always listing the same four. The list is read when galopin starts, every 30 minutes, and by `galopin models refresh` and `galopin launch vibe`. If you use a model that is no longer listed, choose another one. Update galopin (with the desktop app, update the app).
+- **Vibe uses the other providers in your own Vibe config.** On a computer that keeps Vibe's own providers, the providers and models in your `~/.vibe/config.toml` now work in agent sessions and in `galopin launch vibe`, as opencode's already did. A provider's key must be in `~/.vibe/.env`, in the system keyring or printed by its `credential_command`. See [Other providers in your own Vibe config](../docs/agent-engines.md#other-providers-in-your-own-vibe-config). Update galopin.
+- **Your own models in Vibe:** you can choose their thinking effort, an open session can switch to a model that was listed after it started, and `galopin launch vibe --model` accepts them. Update galopin.
+
 ## v0.105.0 — 2026-12-29
 
 Pins: Cerea `0.105.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.

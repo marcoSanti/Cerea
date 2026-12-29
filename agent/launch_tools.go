@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -367,18 +368,52 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	} else if got != packaging.VibeVersion() {
 		ls.logf("warning: %s is Mistral Vibe %s; galopin is tested against %s", target.desc, got, packaging.VibeVersion())
 	}
-	models, err := ls.launchModels(ctx, opts.model)
+	// The policy's choice is about the engine the computer was paired with: own providers
+	// kept on an opencode computer are opencode's, not Vibe's (as launchOpencode does).
+	keepOwn := ls.pol.OwnProviders() && ls.creds.Engine == engineVibe
+	var signIn vibeSignIn
+	var own vibeOwnList
+	python := target.py
+	if keepOwn {
+		if python == "" {
+			python = vibePython(target.bin)
+		}
+		// with the cache of the computer's Vibe: this launch's home is thrown away
+		list := vibeHomeFor(ls.credsPath)
+		env := vibeEnv(list, launchBaseEnv(opts))
+		signIn = findVibeSignIn(python, env)
+		own = findVibeOwnModels(python, list, signIn, env)
+	}
+	// --model names a model of the gateway, or one of the user's own by its id.
+	// Which it is takes the gateway's list: an id the gateway has is always the gateway's.
+	gatewayModel, ownModel := opts.model, ""
+	maybeOwn := own.has(opts.model) || own.has(strings.TrimPrefix(opts.model, vibeOwnAliasPrefix))
+	if maybeOwn {
+		gatewayModel = ""
+	}
+	models, err := ls.launchModels(ctx, gatewayModel)
 	if err != nil {
 		return err
 	}
 	vm := vibeModels(models)
+	if maybeOwn {
+		ids := make([]string, len(vm))
+		for i, m := range vm {
+			ids[i] = m.ID
+		}
+		if own.beside(ids).has(opts.model) {
+			ownModel = opts.model
+		} else if gatewayModel = opts.model; !slices.Contains(ids, gatewayModel) {
+			return fmt.Errorf("--model %s is neither a model of the gateway nor one of your own", gatewayModel)
+		}
+	}
 	if len(vm) == 0 {
 		return errors.New("the gateway listed no chat model")
 	}
 	// The first model is Vibe's active one: put the chosen one first.
-	if opts.model != "" {
+	if gatewayModel != "" {
 		for j, m := range vm {
-			if m.ID == opts.model {
+			if m.ID == gatewayModel {
 				vm[0], vm[j] = vm[j], vm[0]
 			}
 		}
@@ -398,22 +433,18 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	}
 	conn := ls.startLaunchConnectors(ctx)
 	defer conn.close()
-	// The policy's choice is about the engine the computer was paired with: own providers
-	// kept on an opencode computer are opencode's, not Vibe's (as launchOpencode does).
-	ownMistral := ls.pol.OwnProviders() && ls.creds.Engine == engineVibe
 	env := append(vibeEnv(home, launchBaseEnv(opts)), "TMPDIR="+filepath.Join(home, "tmp"))
-	var signIn vibeSignIn
-	python := target.py
-	if ownMistral {
-		if python == "" {
-			python = vibePython(target.bin)
-		}
-		signIn = findVibeSignIn(python, env)
+	if keepOwn {
 		if env, err = signIn.env(home, env); err != nil {
 			return err
 		}
 	}
-	vibeCfg := vibeConfigTOML(ls.shimAddr(), ls.toolSecret, vm, withVibeMistral(signIn.ok, ls.pol.VibeSearchAllowed()))
+	vibeCfg := vibeConfigTOML(ls.shimAddr(), ls.toolSecret, vm, withVibeMistral(own, ls.pol.VibeSearchAllowed()),
+		func(d *engineTemplateData) {
+			if ownModel != "" {
+				d.DefaultModel = ownModel
+			}
+		})
 	if conn != nil {
 		vibeCfg += vibeConnectorsTOML(conn)
 	}
@@ -423,19 +454,26 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 	if err := resetVibeTrust(home); err != nil {
 		return err
 	}
-	ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
+	if ownModel != "" {
+		ls.logf("local Mistral Vibe on your own %s, not billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", ownModel, billingLabel(ls.creds))
+	} else {
+		ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
+	}
 	if signIn.ok {
 		what := "models marked (your Mistral account)"
 		if ls.pol.VibeSearchAllowed() {
 			what += " and Vibe's web search"
 		}
 		ls.logf("%s use the Mistral sign-in in %s and are billed to that account", what, signIn.where())
-	} else if ownMistral {
+	} else if keepOwn {
 		ls.logf("%s", signIn.missing())
 	}
-	ls.logf("Vibe asks before each tool call, in this terminal; your own ~/.vibe is not loaded (no folder is trusted); galopin's own-state protections need galopin to answer and do not apply")
+	for _, n := range own.notes() {
+		ls.logf("%s", n)
+	}
+	ls.logf("Vibe asks before each tool call, in this terminal; your own ~/.vibe is not loaded, apart from what is said above (no folder is trusted); galopin's own-state protections need galopin to answer and do not apply")
 	err = runLaunched(ctx, "vibe", target.bin, target.argv(opts.args), env)
-	if ownMistral && !signIn.ok {
+	if keepOwn && !signIn.ok {
 		// probed as before the start: env now names galopin's own backend
 		if now := findVibeSignIn(python, vibeEnv(home, launchBaseEnv(opts))); now.ok {
 			ls.logf("signed in to Mistral: your own models are listed from the next 'galopin launch vibe', and in agent sessions once galopin restarts. The sign-in is kept in %s", now.where())

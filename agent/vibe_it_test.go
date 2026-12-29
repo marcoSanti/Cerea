@@ -109,7 +109,7 @@ func newVibeRigEfforts(t *testing.T, pol policy.Policy, mistral bool, declared [
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(proxy.requireLocalAuth(proxy.handler))}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, mistral, pol.VibeSearchAllowed()); err != nil {
+	if err := writeVibeEngineConfigWith(vibeHomeFor(credsPath), creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000, SupportedFeatures: []string{"reasoning"}, ReasoningEfforts: declared}}, usualVibeOwn(mistral), pol.VibeSearchAllowed()); err != nil {
 		t.Fatal(err)
 	}
 	r := &vibeRig{t: t, pol: pol, proxy: proxy, work: t.TempDir(), home: vibeHomeFor(credsPath), credsPath: credsPath, creds: creds, stateDir: stateDir, mockURL: mock.URL}

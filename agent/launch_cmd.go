@@ -108,12 +108,14 @@ asking first, auto-approve refused. Your own ~/.vibe (config, trusted folders,
 sessions; its Mistral sign-in only as said below) is not read or written and the temporary home is removed at
 exit, so Vibe's sessions are not kept and each project's trust prompt appears
 afresh. VIBE_* and provider keys are stripped from the environment. On a computer
-enrolled with --engine vibe --allow-opencode-provider, Vibe's own Mistral models are
-offered too, marked (your Mistral account), and Vibe's web search is on (unless
+enrolled with --engine vibe --allow-opencode-provider, the models of your own
+Mistral plan are offered too, marked (your Mistral account), and Vibe's web search is on (unless
 --no-vibe-search), once you are signed in to Mistral: in Vibe itself, or with 'galopin
 launch vibe -- --setup'. Both are billed to that account. The sign-in is the one agent
 sessions use, in the system keyring or, on a Linux computer without one, in ~/.vibe
-(mode 600). --model names a model of the gateway. Binary:
+(mode 600). The other providers in your own Vibe config (~/.vibe/config.toml) are
+offered too, with their models. --model names a model of the gateway, or one of your
+own by its id (own-account-..., PROVIDER/MODEL). Binary:
 --vibe, then vibe on PATH, then the copy galopin installed. galopin's protected
 paths, Plan/Ask/Auto and the review log do not apply.
 

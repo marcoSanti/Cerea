@@ -1020,6 +1020,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		return finishConnectorsEnroll(opts)
 	}
 	var vibeLogin vibeSignIn
+	var vibeOwn vibeOwnList
 	if goose {
 		if err := writeGooseEngineConfig(gooseRootFor(opts.creds), creds, models); err != nil {
 			return err
@@ -1027,8 +1028,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	} else if vibe {
 		if pol.OwnProviders() {
 			vibeLogin = sessionVibeSignIn(vibeHomeFor(opts.creds))
+			vibeOwn = sessionVibeOwnModels(vibeHomeFor(opts.creds), vibeLogin)
 		}
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, vibeLogin.ok, pol.VibeSearchAllowed()); err != nil {
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, vibeOwn, pol.VibeSearchAllowed()); err != nil {
 			return err
 		}
 	} else {
@@ -1124,6 +1126,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 				fmt.Fprintf(os.Stderr, "Mistral sign-in: found in %s.\n", vibeLogin.where())
 			} else {
 				fmt.Fprintf(os.Stderr, "%s.\n", vibeLogin.missing())
+			}
+			for _, n := range vibeOwn.notes() {
+				fmt.Fprintf(os.Stderr, "%s.\n", n)
 			}
 		}
 	} else {

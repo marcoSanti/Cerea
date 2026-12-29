@@ -755,7 +755,15 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	defer cancel()
 	done := false
 	if configID != "" {
-		raw, err := conn.call(callCtx, "session/set_config_option", map[string]any{"sessionId": sessionID, "configId": configID, "value": modelID})
+		set := map[string]any{"sessionId": sessionID, "configId": configID, "value": modelID}
+		raw, err := conn.call(callCtx, "session/set_config_option", set)
+		if err != nil && !isMethodNotFound(err) {
+			if release := b.reloadForModel(callCtx, workspaceDir, st, modelID); release != nil {
+				raw, err = conn.call(callCtx, "session/set_config_option", set)
+				// after the rest of this change, so that a prompt queued meanwhile runs on it
+				defer release()
+			}
+		}
 		if err == nil {
 			done = true
 			b.applyConfigResult(workspaceDir, st, raw)
@@ -790,6 +798,36 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	sess := b.toSession(st)
 	st.mu.Unlock()
 	return sess, nil
+}
+
+// reloadForModel makes a session that was open before modelID was listed read the agent's
+// config again, out of the user's sight. It returns nil when there is nothing to gain or a turn
+// runs, else what gives the session back: prompts wait until then.
+func (b *Backend) reloadForModel(ctx context.Context, workspaceDir string, st *sessionState, modelID string) (release func()) {
+	if b.cfg.ReloadCommand == "" || b.cfg.Models == nil ||
+		!slices.ContainsFunc(b.cfg.Models(), func(m backend.Model) bool { return m.ID == modelID }) {
+		return nil
+	}
+	conn, err := b.currentConn()
+	if err != nil {
+		return nil
+	}
+	st.mu.Lock()
+	if !st.active || st.reserveLocked() != nil {
+		st.mu.Unlock()
+		return nil
+	}
+	st.naming = new([]replayedUser) // keeps the command's answer out of the transcript
+	st.mu.Unlock()
+	_, err = conn.call(ctx, "session/prompt", map[string]any{"sessionId": st.id,
+		"prompt": []any{map[string]any{"type": "text", "text": b.cfg.ReloadCommand}}})
+	if err != nil {
+		b.cfg.Logf("acp: reloading the agent's config: %v", err)
+	}
+	st.mu.Lock()
+	st.naming = nil
+	st.mu.Unlock()
+	return func() { b.release(workspaceDir, st) }
 }
 
 // applyConfigResult folds a session/set_config_option answer (the complete
@@ -892,8 +930,9 @@ func (b *Backend) Models(ctx context.Context, workspaceDir string) ([]backend.Mo
 	// ACP agent has one prompt capability for all its models.
 	images := b.promptCaps().promptImage
 	models := append([]backend.Model(nil), b.reg.getCaps(workspaceDir).models...)
-	if len(models) == 0 && b.cfg.Models != nil {
-		// No session has reported models yet (the composer asks before one exists): the
+	if (len(models) == 0 || b.cfg.ModelsCurrent) && b.cfg.Models != nil {
+		// No session has reported models yet (the composer asks before one exists), or the
+		// config is newer than what one reported: the
 		// engine's own list, when it has one (Vibe: the models galopin wrote for it),
 		// stamped per model (only galopin-proxy entries are gateway models).
 		models = append([]backend.Model(nil), b.cfg.Models()...)
@@ -908,7 +947,8 @@ func (b *Backend) Models(ctx context.Context, workspaceDir string) ([]backend.Mo
 		efforts = b.cfg.ModelEfforts()
 	}
 	for i := range models {
-		models[i].Images = images
+		// one of the user's own models says for itself (ModelProvider: "" is not the gateway's)
+		models[i].Images = images && (!b.cfg.ModelsCurrent || models[i].ProviderID != "" || models[i].Images)
 		if e := efforts[models[i].ID]; len(e) > 0 {
 			models[i].Efforts, models[i].Reasoning = append([]string(nil), e...), true
 		}

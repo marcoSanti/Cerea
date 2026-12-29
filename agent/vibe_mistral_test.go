@@ -33,7 +33,7 @@ func TestVibeConfigWithoutEngineProvidersIsUnchanged(t *testing.T) {
 	}
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "alpha", ContextWindow: 50000}}, false, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "alpha", ContextWindow: 50000}}, usualVibeOwn(false), true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -45,7 +45,7 @@ func TestVibeConfigWithoutEngineProvidersIsUnchanged(t *testing.T) {
 func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	creds := &credentials{ShimPort: 41871, ShimSecret: "sec"}
-	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 50000}, {ID: "alpha", ContextWindow: 50000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, []gatewayModel{{ID: "beta", ContextWindow: 50000}, {ID: "alpha", ContextWindow: 50000}}, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -77,7 +77,7 @@ func TestVibeConfigWithEngineProvidersAddsMistralProviderAndModels(t *testing.T)
 // A gateway model that already has one of Mistral's aliases keeps it: Vibe refuses duplicates.
 func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 50000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 50000}}, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -93,7 +93,7 @@ func TestVibeMistralModelWithAGatewayAliasIsListedUnderAnother(t *testing.T) {
 // models: not stamped, so the gate refuses them when models outside the gateway are not allowed and offers them when they are.
 func TestVibeMistralModelsAreNotGatewayModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 50000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 50000}}, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	prov := vibeModelProvider(home)
@@ -255,7 +255,7 @@ func TestVibeAllowedModelsAreModelNames(t *testing.T) {
 		{{ID: "alpha", ContextWindow: 50000}},
 		{{ID: "mistral-large-4-0", ContextWindow: 50000}}, // alias collision: Mistral's is left out
 	} {
-		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true, true); err != nil {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, usualVibeOwn(true), true); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -302,7 +302,7 @@ func TestVibeWebSearchFollowsOwnProviders(t *testing.T) {
 	} {
 		pol := policy.Policy{AllowFreeModels: true, AllowEngineProviders: &c.providers, NoVibeSearch: c.noSearch}
 		home := filepath.Join(t.TempDir(), "vibe")
-		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, usualVibeOwn(pol.OwnProviders()), pol.VibeSearchAllowed()); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
@@ -320,7 +320,7 @@ func TestVibeWebSearchFollowsOwnProviders(t *testing.T) {
 func TestVibeStartTurnsSearchOffInAStaleConfig(t *testing.T) {
 	stubVibeSignIn(t, vibeSignIn{ok: true})
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	own := true
@@ -505,7 +505,7 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 func TestVibeOwnModelsNeverShareAGatewayModelsID(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
 	gw := []gatewayModel{{ID: "mistral-large-4-0", ContextWindow: 40000}, {ID: "mistral-5-flash", ContextWindow: 40000}}
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	prov := vibeModelProvider(home)
@@ -538,7 +538,7 @@ func TestVibeOwnModelsNeverShareAGatewayModelsID(t *testing.T) {
 
 func TestVibeModelErrorHintOnlyForOwnModels(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "vibe")
-	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "gw", ContextWindow: 40000}}, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	hint := vibeModelErrorHint(home)
