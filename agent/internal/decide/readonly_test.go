@@ -437,17 +437,25 @@ func TestWildcards(t *testing.T) {
 	}
 	write(filepath.Join(ws, "docs", "a.md"), filepath.Join(ws, "docs", "b c.md"), filepath.Join(ws, "dash", "-R"),
 		filepath.Join(ws, "conf", "prod.env"), filepath.Join(out, "n.md"))
+	write(filepath.Join(ws, "hid", "a"))
+	for _, l := range []string{filepath.Join(ws, "naïve.txt"), filepath.Join(ws, "hid", ".l")} {
+		if err := os.Symlink(filepath.Join(out, "x"), l); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for c, want := range map[string]string{
-		"ls *.txt": "read-only", "ls a.t?t": "read-only", "ls -la docs/*.md": "read-only", "ls nothing*": "read-only",
+		"ls a*.txt": "read-only", "ls a.t?t": "read-only", "ls -la docs/*.md": "read-only", "ls nothing*": "read-only",
 		`ls "docs"/*.md`: "read-only", "cat docs/*.md": "read-only", "wc -l docs/*": "read-only", "grep -n x docs/*.md | head -5": "read-only",
 		"head -n 3 docs/*.md": "read-only", "du -sh docs/*": "read-only", "stat -c %s docs/*": "read-only", "ls dash/*": "read-only",
 		"ls " + safe + "/*": "read-only", "cd ./docs && ls *.md": "read-only",
-		"ls " + out + "/*.md": "outside listing", "stat " + out + "/*": "outside listing", "ls ../out*": "outside listing",
+		"ls " + out + "/*.md": "outside listing", "stat " + out + "/x*": "outside listing", "stat " + out + "/*": "none", "ls ../out*": "outside listing",
 		"ls out*": "outside listing",
 		// a link to a protected folder, an env file, a pipe, contents outside
 		"ls *": "none", "ls ssh*": "none", "ls key*": "none", "ls KEYL*": "none", "ls conf/*": "none", "cat conf/p*": "none", "cat pip*": "none",
 		"cat " + out + "/*.md": "none", "cat out*/x": "none", "du -a outl*": "none", "ls proc*": "none",
 		"ls ~/.config/*": "none", "ls ~/.ssh/*": "none", "ls /proc/*": "none",
+		// what some shells, or their options, read more into
+		"cat na??ve*": "none", "cat hid/*": "none", "ls **": "none", "cat docs/**": "none", "ls ^a*": "none", "cat a#*": "none",
 		// where wildcards are not read
 		"ls */a.md": "none", "ls .*": "none", "ls docs/.*": "none", "ls [a]*": "none", "ls {a,b}*": "none", "ls -*": "none",
 		`ls \**`: "none", "ls $X*": "none", "find *": "none", "sort docs/*": "none", "tree doc*": "none", "file docs/*": "none",

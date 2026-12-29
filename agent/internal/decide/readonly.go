@@ -82,6 +82,8 @@ type roCheck struct {
 	outside bool
 	// noCD: the command came in pieces, so where a cd leads the next is not known.
 	noCD bool
+	// matches is how many names wildcards have stood for.
+	matches int
 }
 
 func (ro *roCheck) script(src string) bool {
@@ -393,13 +395,14 @@ const maxMatches = 500
 // wildcard is a word with `*` or `?` in the last part of its path, as every name it
 // can stand for, each judged like one the agent wrote. The word itself comes first:
 // a shell passes it on when nothing matches, and a flag before it that takes a value
-// then takes that and none of the names. Hidden names are left out, as shells do.
+// then takes that and none of the names. Hidden names count: a shell can be set to
+// match them. `**`, `^` and `#` are refused: they mean more in some shells.
 func (ro *roCheck) wildcard(w *syntax.Word) ([]string, bool) {
 	const star, one = "\uE000", "\uE001" // wildcards, told from quoted characters
 	cp := &syntax.Word{Parts: slices.Clone(w.Parts)}
 	for i, part := range cp.Parts {
 		if l, ok := part.(*syntax.Lit); ok {
-			if strings.ContainsAny(l.Value, star+one) {
+			if strings.ContainsAny(l.Value, star+one+"^#") {
 				return nil, false
 			}
 			cp.Parts[i] = &syntax.Lit{Value: strings.NewReplacer("*", star, "?", one).Replace(l.Value)}
@@ -411,11 +414,11 @@ func (ro *roCheck) wildcard(w *syntax.Word) ([]string, bool) {
 	}
 	at := strings.LastIndexByte(text, '/') + 1
 	folder, last := text[:at], text[at:]
-	if strings.ContainsAny(folder, star+one) || !strings.ContainsAny(last, star+one) || strings.HasPrefix(text, "-") || strings.HasPrefix(last, ".") {
+	if strings.ContainsAny(folder, star+one) || !strings.ContainsAny(last, star+one) || strings.Contains(last, star+star) || strings.HasPrefix(text, "-") || strings.HasPrefix(last, ".") {
 		return nil, false
 	}
-	// letter case aside, as some shells are set to match
-	re, err := regexp.Compile("(?is)^" + strings.NewReplacer(star, ".*", one, ".").Replace(regexp.QuoteMeta(last)) + "$")
+	// wider than any shell matches: letter case aside, and a `?` counts bytes in some
+	re, err := regexp.Compile("(?is)^" + strings.NewReplacer(star, ".*", one, ".*").Replace(regexp.QuoteMeta(last)) + "$")
 	if err != nil {
 		return nil, false
 	}
@@ -435,13 +438,14 @@ func (ro *roCheck) wildcard(w *syntax.Word) ([]string, bool) {
 		}
 		for _, e := range entries {
 			n := e.Name()
-			if strings.HasPrefix(n, ".") || !re.MatchString(n) {
+			if !re.MatchString(n) {
 				continue
 			}
 			// a name that would be read as a flag
-			if folder == "" && strings.HasPrefix(n, "-") || len(names) > maxMatches {
+			if folder == "" && strings.HasPrefix(n, "-") || ro.matches >= maxMatches {
 				return nil, false
 			}
+			ro.matches++
 			names = append(names, folder+n)
 		}
 	}
