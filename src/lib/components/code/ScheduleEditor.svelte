@@ -229,17 +229,21 @@
 
 	// Moving an old schedule must not loosen it. With no stored mode, only a fixed session left
 	// where it was has a mode of its own, and an agent of the user's own stays on its computer:
-	// anywhere else on opencode the run is on Plan, so show that. The computer list may load after
-	// mount, so this waits for the engine unless the schedule was moved.
+	// anywhere else a schedule from or to opencode is on Plan, so show that. A stored computer that
+	// is gone counts as opencode. The computer list may load after mount, so an unmoved schedule
+	// waits for the engine.
+	const storedEngine = $derived(
+		pairedDevices.find((d) => d.id === stored.deviceId)?.backends?.[0]?.id
+	);
 	$effect(() => {
 		if (!editing || kind !== "agent" || stepClicked || isStepMode(stored.modeId ?? "")) return;
 		const keepsStored = stored.modeId
 			? deviceId === stored.deviceId
 			: !moved && stored.sessionMode === "existing";
-		permissionMode =
-			(engine || moved) && hasCustomAgents(engine) && !keepsStored
-				? "deny"
-				: (stored.permissionMode ?? "ask");
+		const opencode = moved
+			? hasCustomAgents(engine) || hasCustomAgents(storedEngine)
+			: engine !== undefined && hasCustomAgents(engine);
+		permissionMode = opencode && !keepsStored ? "deny" : (stored.permissionMode ?? "ask");
 	});
 	const recurrence = $derived<Recurrence>(
 		preset === "hours"

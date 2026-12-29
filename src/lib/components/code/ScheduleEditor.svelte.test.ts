@@ -431,11 +431,26 @@ describe("ScheduleEditor permission step of a schedule that is moved or on anoth
 		expect(await savedTarget(screen)).toMatchObject({ modeId: "docs", permissionMode: "allow" });
 	});
 
-	it("keeps the stored step when a schedule with no mode moves to another engine", async () => {
+	it("stays on Plan when an opencode schedule with no mode moves to another engine", async () => {
 		onVibe();
 		const { screen } = await mount({ editing: editing({}) });
 		await checked(screen, "Plan");
 		await pickComputer(screen, "d3");
+		await screen.getByLabelText("2. Workspace").selectOptions("w1");
+		await checked(screen, "Plan");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
+	});
+
+	it("keeps the stored step when another engine's schedule moves between such computers", async () => {
+		onVibe();
+		codeDeviceList.devices = [
+			...codeDeviceList.devices,
+			codeDevice("d4", "Second Vibe box", "vibe"),
+		] as never;
+		api.listProviders.mockResolvedValue({ providers: [{ id: "vibe", available: true }] });
+		const { screen } = await mount({ editing: editing({ deviceId: "d3" }) });
+		await checked(screen, "Auto");
+		await pickComputer(screen, "d4");
 		await screen.getByLabelText("2. Workspace").selectOptions("w1");
 		await checked(screen, "Auto");
 		expect(await savedTarget(screen)).toMatchObject({ modeId: "ask", permissionMode: "allow" });
