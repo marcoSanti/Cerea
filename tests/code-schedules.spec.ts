@@ -111,7 +111,8 @@ test.describe("scheduled actions, hermetic", () => {
 		await sessionSelect.selectOption({ label: "A new session each run" });
 
 		await editor.getByLabel("Name").fill("Nightly suite");
-		await editor.getByLabel("Agent mode").selectOption("build");
+		// The computer has only Plan and Build, which the permission step drives.
+		await expect(editor.getByLabel("Agent mode")).toHaveCount(0);
 		await editor.getByRole("radio", { name: "Auto" }).click();
 		await editor.getByLabel("Prompt").fill("Run the suite and summarise failures.");
 		await editor.getByLabel("Repeats").selectOption("hours");

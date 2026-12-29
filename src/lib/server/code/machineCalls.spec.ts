@@ -145,6 +145,8 @@ async function personSchedule(device: string, over: Record<string, unknown> = {}
 			deviceId: device,
 			workspaceId: "ws1",
 			sessionMode: "new",
+			// What the editor saves for a step that is not Plan.
+			modeId: "build",
 			permissionMode: "allow",
 		},
 		...over,
@@ -336,6 +338,58 @@ describe("schedule.create", () => {
 		expect((await listed()).agentMode).toBe("plan");
 		await engine("vibe");
 		expect(await listed()).not.toHaveProperty("agentMode");
+	});
+
+	type Listed = { id: string; agentMode?: string; permissionMode: string };
+	const listedAll = async () =>
+		(ok(await machine.call("schedule.list")) as { schedules: Listed[] }).schedules;
+	const noMode = async (sessionMode: "new" | "existing" = "new") => {
+		const row = await personSchedule(deviceId);
+		await collections.schedules.updateOne(
+			{ _id: row._id },
+			{
+				$unset: { "target.modeId": "" },
+				$set: {
+					"target.sessionMode": sessionMode,
+					...(sessionMode === "existing" ? { "target.sessionId": session.id } : {}),
+				},
+			}
+		);
+		return row._id.toString();
+	};
+
+	it("reports Deny for a schedule with no mode that starts on Plan, and a mode cannot loosen it", async () => {
+		const id = await noMode();
+		expect(await listedAll()).toMatchObject([{ agentMode: "plan", permissionMode: "deny" }]);
+		const res = ok(
+			await machine.call(
+				"schedule.update",
+				{ id, agentMode: "build" },
+				{ caller: { permissionMode: "deny" } }
+			)
+		);
+		expect(res.schedule).toMatchObject({ agentMode: "build", permissionMode: "deny" });
+		expect((await getSchedule(person.user._id, id)).target).toMatchObject({
+			modeId: "build",
+			permissionMode: "deny",
+		});
+	});
+
+	it("keeps the step of a schedule with no mode on a fixed session", async () => {
+		const id = await noMode("existing");
+		expect(await listedAll()).toMatchObject([{ permissionMode: "allow" }]);
+		const res = ok(await machine.call("schedule.update", { id, agentMode: "build" }));
+		expect(res.schedule).toMatchObject({ permissionMode: "allow" });
+	});
+
+	it("reports Deny for a schedule stored as Plan with another step", async () => {
+		const row = await personSchedule(deviceId);
+		await collections.schedules.updateOne({ _id: row._id }, { $set: { "target.modeId": "plan" } });
+		expect(await listedAll()).toMatchObject([{ agentMode: "plan", permissionMode: "deny" }]);
+		const res = ok(
+			await machine.call("schedule.update", { id: row._id.toString(), agentMode: "build" })
+		);
+		expect(res.schedule).toMatchObject({ agentMode: "build", permissionMode: "deny" });
 	});
 
 	it("defaults the timezone to the person's own, and takes an explicit one", async () => {

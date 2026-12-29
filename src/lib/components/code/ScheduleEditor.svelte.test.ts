@@ -774,9 +774,141 @@ describe("ScheduleEditor agent mode per engine", () => {
 		expect(target.modeId).toBe(usual);
 	});
 
-	it("keeps opencode's mode select and its plan default", async () => {
+	it("opencode with only Plan and Build: no mode menu, and the step picks the agent", async () => {
 		const { screen, target } = await save();
-		await expect.element(screen.getByLabelText("Agent mode")).toBeVisible();
-		expect(target.modeId).toBe("plan");
+		expect(screen.getByLabelText("Agent mode").elements()).toHaveLength(0);
+		expect(target).toMatchObject({ modeId: "build", permissionMode: "ask" });
+	});
+});
+
+describe("ScheduleEditor one choice for Plan and the agent mode", () => {
+	const editingRow = (target: Record<string, unknown>) => ({
+		id: "sch1",
+		kind: "agent",
+		name: "n",
+		prompt: "p",
+		enabled: true,
+		recurrence: { type: "daily", at: "09:00" },
+		timezone: "UTC",
+		target: { deviceId: "d1", workspaceId: "w1", sessionMode: "new", ...target },
+	});
+
+	beforeEach(() => {
+		setPage({ data: { codeSchedulesEnabled: true, conversations: [], models: [] } });
+		api.updateSchedule.mockResolvedValue({ schedule: { id: "sch1" } });
+	});
+
+	const step = (screen: Awaited<ReturnType<typeof mount>>["screen"], name: string) =>
+		screen.getByRole("radio", { name });
+
+	async function loaded(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
+		await expect
+			.element(screen.getByLabelText("Model").getByRole("option", { name: "Mock model" }))
+			.toBeInTheDocument();
+	}
+
+	async function create(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
+		await screen.getByLabelText("Name", { exact: true }).fill("n");
+		await screen.getByLabelText("Prompt", { exact: true }).fill("p");
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(api.createSchedule).toHaveBeenCalled());
+		return api.createSchedule.mock.calls[0][0].target;
+	}
+
+	async function saveEdit(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
+		await screen.getByRole("button", { name: "Save changes" }).click();
+		await vi.waitFor(() => expect(api.updateSchedule).toHaveBeenCalled());
+		return api.updateSchedule.mock.calls[0][1].target;
+	}
+
+	it("has no mode menu when the computer only has Plan and Build", async () => {
+		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		await loaded(screen);
+		expect(screen.getByLabelText("Agent mode").elements()).toHaveLength(0);
+	});
+
+	it.each([
+		["Ask", "build", "ask"],
+		["Plan", "plan", "deny"],
+	])("saves a new schedule on %s as %s with %s", async (name, modeId, permissionMode) => {
+		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		await loaded(screen);
+		await step(screen, name).click();
+		expect(await create(screen)).toMatchObject({ modeId, permissionMode });
+	});
+
+	it("lists the user's own agents, without Plan and Build, and saves one with the step", async () => {
+		api.listProviderModes.mockResolvedValue({
+			modes: [
+				{ id: "plan", label: "Plan" },
+				{ id: "build", label: "Build" },
+				{ id: "docs", label: "Docs writer" },
+			],
+		});
+		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const menu = screen.getByLabelText("Agent mode");
+		await expect.element(menu.getByRole("option", { name: "Docs writer" })).toBeInTheDocument();
+		expect(
+			[...menu.element().querySelectorAll("option")].map((o) => o.textContent?.trim())
+		).toEqual(["Default", "Docs writer"]);
+		await menu.selectOptions("docs");
+		await step(screen, "Auto").click();
+		expect(await create(screen)).toMatchObject({ modeId: "docs", permissionMode: "allow" });
+	});
+
+	it("opens a stored Plan with Allow on Plan, and saves it on Deny", async () => {
+		const { screen } = await mount({
+			editing: editingRow({ modeId: "plan", permissionMode: "allow" }),
+		});
+		await expect.element(step(screen, "Plan")).toHaveAttribute("aria-checked", "true");
+		await loaded(screen);
+		expect(await saveEdit(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
+	});
+
+	it("shows Plan for an opencode schedule with no mode, and saves no mode when untouched", async () => {
+		const { screen } = await mount({ editing: editingRow({ permissionMode: "allow" }) });
+		await expect.element(step(screen, "Plan")).toHaveAttribute("aria-checked", "true");
+		await loaded(screen);
+		const target = await saveEdit(screen);
+		expect(target).toMatchObject({ permissionMode: "deny" });
+		expect(target).not.toHaveProperty("modeId");
+	});
+
+	const fixed = { sessionMode: "existing", sessionId: "s1", permissionMode: "ask" };
+
+	it("keeps the step and sends no mode for a fixed session left untouched", async () => {
+		const { screen } = await mount({ editing: editingRow(fixed) });
+		await loaded(screen);
+		await expect.element(step(screen, "Ask")).toHaveAttribute("aria-checked", "true");
+		const target = await saveEdit(screen);
+		expect(target).toMatchObject({ permissionMode: "ask" });
+		expect(target).not.toHaveProperty("modeId");
+	});
+
+	it("sends Build once the user picks a step on a fixed session", async () => {
+		const { screen } = await mount({ editing: editingRow(fixed) });
+		await loaded(screen);
+		await step(screen, "Ask").click();
+		expect(await saveEdit(screen)).toMatchObject({ modeId: "build", permissionMode: "ask" });
+	});
+
+	it("keeps the step of a Vibe schedule with no mode", async () => {
+		codeDeviceList.devices = [
+			{
+				...codeDeviceList.devices[0],
+				backends: [{ id: "acp:vibe", version: "1", capabilities: {} }],
+			},
+		] as never;
+		api.listProviders.mockResolvedValue({
+			providers: [{ id: "acp:vibe", available: true, enrollmentExpired: false }],
+		});
+		api.listProviderModes.mockResolvedValue({ modes: [{ id: "ask", label: "Ask" }] });
+		const { screen } = await mount({ editing: editingRow({ permissionMode: "allow" }) });
+		await loaded(screen);
+		await expect.element(step(screen, "Auto")).toHaveAttribute("aria-checked", "true");
+		expect(screen.getByLabelText("Agent mode").elements()).toHaveLength(0);
+		const target = await saveEdit(screen);
+		expect(target).toMatchObject({ permissionMode: "allow" });
+		expect(target).not.toHaveProperty("modeId");
 	});
 });

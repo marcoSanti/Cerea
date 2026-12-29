@@ -12,6 +12,11 @@ export function hasCustomAgents(provider: string | null | undefined): boolean {
 	return !provider || engineKey(provider) === "opencode";
 }
 
+/** The modes the permission step drives: Plan runs `plan`, the other steps run `build`. */
+export function isStepMode(modeId: string): boolean {
+	return modeId === "plan" || modeId === "build";
+}
+
 /** The mode a session of another engine normally sits in. */
 export function usualMode(provider: string): string {
 	const engine = engineKey(provider);

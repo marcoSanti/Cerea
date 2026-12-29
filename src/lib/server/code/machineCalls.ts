@@ -207,8 +207,18 @@ async function startsOnPlan(ctx: CallContext): Promise<boolean> {
 	return hasCustomAgents(device?.backends?.[0]?.id);
 }
 
+/**
+ * The target as it runs: with no stored mode, a new opencode session each run starts on Plan,
+ * which only reads. A fixed session keeps its own mode, so its step stands.
+ */
+function asRun(target: AgentTarget, planDefault: boolean): AgentTarget {
+	return planDefault && !target.modeId && target.sessionMode === "new"
+		? { ...target, permissionMode: "deny" }
+		: target;
+}
+
 function listItem(schedule: Schedule, self: boolean, planDefault: boolean) {
-	const target = parseTargetOf(schedule);
+	const target = asRun(parseTargetOf(schedule), planDefault);
 	const by = schedule.createdBy;
 	return {
 		id: schedule._id.toString(),
@@ -489,7 +499,8 @@ async function opUpdate(ctx: CallContext) {
 	const stopOnly = changes.length === 0 && paused === true;
 	if (!stopOnly) await checkRate(ctx);
 
-	const before = parseTargetOf(existing);
+	// As it runs, so that naming a mode alone cannot loosen it.
+	const before = asRun(parseTargetOf(existing), await startsOnPlan(ctx));
 	const targetChanged =
 		args.agentMode !== undefined ||
 		args.workspaceId !== undefined ||

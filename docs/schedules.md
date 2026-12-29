@@ -117,8 +117,9 @@ If your sign-in service provides no background access, chat works as usual and s
 
 An agent schedule sends a prompt to a session on one of your computers. Choose the **computer**, a
 **workspace** (or **New workspace…**, created when you save), and **A new session each run** or one
-existing session. Then the agent mode (opencode only), model, permission mode and prompt. With an existing session, each
-run sets that session's mode, model and permission, and they stay set afterwards.
+existing session. Then the model, permission mode and prompt; **Plan** only reads, and a computer with
+opencode agents of your own also offers those as the agent mode. With an existing session, each
+run sets that session's model and permission, and they stay set afterwards.
 
 The run uses the computer's own credential and rules, and whatever the computer refuses stays refused.
 Nothing runs in the chat.

@@ -82,7 +82,7 @@
 	import * as s from "#lib/components/overlay/styles.ts";
 	import type { CodeProviderMode, CodeProviderModel } from "#lib/types/CodeAgent.ts";
 	import { resolveActiveModel } from "#lib/utils/activeModel.ts";
-	import { hasCustomAgents, inUnusualMode } from "#lib/utils/engineModes.ts";
+	import { hasCustomAgents, inUnusualMode, isStepMode } from "#lib/utils/engineModes.ts";
 	import ModelEffortPicker from "#lib/components/chat/ModelEffortPicker.svelte";
 	import ModelPickerDialog from "#lib/components/ModelPickerDialog.svelte";
 	import { error as errorToast } from "#lib/stores/errors.ts";
@@ -925,9 +925,8 @@
 
 	/** build and plan are driven by the selector (Plan runs plan, Ask and Allow
 	 * run build) wherever the machine shows one; custom agents stay listed. */
-	const SELECTOR_AGENTS = ["build", "plan"];
 	function isSelectorAgent(id: string | null): boolean {
-		return id === null || SELECTOR_AGENTS.includes(id);
+		return id === null || isStepMode(id);
 	}
 	function selectorAgent(mode: "deny" | "ask" | "allow"): string | null {
 		const want = mode === "deny" ? "plan" : "build";
@@ -935,7 +934,7 @@
 	}
 	let listedModes = $derived(
 		showPermissionSelector && !isSubagent
-			? (modes ?? []).filter((x) => !SELECTOR_AGENTS.includes(x.id))
+			? (modes ?? []).filter((x) => !isStepMode(x.id))
 			: (modes ?? [])
 	);
 	/** Another engine's session, driven by the selector: its modes are not offered while it sits
