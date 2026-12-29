@@ -1540,6 +1540,9 @@ export const helloFrameSchema = def(
 		machine: machineSchema.optional(),
 		policy: policySchema,
 		credential: z.object({ state: credentialStateSchema }),
+		/** A one-time pairing code (§4): an agent computer presenting a good one needs no Confirm. A
+		 * secret: never logged or stored. */
+		pairingCode: z.string().max(128).optional(),
 	})
 );
 export type HelloFrame = Omit<z.infer<typeof helloFrameSchema>, "machine"> & { machine?: Machine };

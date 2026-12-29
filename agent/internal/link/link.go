@@ -158,6 +158,8 @@ type Hello struct {
 	Machine        MachineInfo   `json:"machine"`
 	Policy         PolicyInfo    `json:"policy"`
 	CredentialInfo string        `json:"-"` // set via SetCredentialState before each dial
+	// PairingCode is a one-time code from the user's own Cerea (PROTOCOL.md §4). A secret.
+	PairingCode string `json:"pairingCode,omitempty"`
 }
 
 // OpError is a req's refusal, encoded as the res frame's "error" object.
@@ -212,7 +214,10 @@ type Config struct {
 	MachineName string
 	Cred        Credential
 	Hello       func() Hello
-	Handler     Handler
+	// OnWelcome, when set, runs as each connection's welcome arrives, on the same goroutine as
+	// Hello.
+	OnWelcome func()
+	Handler   Handler
 	// Binary is consulted for every inbound binary frame (term.input,
 	// term.ack). Left nil on a build/config with no terminal support, in
 	// which case inbound binary frames are simply dropped.
@@ -688,7 +693,7 @@ func (l *Link) watchLiveness(ctx context.Context, conn *websocket.Conn) string {
 // runConn is the connection's protocol part: hello, welcome, serve.
 func (l *Link) runConn(connCtx context.Context, conn *websocket.Conn, connCancel context.CancelFunc) error {
 	hello := l.cfg.Hello()
-	if err := l.writeFrame(connCtx, map[string]any{
+	frame := map[string]any{
 		"type":     "hello",
 		"protocol": 1,
 		"agent":    hello.Agent,
@@ -698,7 +703,11 @@ func (l *Link) runConn(connCtx context.Context, conn *websocket.Conn, connCancel
 		"credential": map[string]string{
 			"state": defaultString(hello.CredentialInfo, "ok"),
 		},
-	}); err != nil {
+	}
+	if hello.PairingCode != "" {
+		frame["pairingCode"] = hello.PairingCode
+	}
+	if err := l.writeFrame(connCtx, frame); err != nil {
 		return fmt.Errorf("sending hello: %w", err)
 	}
 
@@ -751,6 +760,9 @@ func (l *Link) runConn(connCtx context.Context, conn *websocket.Conn, connCancel
 	l.welcomedAt = time.Now()
 	l.mu.Unlock()
 	l.cfg.Logf("link: connected (device %s, status %s)", welcome.DeviceID, welcome.Status)
+	if l.cfg.OnWelcome != nil {
+		l.cfg.OnWelcome()
+	}
 
 	renewalDone := make(chan struct{})
 	go func() {

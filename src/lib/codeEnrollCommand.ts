@@ -62,7 +62,15 @@ export interface EnrollCommandOptions extends Partial<EnrollPolicyChoices> {
 	/** `codeMachineFlow`: how this deployment signs a machine in; `device` or `loopback` is spelled
 	 * out in the explicit form, `auto` (or absent) leaves it to the machine. */
 	flow?: "device" | "loopback" | "auto";
+	/** A one-time code from `POST /api/v3/computers/pairing-code`: the computer then needs no
+	 * Confirm. Handed to `enroll` alone, in the environment, never as a flag. */
+	pairingCode?: string;
 }
+
+/** The variable galopin reads the pairing code from (`agent/pair_code.go`). */
+export const PAIR_CODE_ENV = "GALOPIN_PAIR_CODE";
+
+const pairCodeAssignment = (code: string) => `${PAIR_CODE_ENV}=${quoteShellArg(code)}`;
 
 /** The binary's path as the installer installs it by default
  * (galopinDist.ts's renderInstallScript: `${GALOPIN_INSTALL_DIR:-$HOME/.local/bin}`).
@@ -132,7 +140,10 @@ export function buildEnrollCommand(opts: EnrollCommandOptions): string {
 				: "";
 	const install = `curl -fsSL ${quoteShellArg(`${origin}/galopin/install.sh`)} | sh${engineArgs}`;
 
-	const enroll = [`${GALOPIN_BIN} enroll`, ...enrollFlagLines(opts)].join(CONT);
+	let enroll = [`${GALOPIN_BIN} enroll`, ...enrollFlagLines(opts)].join(CONT);
+	// On the enroll step only: it is a prefix of that one command, so neither the installer nor
+	// `run` gets it.
+	if (opts.pairingCode) enroll = `${pairCodeAssignment(opts.pairingCode)} \\\n${enroll}`;
 
 	// One step per line; a line ending in `&&` continues without a backslash,
 	// and a failed step still never runs the next one.
@@ -188,7 +199,13 @@ export function buildDockerCommand(opts: DockerCommandOptions): string {
 		installOpencode: false,
 		explicit: true,
 	});
-	const lines = ["docker run -it --rm", `--hostname ${name}`];
+	const run = "docker run -it --rm";
+	// Set for `docker` itself and passed on by name, so the value is not among its arguments.
+	const lines = [
+		opts.pairingCode ? `${pairCodeAssignment(opts.pairingCode)} ${run}` : run,
+		`--hostname ${name}`,
+	];
+	if (opts.pairingCode) lines.push(`-e ${PAIR_CODE_ENV}`);
 	if (opts.keepPairing) lines.push(`-v galopin-${name}:/home/galopin`);
 	lines.push('-v "$PWD":/workspace', `${GALOPIN_IMAGE}:${opts.version}`, "start", ...flags);
 	return lines.join(CONT);

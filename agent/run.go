@@ -85,6 +85,13 @@ Usage:
   --no-refresh-models   Don't re-discover the gateway's models at start
                       (default: refreshed best-effort, 10s at most, into the
                       opencode.json enroll wrote; a failure only warns).
+
+Environment:
+  GALOPIN_PAIR_CODE   The one-time code from the command under "Pair a computer"
+                      (default: the one enroll kept). A coding-agent computer
+                      that sends it needs no confirmation. galopin removes it from
+                      its own environment at once, so the programs it starts do
+                      not inherit it.
 `
 
 type runOptions struct {
@@ -105,11 +112,14 @@ type runOptions struct {
 	machineName      string
 	port             int
 	noRefreshModels  bool
+	// pairCode is GALOPIN_PAIR_CODE, taken out of the environment (pair_code.go).
+	pairCode string
 }
 
 func runRun(args []string) error {
+	// First, before anything can start a child process.
+	opts := runOptions{pairCode: takePairCode()}
 	fs := flagSetWithHelp("run", runUsage)
-	opts := runOptions{}
 	fs.StringVar(&opts.cerea, "cerea", "", "")
 	fs.StringVar(&opts.credsPath, "creds", "", "")
 	fs.StringVar(&opts.stateDir, "state-dir", "", "")
@@ -420,18 +430,22 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// it now like a live one (ADR 0097: fail safe, then answer on start).
 	mc.answerPending(ctx)
 
+	pair := newPairCodeSender(credsPath, opts.pairCode)
 	lnk := link.New(link.Config{
 		CereaOrigin: cereaOrigin,
 		MachineID:   machineID,
 		MachineName: machineName,
 		Cred:        sh,
 		Hello: func() link.Hello {
-			return buildHello(back, effectiveUpgradePolicy(pol, mc.policyPath))
+			h := buildHello(back, effectiveUpgradePolicy(pol, mc.policyPath))
+			h.PairingCode = pair.code
+			return h
 		},
-		Handler: mc,
-		Binary:  mc,
-		Mcp:     mc,
-		Logf:    func(format string, args ...any) { logf(format, args...) },
+		OnWelcome: pair.welcomed,
+		Handler:   mc,
+		Binary:    mc,
+		Mcp:       mc,
+		Logf:      func(format string, args ...any) { logf(format, args...) },
 	})
 	mc.AttachLink(lnk)
 	go watchRemoteUpgrade(ctx, mc.policyPath, pol, policyPollEvery, func() {
@@ -962,7 +976,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 		return mc.lnk
 	}})
 
-	lnk := link.New(link.Config{
+	cfg := link.Config{
 		CereaOrigin: cereaOrigin,
 		MachineID:   machineID,
 		MachineName: machineName,
@@ -973,7 +987,20 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 		Handler: mc,
 		Mcp:     mc,
 		Logf:    func(format string, args ...any) { logf(format, args...) },
-	})
+	}
+	// An agent machine whose backend would not start is still an agent machine to Cerea, so it
+	// sends its pairing code; a connectors one does not.
+	if opts.agentUnavailable != "" {
+		pair := newPairCodeSender(credsPath, opts.pairCode)
+		hello := cfg.Hello
+		cfg.Hello = func() link.Hello {
+			h := hello()
+			h.PairingCode = pair.code
+			return h
+		}
+		cfg.OnWelcome = pair.welcomed
+	}
+	lnk := link.New(cfg)
 	mc.AttachLink(lnk)
 	sh.onExpired = func(message string) {
 		_ = lnk.PublishCredentialState("expired", message)

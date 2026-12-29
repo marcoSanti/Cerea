@@ -29,6 +29,7 @@ import {
 import { PLAYWRIGHT_BROWSER_SERVER } from "#lib/server/browser/contract.ts";
 import { browserEnabled } from "#lib/server/browser/settings.ts";
 import { consumeAppPairing } from "#lib/server/code/appPairing.ts";
+import { consumePairingCode } from "#lib/server/code/pairingCodes.ts";
 import { retrySignInEnds, sealedSignIn, storeSignIn } from "#lib/server/code/endSignIn.ts";
 import { logger } from "#lib/server/logger.ts";
 import { ownerKeysForUserId, windowWriteKeyForUserId } from "#lib/server/identity/personKey.ts";
@@ -1960,6 +1961,17 @@ async function onHello(
 			? ("app" as const)
 			: ("hello" as const);
 
+	// A coding-agent computer presenting a pairing code its user's own signed-in Cerea minted
+	// (pairingCodes.ts) needs no Confirm. Any other code counts as none. Undefined until asked: a
+	// hello that is refused does not use the code up, and a retried write asks once.
+	const pairingCode =
+		helloMode === "agent" && mode === "agent" && !principal.cloudEnvironmentId && !isBrowser
+			? hello.pairingCode
+			: undefined;
+	let byCode: Awaited<ReturnType<typeof consumePairingCode>> | undefined;
+	/** This hello's write paired the computer because of the code. */
+	let codePaired = false;
+
 	let deviceId = "";
 	let status: CodeDevice["status"] = "pending";
 	let settled = false;
@@ -2002,14 +2014,18 @@ async function onHello(
 			return null;
 		}
 
+		if (byCode === undefined) {
+			byCode = pairingCode ? await consumePairingCode(principal.userId, pairingCode, now) : null;
+		}
+
 		if (existing) {
 			// A known computer that was a connectors machine and now says it runs coding agents (the
 			// user added agents to the same pairing, which keeps its machine id): agent use is a new
-			// kind of trust, so its row goes back to pending and the Agents panel asks for a fresh
-			// Confirm. A connectors machine is paired by its own first hello (no Confirm), so that
-			// pairing never carries over to agents, and the row, with the user's connector switches,
-			// stays one row. A cloud environment's machine is paired by Cerea itself and is never
-			// demoted.
+			// kind of trust, so without a pairing code its row goes back to pending and the Agents
+			// panel asks for a fresh Confirm. A connectors machine is paired by its own first hello
+			// (no Confirm), so that pairing never carries over to agents, and the row, with the user's
+			// connector switches, stays one row. A cloud environment's machine is paired by Cerea
+			// itself and is never demoted.
 			const gainsAgents =
 				existing.status === "paired" &&
 				!existing.cloudEnvironmentId &&
@@ -2017,17 +2033,21 @@ async function onHello(
 				mode === "agent";
 			// A connectors machine that was waiting for a Confirm from before connectors machines
 			// paired themselves stops waiting. Decided on this hello's own mode, so a hello that says
-			// agent never promotes anything, whatever the row says; a pending agent row keeps its
-			// Confirm. A cloud machine is paired already.
+			// agent never promotes anything by its mode, whatever the row says; a pending agent row
+			// keeps its Confirm unless this hello carries a good pairing code. A cloud machine is
+			// paired already.
 			const promoted =
 				existing.status === "pending" && !existing.cloudEnvironmentId && helloMode === "connectors";
-			const nextStatus: CodeDevice["status"] = gainsAgents
+			const demoted = gainsAgents && !byCode;
+			const pairedByCode =
+				!!byCode && !existing.cloudEnvironmentId && (gainsAgents || existing.status === "pending");
+			const nextStatus: CodeDevice["status"] = demoted
 				? "pending"
-				: promoted
+				: promoted || pairedByCode
 					? "paired"
 					: existing.status;
 			const unset: Record<string, ""> = {
-				...(gainsAgents ? { pairedAt: "", pairedVia: "" } : {}),
+				...(demoted ? { pairedAt: "", pairedVia: "" } : {}),
 				// A hello with no `machine` block (a galopin from before it) is an agent machine:
 				// the stored mode always matches the latest hello.
 				...(machine ? {} : { machine: "" }),
@@ -2050,12 +2070,12 @@ async function onHello(
 						$set: {
 							// Re-keyed by being written, during the window (ADR 0161 decision 5).
 							...(helloWriteKey ? ({ userId: helloWriteKey } as never) : {}),
-							...(gainsAgents ? { status: "pending" as const } : {}),
-							...(promoted
+							...(demoted ? { status: "pending" as const } : {}),
+							...(promoted || pairedByCode
 								? {
 										status: "paired" as const,
 										pairedAt: now,
-										pairedVia: selfPairedVia,
+										pairedVia: pairedByCode ? ("code" as const) : selfPairedVia,
 									}
 								: {}),
 							name: principal.machineName,
@@ -2086,6 +2106,7 @@ async function onHello(
 				});
 			if (!written || written.matchedCount === 0) continue;
 			deviceId = existing._id.toHexString();
+			codePaired = pairedByCode;
 			status = nextStatus;
 			agentsOff = Boolean(existing.agentsOffAt);
 			settled = true;
@@ -2105,14 +2126,16 @@ async function onHello(
 		} else {
 			// A connectors computer arrives paired, with no Confirm: it can only offer local MCP
 			// servers (the server holds it to that, see MachineLink.call and deviceMode.ts). A
-			// coding-agent machine waits for the user's Confirm.
+			// coding-agent machine waits for the user's Confirm, unless it carries a pairing code.
 			const connectorsOnly = !principal.cloudEnvironmentId && helloMode === "connectors";
-			const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly;
+			const arrivesPaired = !!principal.cloudEnvironmentId || connectorsOnly || !!byCode;
 			const pairedVia = principal.cloudEnvironmentId
 				? ("cloud" as const)
 				: connectorsOnly
 					? selfPairedVia
-					: undefined;
+					: byCode
+						? ("code" as const)
+						: undefined;
 			try {
 				const inserted = await collections.codeDevices.insertOne({
 					_id: new ObjectId(),
@@ -2146,6 +2169,7 @@ async function onHello(
 				});
 				deviceId = inserted.insertedId.toHexString();
 				status = arrivesPaired ? "paired" : "pending";
+				codePaired = pairedVia === "code";
 				settled = true;
 			} catch (err) {
 				// A concurrent hello of the same machine inserted first (unique per user and machine):
@@ -2162,6 +2186,18 @@ async function onHello(
 			/* already gone */
 		}
 		return null;
+	}
+
+	// The trace of a pairing nobody clicked. Never the code or its hash, nor a web session's id.
+	if (codePaired && byCode) {
+		logger.info(
+			{
+				deviceId,
+				from: byCode.appSignInId ? "app" : "web",
+				...(byCode.appSignInId ? { appSignInId: byCode.appSignInId } : {}),
+			},
+			"machine link: paired with a pairing code"
+		);
 	}
 
 	// Dropped while this hello was being written: it would be held as it was before the drop. The

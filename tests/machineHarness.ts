@@ -245,6 +245,8 @@ export async function startMachine(input: {
 	 * (needs npm's registry) and attached to a stand-in for the app's browser (`standInApp.ts`).
 	 */
 	playwrightEngine?: boolean;
+	/** The pairing code `enroll` keeps beside the credentials (file `pairing-code`), which `run` sends. */
+	pairingCode?: string;
 }): Promise<Machine> {
 	await buildAgent();
 	const name = input.name ?? `e2e-box-${randomUUID().slice(0, 6)}`;
@@ -279,6 +281,9 @@ export async function startMachine(input: {
 		}),
 		{ mode: 0o600 }
 	);
+	if (input.pairingCode) {
+		writeFileSync(join(root, "pairing-code"), `${input.pairingCode}\n`, { mode: 0o600 });
+	}
 
 	const [providerId, modelId] = MACHINE_MODEL.split("/");
 	const opencodeConfig = join(root, "opencode.json");

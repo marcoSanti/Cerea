@@ -4,6 +4,7 @@ import { renderWithApp, unmountRendered } from "#lib/components/__tests__/render
 import PairDeviceDialog from "./PairDeviceDialog.svelte";
 import { buildDockerCommand, buildEnrollCommand, GALOPIN_IMAGE } from "#lib/codeEnrollCommand.ts";
 import { APP_VERSION } from "#lib/utils/appVersion.ts";
+import { clearCodeDeviceList, refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
 import { ENROLL_FLAGS } from "#lib/enrollFlags.ts";
 import { FLAG_CONTROLS, exposedFlags } from "#lib/codeEnrollPolicy.ts";
 
@@ -22,10 +23,21 @@ vi.mock("$env/dynamic/public", () => ({
 }));
 
 const listed = vi.hoisted(() => ({ devices: [] as Array<Record<string, unknown>> }));
+/** What minting a pairing code answers: refused unless a test gives it codes. */
+const codes = vi.hoisted(() => ({ next: [] as string[], asked: 0 }));
 
 vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/codeApi.ts")>()),
 	listDevices: async () => ({ devices: listed.devices }),
+	revokeDevice: async (id: string) => {
+		listed.devices = listed.devices.filter((device) => device.id !== id);
+	},
+	mintPairingCode: async () => {
+		codes.asked += 1;
+		const code = codes.next.shift();
+		if (!code) throw new Error("no code");
+		return { code, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+	},
 }));
 
 const ISSUER = "https://issuer.example/realms/r";
@@ -34,13 +46,16 @@ const ORIGIN = "https://chat.example";
 
 afterEach(async () => {
 	listed.devices = [];
+	Object.assign(codes, { next: [], asked: 0 });
 	await unmountRendered();
+	clearCodeDeviceList();
+	vi.useRealTimers();
 });
 
-function mount(data: Record<string, unknown> = {}) {
+function mount(data: Record<string, unknown> = {}, onpaired: (device: unknown) => void = () => {}) {
 	return renderWithApp(
 		PairDeviceDialog,
-		{ onclose: () => {}, onpaired: () => {} },
+		{ onclose: () => {}, onpaired },
 		{
 			page: { data: { codeOidcIssuerUrl: ISSUER, codeGatewayOrigin: GATEWAY, ...data } },
 			publicConfig: { PUBLIC_ORIGIN: ORIGIN },
@@ -886,5 +901,118 @@ describe("keep it running", () => {
 
 		await screen.getByTestId("pair-docker-keep").click();
 		expect(screen.getByTestId("pair-keep-docker-unsaved").elements()).toHaveLength(0);
+	});
+});
+
+describe("the pairing code", () => {
+	const CODE = `cerea_pc_${"a".repeat(43)}`;
+	const NEXT = `cerea_pc_${"b".repeat(43)}`;
+	const text = (screen: Screen, testid: string) =>
+		screen.getByTestId(testid).element().textContent?.trim() ?? "";
+	const computer = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
+		id,
+		name: `box-${id}`,
+		status,
+		backends: [],
+		policy: {},
+		credentialState: "ok",
+		online: true,
+		createdAt: new Date(),
+		agentVersion: APP_VERSION,
+		...extra,
+	});
+
+	it("goes on the enroll step alone, in the short command and the long one, and is said to be private", async () => {
+		codes.next = [CODE];
+		const screen = await mount();
+		await expect.element(screen.getByTestId("pair-code-note")).toBeVisible();
+		for (const testid of ["galopin-enroll-command", "galopin-enroll-command-explicit"]) {
+			const steps = text(screen, testid).split(" &&\n");
+			expect(steps).toHaveLength(3);
+			expect(
+				steps[1].startsWith(`GALOPIN_PAIR_CODE='${CODE}' \\\n~/.local/bin/galopin enroll`)
+			).toBe(true);
+			expect(steps[0] + steps[2]).not.toContain("GALOPIN_PAIR_CODE");
+		}
+		expect(text(screen, "galopin-keep-command")).not.toContain("GALOPIN_PAIR_CODE");
+	});
+
+	it("is set for docker and passed on by name, and the detached command carries none", async () => {
+		codes.next = [CODE];
+		const screen = await mount();
+		await screen.getByRole("radio", { name: "In a Docker container" }).click();
+		await expect.element(screen.getByTestId("pair-code-note")).toBeVisible();
+		const run = command(screen);
+		expect(run.startsWith(`GALOPIN_PAIR_CODE='${CODE}' docker run -it --rm`)).toBe(true);
+		expect(run).toContain(" \\\n  -e GALOPIN_PAIR_CODE \\\n");
+		expect(run.split(CODE)).toHaveLength(2);
+		expect(text(screen, "galopin-keep-command")).not.toContain("GALOPIN_PAIR_CODE");
+	});
+
+	it("is left out when it cannot be minted", async () => {
+		const screen = await mount();
+		await expect.poll(() => codes.asked).toBeGreaterThan(0);
+		expect(command(screen)).toBe(PLAIN);
+		expect(screen.getByTestId("pair-code-note").elements()).toHaveLength(0);
+	});
+
+	it("is renewed after five minutes, dropped when it cannot be, and no longer asked for once closed", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date", "setInterval", "clearInterval"],
+			shouldAdvanceTime: true,
+		});
+		codes.next = [CODE, NEXT];
+		const screen = await mount();
+		await expect.poll(() => command(screen)).toContain(CODE);
+		await vi.advanceTimersByTimeAsync(4 * 60_000);
+		expect(codes.asked).toBe(1);
+		await vi.advanceTimersByTimeAsync(61_000);
+		await expect.poll(() => command(screen)).toContain(NEXT);
+		// No more codes: what cannot be renewed is not printed, and it is asked for again.
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		await expect.poll(() => command(screen)).toBe(PLAIN);
+		codes.next = [CODE];
+		await vi.advanceTimersByTimeAsync(65_000);
+		await expect.poll(() => command(screen)).toContain(CODE);
+
+		await unmountRendered();
+		const asked = codes.asked;
+		await vi.advanceTimersByTimeAsync(20 * 60_000);
+		expect(codes.asked).toBe(asked);
+	});
+
+	it("is replaced when a computer is rejected, which drops the one printed", async () => {
+		listed.devices = [computer("w", "pending")];
+		codes.next = [CODE, NEXT];
+		const screen = await mount();
+		await expect.poll(() => command(screen)).toContain(CODE);
+		await screen.getByRole("button", { name: "Reject" }).click();
+		await expect.poll(() => command(screen)).toContain(NEXT);
+	});
+
+	it("closes on a computer that shows up paired, once, and not for one paired already", async () => {
+		const onpaired = vi.fn();
+		const before = [computer("a", "paired"), computer("w", "pending")];
+		listed.devices = before;
+		const screen = await mount({}, onpaired);
+		await expect.element(screen.getByText("box-w")).toBeVisible();
+		await refreshCodeDevices();
+		listed.devices = [
+			...before,
+			computer("p", "pending"),
+			computer("c", "paired", { cloudEnvironmentId: "env" }),
+		];
+		await refreshCodeDevices();
+		await expect.element(screen.getByText("box-p")).toBeVisible();
+		expect(onpaired).not.toHaveBeenCalled();
+
+		listed.devices = [...before, computer("new", "paired")];
+		await refreshCodeDevices();
+		await expect.poll(() => onpaired.mock.calls.length).toBe(1);
+		expect(onpaired.mock.calls[0][0]).toMatchObject({ id: "new" });
+		listed.devices = [computer("a", "paired"), computer("w", "paired"), computer("new", "paired")];
+		await refreshCodeDevices();
+		await new Promise((r) => setTimeout(r, 200));
+		expect(onpaired).toHaveBeenCalledTimes(1);
 	});
 });

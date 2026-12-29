@@ -49,6 +49,7 @@ run_agent() {
 # home that is already enrolled makes enroll ask before it overwrites.
 if [ "$#" -gt 0 ]; then
     galopin enroll "$@"
+    unset GALOPIN_PAIR_CODE # enroll has kept it for run
     run_agent
 fi
 
@@ -61,6 +62,7 @@ if [ -n "$gateway" ] && [ -n "$cerea" ] && [ -n "$issuer" ]; then
     args=(--issuer "$issuer" --gateway "$gateway" --cerea "$cerea")
     while IFS= read -r a; do [ -n "$a" ] && args+=("$a"); done < <(split "${GALOPIN_ENROLL_ARGS:-}")
     galopin enroll "${args[@]}"
+    unset GALOPIN_PAIR_CODE # enroll has kept it for run
     run_agent
 fi
 

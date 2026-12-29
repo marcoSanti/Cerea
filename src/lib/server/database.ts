@@ -91,6 +91,7 @@ import type { BackgroundTask } from "#lib/types/BackgroundTask.ts";
 import type { ProjectDocument } from "#lib/types/ProjectDocument.ts";
 import type { CodeAuditEntry, CodeDevice } from "#lib/types/CodeAgent.ts";
 import type { CodeAppPairing } from "#lib/server/code/appPairing.ts";
+import type { CodePairingCode } from "#lib/server/code/pairingCodes.ts";
 import type { AppSignIn, AppSignInRequest } from "#lib/types/AppSignIn.ts";
 import type { MessageSendClaim } from "#lib/types/MessageSendClaim.ts";
 import type { WaitingMessage } from "#lib/types/WaitingMessage.ts";
@@ -385,6 +386,8 @@ export class Database {
 		const codeDevices = db.collection<CodeDevice>("codeDevices");
 		// One-time pairings the desktop app asks for for its own galopin (appPairing.ts).
 		const codeAppPairings = db.collection<CodeAppPairing>("codeAppPairings");
+		// The one-time codes that pair a computer with no Confirm (code/pairingCodes.ts), by hash, TTL.
+		const codePairingCodes = db.collection<CodePairingCode>("codePairingCodes");
 		// Hosted agent environments (ADR 0130): several per user, and the access tokens handed to them.
 		const cloudEnvironments = db.collection<CloudEnvironment>("cloudEnvironments");
 		const cloudEnvTokens = db.collection<CloudEnvToken>("cloudEnvTokens");
@@ -497,6 +500,7 @@ export class Database {
 			localConnectorOauth,
 			codeDevices,
 			codeAppPairings,
+			codePairingCodes,
 			cloudEnvironments,
 			cloudEnvTokens,
 			cloudRemovals,
@@ -581,6 +585,7 @@ export class Database {
 			localConnectorOauth,
 			codeDevices,
 			codeAppPairings,
+			codePairingCodes,
 			cloudEnvironments,
 			cloudEnvTokens,
 			appSignIns,
@@ -1605,6 +1610,9 @@ export class Database {
 		codeAppPairings
 			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 			.catch((e) => logger.error(e, "Error creating TTL index for codeAppPairings"));
+		codePairingCodes
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+			.catch((e) => logger.error(e, "Error creating TTL index for codePairingCodes"));
 
 		// Several cloud environments per user, each in its own slot (unique per user, so the per-user
 		// limit holds under a race); the one-time code and the credential are found by hash.
