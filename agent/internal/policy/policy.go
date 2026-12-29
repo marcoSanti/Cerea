@@ -322,6 +322,8 @@ var DefaultFileDeny = []string{
 	"id_rsa*", "id_ecdsa*", "id_ed25519*",
 	".netrc", ".npmrc", ".pypirc", ".git-credentials",
 	".aws/credentials", ".docker/config.json", "*.tfstate", "secrets.y*ml",
+	// The Mistral sign-in Vibe keeps in files where there is no system keyring.
+	".vibe/oidc_tokens.json", ".vibe/.env",
 }
 
 // TerminalAllowed reports whether this machine permits terminal.* ops at

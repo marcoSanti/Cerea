@@ -65,7 +65,7 @@ right returns. Without a gateway, or with an older one that reports no rights, t
 Users do this themselves: **Pair a computer** prints the command, and a computer paired with it needs no
 confirmation. A computer paired any other way waits until its owner confirms it. See [getting started](agent-machines.md) and [Installing and running galopin](galopin.md).
 
-Two sides can each refuse: the computer's own settings (files, terminal, slash-command shell, workspace
+Two sides can each refuse: the computer's own settings (hidden files, terminal, slash-command shell, workspace
 folders, local deny of a kind of action), which are stored on the computer and can never be loosened from
 Cerea, and your switches above. There are no deployment-wide limits on what an agent may do: a session's
 permission step, the user's Auto rows and galopin's fixed rules decide ([Permissions](agent-permissions.md)).
