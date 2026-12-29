@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Shorter text under Fetching a URL.** The **Web** admin page now says in one line what each part does, and that a leftover `FETCH_BACKEND` has no effect and can be removed from `.env`. No action needed on update.
+
 ## v0.106.0 — 2026-12-29
 
 Pins: Cerea `0.106.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.
