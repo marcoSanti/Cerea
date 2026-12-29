@@ -15,9 +15,9 @@
  *   at. Only ones older than a day: an upload waits for its `attach` call, and
  *   sweeping a file somebody is about to attach would fail their upload.
  * - **Transcripts** (`chat:conversation:<id>`) whose conversation was deleted.
- * - **Sub-agent transcripts**, and the **questions and approvals** a reply asked, whose
- *   conversation is gone, a day or more old. This part does not
- *   need knowledge bases to be enabled either.
+ * - **Sub-agent transcripts**, the **questions and approvals** a reply asked, and **turn
+ *   states**, whose conversation is gone, a day or more old. This part does not need knowledge
+ *   bases to be enabled either.
  * - **Attachments** in the same bucket whose conversation, share or code
  *   device is gone, and shares whose conversation is (`orphanAttachments.ts`,
  *   after the same 24 h grace). This part does not need knowledge bases to be
@@ -54,6 +54,7 @@ export interface SweepCounts {
 	orphanShares: number;
 	orphanSubAgentTranscripts: number;
 	orphanAsks: number;
+	orphanTurnStates: number;
 }
 
 function batches<T>(items: T[], size = BATCH): T[][] {
@@ -253,6 +254,7 @@ export async function sweepKnowledgeOrphans(now = new Date()): Promise<SweepCoun
 		orphanShares: 0,
 		orphanSubAgentTranscripts: 0,
 		orphanAsks: 0,
+		orphanTurnStates: 0,
 	};
 	// Transcripts first: deleting one removes its chunks and file along the
 	// proper path, so the chunk pass below has less to find.
@@ -286,9 +288,18 @@ export async function sweepKnowledgeOrphans(now = new Date()): Promise<SweepCoun
 	]);
 	parts.push([
 		"asks",
-		// Releases up to 0.105.0 left them behind when a conversation was deleted.
+		// Releases up to 0.105.0 left them behind when a conversation was deleted. A reply that was
+		// still running then can also ask afterwards.
 		async () => {
 			counts.orphanAsks = await sweepByConversation(collections.mcpElicitations, now);
+		},
+	]);
+	parts.push([
+		"turnStates",
+		// Such a late question writes the turn's state again, as `awaiting_input`: it has no `endedAt`,
+		// so the TTL never takes it, and the reaper leaves it while the question is open.
+		async () => {
+			counts.orphanTurnStates = await sweepByConversation(collections.turnStates, now);
 		},
 	]);
 	parts.push([
