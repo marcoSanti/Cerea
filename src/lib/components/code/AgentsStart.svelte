@@ -6,11 +6,11 @@
 
 	It reads what the sidebar fills (the device list and the tree cache) and, as on a phone no
 	sidebar list may be mounted, asks for the trees through the same shared reads and the same
-	shared poll: no endpoint and no loop of its own. A computer's ⋯ menu is the Computers tree's.
+	shared poll: no endpoint and no loop of its own. The ⋯ menus of a computer and of a workspace
+	are the Computers tree's.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { m } from "#lib/paraglide/messages.js";
 	import { base } from "#lib/utils/base.ts";
@@ -42,10 +42,11 @@
 	import NewAgentSession from "./NewAgentSession.svelte";
 	import PendingComputers from "./PendingComputers.svelte";
 	import PairDeviceDialog from "./PairDeviceDialog.svelte";
-	import AgentDialog from "./AgentDialog.svelte";
 	import RowMenu from "./RowMenu.svelte";
 	import DeviceMenuItems from "./DeviceMenuItems.svelte";
 	import DeviceDialogs, { type DeviceRequest } from "./DeviceDialogs.svelte";
+	import WorkspaceMenuItems from "./WorkspaceMenuItems.svelte";
+	import WorkspaceDialogs, { type WorkspaceRequest } from "./WorkspaceDialogs.svelte";
 	import CloudCards from "./CloudCards.svelte";
 	import CloudCreateButton from "./CloudCreateButton.svelte";
 	import CloudEnvironmentStatus from "./CloudEnvironmentStatus.svelte";
@@ -178,9 +179,14 @@
 
 	let newOpen = $state(false);
 	let pairing = $state(false);
-	let agentDialogFor = $state<{ deviceId: string; workspace: CodeWorkspace } | null>(null);
+	let workspaceRequest = $state<WorkspaceRequest | null>(null);
 	let deviceRequest = $state<DeviceRequest | null>(null);
+	/** The row whose ⋯ menu is open: a computer's id, or `computer:workspace`. */
 	let menuOpenId = $state<string | null>(null);
+	function setMenuOpen(id: string, open: boolean) {
+		if (open) menuOpenId = id;
+		else if (menuOpenId === id) menuOpenId = null;
+	}
 	/** The cloud environment whose rename or delete form is open under its name. */
 	let cloudPanel = $state<{ id: string; kind: "rename" | "delete" } | null>(null);
 
@@ -292,10 +298,7 @@
 					</span>
 					<RowMenu
 						open={menuOpenId === device.id}
-						onOpenChange={(open) => {
-							if (open) menuOpenId = device.id;
-							else if (menuOpenId === device.id) menuOpenId = null;
-						}}
+						onOpenChange={(open) => setMenuOpen(device.id, open)}
 						label={m["code.nav.machine_settings"]()}
 						triggerClass={ICON}
 						iconClass="size-4"
@@ -345,6 +348,7 @@
 					>
 						{#each computer.workspaces as { workspace, sessions } (workspace.id)}
 							{@const label = workspaceLabel(workspace)}
+							{@const wsMenu = `${device.id}:${workspace.id}`}
 							<div class="px-2 py-1.5" data-testid="computer-workspace">
 								<div class="flex min-h-8 min-w-0 items-center gap-2 px-2">
 									<LucideFolder class="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
@@ -366,10 +370,23 @@
 											class={ICON}
 											aria-label={m["code.start.new_session_in"]({ name: label })}
 											title={m["code.start.new_session_in"]({ name: label })}
-											onclick={() => (agentDialogFor = { deviceId: device.id, workspace })}
+											onclick={() => (workspaceRequest = { kind: "session", device, workspace })}
 										>
 											<LucidePlus class="size-4" />
 										</button>
+										<RowMenu
+											open={menuOpenId === wsMenu}
+											onOpenChange={(open) => setMenuOpen(wsMenu, open)}
+											label={m["code.nav.workspace_actions"]()}
+											triggerClass={ICON}
+											iconClass="size-4"
+										>
+											<WorkspaceMenuItems
+												{device}
+												{workspace}
+												onrequest={(request) => (workspaceRequest = request)}
+											/>
+										</RowMenu>
 									{/if}
 								</div>
 								{#each sessions.slice(0, SHOWN) as session (session.id)}
@@ -441,22 +458,7 @@
 	/>
 {/if}
 
-{#if agentDialogFor}
-	{@const target = agentDialogFor}
-	<AgentDialog
-		deviceId={target.deviceId}
-		workspace={target.workspace}
-		onclose={() => (agentDialogFor = null)}
-		oncreated={(agent) => {
-			// Read before closing: `target` is derived from what closing clears.
-			const { deviceId, workspace } = target;
-			agentDialogFor = null;
-			void loadDeviceTree(deviceId, { force: true });
-			void goto(`${base}/code?device=${deviceId}&ws=${workspace.id}&agent=${agent.id}`, {
-				reset: false,
-			});
-		}}
-	/>
+{#if workspaceRequest}
+	<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
 {/if}
-
 <DeviceDialogs request={deviceRequest} onclose={() => (deviceRequest = null)} />
