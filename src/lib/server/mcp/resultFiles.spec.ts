@@ -370,13 +370,23 @@ describe("pictures a connector returns", () => {
 		expect(await rows()).toBe(1);
 	});
 
-	it("takes the next image-N for pictures with no name", async () => {
-		const { conversationId, read } = await chat();
-		const [red, blue] = await Promise.all([paint("#ff0000"), paint("#0000ff")]);
-		const results = await Promise.all([read(red, {}), read(blue, {})]);
-		const names = results.map((r) => r.refs[0].name);
-		expect([...names].sort()).toEqual(["image-1.png", "image-2.png"]);
-		expect(await seen(conversationId, names[1])).toEqual([0, 0, 255]);
+	it("keeps one file a turn for pictures with no name, so screenshots do not fill the chat", async () => {
+		const { conversationId, read, rows } = await chat();
+		for (const colour of ["#ff0000", "#00ff00", "#0000ff"]) {
+			expect((await read(await paint(colour), {})).refs[0].name).toBe("image-1.png");
+		}
+		expect(await rows()).toBe(1);
+		expect(await seen(conversationId, "image-1.png")).toEqual([0, 0, 255]);
+	});
+
+	it("does not name base64 in a JSON result after the file at `path`", async () => {
+		const { store, calls } = fakeStore();
+		const pages = [realPng(48), realPng(64)].map((b) => b.toString("base64"));
+		await saveResultFiles(
+			{ text: JSON.stringify({ pages }) },
+			ctx(store, { path: "/share/report.pdf" })
+		);
+		expect(calls.map((c) => c.name)).toEqual(["file-1.png", "file-2.png"]);
 	});
 
 	it.each([

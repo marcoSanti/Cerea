@@ -353,6 +353,13 @@ class Saver {
 			const v = this.ctx.args?.[key];
 			if (typeof v === "string" && v.trim()) return v;
 		}
+		return "";
+	}
+
+	/** An image or audio block's name: these come without one, and are often the file at `path`. */
+	private mediaName(): string {
+		const named = this.argName();
+		if (named) return named;
 		for (const key of ARG_PATH_KEYS) {
 			const v = this.ctx.args?.[key];
 			if (typeof v !== "string") continue;
@@ -369,7 +376,7 @@ class Saver {
 		declaredMime: string | undefined,
 		fallbackStem: string,
 		requireSignature: boolean,
-		/** An image or audio block: it never replaces a different file of its name. */
+		/** An image or audio block: with a name, it never replaces a different file of that name. */
 		media?: Media
 	): Promise<string> {
 		const cached = this.seen.get(b64);
@@ -414,10 +421,12 @@ class Saver {
 					? MIME_EXTENSION[declaredMime.toLowerCase().split(";")[0].trim()]
 					: undefined) ??
 				"bin";
-			let fallback = 0;
+			// Only a picture with a name of its own is kept beside another of that name. One without
+			// (a screenshot) stays one version a turn: a long browser task would fill the chat's file limit.
+			const keepBoth = media !== undefined && name !== "";
 			if (!name) {
-				fallback = this.fallbackCount += 1;
-				name = `${fallbackStem}-${fallback}.${extension}`;
+				this.fallbackCount += 1;
+				name = `${fallbackStem}-${this.fallbackCount}.${extension}`;
 			} else if (!wantedExt) {
 				name = `${name}.${extension}`;
 			} else if (media && !MEDIA_EXTENSIONS[media].includes(wantedExt)) {
@@ -445,13 +454,10 @@ class Saver {
 					...(this.ctx.messageId ? { messageId: this.ctx.messageId } : {}),
 				});
 			const dot = name.lastIndexOf(".");
-			const stored = media
+			const stored = keepBoth
 				? await withFreeName(
 						conversationId,
-						(n) => {
-							if (fallback) return `${fallbackStem}-${fallback + n - 1}.${extension}`;
-							return n === 1 ? name : `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
-						},
+						(n) => (n === 1 ? name : `${name.slice(0, dot)}-${n}${name.slice(dot)}`),
 						sha256Hex(new Uint8Array(bytes).buffer),
 						keep
 					)
@@ -556,7 +562,7 @@ class Saver {
 			const { payload } = splitDataUri(b.data);
 			const clean = payload.replace(/\s+/g, "");
 			const note = plausibleBase64(clean)
-				? await this.save(clean, this.argName(), mimeType, b.type, false, b.type)
+				? await this.save(clean, this.mediaName(), mimeType, b.type, false, b.type)
 				: notSavedNote("its data was not valid base64");
 			return { block: { type: "text", text: note }, note };
 		}
