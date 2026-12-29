@@ -36,5 +36,5 @@ export const AGENT_DELETE_DESCRIPTION =
 export const AGENT_TARGET_LINE =
 	" Choose the machine and workspace from the conversation with agent_sessions, and ask the user when you cannot tell; " +
 	"if the user has only one machine online with one workspace, omit both. You do not choose how the session begins or " +
-	"which model it uses: the user's own settings decide, so omit modeId unless the user asked for a session that only " +
+	"which model it uses: the user's own settings and the computer's default profile decide, so omit modeId unless the user asked for a session that only " +
 	"plans or named an agent, and omit modelId unless the user asked for or chose a model.";

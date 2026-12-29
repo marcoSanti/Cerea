@@ -45,6 +45,7 @@ import { scheduleGrantUsable } from "#lib/server/schedules/grants.ts";
 import { MessageUpdateType, type MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
 import {
 	OpError,
+	parseDelegateProfiles,
 	type Part,
 	type PermissionStep,
 	type Session,
@@ -499,8 +500,27 @@ async function sessionAgent(
 }
 
 /**
- * The model for a new session (ADR 0106): the one the model asked for, else the user's default when
- * this computer offers it, else none is chosen for them: the call is refused, so the user chooses.
+ * The computer's default delegate profile, or null without one. A galopin that has no profiles, or
+ * predates them, has no default; any other failure is thrown, as a default nobody could read.
+ */
+async function defaultProfile(
+	link: MachineLink,
+	device: CodeDevice
+): Promise<{ name: string; model: string } | null> {
+	if (device.machine?.capabilities?.delegateProfiles !== true) return null;
+	try {
+		const set = parseDelegateProfiles(await link.profilesList());
+		return set.profiles.find((p) => p.name === set.default) ?? null;
+	} catch (err) {
+		if (err instanceof OpError && err.code === "unsupported") return null;
+		throw err;
+	}
+}
+
+/**
+ * The model for a new session (ADR 0106): the one the model asked for, else the computer's default
+ * delegate profile, else the user's default for new sessions, else the computer's own. A default
+ * this computer does not offer is never replaced: the call is refused, so the user chooses.
  */
 async function sessionModel(
 	link: MachineLink,
@@ -510,7 +530,25 @@ async function sessionModel(
 	preferred: string | null
 ): Promise<{ modelId: string | undefined } | { error: string }> {
 	if (explicit) return { modelId: explicit };
-	if (!preferred) return { modelId: undefined };
+	let profile: Awaited<ReturnType<typeof defaultProfile>>;
+	try {
+		profile = await defaultProfile(link, device);
+	} catch (err) {
+		// A file galopin cannot read stays that way: only the user can mend it, or name a model.
+		const broken = err instanceof OpError && err.code === "invalid";
+		return {
+			error:
+				`No session was started. The default profile of ${device.name}, which names the model to use, could not be read ` +
+				`(${opMessage(err, "reading the profiles")}). ` +
+				(broken
+					? "Tell the user: they can name a model for this session, or save the computer's profiles again under Computers."
+					: "Tell the user, and try again in a moment."),
+		};
+	}
+	if (!profile && !preferred) return { modelId: undefined };
+	const wanted = profile
+		? `model of the computer's default profile "${clip(profile.name, MAX_TITLE)}" (${clip(profile.model, MAX_TITLE)})`
+		: `user's default model (${preferred})`;
 	// Offered by this computer itself (a gateway id is not trusted until the computer lists it).
 	let models: Awaited<ReturnType<MachineLink["backendModels"]>>["models"];
 	try {
@@ -519,14 +557,17 @@ async function sessionModel(
 		return {
 			error:
 				`No session was started. The list of models on ${device.name} could not be read, so it is not known ` +
-				`whether the user's default model (${preferred}) is available there (${opMessage(err, "listing models")}). ` +
+				`whether the ${wanted} is available there (${opMessage(err, "listing models")}). ` +
 				"Tell the user, and try again in a moment.",
 		};
 	}
-	// The default stands for a model on the user's account, so the one filter both finds it and
-	// says what else there is: a model listed as usable is never one called not available.
-	const usable = models.filter((m) => allowsModel(device, m) && isGatewayModel(m));
-	const offered = findOfferedModel(usable, preferred);
+	// The one filter both finds the default and says what else there is: a model listed as usable is
+	// never one called not available. The user's default stands for a model on their account; a
+	// profile holds the computer's own id for any model it offers, the user's own providers included.
+	const usable = models.filter((m) => allowsModel(device, m) && (profile || isGatewayModel(m)));
+	const offered = profile
+		? usable.find((m) => m.id === profile.model)
+		: findOfferedModel(usable, preferred ?? "");
 	if (offered) return { modelId: offered.id };
 	const listed = usable
 		.slice(0, MAX_LISTED_MODELS)
@@ -535,12 +576,15 @@ async function sessionModel(
 	const more = usable.length - MAX_LISTED_MODELS;
 	return {
 		error:
-			`No session was started. The user's default model (${preferred}) is not available on ${device.name}. ` +
+			`No session was started. The ${wanted} is not available on ${device.name}. ` +
 			(usable.length
 				? `Models it offers that can be used: ${listed}${more > 0 ? `; and ${more} more` : ""}. ` +
 					"Ask the user which to use, then call agent_start again with modelId set to the model the user chose; do not choose one yourself. " +
 					"If there is nobody to ask (a scheduled run), say in your answer that nothing was started and which of these models the user can choose."
-				: "It offers no model on the user's account that can be used from here. Say in your answer that nothing was started.") +
+				: `It offers no model${profile ? "" : " on the user's account"} that can be used from here. Say in your answer that nothing was started.`) +
+			(profile
+				? " The user can change the profile under Computers, in the computer's menu, Profiles."
+				: "") +
 			" The computer reads its model list again when galopin restarts.",
 	};
 }
@@ -624,6 +668,7 @@ async function startSession(
 		const step = err instanceof AgentStepError ? err.step : "create";
 		const what = {
 			create: "creating the session",
+			model: "setting the session's model",
 			permission: "setting the permission mode",
 			prompt: "sending the prompt",
 		}[step];
@@ -640,7 +685,9 @@ async function startSession(
 			step === "prompt" && created
 				? `The session was created (sessionId ${created}), and it may or may not have the prompt: ` +
 					"check it with agent_read; agent_stop can stop it."
-				: "Nothing more was done.";
+				: step === "model"
+					? "The prompt was not sent, so nothing runs on another model. Tell the user."
+					: "Nothing more was done.";
 		return {
 			error: `${opMessage(err instanceof AgentStepError ? err.original : err, what)} ${after}`,
 		};
@@ -1859,7 +1906,11 @@ export function createAgentSessionBuiltins(
 								description:
 									'Omit it: the user\'s own setting decides how the session begins. "plan" only when the user asks for a session that plans and changes nothing, or the id of an agent the user names.',
 							},
-							modelId: { type: "string", description: "Model id; omit to use the user's default." },
+							modelId: {
+								type: "string",
+								description:
+									"Omit it: the computer's default profile, or else the user's own default, decides the model. A model id only when the user asked for or chose a model.",
+							},
 						},
 						required: ["prompt"],
 					},

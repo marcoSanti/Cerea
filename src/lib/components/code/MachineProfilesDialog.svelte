@@ -2,7 +2,8 @@
 	A machine's delegate profiles: a name and a model each, one of them the
 	default (PROTOCOL.md §6 "Delegate profiles"). When the agent on that
 	machine delegates work (a spawned session, a committee member) and names no
-	profile, the default's model is used; with no profiles, the agent's own.
+	profile, the default's model is used; with no default, the agent's own. A
+	chat that starts a session there uses the default too (`sessionModel`).
 
 	The machine owns the set. The dialog reads it with `getDelegateProfiles`,
 	edits a local copy and replaces the whole set on Save; the machine validates
