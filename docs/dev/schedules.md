@@ -164,7 +164,10 @@ this schedule]`, a blank line (then the previous run's note and another, if the 
   15 seconds later. The model server is meant to be the limit, not this number. Measured 2026-12-29 with a
   stand-in model on 4 cores: 100 turns at once all finished, with one core busy at about 2,900 tokens a
   second in total and 650 MB of memory. A chat waiting in the model server's queue still ends at the silence
-  limits (`CHAT_STREAM_IDLE_TIMEOUT_MS`, `CHAT_STREAM_TOOLCALL_IDLE_TIMEOUT_MS`) and the turn cap.
+  limits and the turn cap: `CHAT_STREAM_IDLE_TIMEOUT_MS` until the response headers come,
+  `CHAT_STREAM_TOOLCALL_IDLE_TIMEOUT_MS` after them in a step with tools. Pystino holds the headers back until
+  the first byte on an alias with several targets. Such a run, or one refused by `USAGE_LIMITS`, is `failed`
+  and counts towards the three in a row that switch a schedule off; a skipped one does not.
 - **The `schedule` tool** (`builtinTools/scheduleTool.ts`) is gated by `toolInvocation` like any
   acting tool: Ask a card, Allow runs, Auto the reviewer. A grant never covers it
   (`noStandingGrant`), a turn nobody started (`startedByNobody`, from `locals.forSchedule`) always
