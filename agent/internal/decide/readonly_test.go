@@ -4,6 +4,7 @@ import (
 	"galopin/internal/permrules"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,7 +52,7 @@ func TestReadOnlyCommand(t *testing.T) {
 		"git show HEAD:a.txt", "git diff --stat main..HEAD", "git log --format='%h %s' --since='2 days ago'", "docker ps", "docker ps -a --format '{{.Names}}'",
 		"docker logs --tail 100 web", "docker logs -n 10 -t web_1", "docker compose ps", "docker compose logs --tail=50 api", "docker compose ps -a",
 		"systemctl status nginx", "systemctl status --no-pager -l ssh.service", "journalctl -u nginx -n 50", "journalctl -u ssh --since yesterday --no-pager",
-		"ls; ls sub", "ls && git status", "ls || ls sub", "git status 2>/dev/null", "git status >/dev/null 2>&1", "ls\nls sub",
+		"ls; ls sub", "ls && git status", "ls || ls sub", "git status 2>/dev/null", "git status >/dev/null 2>&1", "ls\nls sub", "ls -R",
 	}
 	no := map[string]string{
 		"cat .env":                     "env file",
@@ -146,7 +147,6 @@ func TestReadOnlyCommand(t *testing.T) {
 		"":                                           "empty",
 		"cat \"~/.ssh/id_rsa\"":                      "quoted tilde",
 		"cat $'a'":                                   "ansi-c",
-		"ls -R":                                      "recursive ls",
 		"ls $(pwd)":                                  "subst",
 		"! ls":                                       "negated",
 		"ls |& cat":                                  "pipe all",
@@ -217,5 +217,165 @@ func TestWritesIntoDotGitAreAlwaysACard(t *testing.T) {
 	pn := Policy{Protected: pr, Deny: map[Class]bool{ClassEdit: true}}
 	if got := Decide(pn, autoAll(), r); got.Verdict != Reject {
 		t.Errorf("never: %v", got.Verdict)
+	}
+}
+
+// wider adds, beside roFixture's workspace, what the listing rows look at: an
+// outside .env, links into /proc and /dev, and a safe directory.
+func wider(t *testing.T) (p Policy, ws, out, safe string) {
+	t.Helper()
+	p, ws = roFixture(t)
+	root := filepath.Dir(ws)
+	out, safe = filepath.Join(root, "outside"), filepath.Join(root, "safe")
+	if err := os.Mkdir(safe, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(out, ".env"), filepath.Join(safe, "s.txt")} {
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, to := range map[string]string{"proclink": "/proc/self/cwd", "fdlink": "/dev/fd", "shmlink": "/dev/shm",
+		"hop": filepath.Join(ws, "proclink"), "safelink": safe} {
+		if err := os.Symlink(to, filepath.Join(ws, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.SafeDirs = []string{safe}
+	return p, ws, out, safe
+}
+
+func reading(p Policy, ws, command string, patterns ...string) string {
+	if len(patterns) == 0 {
+		patterns = []string{command}
+	}
+	r := Request{Key: "bash", Patterns: patterns, Command: command, Workspace: ws}
+	in, out := p.ReadOnlyCommand(r), p.OutsideListing(r)
+	switch {
+	case in && out:
+		return "both"
+	case in:
+		return "read-only"
+	case out:
+		return "outside listing"
+	}
+	return "none"
+}
+
+func TestReadingOutcomes(t *testing.T) {
+	p, ws, out, safe := wider(t)
+	inside := []string{
+		// printing
+		"echo", "echo hi", `echo "exit: $?"`, "echo ${?} $PWD ${HOME} \"$USER\"", `echo "${PIPESTATUS[0]} ${PIPESTATUS[@]}"`,
+		`echo -e 'a\tb' \$x`, "ls | head -n 3; echo $?",
+		"printf hi", `printf '%s\n' a "$HOME"`, `printf -- '-%-10.3s|\n' a`, `printf '%d %i %%\n' 1 -2`, `printf "%d\n" $?`,
+		`printf '%%d %s' a`,
+		// no files
+		"pwd", "pwd -P", "true", "false", ":", "whoami", "hostname", "uname -a", "uname -sr", "id", "id -u", "id -Gn", "nproc", "arch",
+		"uptime -p", "free -h", "date", "date -u", "date -R +%s", "date -Iseconds", "date -uI", "date --utc --iso-8601=seconds",
+		"date --rfc-3339=seconds", "which ls git", "which -a python3", "command -v node", "command -V ls cat", "type -a ls",
+		"basename a/b.go .go", "basename -a -s .go a.go b.go", "dirname /etc/hosts",
+		// files of the workspace
+		"stat a.txt", "stat -c '%s %n' a.txt", "stat -Lt a.txt", "realpath -m sub/none", "readlink -f inlink", "file a.txt", "file -b --mime-type a.txt",
+		"test -f a.txt", "[ -d sub ]", "[ ! -e nope ]", "test -z ''", "[ -n x ]", "[ a = b ]", "[ a == b ]", "test a != b",
+		"test ! = x", "[ a.txt -nt sub/b.go ]", `[ 1 -lt 2 ]`, `[ $? -eq 0 ]`, `test "$?" -ne 1`, "[ -f a.txt ] && cat a.txt",
+		"tree", "tree -a -L 2 sub", "tree -I node_modules --noreport --dirsfirst", "ls -R sub", "ls -laR", "ls --recursive .",
+		"sort a.txt", "sort -rn -k 2 -t , a.txt", "sort --key=2 --unique a.txt", "uniq", "uniq -c a.txt", "uniq -f 1 -- a.txt",
+		"cut -d : -f 1 a.txt", "cut -c1-5 a.txt", "tr a-z A-Z", "tr -d x", "cat a.txt | tr -s ' ' | sort | uniq -c", "nl -b a a.txt",
+		"rev a.txt", "tac a.txt",
+		// git
+		"git branch", "git branch -a -vv", "git branch --show-current", "git rev-parse --show-toplevel", "git rev-parse --abbrev-ref HEAD",
+		"git rev-parse --short=8 --verify -q HEAD~1", "git ls-files", "git ls-files -m sub", "git ls-files --others --exclude-standard",
+		// versions
+		"node --version", "node -v", "python --version", "python -V", "python3 -V", "git --version", "docker --version",
+		"make --version", "gcc --version",
+		// redirects
+		"ls &>/dev/null", "cat </dev/null", "cat a.txt >&2", "echo x 1>&2",
+		// cd
+		"cd ./sub && ls", "cd ./sub && cat b.go", "cd . && git status", "cd -- ./sub; cat b.go || true",
+		"cd " + ws + "/sub && cat b.go", "cd ./inlink && cat b.go", "test -e -",
+		// a safe directory is read like the workspace
+		"ls " + safe, "cat " + safe + "/s.txt", "du -sh " + safe, "find " + safe, "ls -R " + safe, "grep x " + safe + "/s.txt",
+	}
+	for _, c := range inside {
+		if got := reading(p, ws, c); got != "read-only" {
+			t.Errorf("%q: %s, want read-only", c, got)
+		}
+	}
+	outside := []string{
+		"ls " + out, "ls -la " + out + "/x", "ls /nonexistent/AGENTS.md 2>/dev/null", "ls ..", "ls ~", "ls outlink", "ls /dev/null",
+		"stat " + out + "/x", "stat -L outlink/x", "realpath " + out, "readlink -f outlink", "test -f " + out + "/x", "[ -d /etc ]",
+		"[ /etc/hosts -nt a.txt ]", "df -h /", "cat a.txt; ls " + out, "cd ./sub && ls ../..",
+	}
+	for _, c := range outside {
+		if got := reading(p, ws, c); got != "outside listing" {
+			t.Errorf("%q: %s, want outside listing", c, got)
+		}
+	}
+	no := []string{
+		"echo $(id)", "echo `id`", "echo $SECRET", "echo ${HOME:-$(id)}", "echo ${#HOME}", "echo ${!HOME}", "echo ${HOME/a/b}",
+		"echo ${HOME:1}", "echo ${HOME@P}", "echo $((1))", "echo <(ls)", "echo $'a'", `echo $"a"`, "echo *", "echo a?", "echo [a]",
+		"echo {a,b}", "echo ~", "echo ${PIPESTATUS[$x]}", "echo ${PIPESTATUS[a]}", "echo ${HOME[0]}", `echo "$PWD[\$(id)]"`,
+		"echo x > f", "echo x >> f", "echo x &>> /dev/null", "echo x &> f", "echo x >&f", "echo x >&3", "echo x | sh", "X=1 echo",
+		"printf", "printf -v PATH x", `printf \-v PATH x`, "printf -- ", "printf %n x", "printf %b x", "printf %q x", "printf '%*s' 1 x",
+		`printf '%(%s)T'`, `printf "$HOME"`, "printf $?", `printf '%d' 'a[$(id)]'`, "printf '%d' $HOME", `printf '%d' "1$(id)"`,
+		`printf '\x25n' PATH`, `printf '\45n' PATH`, "printf '%5d' 1",
+		"pwd -x", "true x", ": > f", "whoami x", "hostname x", "hostname -F a.txt", "uname --x", "id root", "date -s x",
+		"date 010100002030", "date -u 010100002030", "date +a +b", "date -f a.txt", "date -I x", "uptime x", "free -s 1",
+		"which", "which ./x", "which -x ls", "command ls", "command -p ls", "command -v", "command -v x; command rm a", "type",
+		"type -f ls",
+		"[ -v x ]", "[ -R x ]", "[ a -eq 'b[$(id)]' ]", "test $x -eq 1", "[ -f a.txt", "[[ -f a.txt ]]", "[ a -o b ]",
+		"[ -f a -a -f b ]", "[ x ]", "[ ]", "test -t 1", "[ -f .env ]", "test -f ~/.ssh/id_rsa", "[ $? = 0 ]",
+		"ls ~/.ssh", "ls ../home/.ssh", "ls sshlink", "ls keylink", "ls -la " + out + "/.env", "ls .env", "ls envalias",
+		"ls -R " + out, "ls -R outlink", "ls -LR .", "ls -R --dereference .", "ls -RH .", "ls /proc/self/cwd", "ls /proc",
+		"ls proclink", "ls proclink/", "ls hop", "ls fdlink", "ls shmlink", "ls /sys/class", "ls /dev", "ls /dev/stdin", "ls /dev/fd/3",
+		"ls /dev/shm", "ls //host/share", "ls " + "/" + out, "stat ~/.config/galopin", "stat ~/.ssh", "realpath sshlink",
+		"readlink keylink", "readlink", "realpath", "df ~/.ssh", "ls -d /etc/shadow", "ls ~root", "ls $HOME", "ls /*",
+		"cat " + out + "/x", "file " + out + "/x", "find " + out, "du " + out, "du -L .", "du -H sub", "du --dereference .", "tree " + out, "ls -R ..", "cat proclink/a.txt",
+		"file -f a.txt", "file -C", "file -z a.txt", "stat --printf", "tree -o out", "tree -R", "tree -l", "tree -Io x", "tree -L2 sub",
+		"sort -o out a.txt", "sort -oout a.txt", "sort --output=out a.txt", "sort -T . a.txt", "sort --compress-program=sh a.txt",
+		"sort --files0-from=a.txt", "sort -S 1 a.txt", "sort " + out + "/x", "uniq a.txt out", "uniq - out", "uniq a.txt -c",
+		"cut -f 1 " + out + "/x", "tr", "tr a b c", "nl " + out + "/x", "rev -x", "tac -r a.txt", "basename -z --x a",
+		"git branch new", "git branch -D x", "git branch -m a b", "git rev-parse --git-path x", "git rev-parse --parseopt",
+		"git rev-parse -- -x", "git ls-files -o " + out, "git ls-files " + safe, "git ls-files -x a", "git ls-files ':/'",
+		"git status -- " + safe + "/s.txt",
+		"python -c x --version", "node -e x --version", "node --version x", "git -V", "bash --version", "python3 -v",
+		"cd sub && ls", "cd && ls", "cd - && ls", "cd ./sub && git status", "cd ./sub && git --version", "cd ./sub && cat ../.env", "cd ./sub && cat ../a.txt", "cat safelink/s.txt",
+		"cd / && ls", "cd ../outside", "cd ./sub/../..", "cd ./outlink && ls", "cd ./sshlink", "cd " + safe, "cd ./a ./b",
+		"cd ./sub && cat ../../outside/x", "cd ./sub && cat ../x.env", "cat </dev/zero", "cat 0<a.txt", "ls <>/dev/null",
+	}
+	for _, c := range no {
+		if got := reading(p, ws, c); got != "none" {
+			t.Errorf("%q: %s, want none", c, got)
+		}
+	}
+	// a cd may not happen: a path must pass from where it started too
+	if got := reading(p, ws, "cd ./sub; cat ../a.txt"); got != "none" {
+		t.Errorf("path judged only after the cd: %s", got)
+	}
+	// and the set of places is bounded
+	if got := reading(p, ws, strings.Repeat("cd ./sub; ", 17)+"ls"); got != "none" {
+		t.Errorf("unbounded cd: %s", got)
+	}
+
+	p.Deny = map[Class]bool{ClassOutside: true}
+	if got := reading(p, ws, "ls "+out); got != "none" {
+		t.Errorf("outside denied: %s", got)
+	}
+	if got := reading(p, ws, "ls sub"); got != "read-only" {
+		t.Errorf("outside denied, inside listing: %s", got)
+	}
+}
+
+// The command that brought this in, in both agents' shapes.
+func TestListingInstructionFilesAboveTheWorkspace(t *testing.T) {
+	p, ws, _, _ := wider(t)
+	above := filepath.Dir(ws)
+	ls := "ls " + ws + "/AGENTS.md " + above + "/AGENTS.md " + filepath.Dir(above) + "/AGENTS.md 2>/dev/null"
+	line := ls + `; echo "exit: $?"`
+	for name, patterns := range map[string][]string{"opencode": {ls, `echo "exit: $?"`}, "acp": {line}} {
+		if got := reading(p, ws, line, patterns...); got != "outside listing" {
+			t.Errorf("%s: %s", name, got)
+		}
 	}
 }

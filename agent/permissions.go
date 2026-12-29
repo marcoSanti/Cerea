@@ -179,28 +179,29 @@ func (mc *machine) cardFinding(rh backend.RuleHost, req backend.PermissionReques
 // askClass is the permission class a card carries (PROTOCOL.md §7): galopin's
 // own gp_ asks are the agents class; any other is classified by the one
 // function.
-func (mc *machine) askClass(dir string, req backend.PermissionRequest) (string, bool) {
+func (mc *machine) askClass(dir string, req backend.PermissionRequest) (string, bool, bool) {
 	if strings.HasPrefix(req.ID, "gp_") {
 		// A connector's tool, and the gateway tools (transcribe, extract_document), are the tools class (ADR 0108); every other gp_ ask
 		// is galopin's coordination, the agents class.
 		if req.Tool == "connector_call" || isGatewayTool(req.Tool) {
-			return string(decide.ClassTools), false
+			return string(decide.ClassTools), false, false
 		}
-		return string(decide.ClassAgents), false
+		return string(decide.ClassAgents), false, false
 	}
 	rh, ok := mc.ruleHost()
 	if !ok {
-		return "", false
+		return "", false, false
 	}
 	dr := mc.askRequest(dir, req)
 	pol := mc.decidePolicy(rh)
 	class, leak := mc.cardFinding(rh, req, pol, dr)
 	// a call in which a secret was found is never a plain read
 	if leak != nil {
-		return string(class), false
+		return string(class), false, false
 	}
-	// the read-only mark (ADR 0107 amendment), computed from the command text and folder
-	return string(class), pol.ReadOnlyCommand(dr)
+	// the read-only marks (ADR 0107 amendment), computed from the command text and folder
+	readOnly, outsideListing := pol.Reading(dr)
+	return string(class), readOnly, outsideListing
 }
 
 // askLeak is the key and file of the local secret the secret check found in an

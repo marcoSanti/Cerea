@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -21,38 +22,62 @@ import (
 //
 // Allowed shape: simple commands joined by `|`, `;`, `&&`, `||` or newlines;
 // literal words only (no substitution, variable, glob, brace expansion,
-// arithmetic, assignment, subshell, block, function or background job); no
-// redirect except `>/dev/null`, `2>/dev/null` and `2>&1`; every program on a
-// fixed list with its own argument rules; every path argument, symlinks
-// resolved, inside the workspace and clear of the Protected lists.
+// arithmetic, assignment, subshell, block, function or background job), except
+// for the few variables `echo` and `printf` may print; no redirect except to or
+// from /dev/null and between stdout and stderr; every program on a fixed list
+// with its own argument rules; every path argument, symlinks resolved and judged
+// from every directory a `cd` may have led to, clear of the Protected lists.
+// A path whose content is read is inside the workspace or a safe directory (git:
+// the workspace only). A command that only lists names (`ls`, `stat`, ...) may
+// name a place outside: that is not ReadOnlyCommand but OutsideListing.
 func (p Policy) ReadOnlyCommand(r Request) bool {
+	ro, _ := p.Reading(r)
+	return ro
+}
+
+// OutsideListing reports a command that would be ReadOnlyCommand but for at
+// least one listing of names outside the workspace and the safe directories.
+func (p Policy) OutsideListing(r Request) bool {
+	_, out := p.Reading(r)
+	return out
+}
+
+// Reading is ReadOnlyCommand and OutsideListing from one look; never both.
+func (p Policy) Reading(r Request) (readOnly, outsideListing bool) {
 	if r.Key != "bash" || r.Workspace == "" || len(r.Patterns) == 0 {
-		return false
+		return false, false
 	}
 	if ClassOf(p, r) != ClassCommand || p.elsewhere(r) {
-		return false
+		return false, false
 	}
 	ro := &roCheck{p: p, home: p.Protected.Home}
 	ws, err := filepath.EvalSymlinks(r.Workspace)
 	if err != nil {
-		return false
+		return false, false
 	}
 	ro.ws = filepath.Clean(ws)
-	ro.cwd = ro.ws
 	// The stamp needs the agent's full command line AND every pattern to pass:
 	// a pattern can omit a redirect or a background job the line has (audit H1).
 	for _, cmd := range r.commandTexts() {
+		ro.dirs = []string{ro.ws}
 		if !ro.script(cmd) {
-			return false
+			return false, false
 		}
 	}
-	return true
+	if ro.outside {
+		return false, !p.Deny[ClassOutside]
+	}
+	return true, false
 }
 
 type roCheck struct {
 	p        Policy
 	home, ws string
-	cwd      string
+	// dirs is every directory the command may be in by now: a cd only adds to it,
+	// since it may fail or not run.
+	dirs []string
+	// outside is set by a listing of a place outside.
+	outside bool
 }
 
 func (ro *roCheck) script(src string) bool {
@@ -107,8 +132,13 @@ func okRedirect(rd *syntax.Redirect) bool {
 	switch rd.Op {
 	case syntax.RdrOut:
 		return (fd == "" || fd == "1" || fd == "2") && w == "/dev/null"
+	case syntax.RdrAll:
+		return fd == "" && w == "/dev/null"
+	case syntax.RdrIn:
+		return fd == "" && w == "/dev/null"
 	case syntax.DplOut:
-		return (fd == "2" && w == "1") || (fd == "1" && w == "2")
+		// `>&word` with any other word writes a file
+		return (fd == "2" && w == "1") || (fd == "1" && w == "2") || (fd == "" && w == "2")
 	}
 	return false
 }
@@ -179,21 +209,58 @@ func unescape(v string) (string, bool) {
 	return sb.String(), true
 }
 
+// versionWords are the only forms of these that run, one argument each.
+var versionWords = map[string]bool{"node --version": true, "node -v": true, "python --version": true, "python -V": true,
+	"python3 --version": true, "python3 -V": true, "git --version": true, "docker --version": true,
+	"make --version": true, "gcc --version": true}
+
+var commandName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]*$`)
+
 func (ro *roCheck) call(c *syntax.CallExpr) bool {
 	if len(c.Assigns) != 0 || len(c.Args) == 0 {
 		return false
 	}
-	args := make([]string, len(c.Args))
-	for i, w := range c.Args {
+	words := c.Args[1:]
+	// `[` is a glob character to literal(): the one program word taken as written
+	prog, ok := "[", bareLit(c.Args[0], "[")
+	if !ok {
+		prog, ok = literal(c.Args[0])
+		if !ok || prog == "" || strings.ContainsAny(prog, "/~[") {
+			return false
+		}
+	}
+	switch prog {
+	case "echo":
+		for _, w := range words {
+			if _, _, ok := outputWord(w); !ok {
+				return false
+			}
+		}
+		return true
+	case "printf":
+		return printf(words)
+	case "[":
+		if len(words) == 0 || !bareLit(words[len(words)-1], "]") {
+			return false
+		}
+		return ro.test(words[:len(words)-1])
+	case "test":
+		return ro.test(words)
+	}
+	rest := make([]string, len(words))
+	for i, w := range words {
 		s, ok := literal(w)
 		if !ok {
 			return false
 		}
-		args[i] = s
+		rest[i] = s
 	}
-	prog, rest := args[0], args[1:]
-	if prog == "" || strings.ContainsAny(prog, "/~") {
+	// git, in a nested repository, can run code its config names
+	if prog == "git" && !(len(ro.dirs) == 1 && ro.dirs[0] == ro.ws) {
 		return false
+	}
+	if len(rest) == 1 && versionWords[prog+" "+rest[0]] {
+		return true
 	}
 	switch prog {
 	case "cat":
@@ -207,16 +274,81 @@ func (ro *roCheck) call(c *syntax.CallExpr) bool {
 	case "grep":
 		return ro.grep(rest)
 	case "ls":
-		return ro.generic(rest, flagSpec{short: "aAbBcCdDfFgGhHiklLmnNopqQrsStuUvxXZ1", long: map[string]int{
-			"all": 0, "almost-all": 0, "human-readable": 0, "si": 0, "classify": 0, "directory": 0, "reverse": 0,
-			"size": 0, "inode": 0, "numeric-uid-gid": 0, "group-directories-first": 0, "literal": 0, "full-time": 0,
-			"dereference": 0, "color": 2, "sort": 1, "time": 1, "format": 1}}, false)
+		return ro.ls(rest)
 	case "df":
-		return ro.generic(rest, flagSpec{short: "aBhHiklPT", shortVal: "tx", long: map[string]int{"all": 0, "human-readable": 0, "si": 0,
-			"inodes": 0, "local": 0, "portability": 0, "print-type": 0, "total": 0, "type": 1, "exclude-type": 1, "block-size": 1}}, false)
+		return ro.listing(rest, flagSpec{short: "aBhHiklPT", shortVal: "tx", long: map[string]int{"all": 0, "human-readable": 0, "si": 0,
+			"inodes": 0, "local": 0, "portability": 0, "print-type": 0, "total": 0, "type": 1, "exclude-type": 1, "block-size": 1}}, 0)
+	case "stat":
+		return ro.listing(rest, flagSpec{short: "Lftx", shortVal: "c", long: map[string]int{"format": 1, "printf": 1,
+			"dereference": 0, "file-system": 0, "terse": 0}}, 0)
+	case "realpath":
+		return ro.listing(rest, flagSpec{short: "emszqPL"}, 1)
+	case "readlink":
+		return ro.listing(rest, flagSpec{short: "femnqsvz"}, 1)
+	case "file":
+		return ro.generic(rest, flagSpec{short: "bihLN0", long: map[string]int{"brief": 0, "mime": 0, "mime-type": 0,
+			"mime-encoding": 0, "dereference": 0, "no-dereference": 0}}, false)
+	case "tree":
+		// tree takes a flag's value from the next argument even mid-cluster (`-Io x`
+		// still has an -o), so a value letter must end its cluster
+		s := flagSpec{short: "adfshpugDFiCnrt", shortVal: "LIP", long: map[string]int{"noreport": 0, "dirsfirst": 0}}
+		for _, a := range rest {
+			if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") {
+				if i := strings.IndexAny(a, s.shortVal); i >= 0 && i != len(a)-1 {
+					return false
+				}
+			}
+		}
+		return ro.generic(rest, s, false)
+	case "sort":
+		return ro.generic(rest, flagSpec{short: "bdfghiMnRrsuVzcCm", shortVal: "kt", long: map[string]int{"reverse": 0, "unique": 0,
+			"numeric-sort": 0, "human-numeric-sort": 0, "version-sort": 0, "key": 1, "field-separator": 1}}, false)
+	case "uniq":
+		// the second file is written; BSD stops reading flags at the first file,
+		// so the file must also come last
+		pos, _, ok := flagSpec{short: "cdDiuz", shortVal: "fsw"}.parse(rest)
+		return ok && (len(pos) == 0 || len(pos) == 1 && rest[len(rest)-1] == pos[0] && ro.paths(pos))
+	case "cut":
+		return ro.generic(rest, flagSpec{short: "nsz", shortVal: "bcdf", long: map[string]int{"delimiter": 1, "fields": 1,
+			"characters": 1, "bytes": 1, "only-delimited": 0, "complement": 0}}, false)
+	case "tr":
+		pos, _, ok := flagSpec{short: "cCdst"}.parse(rest)
+		return ok && (len(pos) == 1 || len(pos) == 2)
+	case "nl":
+		return ro.generic(rest, flagSpec{short: "p", shortVal: "bnsvw"}, false)
+	case "rev", "tac":
+		return ro.generic(rest, flagSpec{}, false)
+	case "basename", "dirname":
+		_, _, ok := flagSpec{short: "az", shortVal: "s"}.parse(rest)
+		return ok
+	case "cd":
+		return ro.cd(rest)
+	case "pwd":
+		return flagsOnly(rest, "LP")
+	case "true", "false", ":", "whoami", "hostname", "nproc", "arch":
+		return len(rest) == 0 // `hostname x` sets it
+	case "uname":
+		return flagsOnly(rest, "asnrvmpio")
+	case "id":
+		return flagsOnly(rest, "ugGnr")
+	case "uptime":
+		return flagsOnly(rest, "ps")
+	case "free":
+		return flagsOnly(rest, "bkmghtw")
+	case "date":
+		return date(rest)
+	case "which":
+		pos, _, ok := flagSpec{short: "a"}.parse(rest)
+		return ok && commandNames(pos)
+	case "type":
+		pos, _, ok := flagSpec{short: "atpP"}.parse(rest)
+		return ok && commandNames(pos)
+	case "command":
+		return len(rest) > 1 && (rest[0] == "-v" || rest[0] == "-V") && commandNames(rest[1:])
 	case "du":
-		return ro.generic(rest, flagSpec{short: "abchHklLmsSxP", shortVal: "dB", long: map[string]int{"all": 0, "apparent-size": 0, "bytes": 0,
-			"total": 0, "human-readable": 0, "si": 0, "summarize": 0, "max-depth": 1, "one-file-system": 0, "dereference": 0,
+		// not -L or -H: a followed link leads the walk out
+		return ro.generic(rest, flagSpec{short: "abchklmsSxP", shortVal: "dB", long: map[string]int{"all": 0, "apparent-size": 0, "bytes": 0,
+			"total": 0, "human-readable": 0, "si": 0, "summarize": 0, "max-depth": 1, "one-file-system": 0,
 			"count-links": 0, "separate-dirs": 0, "block-size": 1}}, false)
 	case "ps":
 		return ro.ps(rest)
@@ -246,7 +378,7 @@ type flagSpec struct {
 
 // parse walks args. Non-flag arguments are returned in order (a value taken by
 // a flag is not among them); ok is false on any flag the spec does not name.
-// Values the flags took are returned in vals, keyed by flag name, in order.
+// vals has every flag given, keyed by name, with the values it took ("" for none).
 func (s flagSpec) parse(args []string) (pos []string, vals map[string][]string, ok bool) {
 	vals = map[string][]string{}
 	for i := 0; i < len(args); i++ {
@@ -270,14 +402,13 @@ func (s flagSpec) parse(args []string) (pos []string, vals map[string][]string, 
 				i++
 				val = args[i]
 			}
-			if kind != 0 {
-				vals[name] = append(vals[name], val)
-			}
+			vals[name] = append(vals[name], val)
 		case strings.HasPrefix(a, "-") && len(a) > 1:
 			for j := 1; j < len(a); j++ {
 				c := a[j]
 				switch {
 				case strings.IndexByte(s.short, c) >= 0:
+					vals[string(c)] = append(vals[string(c)], "")
 				case strings.IndexByte(s.shortVal, c) >= 0:
 					v := a[j+1:]
 					if v == "" {
@@ -521,6 +652,27 @@ func (ro *roCheck) git(args []string) bool {
 	}
 	switch args[0] {
 	case "status", "log", "diff", "show":
+	case "branch":
+		// flags only: a name would create a branch
+		for _, a := range args[1:] {
+			if !gitBranchFlags[a] {
+				return false
+			}
+		}
+		return true
+	case "rev-parse":
+		for _, a := range args[1:] {
+			n, short := strings.CutPrefix(a, "--short=")
+			if !gitRevParseFlags[a] && !(short && digits.MatchString(n)) && !gitRev.MatchString(a) {
+				return false
+			}
+		}
+		return true
+	case "ls-files":
+		pos, _, ok := flagSpec{short: "comds", long: map[string]int{"cached": 0, "others": 0, "modified": 0, "deleted": 0,
+			"stage": 0, "exclude-standard": 0}}.parse(args[1:])
+		// `:/` and its kind reach the whole repository
+		return ok && !slices.ContainsFunc(pos, func(a string) bool { return strings.HasPrefix(a, ":") }) && ro.gitPaths(pos)
 	default:
 		return false
 	}
@@ -531,7 +683,7 @@ func (ro *roCheck) git(args []string) bool {
 			continue
 		}
 		if afterDD {
-			if !ro.paths([]string{a}) {
+			if !ro.gitPaths([]string{a}) {
 				return false
 			}
 			continue
@@ -560,13 +712,24 @@ func (ro *roCheck) git(args []string) bool {
 			continue
 		}
 		if strings.ContainsAny(a, "/~") || strings.HasPrefix(a, ".") || ro.exists(a) {
-			if !ro.paths([]string{a}) {
+			if !ro.gitPaths([]string{a}) {
 				return false
 			}
 		}
 	}
 	return true
 }
+
+var gitBranchFlags = map[string]bool{"-a": true, "-r": true, "-v": true, "-vv": true, "--all": true, "--remotes": true,
+	"--verbose": true, "--show-current": true, "--list": true}
+
+var gitRevParseFlags = map[string]bool{"--show-toplevel": true, "--show-prefix": true, "--show-cdup": true, "--git-dir": true,
+	"--abbrev-ref": true, "--short": true, "--verify": true, "-q": true, "--is-inside-work-tree": true, "--is-bare-repository": true}
+
+var (
+	gitRev = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./@^~-]*$`)
+	digits = regexp.MustCompile(`^[0-9]+$`)
+)
 
 // objectPathOK reports whether the path half of a REV:path object name is not a
 // secret file: an env file, or a path under a credential store or galopin's own.
@@ -656,44 +819,393 @@ func (ro *roCheck) journalctl(args []string) bool {
 	return true
 }
 
-// abs is a path argument made absolute against the command's directory, its `..`
-// left in for resolve.
-func (ro *roCheck) abs(a string) string {
+// absFrom is a path argument made absolute against dir, its `..` left in for resolve.
+func (ro *roCheck) absFrom(dir, a string) string {
 	switch {
 	case a == "~" && ro.home != "":
 		return ro.home
 	case strings.HasPrefix(a, "~/") && ro.home != "":
 		return joinRaw(ro.home, a[2:])
 	}
-	return joinRaw(ro.cwd, a)
+	return joinRaw(dir, a)
 }
 
-// paths: every argument that is not "-" (stdin) resolves inside the workspace
-// and clear of the secret and own lists.
+// abs is absFrom the workspace: for git, which only runs there.
+func (ro *roCheck) abs(a string) string { return ro.absFrom(ro.ws, a) }
+
+// ownProcess reports a place that means something else to the process asking:
+// galopin's own /proc/self is not the command's.
+func ownProcess(path string) bool {
+	switch path {
+	case "/dev/stdin", "/dev/stdout", "/dev/stderr":
+		return true
+	}
+	return under("/proc", path) || under("/sys", path) || under("/dev/fd", path)
+}
+
+// look resolves one path as named from dir: where it leads, and whether that is
+// inside the workspace. ok is false for a protected or unknowable one.
+func (ro *roCheck) look(dir, a string) (real string, inWS, ok bool) {
+	if a == "" || strings.HasPrefix(a, "~") && ro.home == "" {
+		return "", false, false
+	}
+	abs := ro.absFrom(dir, a)
+	real, ok = resolve(abs, func(step string) bool { return !ownProcess(step) })
+	if !ok || isSensitive(real) || isSensitive(a) {
+		return "", false, false
+	}
+	rq := Request{Key: "read", Patterns: []string{real, abs}, Workspace: ro.ws}
+	if _, hit := ro.p.Protected.strict().SecretHit(rq); hit {
+		return "", false, false
+	}
+	if _, hit := ro.p.Protected.strict().OwnHit(rq); hit {
+		return "", false, false
+	}
+	return real, under(ro.ws, real), true
+}
+
+func (ro *roCheck) safe(dir, a string) bool {
+	return slices.ContainsFunc(ro.p.SafeDirs, func(d string) bool { return underReal(d, ro.absFrom(dir, a)) })
+}
+
+// paths: every argument whose content is read that is not "-" (stdin) resolves,
+// from every directory, inside the workspace or a safe directory and clear of
+// the secret and own lists.
 func (ro *roCheck) paths(pos []string) bool {
 	for _, a := range pos {
 		if a == "-" {
 			continue
 		}
-		if a == "" || strings.HasPrefix(a, "~") && ro.home == "" {
-			return false
+		for _, dir := range ro.dirs {
+			_, inWS, ok := ro.look(dir, a)
+			if !ok || !inWS && !ro.safe(dir, a) {
+				return false
+			}
 		}
-		real, ok := resolve(ro.abs(a))
-		if !ok || !under(ro.ws, real) {
-			return false
+	}
+	return true
+}
+
+// gitPaths is paths without the safe directories.
+func (ro *roCheck) gitPaths(pos []string) bool {
+	for _, a := range pos {
+		if a == "-" {
+			continue
 		}
-		if isSensitive(real) || isSensitive(a) {
-			return false
-		}
-		rq := Request{Key: "read", Patterns: []string{real, ro.abs(a)}, Workspace: ro.ws}
-		if _, hit := ro.p.Protected.strict().SecretHit(rq); hit {
-			return false
-		}
-		if _, hit := ro.p.Protected.strict().OwnHit(rq); hit {
+		if _, inWS, ok := ro.look(ro.ws, a); !ok || !inWS {
 			return false
 		}
 	}
 	return true
+}
+
+// listed: arguments of which only the name and attributes are shown may be
+// anywhere unprotected; a place outside marks the command.
+func (ro *roCheck) listed(pos []string) bool {
+	for _, a := range pos {
+		for _, dir := range ro.dirs {
+			real, inWS, ok := ro.look(dir, a)
+			if !ok {
+				return false
+			}
+			if inWS || ro.safe(dir, a) {
+				continue
+			}
+			abs := filepath.Clean(ro.absFrom(dir, a))
+			if strings.HasPrefix(a, "//") || under("/dev", real) && real != "/dev/null" || under("/dev", abs) && abs != "/dev/null" {
+				return false
+			}
+			ro.outside = true
+		}
+	}
+	return true
+}
+
+// listing checks a program whose positionals, at least min, are only listed.
+func (ro *roCheck) listing(args []string, s flagSpec, min int) bool {
+	pos, _, ok := s.parse(args)
+	return ok && len(pos) >= min && ro.listed(pos)
+}
+
+// ls lists, except recursively: a walk names everything below, protected folders
+// included, so it stays in the workspace and safe directories.
+func (ro *roCheck) ls(args []string) bool {
+	pos, vals, ok := flagSpec{short: "aAbBcCdDfFgGhHiklLmnNopqQrRsStuUvxXZ1", long: map[string]int{
+		"all": 0, "almost-all": 0, "human-readable": 0, "si": 0, "classify": 0, "directory": 0, "reverse": 0,
+		"size": 0, "inode": 0, "numeric-uid-gid": 0, "group-directories-first": 0, "literal": 0, "full-time": 0,
+		"dereference": 0, "recursive": 0, "color": 2, "sort": 1, "time": 1, "format": 1}}.parse(args)
+	if !ok {
+		return false
+	}
+	if vals["R"] == nil && vals["recursive"] == nil {
+		return ro.listed(pos)
+	}
+	if vals["L"] != nil || vals["H"] != nil || vals["dereference"] != nil {
+		return false // following links leaves the walk's folder
+	}
+	if len(pos) == 0 {
+		pos = []string{"."}
+	}
+	return ro.paths(pos)
+}
+
+// cd takes a folder of the workspace, written so that CDPATH plays no part, and
+// adds it to the directories later paths are judged from.
+func (ro *roCheck) cd(args []string) bool {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	if len(args) != 1 {
+		return false
+	}
+	a := args[0]
+	if !(filepath.IsAbs(a) || a == "~" || strings.HasPrefix(a, "~/") || a == "." || strings.HasPrefix(a, "./")) ||
+		slices.Contains(strings.Split(filepath.ToSlash(a), "/"), "..") {
+		return false
+	}
+	var add []string
+	for _, dir := range ro.dirs {
+		real, inWS, ok := ro.look(dir, a)
+		if !ok || !inWS {
+			return false
+		}
+		add = append(add, real)
+	}
+	for _, d := range add {
+		if !slices.Contains(ro.dirs, d) {
+			ro.dirs = append(ro.dirs, d)
+		}
+	}
+	return len(ro.dirs) <= 16
+}
+
+// flagsOnly accepts nothing but clusters of the given letters.
+func flagsOnly(args []string, letters string) bool {
+	pos, _, ok := flagSpec{short: letters}.parse(args)
+	return ok && len(pos) == 0
+}
+
+func commandNames(pos []string) bool {
+	return len(pos) > 0 && !slices.ContainsFunc(pos, func(a string) bool { return !commandName.MatchString(a) })
+}
+
+var dateFlag = regexp.MustCompile(`^(-[uR]+|-[uR]*I(date|hours|minutes|seconds|ns)?|--utc|--iso-8601(=.*)?|--rfc-3339=.*)$`)
+
+// date prints; any other word would set the clock.
+func date(args []string) bool {
+	formats := 0
+	for _, a := range args {
+		switch {
+		case strings.HasPrefix(a, "+"):
+			formats++
+		case !dateFlag.MatchString(a):
+			return false
+		}
+	}
+	return formats <= 1
+}
+
+// bareLit reports a word that is exactly s, unquoted.
+func bareLit(w *syntax.Word, s string) bool {
+	if w == nil || len(w.Parts) != 1 {
+		return false
+	}
+	l, ok := w.Parts[0].(*syntax.Lit)
+	return ok && l.Value == s
+}
+
+// outputWord is a word that is only printed: quoted and unquoted text, and the
+// few variables below. text is the literal text with quoting removed; expands
+// says a variable is in it.
+func outputWord(w *syntax.Word) (text string, expands, ok bool) {
+	if w == nil || len(w.Parts) == 0 {
+		return "", false, false
+	}
+	var sb strings.Builder
+	for i, part := range w.Parts {
+		switch x := part.(type) {
+		case *syntax.Lit:
+			v := x.Value
+			if i == 0 && strings.HasPrefix(v, "~") {
+				return "", false, false
+			}
+			for j := 0; j < len(v); j++ {
+				c := v[j]
+				if c == '\\' && j+1 < len(v) {
+					j++
+					c = v[j]
+				} else if strings.IndexByte("*?[]{}\n", c) >= 0 {
+					return "", false, false
+				}
+				sb.WriteByte(c)
+			}
+		case *syntax.SglQuoted:
+			if x.Dollar {
+				return "", false, false
+			}
+			sb.WriteString(x.Value)
+		case *syntax.DblQuoted:
+			if x.Dollar {
+				return "", false, false
+			}
+			shortVar := false
+			for _, q := range x.Parts {
+				switch y := q.(type) {
+				case *syntax.Lit:
+					// zsh reads `"$a[…]"` as a subscript, and evaluates it
+					if shortVar && strings.HasPrefix(y.Value, "[") {
+						return "", false, false
+					}
+					shortVar = false
+					v := y.Value
+					for j := 0; j < len(v); j++ {
+						if v[j] == '\\' && j+1 < len(v) && strings.IndexByte("$`\"\\", v[j+1]) >= 0 {
+							j++
+						}
+						sb.WriteByte(v[j])
+					}
+				case *syntax.ParamExp:
+					if !okParam(y) {
+						return "", false, false
+					}
+					expands, shortVar = true, y.Short
+				default:
+					return "", false, false
+				}
+			}
+		case *syntax.ParamExp:
+			if !okParam(x) {
+				return "", false, false
+			}
+			expands = true
+		default:
+			return "", false, false
+		}
+	}
+	return sb.String(), expands, true
+}
+
+// okParam accepts $?, $PWD, $HOME, $USER and ${PIPESTATUS[N]}, with no operator.
+func okParam(x *syntax.ParamExp) bool {
+	if x.Excl || x.Length || x.Width || x.Param == nil || x.Slice != nil || x.Repl != nil || x.Names != 0 || x.Exp != nil {
+		return false
+	}
+	switch x.Param.Value {
+	case "?", "PWD", "HOME", "USER":
+		return x.Index == nil
+	case "PIPESTATUS":
+		if x.Index == nil || x.Short {
+			return false
+		}
+		w, ok := x.Index.(*syntax.Word)
+		if !ok || len(w.Parts) != 1 {
+			return false
+		}
+		l, ok := w.Parts[0].(*syntax.Lit)
+		return ok && (l.Value == "@" || digits.MatchString(l.Value))
+	}
+	return false
+}
+
+// statusWord is `$?`, bare or quoted.
+func statusWord(w *syntax.Word) bool {
+	if w == nil || len(w.Parts) != 1 {
+		return false
+	}
+	part := w.Parts[0]
+	if q, ok := part.(*syntax.DblQuoted); ok && !q.Dollar && len(q.Parts) == 1 {
+		part = q.Parts[0]
+	}
+	x, ok := part.(*syntax.ParamExp)
+	return ok && okParam(x) && x.Param.Value == "?"
+}
+
+var (
+	// %%, %s with a literal width and precision, %d and %i; backslash escapes that
+	// cannot turn into a `%` (zsh expands them before it reads the directives)
+	printfFormat = regexp.MustCompile(`^([^%\\]|\\[abefnrtv\\"']|%%|%-?[0-9]{0,4}(\.[0-9]{0,4})?s|%[di])*$`)
+	printfNumber = regexp.MustCompile(`%[di]`)
+	integer      = regexp.MustCompile(`^-?[0-9]+$`)
+)
+
+// printf prints too, but -v assigns a variable, as %n does, and zsh evaluates
+// what %d is given.
+func printf(words []*syntax.Word) bool {
+	dashes := false
+	if len(words) > 0 {
+		if t, expands, ok := outputWord(words[0]); ok && !expands && t == "--" {
+			words, dashes = words[1:], true
+		}
+	}
+	if len(words) == 0 {
+		return false
+	}
+	format, expands, ok := outputWord(words[0])
+	if !ok || expands || !dashes && strings.HasPrefix(format, "-") || !printfFormat.MatchString(format) {
+		return false
+	}
+	// `%%d` is text
+	numeric := printfNumber.MatchString(strings.ReplaceAll(format, "%%", ""))
+	for _, w := range words[1:] {
+		t, expands, ok := outputWord(w)
+		if !ok || numeric && !statusWord(w) && (expands || !integer.MatchString(t)) {
+			return false
+		}
+	}
+	return true
+}
+
+var testFileOps = map[string]bool{"-e": true, "-f": true, "-d": true, "-L": true, "-h": true, "-r": true, "-w": true, "-x": true,
+	"-s": true, "-S": true, "-p": true, "-b": true, "-c": true, "-g": true, "-u": true, "-k": true, "-O": true, "-G": true}
+
+var testBinary = map[string]bool{"=": true, "==": true, "!=": true, "-nt": true, "-ot": true, "-ef": true,
+	"-eq": true, "-ne": true, "-lt": true, "-le": true, "-gt": true, "-ge": true}
+
+// test takes one unary or binary form, with an optional leading `!`.
+func (ro *roCheck) test(words []*syntax.Word) bool {
+	args := make([]string, len(words))
+	for i, w := range words {
+		s, ok := literal(w)
+		if statusWord(w) {
+			s, ok = "$?", true
+		}
+		if !ok {
+			return false
+		}
+		args[i] = s
+	}
+	// `test ! = x` compares; a `!` before a whole form negates it
+	if (len(args) == 4 || len(args) == 3 && !testBinary[args[1]]) && args[0] == "!" {
+		args, words = args[1:], words[1:]
+	}
+	switch len(args) {
+	case 2:
+		if args[0] != "-z" && args[0] != "-n" && !testFileOps[args[0]] {
+			return false
+		}
+		if statusWord(words[1]) {
+			return false
+		}
+		return !testFileOps[args[0]] || ro.listed(args[1:])
+	case 3:
+		a, op, b := args[0], args[1], args[2]
+		if !testBinary[op] {
+			return false
+		}
+		switch op {
+		case "-eq", "-ne", "-lt", "-le", "-gt", "-ge":
+			return (statusWord(words[0]) || integer.MatchString(a)) && (statusWord(words[2]) || integer.MatchString(b))
+		}
+		if statusWord(words[0]) || statusWord(words[2]) {
+			return false
+		}
+		switch op {
+		case "-nt", "-ot", "-ef":
+			return ro.listed([]string{a, b})
+		}
+		return true
+	}
+	return false
 }
 
 // joinRaw is p taken from dir with `..` left in: tidying it as text would take a
@@ -708,7 +1220,8 @@ func joinRaw(dir, p string) string {
 // resolve is where p leads, one component at a time, so that `..` leaves the
 // folder a link led to. What does not exist yet is appended, so a path (or a link
 // to nothing) is judged by where a write would land.
-func resolve(p string) (string, bool) {
+// visit, when given, sees every step (link hops included) and can refuse.
+func resolve(p string, visit ...func(string) bool) (string, bool) {
 	sep := string(filepath.Separator)
 	done := filepath.VolumeName(p)
 	rest := filepath.ToSlash(p[len(done):])
@@ -720,6 +1233,9 @@ func resolve(p string) (string, bool) {
 		c := todo[0]
 		todo = todo[1:]
 		next := filepath.Join(done, c)
+		if len(visit) > 0 && !visit[0](next) {
+			return "", false
+		}
 		if c == "" || c == "." || c == ".." {
 			done = next
 			continue

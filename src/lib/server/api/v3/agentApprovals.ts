@@ -65,6 +65,8 @@ export type PermissionIsMapped = AssertNever<
 		| "callId"
 		| "messageId"
 		| "reviewing"
+		// A client sees an ordinary ask; the reviewer service alone acts on the mark.
+		| "outsideListing"
 	>
 >;
 export type QuestionIsMapped = AssertNever<

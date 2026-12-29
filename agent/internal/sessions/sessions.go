@@ -253,8 +253,9 @@ type Materializer struct {
 	onAskFilter func(workspaceDir string, req backend.PermissionRequest) bool
 	// onAskStamp says, for every ask that stays a card (live, or seeded from
 	// the backend's history), its permission class; the answer is carried on
-	// the request as Class. Like the filter it is called without the lock held.
-	onAskStamp func(workspaceDir string, req backend.PermissionRequest) (class string, readOnly bool)
+	// the request as Class, with the machine's read-only and outside-listing
+	// marks. Like the filter it is called without the lock held.
+	onAskStamp func(workspaceDir string, req backend.PermissionRequest) (class string, readOnly, outsideListing bool)
 	// onAskLeak marks an ask whose call carries a local secret's value (names only).
 	onAskLeak func(workspaceDir string, req backend.PermissionRequest) (key, file string)
 
@@ -427,7 +428,7 @@ func (m *Materializer) OnAskFilter(fn func(workspaceDir string, req backend.Perm
 
 // OnAskStamp installs the permission-class marker (see onAskStamp). Set
 // before Start.
-func (m *Materializer) OnAskStamp(fn func(workspaceDir string, req backend.PermissionRequest) (string, bool)) {
+func (m *Materializer) OnAskStamp(fn func(workspaceDir string, req backend.PermissionRequest) (string, bool, bool)) {
 	m.onAskStamp = fn
 }
 
@@ -461,10 +462,11 @@ func (m *Materializer) stampPending(sessionID string) {
 	m.mu.Unlock()
 	classes := make([]string, len(pending))
 	readOnly := make([]bool, len(pending))
+	outsideListing := make([]bool, len(pending))
 	leakKey := make([]string, len(pending))
 	leakFile := make([]string, len(pending))
 	for i, req := range pending {
-		classes[i], readOnly[i] = m.onAskStamp(dir, req)
+		classes[i], readOnly[i], outsideListing[i] = m.onAskStamp(dir, req)
 		if m.onAskLeak != nil {
 			leakKey[i], leakFile[i] = m.onAskLeak(dir, req)
 		}
@@ -475,6 +477,7 @@ func (m *Materializer) stampPending(sessionID string) {
 		if cur, ok := st.permissions[req.ID]; ok {
 			cur.Class = classes[i]
 			cur.ReadOnly = readOnly[i]
+			cur.OutsideListing = outsideListing[i]
 			cur.SecretKey, cur.SecretFile = leakKey[i], leakFile[i]
 		}
 	}
@@ -782,8 +785,8 @@ func (m *Materializer) applyBackendEvent(ctx context.Context, be backend.Backend
 	}
 	if be.Event.Kind == backend.EventPermissionAsked && be.Event.Request != nil && m.onAskStamp != nil {
 		req := *be.Event.Request
-		// both fields are overwritten, whatever the agent's request carried
-		req.Class, req.ReadOnly = m.onAskStamp(be.WorkspaceDir, req)
+		// the marks are overwritten, whatever the agent's request carried
+		req.Class, req.ReadOnly, req.OutsideListing = m.onAskStamp(be.WorkspaceDir, req)
 		if m.onAskLeak != nil {
 			req.SecretKey, req.SecretFile = m.onAskLeak(be.WorkspaceDir, req)
 		} else {
