@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -55,6 +57,24 @@ func loadMachinePolicy(stateDir string, creds *credentials) (policy.Policy, erro
 	if err == nil {
 		home, _ := os.UserHomeDir()
 		inferOwnProviders(&pol, creds, decide.NewProtected(home, stateDir))
+		if creds != nil && creds.Mode != modeConnectors && !goesTogether(creds.Engine, pol) {
+			pol.ProjectConfig = policy.TerminalDenied
+			fmt.Fprintln(os.Stderr, "warning: project config is ignored on this computer because opencode's own providers are kept. "+
+				"'galopin policy set --no-project-config' makes that permanent; to load it instead, enroll again without --allow-opencode-provider.")
+		}
 	}
 	return pol, err
 }
+
+// goesTogether is enroll's rule that opencode's own providers and a repo's project config are
+// not combined, judged on the settings a computer holds and not on one command's flags. The
+// other engines do not take providers from a repo.
+func goesTogether(engine string, pol policy.Policy) bool {
+	opencode := engine == "" || engine == engineOpencode
+	return !(opencode && pol.OwnProviders() && pol.ProjectConfigAllowed())
+}
+
+// errKeptProjectConfig refuses --allow-opencode-provider where project config stays on from an
+// earlier enroll.
+var errKeptProjectConfig = errors.New("--allow-opencode-provider cannot be combined with project config, which is on from an earlier enroll of this computer. " +
+	"Run 'galopin policy set --no-project-config' first, then enroll again")

@@ -300,7 +300,7 @@ func startLaunch(opts launchOptions) (*launchSession, error) {
 		return nil, errors.New("creds file has no shim secret: re-run 'galopin enroll'")
 	}
 	stateDir := resolveStateDir(opts.stateDir, credsPath)
-	pol, err := policy.Load(filepath.Join(stateDir, policyFileName))
+	pol, err := loadMachinePolicy(stateDir, creds)
 	if err != nil {
 		return nil, err
 	}
