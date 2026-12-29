@@ -1014,6 +1014,51 @@ describe("how soon the chat is woken", () => {
 		expect((await row())?.dueAt.getTime()).toBeLessThanOrEqual(Date.now());
 	});
 
+	it("never runs two turns of one chat at once: a later end waits for the first wake's turn", async () => {
+		Object.assign(wakeConfig, { tickMs: 3600_000, aloneMs: 50, busyRetryMs: 3600_000 });
+		const runner = ChatWakeRunner.getInstance();
+		try {
+			const a = await seedConversation();
+			const s1 = await startFrom(a, "First");
+			const s2 = await startFrom(a, "Second");
+			let release = () => {};
+			// The first turn takes long to start, and has no generation yet.
+			flags.turn.mockImplementationOnce(async () => {
+				await new Promise<void>((r) => (release = r));
+				return scriptedTurn();
+			});
+			await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+			await until(() => turnCalls().length === 1);
+			await onAgentSessionEnded(person.user._id, deviceId, s2.id, "ended");
+			await until(async () => (await row())?.afterReply === true);
+			expect(turnCalls()).toHaveLength(1);
+			release();
+			await until(() => turnCalls().length === 2);
+			expect(turnCalls()[1].text).toContain('"Second"');
+			await until(
+				async () => (await collections.chatWakes.countDocuments({ state: "done" })) === 2
+			);
+		} finally {
+			runner.stop();
+		}
+	});
+
+	it("groups with a session whose end is about to be told", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a, "First");
+		const s2 = await startFrom(a, "Second");
+		const background = (running: number) =>
+			machine.pushEvent(s2.id, { kind: "background", running } as NormalizedEvent);
+		await works(s2.id);
+		background(1);
+		background(0);
+		machine.pushEvent(s2.id, status("idle"));
+		await until(() => agentFeedStates(deviceId).get(s2.id) !== "running");
+		const now = new Date();
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended", now);
+		expect(await inMs(now)).toBe(wakeConfig.debounceMs);
+	});
+
 	it("lets a message of the user's that is being sent go first", async () => {
 		const a = await seedConversation();
 		const s1 = await startFrom(a);

@@ -212,6 +212,10 @@ function noteWork(
 const hasWork = (rootKey: string) =>
 	Boolean(workingChildren.get(rootKey)?.size || runningCommands.get(rootKey)?.size);
 
+/** Whether this session's turn ended and its end is still to be told (`heldEnds`). */
+export const endIsHeld = (deviceId: string, sessionId: string): boolean =>
+	heldEnds.has(key(deviceId, sessionId));
+
 function dropHeld(rootKey: string) {
 	clearTimeout(heldEnds.get(rootKey)?.timer);
 	clearTimeout(heldEnds.get(rootKey)?.ageTimer);

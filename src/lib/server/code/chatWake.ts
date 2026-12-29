@@ -70,6 +70,7 @@ import {
 	takeTurnSlot,
 	type TurnReport,
 } from "#lib/server/schedules/chatTurn.ts";
+import { endIsHeld } from "#lib/server/push/watch.ts";
 import { notifyUser } from "#lib/server/push/notify.ts";
 import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import {
@@ -436,7 +437,8 @@ export async function forgetSession(
 
 /**
  * Whether something else this chat will be woken for is at work now: a background task, or a session
- * by what its computer last said (`agentFeed.ts`). One that waits for the user may do so for hours,
+ * by what its computer last said (`agentFeed.ts`, known only where the computer is connected: elsewhere
+ * ends are grouped less) or whose end is about to be told. One that waits for the user may do so for hours,
  * and one whose computer is offline cannot be heard: neither counts.
  */
 async function othersAtWork(
@@ -457,7 +459,8 @@ async function othersAtWork(
 			(row) =>
 				!ended.has(`${row.deviceId}:${row.sessionId}`) &&
 				!alreadyTold(row) &&
-				agentFeedStates(row.deviceId).get(row.sessionId) === "running"
+				(agentFeedStates(row.deviceId).get(row.sessionId) === "running" ||
+					endIsHeld(row.deviceId, row.sessionId))
 		);
 		if (working) return true;
 		const running = await collections.backgroundTasks.countDocuments(
@@ -894,6 +897,8 @@ async function finish(row: ChatWake, result: NonNullable<ChatWake["result"]>): P
 			set: { state: "done", result, updatedAt: new Date() },
 		}
 	);
+	// Another wake of the chat may have waited for this one.
+	await wakeAfterReply(row.conversationId);
 }
 
 /**
@@ -907,14 +912,28 @@ async function requeue(row: ChatWake, dueAt: Date, afterReply = false): Promise<
 			WAKE,
 			{ _id: row._id },
 			{
-				set: { state: "queued", dueAt, afterReply, updatedAt: new Date() },
+				// Looking is no failed attempt.
+				set: { state: "queued", dueAt, afterReply, attempts: 0, updatedAt: new Date() },
 			}
 		);
 		runAt(row.conversationId, dueAt);
 	} catch (err) {
 		if ((err as { code?: number }).code !== 11000) throw err;
-		// A newer end queued its own row meanwhile: they become one.
-		await addToQueue(row.userId, row.conversationId, row.sessions, new Date(), row.tasks ?? []);
+		// A newer end queued its own row meanwhile: they become one, what it says of a session or a
+		// task standing over what this row does.
+		const newer = await collections.chatWakes.findOne({
+			conversationId: row.conversationId,
+			state: "queued",
+		});
+		const sessions = row.sessions.filter(
+			(s) => !newer?.sessions.some((n) => n.deviceId === s.deviceId && n.sessionId === s.sessionId)
+		);
+		const tasks = (row.tasks ?? []).filter(
+			(t) => !newer?.tasks?.some((n) => n.taskId === t.taskId)
+		);
+		if (sessions.length + tasks.length > 0) {
+			await addToQueue(row.userId, row.conversationId, sessions, new Date(), tasks);
+		}
 		await collections.chatWakes.deleteOne({ _id: row._id });
 	}
 }
@@ -1051,9 +1070,17 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		return finish(row, "no-access");
 	}
 
-	// A turn of this chat still generating, or a message of the user's about to start one: wait for
-	// it to end, then wake.
+	// What the user has waiting goes first.
+	// Loaded when used: sending runs a turn, whose tools reach this module.
+	const { deliver } = await import("#lib/server/generation/waitingMessages.ts");
+	await deliver(conversationId);
+	// A turn of this chat still generating, or about to start for a message of the user's or for
+	// another wake: wait for it to end, then wake.
 	const busy = async (at: Date) =>
+		(await collections.chatWakes.countDocuments(
+			{ conversationId, _id: { $ne: row._id }, state: "running", leaseUntil: { $gt: at } },
+			{ limit: 1 }
+		)) > 0 ||
 		(await conversationBusy(conversationId, at)) ||
 		(await collections.waitingMessages.countDocuments(
 			{ conversationId, state: "sending" },
@@ -1064,7 +1091,7 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		const retryAt = new Date(now.getTime() + wakeConfig.busyRetryMs);
 		await requeue({ ...row, sessions, tasks }, retryAt, true);
 		// It ended before the row was back in the queue, where its end looks.
-		if (!(await busy(new Date()))) await bringForward(conversationId);
+		if (!(await busy(new Date()))) await wakeAfterReply(conversationId);
 		return;
 	}
 
@@ -1180,27 +1207,38 @@ function runAt(conversationId: ObjectId, dueAt: Date): void {
 	timers.set(id, timer);
 }
 
-/** The chat's wake that waits for its reply to end is due now. */
-async function bringForward(conversationId: ObjectId): Promise<void> {
-	const now = new Date();
-	const { matchedCount } = await collections.chatWakes.updateOne(
-		{ conversationId, state: "queued", afterReply: true },
-		{ $set: { dueAt: now, afterReply: false, updatedAt: now } }
-	);
-	if (matchedCount > 0) runAt(conversationId, now);
-}
-
 /**
- * A reply of this chat is over: a wake that waited for it goes now. Not for one that only parked,
+ * A reply of this chat (the last one, when not named) is over: a wake that waited for it goes now.
+ * Not after one that was stopped, when the user is likely about to write, nor one that only parked,
  * which may go on in a moment: the wake looks again by itself. Never throws.
  */
-export async function wakeAfterReply(conversationId: ObjectId, replyId: string): Promise<void> {
+export async function wakeAfterReply(conversationId: ObjectId, replyId?: string): Promise<void> {
 	try {
-		const parked = await collections.turnStates.countDocuments(
-			{ conversationId, messageId: replyId, status: { $in: ["waiting", "awaiting_input"] } },
-			{ limit: 1 }
+		const waiting = { conversationId, state: "queued" as const, afterReply: true };
+		// Most replies hold no wake back.
+		if (!(await collections.chatWakes.countDocuments(waiting, { limit: 1 }))) return;
+		const conv = await collections.conversations.findOne(
+			{ _id: conversationId },
+			{
+				projection: {
+					messages: replyId ? { $elemMatch: { id: replyId } } : { $slice: -1 },
+				},
+			}
 		);
-		if (parked === 0) await bringForward(conversationId);
+		const reply = conv?.messages?.[0];
+		if (reply?.interrupted) return;
+		const parked =
+			reply &&
+			(await collections.turnStates.countDocuments(
+				{ conversationId, messageId: reply.id, status: { $in: ["waiting", "awaiting_input"] } },
+				{ limit: 1 }
+			));
+		if (parked) return;
+		const now = new Date();
+		const { matchedCount } = await collections.chatWakes.updateOne(waiting, {
+			$set: { dueAt: now, afterReply: false, updatedAt: now },
+		});
+		if (matchedCount > 0) runAt(conversationId, now);
 	} catch (err) {
 		logger.warn({ err: String(err) }, "chat_wake_after_reply_failed");
 	}

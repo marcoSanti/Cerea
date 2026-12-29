@@ -366,7 +366,7 @@ export function createTurnRun(turn: PreparedTurn, options: TurnRunOptions): Turn
 
 		// What the user sent meanwhile goes now that the reply is over (ADR 0172): never awaited, and
 		// nothing where it only parked.
-		void afterRun(convId, messageToWriteTo.id, { stopped: abortedByUser, sender: { ip } });
+		void afterRun(convId, messageToWriteTo.id, { ip });
 	}
 
 	async function runToEnd() {

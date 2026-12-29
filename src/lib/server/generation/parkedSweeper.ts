@@ -867,7 +867,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 			}
 		}
 		// Messages the user sent meanwhile, unless the turn parked again.
-		void afterRun(conv._id, message.id, { stopped });
+		void afterRun(conv._id, message.id);
 		settleTurnCost({
 			conversationId: conv._id,
 			messageId: message.id,
