@@ -34,13 +34,24 @@
 			action: ElicitationAction,
 			content?: Record<string, ElicitationValue>
 		) => Promise<{ ok: boolean; error?: string; closed?: boolean }>;
-		/** The question had already ended when it was answered; `answer` is what was chosen, in words. */
-		onclosed?: (answer: string) => void;
+		/**
+		 * The question had already ended when it was answered; `answer` is what was chosen, in words,
+		 * for the message box whose draft is `draftKey`: the user may have moved to another since.
+		 */
+		onclosed?: (answer: string, draftKey: string) => void;
+		draftKey?: string;
 		/** Drawn inside another card: no box of its own. */
 		flat?: boolean;
 	}
 
-	let { conversationId, request, onanswer, onclosed, flat = false }: Props = $props();
+	let {
+		conversationId,
+		request,
+		onanswer,
+		onclosed,
+		draftKey = "",
+		flat = false,
+	}: Props = $props();
 	/** The jump arrows stay off the options and buttons; the view does not move for them. */
 	const keepClear = useRevealAsk(() => true);
 
@@ -159,6 +170,7 @@
 		const { elicitationId } = request;
 		const words = action === "accept" ? inWords() : "";
 		const giveBack = onclosed;
+		const box = draftKey;
 		const result = onanswer
 			? await onanswer(action, action === "accept" ? content : undefined)
 			: await sendElicitationAnswer({
@@ -171,7 +183,7 @@
 		if (!result.ok && result.closed) {
 			// Nothing waits for it, so neither button could ever close the card. What was chosen is
 			// given back, to be sent as a message.
-			if (words) giveBack?.(words);
+			if (words) giveBack?.(words, box);
 			clearQuestionDraft(elicitationId);
 			closeAsk(elicitationId);
 			unregisterQuestion(elicitationId);

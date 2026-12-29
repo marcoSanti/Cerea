@@ -167,8 +167,18 @@ export async function roundBlocker(
 ): Promise<"producer" | "approval" | "sibling" | null> {
 	if ((await liveProducerCount(conversationId, messageId)) > 0) return "producer";
 	// An approval's own resume only APPLIES its result (it never runs the model while the round
-	// has other calls open), so it needs the producer gone and nothing more.
-	if (self?.elicitationId) return null;
+	// has other calls open), so it needs the producer gone and nothing more. A sibling already
+	// claimed is a producer too, not registered yet: two resumes at once write the same reply, and
+	// one's result is lost. Both rows are claimed before either looks, so one always sees the other.
+	if (self?.elicitationId) {
+		const claimed = await collections.parkedCalls.countDocuments({
+			conversationId,
+			messageId,
+			status: "resuming",
+			...(self.rowId ? { _id: { $ne: self.rowId } } : {}),
+		});
+		return claimed > 0 ? "sibling" : null;
+	}
 	if ((await openApprovalCount(conversationId, messageId, self?.elicitationId)) > 0)
 		return "approval";
 	if (await hasOtherOpenAsk(conversationId, messageId)) return "approval";

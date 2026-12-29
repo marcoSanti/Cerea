@@ -115,6 +115,7 @@ describe("an answer the server refuses because nothing waits for it", () => {
 			conversationId: CHAT,
 			request: question(id),
 			onclosed,
+			draftKey: "box",
 		} as never);
 		button(card.baseElement as HTMLElement, "Postgres")?.click();
 		await vi.waitFor(() =>
@@ -124,7 +125,7 @@ describe("an answer the server refuses because nothing waits for it", () => {
 
 		await expect.element(message.getByText("No longer asked")).toBeVisible();
 		expect(waiting()).toBeUndefined();
-		if (label === "Send") expect(onclosed).toHaveBeenCalledWith("Which database?\nPostgres");
+		if (label === "Send") expect(onclosed).toHaveBeenCalledWith("Which database?\nPostgres", "box");
 		else expect(onclosed).not.toHaveBeenCalled();
 	});
 

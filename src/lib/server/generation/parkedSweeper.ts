@@ -535,9 +535,15 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	// generationId. A resumed run that leaves the parked turn's id in place is
 	// invisible: its output only appears on a manual refresh.
 	message.generationId = generationId;
+	// A resume cut by a restart left this mark, and this one carries the reply on: kept, it would
+	// show the reply's open questions as closed.
+	message.interrupted = undefined;
 	await collections.conversations.updateOne(
 		{ _id: conv._id, "messages.id": message.id },
-		{ $set: { "messages.$.generationId": generationId, updatedAt: new Date() } }
+		{
+			$set: { "messages.$.generationId": generationId, updatedAt: new Date() },
+			$unset: { "messages.$.interrupted": "" },
+		}
 	);
 
 	const writer = await createGenerationWriter({
@@ -1082,7 +1088,10 @@ async function deferClaim(
 		{
 			set: {
 				status: "waiting",
-				resumeAt: new Date(now.getTime() + deferDelayMs(park[count] ?? 0)),
+				// Spread, so two rows that stepped aside for each other do not meet again.
+				resumeAt: new Date(
+					now.getTime() + deferDelayMs(park[count] ?? 0) + Math.floor(Math.random() * 1_000)
+				),
 				updatedAt: now,
 			},
 			inc: { attempts: -1, [count]: 1 },

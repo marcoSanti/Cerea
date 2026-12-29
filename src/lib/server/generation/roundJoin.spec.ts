@@ -15,6 +15,8 @@ import { ObjectId } from "mongodb";
 
 const seen = vi.hoisted(() => ({
 	resumes: [] as { updates: { uuid?: string; subtype?: string }[] }[],
+	/** How long a resume takes to read its connectors, before it registers its run. */
+	connectorsMs: 0,
 }));
 
 vi.mock("#lib/server/textGeneration/index.ts", () => ({
@@ -30,6 +32,17 @@ vi.mock("#lib/server/textGeneration/index.ts", () => ({
 vi.mock("#lib/server/models.ts", () => ({
 	models: [{ id: "test/model", name: "test/model", parameters: {}, getEndpoint: async () => ({}) }],
 }));
+
+vi.mock("#lib/server/mcp/selection.ts", async (original) => {
+	const real = await original<typeof import("#lib/server/mcp/selection.ts")>();
+	return {
+		...real,
+		mcpLocalsFor: async (...args: Parameters<typeof real.mcpLocalsFor>) => {
+			if (seen.connectorsMs) await new Promise((done) => setTimeout(done, seen.connectorsMs));
+			return real.mcpLocalsFor(...args);
+		},
+	};
+});
 
 import { collections, Database, ready } from "#lib/server/database.ts";
 import { markGenerationInterrupted } from "./finalize";
@@ -62,6 +75,7 @@ afterEach(async () => {
 		expect(await collections.parkedCalls.countDocuments({ status: "resuming" })).toBe(0);
 	});
 	seen.resumes.length = 0;
+	seen.connectorsMs = 0;
 	await collections.parkedCalls.deleteMany({});
 	await collections.generations.deleteMany({});
 	await collections.turnStates.deleteMany({});
@@ -514,6 +528,47 @@ describe("a round's join (C155)", () => {
 				}
 				return result;
 			});
+
+		it("both answered at the same moment: one waits for the other, and the model runs once", async () => {
+			await askedBoth();
+			seen.connectorsMs = 300;
+
+			await Promise.all([answer("elic-approval"), answer("elic-ask")]);
+			await vi.waitFor(async () => {
+				await collections.parkedCalls.updateMany(
+					{ conversationId, status: "waiting" },
+					{ $set: { resumeAt: new Date() } }
+				);
+				await sweepParkedCalls();
+				expect(seen.resumes).toHaveLength(1);
+			}, 5_000);
+
+			const uuids = seen.resumes[0].updates.map((u) => `${u.subtype}:${u.uuid}`);
+			expect(uuids).toContain(`result:${ASK_UUID}`);
+			expect(uuids).toContain(`error:${MCP_UUID}`);
+		});
+
+		it("a resume cut by a restart and tried again leaves the open question answerable", async () => {
+			await askedBoth();
+			// What the reaper writes on the reply of the run that died.
+			await collections.conversations.updateOne(
+				{ _id: conversationId, "messages.id": "asst-1" },
+				{ $set: { "messages.$.interrupted": true } }
+			);
+
+			await answer("elic-approval");
+			await consumed("elic-approval");
+			await vi.waitFor(async () =>
+				expect((await collections.parkedCalls.findOne({ conversationId }))?.status).toBe("resumed")
+			);
+
+			const conv = await collections.conversations.findOne({ _id: conversationId });
+			expect(conv?.messages.find((m) => m.id === "asst-1")?.interrupted).toBeFalsy();
+			expect((await collections.turnStates.findOne({ conversationId }))?.status).toBe(
+				"awaiting_input"
+			);
+		});
+
 		it("holds a code answer while a question or a form is unanswered", async () => {
 			await askedBoth();
 			await collections.mcpElicitations.deleteOne({ elicitationId: "elic-approval" });

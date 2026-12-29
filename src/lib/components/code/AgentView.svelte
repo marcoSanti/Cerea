@@ -2220,7 +2220,8 @@
 						conversationId={askQuestion.conversationId}
 						request={askQuestion.request}
 						onanswer={answerQuestion}
-						onclosed={(answer) => composerQuotes.add(codeDraftKey(deviceId, agentId), answer)}
+						draftKey={codeDraftKey(deviceId, agentId)}
+						onclosed={(answer, key) => composerQuotes.add(key, answer)}
 					/>
 				{/if}
 				<QueuedMessages {queued} oncancel={cancelQueued} />

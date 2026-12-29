@@ -78,7 +78,8 @@
 	import { agentSessionsOf } from "#lib/utils/agentSessionsOf.ts";
 	import { FileDrag } from "#lib/utils/fileDrag.svelte.ts";
 	import { pastedAttachments } from "#lib/utils/composerFiles.ts";
-	import { chatDraftKey } from "#lib/utils/composerDraft.ts";
+	import { appendQuote } from "#lib/stores/composerQuote.svelte.ts";
+	import { chatDraftKey, readComposerDraft, writeComposerDraft } from "#lib/utils/composerDraft.ts";
 	import { setAppMessageSink, createSuggestionGate } from "#lib/utils/appMessageDraft.ts";
 	import AppSuggestionChip from "./AppSuggestionChip.svelte";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
@@ -1130,7 +1131,12 @@
 					<AskQuestion
 						conversationId={askQuestion.conversationId}
 						request={askQuestion.request}
-						onclosed={(answer) => {
+						draftKey={chatDraftKey(askQuestion.conversationId)}
+						onclosed={(answer, key) => {
+							if (key !== draftKey) {
+								writeComposerDraft(key, appendQuote(readComposerDraft(key) ?? "", answer));
+								return;
+							}
 							$error = m["chat.ask.closed"]();
 							void addToDraft(answer);
 						}}

@@ -8,7 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **Fixed: a question card that could not be closed.** When a reply ended with its question still open (stopped, failed, or cut off by a restart), the card stayed above the message box, also after a reload, and **Send** and **Skip** did nothing. It now closes with its reply, also in chats that already have one. An answer sent too late goes to the message box, to send as a message. Approval cards and questions of coding agents close the same way.
-- **Fixed: a reply that went on without waiting for your answer.** When the assistant asked a question and for an approval at the same time, answering one made the reply go on without the other, which then could not be answered. It now waits for both.
+- **Fixed: a reply that went on without waiting for your answer.** When the assistant asked a question and for an approval at the same time, answering one made the reply go on without the other, which then could not be answered. It now waits for both, also when they are answered at the same moment, which could lose one of the answers.
 - **Fixed: questions and approvals outlived their chat.** Deleting a chat now deletes what its replies asked and your answers. The daily clean-up removes those left behind by chats deleted earlier, with the state records of replies that were still running when their chat was deleted. No action needed on update.
 
 ## v0.105.0 — 2026-12-29
