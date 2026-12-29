@@ -276,7 +276,7 @@ export default defineConfig({
 				GENERATION_REAP_INTERVAL_MS: "1000",
 				GENERATION_REAP_AFTER_MS: "5000",
 				GENERATION_HEARTBEAT_MS: "1000",
-				// A chat picks up an ended agent session after 20 s by default (ADR 0106); the wake spec waits 2 s.
+				// While others work, a chat picks up an ended agent session after 20 s by default (ADR 0106); here 2 s.
 				CHAT_WAKE_DEBOUNCE_MS: "2000",
 				CHAT_WAKE_TICK_MS: "500",
 				// Specs that script every turn themselves sign in as `e2e-nowake-…` and are never woken.

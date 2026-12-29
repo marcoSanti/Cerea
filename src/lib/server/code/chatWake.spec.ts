@@ -18,14 +18,17 @@ import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { PATCH as devicesPATCH } from "../../../routes/api/v2/code/devices/+server";
 import { FakeMachine } from "../../../../tests/fake-machine";
 import { runAgentSessionTool } from "#lib/server/textGeneration/builtinTools/agentSessionTools.ts";
+import { agentFeedStates } from "#lib/server/code/agentFeed.ts";
 import { saveGrant } from "#lib/server/schedules/grants.ts";
 import { chatRunConfig, type driveTurn } from "#lib/server/schedules/chatTurn.ts";
 import { scriptedTurn } from "#lib/server/schedules/testTurn.ts";
 import {
+	ChatWakeRunner,
 	forgetSession,
 	onAgentSessionEnded,
 	rememberChat,
 	runDueWakes,
+	wakeAfterReply,
 	wakeConfig,
 	wakeHeader,
 	wakesAvailable,
@@ -851,6 +854,243 @@ describe("merging, waiting, the cap", () => {
 		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
 		await runDueWakes(later());
 		expect(turnCalls()).toHaveLength(1);
+	});
+});
+
+describe("how soon the chat is woken", () => {
+	const row = () => collections.chatWakes.findOne({ state: "queued" });
+	const until = async (done: () => boolean | Promise<boolean>, ms = 5_000) => {
+		const end = Date.now() + ms;
+		while (!(await done())) {
+			if (Date.now() > end) throw new Error("it did not happen in time");
+			await new Promise((r) => setTimeout(r, 20));
+		}
+	};
+	const inMs = async (from: Date) => ((await row())?.dueAt.getTime() ?? NaN) - from.getTime();
+	/** The machine reports the session at work, and Cerea has heard. */
+	const works = async (sessionId: string) => {
+		machine.pushEvent(sessionId, status("busy"));
+		await until(() => agentFeedStates(deviceId).get(sessionId) === "running");
+	};
+	const generating = (conversationId: ObjectId) =>
+		collections.generations.insertOne({
+			_id: new ObjectId(),
+			conversationId,
+			status: "running",
+			lastHeartbeatAt: new Date(),
+		} as never);
+	const originalConfig = { ...wakeConfig };
+	afterEach(async () => {
+		Object.assign(wakeConfig, originalConfig);
+		await collections.turnStates.deleteMany({});
+		await collections.waitingMessages.deleteMany({});
+		await collections.backgroundTasks.deleteMany({});
+	});
+
+	it("is a moment after the end when nothing else of the chat works", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		// Another chat's work does not count.
+		const other = await startFrom(await seedConversation(person, "Other"));
+		await works(other.id);
+		const now = new Date();
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended", now);
+		expect(await inMs(now)).toBe(wakeConfig.aloneMs);
+	});
+
+	it("groups while others work, and goes a moment after the last of them, in one turn", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a, "First");
+		const s2 = await startFrom(a, "Second");
+		await works(s2.id);
+		const first = new Date();
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended", first);
+		expect(await inMs(first)).toBe(wakeConfig.debounceMs);
+
+		s2.status = "idle";
+		machine.pushEvent(s2.id, status("idle"));
+		await until(async () => (await row())?.sessions.length === 2);
+		const due = (await row())?.dueAt.getTime() ?? NaN;
+		expect(due).toBeLessThan(first.getTime() + wakeConfig.debounceMs);
+		expect(due).toBeLessThanOrEqual(Date.now() + wakeConfig.aloneMs);
+
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(1);
+		expect(turnCalls()[0].text).toContain("[2 agent sessions ended]");
+	});
+
+	it("groups while a background task of the chat runs", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		await collections.backgroundTasks.insertOne({
+			_id: new ObjectId(),
+			userId: person.user._id,
+			conversationId: a,
+			state: "running",
+		} as never);
+		const now = new Date();
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended", now);
+		expect(await inMs(now)).toBe(wakeConfig.debounceMs);
+	});
+
+	it("does not wait for a session the user stopped, or one that will not wake the chat", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		const stopped = await startFrom(a, "Stopped");
+		const told = await startFrom(a, "Told");
+		await works(stopped.id);
+		await works(told.id);
+		await forgetSession(person.user._id, deviceId, stopped.id, a);
+		await collections.agentSessionChats.updateOne(
+			{ sessionId: told.id },
+			{ $set: { startedIn: null, answered: true } }
+		);
+		const now = new Date();
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended", now);
+		expect(await inMs(now)).toBe(wakeConfig.aloneMs);
+	});
+
+	it("runs when it is due and as soon as the reply ends, without waiting for a tick", async () => {
+		Object.assign(wakeConfig, { tickMs: 3600_000, aloneMs: 100, busyRetryMs: 3600_000 });
+		const runner = ChatWakeRunner.getInstance();
+		try {
+			const a = await seedConversation();
+			const s1 = await startFrom(a);
+			await endTurn(machine, s1.id);
+			await until(() => turnCalls().length === 1);
+			await until(
+				async () => (await collections.chatWakes.countDocuments({ state: "done" })) === 1
+			);
+
+			await generating(a);
+			await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+			await until(async () => (await row())?.afterReply === true);
+			expect(turnCalls()).toHaveLength(1);
+			await collections.generations.deleteMany({});
+			await wakeAfterReply(a, "a1");
+			await until(() => turnCalls().length === 2);
+			await until(
+				async () => (await collections.chatWakes.countDocuments({ state: "done" })) === 2
+			);
+		} finally {
+			runner.stop();
+		}
+	});
+
+	it("is not brought forward by a reply that only parked, nor out of its grouping", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+		const grouped = (await row())?.dueAt;
+		await wakeAfterReply(a, "a1");
+		expect((await row())?.dueAt).toEqual(grouped);
+
+		await generating(a);
+		await runDueWakes(later());
+		const waiting = (await row())?.dueAt;
+		await collections.turnStates.insertOne({
+			_id: new ObjectId(),
+			conversationId: a,
+			messageId: "a1",
+			status: "awaiting_input",
+		} as never);
+		await wakeAfterReply(a, "a1");
+		expect((await row())?.dueAt).toEqual(waiting);
+		await collections.turnStates.updateOne({ conversationId: a }, { $set: { status: "done" } });
+		await wakeAfterReply(a, "a1");
+		expect((await row())?.dueAt.getTime()).toBeLessThanOrEqual(Date.now());
+	});
+
+	it("goes at once when the reply ended while it was put back in the queue", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+		const spy = vi
+			.spyOn(collections.generations, "findOne")
+			.mockResolvedValueOnce({ _id: new ObjectId() } as never);
+		await runDueWakes(later());
+		spy.mockRestore();
+		expect(turnCalls()).toHaveLength(0);
+		expect((await row())?.dueAt.getTime()).toBeLessThanOrEqual(Date.now());
+	});
+
+	it("never runs two turns of one chat at once: a later end waits for the first wake's turn", async () => {
+		Object.assign(wakeConfig, { tickMs: 3600_000, aloneMs: 50, busyRetryMs: 3600_000 });
+		const runner = ChatWakeRunner.getInstance();
+		try {
+			const a = await seedConversation();
+			const s1 = await startFrom(a, "First");
+			const s2 = await startFrom(a, "Second");
+			let release = () => {};
+			// The first turn takes long to start, and has no generation yet.
+			flags.turn.mockImplementationOnce(async () => {
+				await new Promise<void>((r) => (release = r));
+				return scriptedTurn();
+			});
+			await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+			await until(() => turnCalls().length === 1);
+			await onAgentSessionEnded(person.user._id, deviceId, s2.id, "ended");
+			await until(async () => (await row())?.afterReply === true);
+			expect(turnCalls()).toHaveLength(1);
+			release();
+			await until(() => turnCalls().length === 2);
+			expect(turnCalls()[1].text).toContain('"Second"');
+			await until(
+				async () => (await collections.chatWakes.countDocuments({ state: "done" })) === 2
+			);
+		} finally {
+			runner.stop();
+		}
+	});
+
+	it("keeps the newer end of a session when a wake goes back to a queue that has one", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+		await generating(a);
+		// The same session ends again, failed, while the first wake is looking.
+		const real = collections.generations.findOne.bind(collections.generations);
+		const spy = vi.spyOn(collections.generations, "findOne").mockImplementationOnce((async (
+			...args: Parameters<typeof real>
+		) => {
+			await onAgentSessionEnded(person.user._id, deviceId, s1.id, "failed");
+			return real(...args);
+		}) as never);
+		await runDueWakes(later());
+		spy.mockRestore();
+		expect(await collections.chatWakes.countDocuments({})).toBe(1);
+		expect((await row())?.sessions.map((s) => s.outcome)).toEqual(["failed"]);
+	});
+
+	it("groups with a session whose end is about to be told", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a, "First");
+		const s2 = await startFrom(a, "Second");
+		const background = (running: number) =>
+			machine.pushEvent(s2.id, { kind: "background", running } as NormalizedEvent);
+		await works(s2.id);
+		background(1);
+		background(0);
+		machine.pushEvent(s2.id, status("idle"));
+		await until(() => agentFeedStates(deviceId).get(s2.id) !== "running");
+		const now = new Date();
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended", now);
+		expect(await inMs(now)).toBe(wakeConfig.debounceMs);
+	});
+
+	it("lets a message of the user's that is being sent go first", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+		await collections.waitingMessages.insertOne({
+			_id: new ObjectId(),
+			id: "w1",
+			conversationId: a,
+			state: "sending",
+		} as never);
+		await runDueWakes(later());
+		expect(turnCalls()).toHaveLength(0);
+		expect((await row())?.afterReply).toBe(true);
 	});
 });
 

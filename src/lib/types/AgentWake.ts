@@ -91,8 +91,10 @@ export interface ChatWake extends Timestamps {
 	/** Background tasks that ended, joined into the same wake as sessions. Absent on rows made before tasks. */
 	tasks?: WakeTask[];
 	state: "queued" | "running" | "done";
-	/** When a queued row may run: the last session's end plus the debounce, pushed back while a turn runs. */
+	/** When a queued row may run: shortly after the last end, later while others still work or a turn runs. */
 	dueAt: Date;
+	/** It waits for the chat's running reply: the end of that makes it due at once. */
+	afterReply?: boolean;
 	leaseUntil?: Date | null;
 	leaseOwner?: string | null;
 	attempts: number;

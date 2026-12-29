@@ -3,7 +3,7 @@
  * ends, as whoever wrote them, through the same `sendMessage` as any send, with ids chosen and
  * stored first so that a repeat after a crash cannot send twice. See docs/dev/public-api-send.md.
  *
- * `deliver` is the one way a waiting message is sent. It is called when a run ends, when a message
+ * `deliver` is the one way a waiting message is sent. It is called when a run ends (`afterRun.ts`), when a message
  * is added (its reply may just have ended), and by a sweeper that finds what nobody delivered. It
  * reads where the reply stands from the records, so a caller never has to say how a run ended.
  */
