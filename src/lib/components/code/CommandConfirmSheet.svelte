@@ -52,7 +52,7 @@
 </script>
 
 <Modal width="max-w-md" closeButton labelledBy="command-confirm-title" {onclose}>
-	<div class="p-6">
+	<div class="p-4 sm:p-6">
 		<div class="mb-6 flex items-center gap-3">
 			<div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle">
 				{#if command.shell}

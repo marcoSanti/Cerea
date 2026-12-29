@@ -168,7 +168,7 @@
 	aria-label={m["code.files.search_open"]()}
 	data-testid="file-search"
 >
-	<div class="flex shrink-0 items-center gap-1 border-b border-line p-2">
+	<div class="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2">
 		<div class="flex min-w-0 flex-1 gap-1" role="tablist">
 			<button
 				type="button"
@@ -204,7 +204,7 @@
 			{m["code.files.search_unsupported"]()}
 		</p>
 	{:else}
-		<div class="flex shrink-0 flex-col gap-2 border-b border-line p-2">
+		<div class="flex shrink-0 flex-col gap-2 border-b border-line px-3 py-2">
 			<div class="flex items-center gap-1">
 				<input
 					bind:this={input}

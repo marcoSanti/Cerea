@@ -86,7 +86,7 @@
 
 {#if run && run.state !== "done"}
 	<div
-		class="{indent} rounded-lg border border-line bg-sunken p-2 text-xs text-ink-muted"
+		class="{indent} rounded-lg border border-line bg-sunken p-3 text-xs text-ink-muted"
 		data-testid="device-upgrade-state"
 		data-state={run.state}
 		role="status"
@@ -105,7 +105,7 @@
 
 {#if outdated && !running}
 	<div
-		class="{indent} rounded-lg border p-2 text-xs text-ink-muted {required
+		class="{indent} rounded-lg border p-3 text-xs text-ink-muted {required
 			? 'border-warn/30 bg-warn-subtle'
 			: 'border-line bg-sunken'}"
 		data-testid="device-upgrade"
