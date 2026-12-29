@@ -2199,6 +2199,12 @@
 						"null"
 					]
 				},
+				"outsideListing": {
+					"type": [
+						"boolean",
+						"null"
+					]
+				},
 				"secretKey": {
 					"type": [
 						"string",

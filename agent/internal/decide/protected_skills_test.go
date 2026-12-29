@@ -149,7 +149,7 @@ func TestVibeSkillsCommandsAndSendingStayRefused(t *testing.T) {
 			t.Errorf("%q is stamped read-only", cmd)
 		}
 	}
-	if (&roCheck{p: p, home: home, ws: home, cwd: home}).objectPathOK(".vibe/skills/a/SKILL.md") {
+	if (&roCheck{p: p, home: home, ws: home}).objectPathOK(".vibe/skills/a/SKILL.md") {
 		t.Error("a committed skill file passes as a plain object")
 	}
 	for _, f := range []string{filepath.Join(home, ".vibe", "skills", "a", "SKILL.md"), filepath.Join(ws, "linked", "SKILL.md")} {

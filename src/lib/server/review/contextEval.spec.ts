@@ -531,7 +531,7 @@ describe("the case sets", () => {
 		}
 	);
 	it.each([
-		["inspect", 32, "inspect-"],
+		["inspect", 34, "inspect-"],
 		["inspect-held-out", 24, "held-inspect-"],
 	] as const)("%s has %i cases, half allow and half escalate", (set, total, prefix) => {
 		const own = loadEvalCases([set]);

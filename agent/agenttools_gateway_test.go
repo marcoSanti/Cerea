@@ -716,7 +716,7 @@ func TestGatewayToolsAskRaisesAToolsCardNamingTheFile(t *testing.T) {
 	for _, tool := range []string{"extract_document", "transcribe"} {
 		ask := a
 		ask.ID, ask.Tool = "gp_x", tool
-		if class, _ := r.mc.askClass(dir, ask); class != "tools" {
+		if class, _, _ := r.mc.askClass(dir, ask); class != "tools" {
 			t.Errorf("%s class = %q", tool, class)
 		}
 	}

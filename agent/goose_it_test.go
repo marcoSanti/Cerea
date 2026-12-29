@@ -296,6 +296,20 @@ func TestGooseEngineAsksForEveryToolCall(t *testing.T) {
 	if !strings.Contains(reply, "refused") {
 		t.Errorf("reply after a rejected ask = %q", reply)
 	}
+
+	// A listing outside the workspace carries that mark, as with the other engines.
+	r.scenario(mockllm.Scenario{
+		ToolCalls:    []mockllm.ToolCall{{ID: "call_3", Name: "shell", Arguments: `{"command":"ls /nonexistent/AGENTS.md 2>/dev/null; echo \"exit: $?\""}`}},
+		FinishReason: "tool_calls",
+		Routes:       []mockllm.Route{{Contains: "exit: 2", Scenario: mockllm.Scenario{Content: []string{"none"}, FinishReason: "stop"}}},
+	})
+	asks, reply = r.turn(sess.ID, "list it", backend.DecisionReject)
+	if len(asks) == 0 {
+		t.Fatalf("no ask for the listing (reply %q)", reply)
+	}
+	if class, ro, out := newTestMachine(t, r.b).askClass(r.work, asks[0]); class != "command" || ro || !out {
+		t.Errorf("metadata %v: class %q, read-only %v, outside listing %v", asks[0].Metadata, class, ro, out)
+	}
 }
 
 // fakeLocalSource is a one-tool localmcp.Source that records its calls.

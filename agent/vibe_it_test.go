@@ -361,6 +361,20 @@ func TestVibeEngineReadOnlyShellCommandsAsk(t *testing.T) {
 	if key, _ := r.classify(asks[0]); key != "bash" {
 		t.Errorf("class = %q, want bash", key)
 	}
+
+	// a listing outside the workspace carries that mark, as with the other engines
+	r.scenario(mockllm.Scenario{
+		ToolCalls:    []mockllm.ToolCall{{ID: "call_l", Name: "bash", Arguments: `{"command":"ls /nonexistent/AGENTS.md 2>/dev/null; echo \"exit: $?\""}`}},
+		FinishReason: "tool_calls",
+		Routes:       []mockllm.Route{{Contains: "exit: 2", Scenario: mockllm.Scenario{Content: []string{"none"}, FinishReason: "stop"}}},
+	})
+	asks, reply = r.turn(sess.ID, "list it", backend.DecisionReject)
+	if len(asks) == 0 {
+		t.Fatalf("no ask for the listing (reply %q)", reply)
+	}
+	if class, ro, out := newTestMachine(t, r.b).askClass(r.work, asks[0]); class != "command" || ro || !out {
+		t.Errorf("metadata %v: class %q, read-only %v, outside listing %v", asks[0].Metadata, class, ro, out)
+	}
 }
 
 // A repository's own .vibe/ config is never loaded: it cannot loosen the floor.

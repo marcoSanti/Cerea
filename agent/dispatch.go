@@ -1554,8 +1554,8 @@ func (mc *machine) opPermissionReply(ctx context.Context, args json.RawMessage) 
 		mc.audit.permissionReply(a.SessionID, a.RequestID, "", a.Decision, actor, false, false, "unknown request, not forwarded")
 		return map[string]any{"alreadyResolved": true}, nil
 	}
-	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !mc.relayedByRule(a.SessionID, *asked))) {
-		// The rule exists for the machine's own read-only mark and for a relayed
+	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !asked.OutsideListing && !mc.relayedByRule(a.SessionID, *asked))) {
+		// The rule exists for the machine's own read-only marks and for a relayed
 		// call this session's own word lets run.
 		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, or a call to another computer this session's permissions allow")
 	}

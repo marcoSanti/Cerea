@@ -400,9 +400,11 @@ export async function reviewPermissionAsk(
 		const answerer = cls ? answererOfAsk(settings, cls, request, targets, secrets) : undefined;
 		// A plain read the MACHINE marked (never agent metadata): answered by rule, no model. The
 		// static escalate list still wins, and a secrets ask is never a plain read: it takes the
-		// normal route. A device's opt-out is about the model, so it does not apply.
+		// normal route. A device's opt-out is about the model, so it does not apply. A listing of
+		// names outside the workspace is the same, unless the outside row is the user's.
 		const fast =
-			request.readOnly === true &&
+			(request.readOnly === true ||
+				(request.outsideListing === true && answererFor(settings, "outside") !== "you")) &&
 			cls === "command" &&
 			answerer === "reviewer" &&
 			!secrets &&
@@ -807,7 +809,10 @@ async function allowReadOnly(ctx: Ctx, send: (note?: string) => void): Promise<v
 	if (!(await stillAuto(ctx)))
 		return ctx.handedOver() ? lateAnswer(ctx, null) : leftAuto(ctx, null, send);
 	if (ctx.handedOver()) return lateAnswer(ctx, null);
-	const reason = "a plain read inside the workspace";
+	const reason =
+		request.readOnly === true
+			? "a plain read inside the workspace"
+			: "a listing of names outside the workspace";
 	setReviewNote(request.id, { text: readOnlyNote(), allowed: true });
 	let applied = false;
 	try {

@@ -1150,6 +1150,9 @@ export const permissionRequestWireSchema = def(
 		 * read inside the workspace (ADR 0107 amendment). Null on the wire from a gateway is the
 		 * same as absent. */
 		readOnly: z.boolean().nullish(),
+		/** Set by the machine alone: the command only reads, but lists names outside the
+		 * workspace. Never set with readOnly, so an older Cerea keeps it an ordinary ask. */
+		outsideListing: z.boolean().nullish(),
 		/** Set by the machine alone (C73): the call carries the value of this key from this local
 		 * file. Names only, never the value. Null from a gateway is the same as absent. */
 		secretKey: z.string().nullish(),
