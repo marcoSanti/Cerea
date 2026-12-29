@@ -104,7 +104,11 @@ test.describe("creating a worktree workspace", () => {
 		await page.goto(`${E2E_APP_BASE}/code?device=${DEVICE}`);
 		await openComputers(page);
 
-		await page.getByRole("button", { name: "Workspace actions" }).click();
+		// The sidebar's row: the Computers page beside it has the same menu.
+		await page
+			.locator("nav.app-sidebar")
+			.getByRole("button", { name: "Workspace actions" })
+			.click();
 		await expect(page.getByRole("menuitem", { name: "New worktree…" })).toBeVisible();
 		await page.getByRole("menuitem", { name: "New worktree…" }).click();
 

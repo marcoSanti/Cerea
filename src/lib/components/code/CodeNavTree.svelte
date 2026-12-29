@@ -30,8 +30,7 @@
 	import { page } from "$app/state";
 	import { base } from "#lib/utils/base.ts";
 	import { goto } from "$app/navigation";
-	import { DropdownMenu } from "bits-ui";
-	import RowMenu, { MENU_ITEM } from "./RowMenu.svelte";
+	import RowMenu from "./RowMenu.svelte";
 	import { longPress } from "#lib/utils/longPress.ts";
 	import { formatCompactAge } from "#lib/utils/relativeTime.ts";
 	import LucidePlus from "~icons/lucide/plus";
@@ -40,8 +39,6 @@
 	import LucideGitBranch from "~icons/lucide/git-branch";
 	import LucideGitFork from "~icons/lucide/git-fork";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
-	import LucideTrash2 from "~icons/lucide/trash-2";
-	import LucidePencil from "~icons/lucide/pencil";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import LucideCheck from "~icons/lucide/check";
 	import LucideCircleHelp from "~icons/lucide/circle-help";
@@ -56,12 +53,8 @@
 		useCodeTreePoll,
 		type DeviceSubtree,
 	} from "#lib/stores/codeTreeCache.svelte.ts";
-	import { confirmDevice, archiveWorkspace, type CodeDeviceView } from "#lib/codeApi.ts";
-	import {
-		isScheduledTitle,
-		type CodeAgentSession,
-		type CodeWorkspace,
-	} from "#lib/types/CodeAgent.ts";
+	import { confirmDevice, type CodeDeviceView } from "#lib/codeApi.ts";
+	import { isScheduledTitle, type CodeAgentSession } from "#lib/types/CodeAgent.ts";
 	import {
 		codeDeviceList,
 		refreshCodeDevices,
@@ -82,13 +75,11 @@
 	import CloudEnvironmentStatus from "./CloudEnvironmentStatus.svelte";
 	import CloudEnvironmentPanels from "./CloudEnvironmentPanels.svelte";
 	import { cloudFor, useCloudPoll } from "#lib/stores/cloudEnvironments.svelte.ts";
-	import WorkspaceRenameDialog from "./WorkspaceRenameDialog.svelte";
-	import WorktreeDialog from "./WorktreeDialog.svelte";
+	import WorkspaceMenuItems from "./WorkspaceMenuItems.svelte";
+	import WorkspaceDialogs, { type WorkspaceRequest } from "./WorkspaceDialogs.svelte";
 	import { visibleSessions } from "#lib/stores/codeComputers.svelte.ts";
 	import SessionMenuItems from "./SessionMenuItems.svelte";
 	import SessionDialogs, { type SessionRequest } from "./SessionDialogs.svelte";
-	import AgentDialog from "./AgentDialog.svelte";
-	import CodeConfirmDialog from "./CodeConfirmDialog.svelte";
 	import SessionMark from "../nav/SessionMark.svelte";
 	import { sessionMark } from "#lib/utils/sessionMark.ts";
 	import { isWorking } from "#lib/utils/sessionWork.ts";
@@ -124,17 +115,12 @@
 	const sk = delayedLoading(() => codeDeviceList.loading);
 	const noDevices = $derived(!codeDeviceList.loading && codeDeviceList.devices.length === 0);
 	let pairingOpen = $state(false);
-	let agentDialogFor = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
-	/** The workspace whose rename dialog is open, with its device. */
-	let renameFor = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
-	/** The repo workspace a "New worktree…" dialog is open for, with its device. */
-	let worktreeFor = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
 	/** What a computer's menu asked for, for the one `DeviceDialogs`. */
 	let deviceRequest = $state<DeviceRequest | null>(null);
 	/** What a session's menu asked for, for the one `SessionDialogs`. */
 	let sessionRequest = $state<SessionRequest | null>(null);
-	/** A workspace's removal, waiting for its confirmation. */
-	let confirmRequest = $state<{ device: CodeDeviceView; workspace: CodeWorkspace } | null>(null);
+	/** What a workspace's menu or its ＋ asked for, for the one `WorkspaceDialogs`. */
+	let workspaceRequest = $state<WorkspaceRequest | null>(null);
 
 	// Only on /code do `device`/`ws`/`agent` name a selection: on the Schedules
 	// page they prefill the editor, and the tree must not highlight them.
@@ -413,27 +399,6 @@
 		} catch (err) {
 			actionFailure = err instanceof Error ? err.message : m["code.nav.could_not_confirm"]();
 		}
-	}
-
-	/** Whether the open address lives on a workspace that just went — its
-	 * own row, or one of the sessions that were archived with it. */
-	function addressOnWorkspace(deviceId: string, workspaceId: string): boolean {
-		if (selectedDeviceId !== deviceId) return false;
-		if (selectedWorkspaceId === workspaceId) return true;
-		const agent = trees[deviceId]?.agents.find((a) => a.id === selectedAgentId);
-		return agent?.workspaceId === workspaceId;
-	}
-
-	async function handleArchiveWorkspace(
-		device: CodeDeviceView,
-		workspace: CodeWorkspace,
-		removeWorktree: boolean
-	) {
-		await archiveWorkspace(device.id, workspace.id, removeWorktree ? { removeWorktree: true } : {});
-		if (addressOnWorkspace(device.id, workspace.id)) {
-			void goto(`${base}/code?device=${device.id}`, { reset: false });
-		}
-		await reloadDevice(device.id);
 	}
 
 	function handlePaired(device: CodeDeviceView) {
@@ -868,7 +833,8 @@
 											class="nav-reveal nav-plus flex size-6 shrink-0 items-center justify-center rounded-lg text-ink-faint hover:bg-hover hover:text-accent"
 											title={m["code.nav.start_session_title"]()}
 											aria-label={m["code.nav.start_session_title"]()}
-											onclick={() => (agentDialogFor = { device, workspace: ws })}
+											onclick={() =>
+												(workspaceRequest = { kind: "session", device, workspace: ws })}
 										>
 											<LucidePlus class="size-3.5" />
 										</button>
@@ -877,47 +843,11 @@
 											onOpenChange={setMenuOpen(wsMenu)}
 											label={m["code.nav.workspace_actions"]()}
 										>
-											<DropdownMenu.Group>
-												<DropdownMenu.GroupHeading
-													class="px-2 pt-1 pb-1.5 text-xs break-all text-ink-faint select-text"
-													data-testid="workspace-path"
-												>
-													{ws.path || ws.name}
-												</DropdownMenu.GroupHeading>
-											</DropdownMenu.Group>
-											<DropdownMenu.Item
-												class={MENU_ITEM}
-												onSelect={() => (agentDialogFor = { device, workspace: ws })}
-											>
-												<LucidePlus class="size-4 opacity-90 dark:opacity-80" />
-												{m["code.nav.new_session"]()}
-											</DropdownMenu.Item>
-											<DropdownMenu.Item
-												class={MENU_ITEM}
-												onSelect={() => (renameFor = { device, workspace: ws })}
-											>
-												<LucidePencil class="size-4 opacity-90 dark:opacity-80" />
-												{m["code.nav.rename"]()}
-											</DropdownMenu.Item>
-											{#if ws.isGitRepo}
-												<!-- Only a git repo can be branched into a worktree;
-											     a plain directory workspace has no repo to run
-											     `git worktree add` against. -->
-												<DropdownMenu.Item
-													class={MENU_ITEM}
-													onSelect={() => (worktreeFor = { device, workspace: ws })}
-												>
-													<LucideGitBranch class="size-4 opacity-90 dark:opacity-80" />
-													{m["code.nav.new_worktree"]()}
-												</DropdownMenu.Item>
-											{/if}
-											<DropdownMenu.Item
-												class={MENU_ITEM}
-												onSelect={() => (confirmRequest = { device, workspace: ws })}
-											>
-												<LucideTrash2 class="size-4 opacity-90 dark:opacity-80" />
-												{m["code.nav.archive"]()}
-											</DropdownMenu.Item>
+											<WorkspaceMenuItems
+												{device}
+												workspace={ws}
+												onrequest={(request) => (workspaceRequest = request)}
+											/>
 										</RowMenu>
 									</div>
 									{#if wsExpanded}
@@ -1171,7 +1101,8 @@
 														class="min-w-0 {row(false)}"
 														data-testid="workspace-create-session"
 														aria-label="{m['code.nav.create_session']()} · {wsLabel}"
-														onclick={() => (agentDialogFor = { device, workspace: ws })}
+														onclick={() =>
+															(workspaceRequest = { kind: "session", device, workspace: ws })}
 													>
 														<LucidePlus class="size-3.5 shrink-0" />
 														<span class="min-w-0 flex-1 truncate"
@@ -1202,75 +1133,8 @@
 <SessionDialogs request={sessionRequest} onclose={() => (sessionRequest = null)} />
 <DeviceDialogs request={deviceRequest} onclose={() => (deviceRequest = null)} />
 
-{#if agentDialogFor}
-	<!-- The computer whose row was pressed, which need not be the one that is open. -->
-	{@const dialogWorkspace = agentDialogFor.workspace}
-	{@const dialogDevice = agentDialogFor.device.id}
-	<AgentDialog
-		deviceId={dialogDevice}
-		workspace={dialogWorkspace}
-		onclose={() => (agentDialogFor = null)}
-		oncreated={(agent) => {
-			// The daemon owns the truth; reload the tree and take the person
-			// straight to the new session. Navigation also closes the drawer.
-			// Read the block's consts before clearing agentDialogFor: they are
-			// derived from it, and the {#if} tears down as soon as it is null.
-			const deviceId = dialogDevice;
-			const workspaceId = dialogWorkspace.id;
-			agentDialogFor = null;
-			void reloadDevice(deviceId);
-			void goto(`${base}/code?device=${deviceId}&ws=${workspaceId}&agent=${agent.id}`, {
-				reset: false,
-			});
-		}}
-	/>
-{/if}
-
-{#if confirmRequest}
-	{@const request = confirmRequest}
-	<CodeConfirmDialog
-		title={m["code.nav.archive_workspace"]()}
-		target={request.workspace.name}
-		message={m["code.nav.archive_workspace_message"]()}
-		confirmLabel={m["code.nav.archive_workspace"]()}
-		busyLabel={m["code.nav.archiving"]()}
-		checkboxLabel={request.workspace.worktreeOf ? m["code.nav.remove_worktree"]() : undefined}
-		onconfirm={(removeWorktree) =>
-			handleArchiveWorkspace(request.device, request.workspace, removeWorktree)}
-		onclose={() => (confirmRequest = null)}
-	/>
-{/if}
-
-{#if renameFor}
-	<WorkspaceRenameDialog
-		deviceId={renameFor.device.id}
-		workspace={renameFor.workspace}
-		onclose={() => (renameFor = null)}
-		onrenamed={() => {
-			const id = renameFor?.device.id;
-			renameFor = null;
-			if (id) void reloadDevice(id);
-		}}
-	/>
-{/if}
-
-{#if worktreeFor}
-	{@const dialogDevice = worktreeFor.device}
-	{@const dialogWorkspace = worktreeFor.workspace}
-	<WorktreeDialog
-		deviceId={dialogDevice.id}
-		workspace={dialogWorkspace}
-		onclose={() => (worktreeFor = null)}
-		oncreated={(workspace) => {
-			// Read the block's consts before clearing worktreeFor: they are
-			// derived from it, and the {#if} tears down as soon as it is
-			// null, same trap AgentDialog's own oncreated hit first.
-			const deviceId = dialogDevice.id;
-			worktreeFor = null;
-			void reloadDevice(deviceId);
-			void goto(`${base}/code?device=${deviceId}&ws=${workspace.id}`, { reset: false });
-		}}
-	/>
+{#if workspaceRequest}
+	<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
 {/if}
 
 <style>

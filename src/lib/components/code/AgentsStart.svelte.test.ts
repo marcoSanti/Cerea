@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
 	workspaces: vi.fn(),
 	confirm: vi.fn(async () => ({ confirmed: true })),
 	revoke: vi.fn(async () => {}),
+	archiveWorkspace: vi.fn(async () => {}),
 	devices: vi.fn(),
 	cloud: vi.fn(),
 	upgrade: vi.fn(async () => ({ started: true })),
@@ -33,6 +34,7 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	listWorkspaces: api.workspaces,
 	confirmDevice: api.confirm,
 	revokeDevice: api.revoke,
+	archiveWorkspace: api.archiveWorkspace,
 	listDevices: api.devices,
 	startUpgrade: api.upgrade,
 }));
@@ -272,6 +274,45 @@ describe("the Computers page", () => {
 		expect(page.getByRole("menuitem").elements()).toHaveLength(1);
 	});
 
+	it("offers each workspace the same menu as the Computers tree, and archives it", async () => {
+		const site = { id: "w1", name: "site", path: "/w/site", isGitRepo: false };
+		const repo = { id: "w2", name: "repo", path: "/w/repo", isGitRepo: true };
+		api.workspaces.mockResolvedValue({ workspaces: [site, repo] });
+		const screen = await mount();
+		const menus = screen.getByRole("button", { name: "Workspace actions" });
+		const items = () =>
+			page
+				.getByRole("menuitem")
+				.elements()
+				.map((item) => item.textContent?.trim());
+
+		// Only a git repository can have a worktree.
+		await menus.nth(1).click();
+		await expect.element(page.getByTestId("workspace-path")).toMatchTextContent("/w/repo");
+		expect(items()).toEqual(["New session", "Rename", "New worktree…", "Archive"]);
+		await page.getByRole("menuitem", { name: "Rename" }).click();
+		const dialog = page.getByRole("dialog");
+		await expect.element(dialog.getByRole("textbox")).toHaveValue("repo");
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(dialog).not.toBeInTheDocument();
+
+		await menus.first().click();
+		await expect.element(page.getByTestId("workspace-path")).toMatchTextContent("/w/site");
+		expect(items()).toEqual(["New session", "Rename", "Archive"]);
+		await page.getByRole("menuitem", { name: "Archive" }).click();
+		await expect.element(dialog).toMatchTextContent("site");
+		expect(api.archiveWorkspace).not.toHaveBeenCalled();
+
+		api.workspaces.mockResolvedValue({ workspaces: [repo] });
+		await dialog.getByRole("button", { name: "Archive workspace" }).click();
+		await expect.element(dialog).not.toBeInTheDocument();
+		expect(api.archiveWorkspace).toHaveBeenCalledWith("d1", "w1", {});
+		await expect
+			.element(screen.getByRole("link", { name: "site", exact: true }))
+			.not.toBeInTheDocument();
+		await expect.element(screen.getByRole("link", { name: "repo", exact: true })).toBeVisible();
+	});
+
 	it.each([
 		{ desktopApp: true as const, says: "This is the Cerea desktop app", again: "in the app" },
 		{ desktopApp: undefined, says: "What it offers to your chats", again: "enroll it again" },
@@ -385,6 +426,8 @@ describe("the Computers page", () => {
 		expect(cached.textContent).toContain("Could not read your sessions");
 		expect(cached.textContent).toContain("docs");
 		expect(cached.querySelector('[aria-label="New session in docs"]')).toBeNull();
+		expect(cached.querySelector('[aria-label="Workspace actions"]')).toBeNull();
+		expect(laptop.querySelector('[aria-label="Workspace actions"]')).not.toBeNull();
 		expect(unread.textContent).toContain("Could not read your sessions");
 		expect(screen.getByTestId("agents-start-unreachable").elements()).toHaveLength(0);
 	});

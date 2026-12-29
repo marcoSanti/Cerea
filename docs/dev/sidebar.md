@@ -42,7 +42,8 @@ are online, or "Sign in again" when the sign-in has gone stale. Without agents i
 Its label's page is the **Computers page** (`code/AgentsStart.svelte`): the sessions that wait, then
 a block per computer. It takes the computers used only for connectors from the same read of
 `/api/v3/computers` (`codeDeviceList.connectorsOnly`). A computer's `⋯` menu there and in the tree
-is one: `code/DeviceMenuItems.svelte`, with `code/DeviceDialogs.svelte` for what it opens.
+is one: `code/DeviceMenuItems.svelte`, with `code/DeviceDialogs.svelte` for what it opens. So is a
+workspace's: `code/WorkspaceMenuItems.svelte`, with `code/WorkspaceDialogs.svelte`.
 So is the update of an older galopin: `code/DeviceUpgrade.svelte`, or
 `code/CloudEnvironmentUpdate.svelte` for a cloud environment.
 A cloud create in progress on the first-run screen opens it once, without remembering that.

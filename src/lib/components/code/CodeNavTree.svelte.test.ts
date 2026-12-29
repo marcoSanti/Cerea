@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushSync } from "svelte";
+import { userEvent } from "vitest/browser";
 import { appNavigation, renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import CodeNavTree from "./CodeNavTree.svelte";
 import { livePage } from "./codeNavPage.svelte";
@@ -20,6 +21,8 @@ const apiMock = vi.hoisted(() => ({
 	getDelegateProfiles: vi.fn(),
 	listProviderModels: vi.fn(),
 	listProviders: vi.fn(),
+	createAgent: vi.fn(),
+	archiveWorkspace: vi.fn(async () => {}),
 	setNeverReview: vi.fn(async () => ({ neverReview: true })),
 	setAgentUse: vi.fn(async () => ({ agentUse: false })),
 }));
@@ -42,6 +45,8 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	getDelegateProfiles: apiMock.getDelegateProfiles,
 	listProviderModels: apiMock.listProviderModels,
 	listProviders: apiMock.listProviders,
+	createAgent: apiMock.createAgent,
+	archiveWorkspace: apiMock.archiveWorkspace,
 	setNeverReview: apiMock.setNeverReview,
 	setAgentUse: apiMock.setAgentUse,
 }));
@@ -702,6 +707,56 @@ describe("CodeNavTree workspace rows", () => {
 		await expect.element(screen.getByText("alpha")).toBeVisible();
 		await screen.getByRole("button", { name: "Start a session in this workspace" }).click();
 		await expect.element(screen.getByRole("dialog")).toBeVisible();
+	});
+});
+
+describe("CodeNavTree workspace dialogs", () => {
+	it("opens a session made after its dialog was dismissed, and leaves the next dialog open", async () => {
+		apiMock.listProviders.mockReset().mockResolvedValue({
+			providers: [{ id: "opencode", available: true }],
+		});
+		apiMock.listProviderModels.mockReset().mockResolvedValue({ models: [] });
+		let created: (agent: unknown) => void = () => {};
+		apiMock.createAgent.mockReset().mockReturnValue(new Promise((resolve) => (created = resolve)));
+		go("");
+		const screen = await mount();
+		await expect.element(screen.getByText("beta")).toBeVisible();
+		await screen.getByRole("button", { name: "Start a session in this workspace" }).first().click();
+		const dialog = screen.getByRole("dialog");
+		await dialog.getByRole("button", { name: "Start session", exact: true }).click();
+		await vi.waitFor(() => expect(apiMock.createAgent).toHaveBeenCalled());
+		await userEvent.keyboard("{Escape}");
+		await expect.element(dialog).not.toBeInTheDocument();
+
+		await screen.getByRole("button", { name: "Workspace actions" }).last().click();
+		await screen.getByRole("menuitem", { name: "Rename" }).click();
+		await expect.element(dialog.getByRole("textbox")).toHaveValue("beta");
+		appNavigation().goto.mockClear();
+		created({ agent: agent("new", "w1") });
+		await vi.waitFor(() => expect(appNavigation().goto).toHaveBeenCalled());
+		expect(appNavigation().goto).toHaveBeenCalledWith("/code?device=d1&ws=w1&agent=new", {
+			reset: false,
+		});
+		await expect.element(dialog.getByRole("textbox")).toHaveValue("beta");
+	});
+
+	it("archives the workspace of the open session with its worktree, and leaves its address", async () => {
+		WORKSPACES.d1 = [
+			{ id: "w1", name: "alpha", path: "/a", isGitRepo: true, worktreeOf: "w0", branch: "x" },
+		];
+		go("?device=d1&agent=a1");
+		const screen = await mount([device("d1")]);
+		await expect.element(screen.getByText("Agent a1")).toBeVisible();
+		await screen.getByRole("button", { name: "Workspace actions" }).click();
+		await screen.getByRole("menuitem", { name: "Archive" }).click();
+		const dialog = screen.getByRole("dialog");
+		await dialog.getByRole("checkbox").click();
+		appNavigation().goto.mockClear();
+		await dialog.getByRole("button", { name: "Archive workspace" }).click();
+		await expect.element(dialog).not.toBeInTheDocument();
+		expect(apiMock.archiveWorkspace).toHaveBeenCalledWith("d1", "w1", { removeWorktree: true });
+		expect(appNavigation().goto).toHaveBeenCalledWith("/code?device=d1", { reset: false });
+		WORKSPACES.d1 = [{ id: "w1", name: "alpha", path: "/a", isGitRepo: false }];
 	});
 });
 
