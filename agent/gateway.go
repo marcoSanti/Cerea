@@ -59,7 +59,9 @@ type gatewayModel struct {
 	DisplayName     string `json:"display_name"`
 	ContextWindow   int    `json:"context_window"`
 	MaxOutputTokens int    `json:"max_output_tokens"`
-	Kind            string `json:"kind"`
+	// MaxInputTokens is the longest prompt the gateway accepts for the model.
+	MaxInputTokens int    `json:"max_input_tokens"`
+	Kind           string `json:"kind"`
 	// SupportedFeatures is the gateway's per-model capability list; a
 	// "reasoning" entry gets thinking-effort levels (effortLevels).
 	SupportedFeatures []string `json:"supported_features"`
@@ -73,6 +75,24 @@ type gatewayModel struct {
 	// ReasoningEfforts are the reasoning_effort values the gateway declares for
 	// the model; absent or null is unknown (effortLevels).
 	ReasoningEfforts []string `json:"reasoning_efforts"`
+}
+
+// contextLimit is the window an engine must keep within: the smaller of the
+// model's window and the longest prompt the gateway accepts (it refuses a
+// longer one, and the model refuses one over its window). With only one of them set it is that one, and
+// with neither, defaultContextWindow. The web chat applies the same rule
+// (src/lib/server/models.ts).
+func (m gatewayModel) contextLimit() int {
+	window, input := m.ContextWindow, m.MaxInputTokens
+	switch {
+	case window > 0 && input > 0:
+		return min(window, input)
+	case window > 0:
+		return window
+	case input > 0:
+		return input
+	}
+	return defaultContextWindow
 }
 
 // knownEfforts are the thinking levels galopin can offer, lowest first. "off"

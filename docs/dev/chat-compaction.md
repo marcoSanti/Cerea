@@ -26,7 +26,9 @@ applied in `utils/prepareFiles.ts`, wired in `textGeneration/index.ts`.
 ## When
 
 The **threshold** is `min(percent x window, window - max output - 1000)`, never under `window / 4`
-(`max output` is the model's `max_tokens`, 4096 when unset). A model that reports no window is never
+(`max output` is the model's `max_tokens`, 4096 when unset). The window is the smaller of
+the gateway's `context_window` and `max_input_tokens`, or the one that is set, so the reply's room is
+taken off an input cap too: a little early, never too late. A model that reports neither is never
 compacted.
 
 The **size** of the next request (`measure`) is, after the last boundary:
