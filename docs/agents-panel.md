@@ -60,8 +60,8 @@ environment** (where your deployment offers it) and **New session**, then:
 
 - **Waiting for you**: the sessions that wait for an answer.
 - One block per computer, with its state and its **⋯** menu (the same as in the sidebar). Under it,
-  each workspace with a **+** for a new session and its three latest sessions; **All sessions** opens
-  the workspace. A computer used only for [connectors](local-connectors.md) has one line.
+  each workspace with a **+** for a new session, its own **⋯** menu (also the same as in the sidebar)
+  and its three latest sessions; **All sessions** opens the workspace. A computer used only for [connectors](local-connectors.md) has one line.
 - Offline computers come last, dimmed.
 
 ![The Computers page: the sessions waiting for you, then each computer with its workspaces and latest sessions.](assets/screenshots/computers-page.webp){ loading=lazy }
@@ -387,6 +387,9 @@ session, its transcript and its attached files for good; files on the computer a
 computer's engine cannot delete sessions, refuses, or does not answer, the panel says so instead. A computer
 with an older galopin on an engine other than opencode cannot confirm a delete: the panel says the session may
 come back, and updating galopin there fixes it.
+
+To remove a workspace, use **Archive** in its **⋯** menu, under **Computers** or on the Computers page. Its
+sessions are archived with it; files on the computer are untouched.
 
 A chat **owns** the sessions it started, and the ones those sessions started on the same computer.
 You can still open and steer them; writing in one does not change that.
