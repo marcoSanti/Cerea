@@ -739,6 +739,9 @@ func isMethodNotFound(err error) bool {
 // advertised one, else through the still-unstable session/set_model. An agent
 // that has neither answers a plain JSON-RPC "method not found", which this
 // wraps into a message that says so rather than a bare rpc error.
+//
+// A session the agent does not hold (only listed since galopin started, or the agent restarted)
+// is opened first, as for a prompt: Vibe answers "Session not found" for one it has not opened.
 func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID string) (backend.Session, error) {
 	conn, err := b.currentConn()
 	if err != nil {
@@ -747,6 +750,14 @@ func (b *Backend) SetModel(ctx context.Context, workspaceDir, sessionID, modelID
 	st, ok := b.reg.get(sessionID)
 	if !ok {
 		return backend.Session{}, unknownSession(sessionID)
+	}
+	st.mu.Lock()
+	closed := !st.active && !st.busy && st.parentID == ""
+	st.mu.Unlock()
+	if closed {
+		if err := b.openSession(ctx, workspaceDir, st, false); err != nil {
+			return backend.Session{}, err
+		}
 	}
 	st.mu.Lock()
 	configID, prev := st.modelConfigID, st.modelID

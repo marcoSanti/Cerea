@@ -8,6 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **Fixed: a schedule could run a coding agent on another model without saying so.** With Vibe and goose, when a run started a new session and the engine did not take the schedule's model, the run went on with the engine's own. Now the prompt is not sent, and the run is marked failed with the model and the reason; as with any failure, three in a row switch the schedule off. No galopin update needed.
+- **Fixed: a schedule that reuses a Vibe session failed after galopin restarted.** When the schedule names a model, each run failed until somebody opened the session, and three in a row switched the schedule off. galopin now opens the session first. Update galopin on computers with Vibe (with the Cerea app, update the app), and switch such a schedule on again if it is off.
 
 ## v0.106.0 — 2026-12-29
 
