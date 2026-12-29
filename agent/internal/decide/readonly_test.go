@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -65,8 +66,6 @@ func TestReadOnlyCommand(t *testing.T) {
 		"cat ~/.config/galopin/policy": "own dir",
 		"cat $(echo .env)":             "substitution",
 		"cat `echo .env`":              "backticks",
-		"cat *":                        "glob",
-		"cat a.t?t":                    "glob ?",
 		"cat a.{txt,go}":               "brace",
 		"cat $HOME/a":                  "variable",
 		"cat ${X}":                     "param",
@@ -419,5 +418,53 @@ func TestListingInstructionFilesAboveTheWorkspace(t *testing.T) {
 		if got := reading(p, ws, line, patterns...); got != "outside listing" {
 			t.Errorf("%s: %s", name, got)
 		}
+	}
+}
+
+// A wildcard is judged by every name it matches.
+func TestWildcards(t *testing.T) {
+	p, ws, out, safe := wider(t)
+	write := func(names ...string) {
+		t.Helper()
+		for _, n := range names {
+			if err := os.MkdirAll(filepath.Dir(n), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(n, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(filepath.Join(ws, "docs", "a.md"), filepath.Join(ws, "docs", "b c.md"), filepath.Join(ws, "dash", "-R"),
+		filepath.Join(ws, "conf", "prod.env"), filepath.Join(out, "n.md"))
+	for c, want := range map[string]string{
+		"ls *.txt": "read-only", "ls a.t?t": "read-only", "ls -la docs/*.md": "read-only", "ls nothing*": "read-only",
+		`ls "docs"/*.md`: "read-only", "cat docs/*.md": "read-only", "wc -l docs/*": "read-only", "grep -n x docs/*.md | head -5": "read-only",
+		"head -n 3 docs/*.md": "read-only", "du -sh docs/*": "read-only", "stat -c %s docs/*": "read-only", "ls dash/*": "read-only",
+		"ls " + safe + "/*": "read-only", "cd ./docs && ls *.md": "read-only",
+		"ls " + out + "/*.md": "outside listing", "stat " + out + "/*": "outside listing", "ls ../out*": "outside listing",
+		"ls out*": "outside listing",
+		// a link to a protected folder, an env file, a pipe, contents outside
+		"ls *": "none", "ls ssh*": "none", "ls key*": "none", "ls KEYL*": "none", "ls conf/*": "none", "cat conf/p*": "none", "cat pip*": "none",
+		"cat " + out + "/*.md": "none", "cat out*/x": "none", "du -a outl*": "none", "ls proc*": "none",
+		"ls ~/.config/*": "none", "ls ~/.ssh/*": "none", "ls /proc/*": "none",
+		// where wildcards are not read
+		"ls */a.md": "none", "ls .*": "none", "ls docs/.*": "none", "ls [a]*": "none", "ls {a,b}*": "none", "ls -*": "none",
+		`ls \**`: "none", "ls $X*": "none", "find *": "none", "sort docs/*": "none", "tree doc*": "none", "file docs/*": "none",
+		"git log docs/*": "none", "cd ./doc*": "none", "ls ~root/*": "none", "c?t a.txt": "none", "test -f *.txt": "none",
+	} {
+		if got := reading(p, ws, c); got != want {
+			t.Errorf("%q: %s, want %s", c, got, want)
+		}
+	}
+	// a file named like a flag
+	if got := reading(p, filepath.Join(ws, "dash"), "ls *"); got != "none" {
+		t.Errorf("a match that is a flag: %s", got)
+	}
+	for i := range maxMatches + 1 {
+		write(filepath.Join(ws, "many", "f"+strconv.Itoa(i)))
+	}
+	if got := reading(p, ws, "ls many/*"); got != "none" {
+		t.Errorf("unbounded matches: %s", got)
 	}
 }

@@ -308,9 +308,9 @@ prove is harmless runs at once, marked _Auto-allowed: read-only_:
   what is in them, and not a whole folder tree. With outside access on **You**, these are judged like
   any other command.
 
-A command that names a `.env` file, a credential store or galopin's own files is never treated this
-way, and neither is one with a wildcard such as `*.md`. Listing outside the project needs a current
-galopin.
+A wildcard in a file name (`ls docs/*.md`, `cat *.log`) works too, when every file it matches passes.
+A command that names or matches a `.env` file, a credential store or galopin's own files is never
+treated this way. Listing outside the project, and wildcards, need a current galopin.
 
 An allowed card says _Auto-allowed by reviewer model_; a card sent to you says why. Under the message
 box, **Auto: reviewer unavailable** or a notice that no reviewer model is set tells you that asks are

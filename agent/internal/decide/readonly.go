@@ -21,9 +21,10 @@ import (
 // opencode's patterns; both are judged and both must pass.
 //
 // Allowed shape: simple commands joined by `|`, `;`, `&&`, `||` or newlines;
-// literal words only (no substitution, variable, glob, brace expansion,
+// literal words only (no substitution, variable, brace expansion,
 // arithmetic, assignment, subshell, block, function or background job), except
-// for the few variables `echo` and `printf` may print; no redirect except to or
+// for the few variables `echo` and `printf` may print and for `*` and `?` in the
+// last part of a path, judged by the names they match now; no redirect except to or
 // from /dev/null and between stdout and stderr; every program on a fixed list
 // with its own argument rules; every path argument, symlinks resolved and judged
 // from every directory a `cd` may have led to, clear of the Protected lists.
@@ -254,13 +255,17 @@ func (ro *roCheck) call(c *syntax.CallExpr) bool {
 	case "test":
 		return ro.test(words)
 	}
-	rest := make([]string, len(words))
-	for i, w := range words {
-		s, ok := literal(w)
-		if !ok {
+	rest := make([]string, 0, len(words))
+	for _, w := range words {
+		if s, ok := literal(w); ok {
+			rest = append(rest, s)
+			continue
+		}
+		names, ok := ro.wildcard(w)
+		if !ok || !takesWildcards[prog] {
 			return false
 		}
-		rest[i] = s
+		rest = append(rest, names...)
 	}
 	// git, in a nested repository, can run code its config names
 	if prog == "git" && !(len(ro.dirs) == 1 && ro.dirs[0] == ro.ws) {
@@ -376,6 +381,71 @@ func (ro *roCheck) call(c *syntax.CallExpr) bool {
 		return ro.journalctl(rest)
 	}
 	return false
+}
+
+// takesWildcards are programs whose every argument is judged as a path, once the
+// flags are read.
+var takesWildcards = map[string]bool{"ls": true, "stat": true, "realpath": true, "readlink": true, "du": true,
+	"cat": true, "head": true, "tail": true, "wc": true, "grep": true}
+
+const maxMatches = 500
+
+// wildcard is a word with `*` or `?` in the last part of its path, as every name it
+// can stand for, each judged like one the agent wrote. The word itself comes first:
+// a shell passes it on when nothing matches, and a flag before it that takes a value
+// then takes that and none of the names. Hidden names are left out, as shells do.
+func (ro *roCheck) wildcard(w *syntax.Word) ([]string, bool) {
+	const star, one = "\uE000", "\uE001" // wildcards, told from quoted characters
+	cp := &syntax.Word{Parts: slices.Clone(w.Parts)}
+	for i, part := range cp.Parts {
+		if l, ok := part.(*syntax.Lit); ok {
+			if strings.ContainsAny(l.Value, star+one) {
+				return nil, false
+			}
+			cp.Parts[i] = &syntax.Lit{Value: strings.NewReplacer("*", star, "?", one).Replace(l.Value)}
+		}
+	}
+	text, ok := literal(cp)
+	if !ok {
+		return nil, false
+	}
+	at := strings.LastIndexByte(text, '/') + 1
+	folder, last := text[:at], text[at:]
+	if strings.ContainsAny(folder, star+one) || !strings.ContainsAny(last, star+one) || strings.HasPrefix(text, "-") || strings.HasPrefix(last, ".") {
+		return nil, false
+	}
+	// letter case aside, as some shells are set to match
+	re, err := regexp.Compile("(?is)^" + strings.NewReplacer(star, ".*", one, ".").Replace(regexp.QuoteMeta(last)) + "$")
+	if err != nil {
+		return nil, false
+	}
+	names := []string{strings.NewReplacer(star, "*", one, "?").Replace(text)}
+	for _, dir := range ro.dirs {
+		in := folder
+		if in == "" {
+			in = "."
+		}
+		real, _, ok := ro.look(dir, in)
+		if !ok {
+			return nil, false
+		}
+		entries, err := os.ReadDir(real)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, false
+		}
+		for _, e := range entries {
+			n := e.Name()
+			if strings.HasPrefix(n, ".") || !re.MatchString(n) {
+				continue
+			}
+			// a name that would be read as a flag
+			if folder == "" && strings.HasPrefix(n, "-") || len(names) > maxMatches {
+				return nil, false
+			}
+			names = append(names, folder+n)
+		}
+	}
+	return names, true
 }
 
 // flagSpec is what a program accepts: boolean short letters, short letters that
