@@ -1306,108 +1306,32 @@ func TestVibeEngineForkSupportsRevertAndForkOnCopiedMessages(t *testing.T) {
 	}
 }
 
-// Vibe's own Mistral provider (`--allow-opencode-provider` on a Vibe machine): the real Vibe
-// accepts the generated provider and models, offers them under Vibe's own names as free (not
-// gateway) models next to the gateway's, and a turn on one with no sign-in found fails with
-// galopin's pointer to Vibe's own sign-in. HOME is a temp dir with no ~/.vibe, and the rig
+// Vibe's own Mistral provider (`--allow-opencode-provider` on a Vibe machine) with no Mistral
+// sign-in: a config that still lists the own models (a failed refresh left it) offers none in
+// the real Vibe, and one cannot be picked. HOME is a temp dir with no ~/.vibe, and the rig
 // gives Vibe a keyring that holds nothing (PYTHON_KEYRING_BACKEND), so a developer's real
-// one is never reached. No key is used and nothing here reaches the network: that the key
-// never reaches the child's environment is TestVibeChildEnvNeverCarriesTheMistralKey (a
-// real process).
-func TestVibeEngineOwnProviderModelsAndMissingSignIn(t *testing.T) {
+// one is never reached. With a sign-in: TestVibeEngineOwnAndGatewayModelsOfOneName.
+func TestVibeEngineOwnModelsNeedASignIn(t *testing.T) {
 	pol := policy.Default()
-	pol.AllowFreeModels = true
 	pol.AllowEngineProviders = boolPtr(true)
 	r := newVibeRigWith(t, pol, true)
 	ctx := context.Background()
-
-	models, err := r.b.Models(ctx, r.work)
-	if err != nil {
-		t.Fatal(err)
-	}
-	byID := map[string]backend.Model{}
-	for _, m := range models {
-		byID[m.ID] = m
-	}
-	for id, label := range map[string]string{"mistral-large-4-0": "Mistral Large 4 (your Mistral account)", "mistral-medium-3.5": "Mistral Medium 3.5 (your Mistral account)", "own-account-mistral-5-flash": "Mistral 5 Flash (your Mistral account)", "own-account-mistral-5-nano": "Mistral 5 Nano (your Mistral account)"} {
-		m, ok := byID[id]
-		if !ok {
-			t.Fatalf("model %s is not offered: %+v", id, models)
-		}
-		if m.ProviderID == policy.GatewayProviderID {
-			t.Errorf("%s is stamped as a gateway model", id)
-		}
-		if m.Label != label {
-			t.Errorf("%s label = %q, want %q", id, m.Label, label)
-		}
-	}
-	if byID["mock-model"].ProviderID != policy.GatewayProviderID {
-		t.Errorf("the gateway model lost its stamp: %+v", byID["mock-model"])
-	}
-
 	sess, err := r.b.CreateSession(ctx, r.work, backend.CreateSessionOptions{Title: "mistral"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sess.ModelID != "" && sess.ModelID != "mock-model" {
-		t.Errorf("a new session's model = %q, want the gateway default", sess.ModelID)
-	}
-	// The models the session itself reported (Vibe applies allowed_models, which matches
-	// model NAMES) include both Mistral models, unstamped, next to the gateway's.
-	reported, err := r.b.Models(ctx, r.work)
+	models, err := r.b.Models(ctx, r.work)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]backend.Model{}
-	for _, m := range reported {
-		got[m.ID] = m
+	if len(models) != 1 || models[0].ID != "mock-model" || models[0].ProviderID != policy.GatewayProviderID {
+		t.Errorf("models = %+v, want the gateway's only", models)
 	}
-	for _, id := range []string{"mistral-large-4-0", "mistral-medium-3.5", "own-account-mistral-5-flash", "own-account-mistral-5-nano"} {
-		m, ok := got[id]
-		if !ok {
-			t.Errorf("after CreateSession model %s is not reported: %+v", id, reported)
-		} else if m.ProviderID == policy.GatewayProviderID {
-			t.Errorf("after CreateSession %s is stamped as a gateway model", id)
-		}
+	_, err = r.b.SetModel(ctx, r.work, sess.ID, "mistral-large-4-0")
+	if err == nil {
+		t.Error("a model of the Mistral account was accepted with no sign-in")
 	}
-	if got["mock-model"].ProviderID != policy.GatewayProviderID {
-		t.Errorf("after CreateSession the gateway model lost its stamp: %+v", got["mock-model"])
-	}
-	var msg string
-	if _, err := r.b.SetModel(ctx, r.work, sess.ID, "mistral-medium-3.5"); err != nil {
-		msg = err.Error()
-	} else {
-		if err := r.b.Prompt(ctx, r.work, sess.ID, backend.Prompt{Text: "hello"}); err != nil {
-			msg = err.Error()
-		} else {
-			deadline := time.After(time.Minute)
-		wait:
-			for {
-				select {
-				case ev := <-r.events:
-					if ev.SessionID != sess.ID {
-						continue
-					}
-					if ev.Event.Kind == backend.EventError {
-						msg = ev.Event.ErrorMessage
-						break wait
-					}
-					if ev.Event.Kind == backend.EventStatus && ev.Event.Status == backend.StatusIdle {
-						break wait
-					}
-				case <-deadline:
-					t.Fatal("no answer to a turn on a Mistral model")
-				}
-			}
-		}
-	}
-	if !strings.Contains(msg, "vibe --setup") {
-		t.Errorf("error = %q, want the pointer to Vibe's own sign-in", msg)
-	}
-	if strings.Contains(msg, "export MISTRAL_API_KEY") {
-		t.Errorf("error = %q advises a variable galopin strips", msg)
-	}
-	t.Logf("no sign-in: %s", msg)
+	t.Logf("picking one: %v", err)
 }
 
 // A delete is for good: after a restart of the agent the session is not listed. Covers a

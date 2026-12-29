@@ -105,13 +105,15 @@ models through the local proxy, the chosen model active (--model, else the first
 chat model),
 telemetry, update checks and the model catalogue off, every file and shell tool
 asking first, auto-approve refused. Your own ~/.vibe (config, trusted folders,
-API key, sessions) is not read or written and the temporary home is removed at
+sessions; its Mistral sign-in only as said below) is not read or written and the temporary home is removed at
 exit, so Vibe's sessions are not kept and each project's trust prompt appears
 afresh. VIBE_* and provider keys are stripped from the environment. On a computer
 enrolled with --engine vibe --allow-opencode-provider, Vibe's own Mistral models are
 offered too, marked (your Mistral account), and Vibe's web search is on (unless
---no-vibe-search): both use the Mistral sign-in in the system keyring and are billed
-to that account. --model names a model of the gateway. Binary:
+--no-vibe-search), once you are signed in to Mistral: in Vibe itself, or with 'galopin
+launch vibe -- --setup'. Both are billed to that account. The sign-in is the one agent
+sessions use, in the system keyring or, on a Linux computer without one, in ~/.vibe
+(mode 600). --model names a model of the gateway. Binary:
 --vibe, then vibe on PATH, then the copy galopin installed. galopin's protected
 paths, Plan/Ask/Auto and the review log do not apply.
 

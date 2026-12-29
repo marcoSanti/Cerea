@@ -140,6 +140,22 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 			}
 		}
 		if pol.OwnProviders() {
+			signIn := sessionVibeSignIn(home)
+			env, err := signIn.env(home, cfg.Env)
+			if err != nil {
+				return err
+			}
+			cfg.Env = env
+			if signIn.ok {
+				logf("your own Mistral models use the sign-in in %s", signIn.where())
+			} else {
+				logf("warning: %s", signIn.missing())
+				if signIn.why == "" { // known to be missing, not just out of reach for now
+					if err := dropVibeMistral(home); err != nil {
+						return fmt.Errorf("taking Vibe's own models out of its config: %w", err)
+					}
+				}
+			}
 			cfg.ErrorHint = vibeErrorHint
 			cfg.ModelErrorHint = vibeModelErrorHint(home)
 		}

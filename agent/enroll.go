@@ -93,16 +93,16 @@ Usage:
                account this machine enrolled under).
                With --engine vibe it keeps Vibe's own built-in provider
                (Mistral, with its two default models) next to the gateway's.
-               Sign in with Vibe itself ('vibe --setup'): galopin has no login
-               of its own. Only the system keyring is used: galopin never
-               passes on MISTRAL_API_KEY or your ~/.vibe/.env, so the key is
-               never in the environment of the commands the agent runs. A
-               command can still ask an unlocked keyring for it (Bash asks
-               first by default). After signing in, restart 'galopin run':
-               Vibe keeps a missing, rotated or signed-out key until then. A
-               computer with no system keyring (some headless Linux) cannot
-               use this.
-               Those models are listed and accepted with no other option. Usage
+               Sign in with 'galopin launch vibe -- --setup' or in Vibe itself.
+               The sign-in is kept in the system keyring or, on a Linux
+               computer without one, in ~/.vibe (mode 600). It is never in the
+               environment of the commands the agent runs, and galopin never
+               passes on MISTRAL_API_KEY, but such a command can still read
+               those files or ask an unlocked keyring (Bash asks first by
+               default). After signing in, restart 'galopin run': Vibe keeps a
+               missing, rotated or signed-out key until then.
+               Once you are signed in those models are listed and accepted
+               with no other option. Usage
                is billed to your own Mistral account, not tracked by this
                deployment; personal use under Mistral's terms: do not share
                the account. Like opencode's, the flag is read on every enroll:
@@ -1019,12 +1019,16 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if connectors {
 		return finishConnectorsEnroll(opts)
 	}
+	var vibeLogin vibeSignIn
 	if goose {
 		if err := writeGooseEngineConfig(gooseRootFor(opts.creds), creds, models); err != nil {
 			return err
 		}
 	} else if vibe {
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
+		if pol.OwnProviders() {
+			vibeLogin = sessionVibeSignIn(vibeHomeFor(opts.creds))
+		}
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, vibeLogin.ok, pol.VibeSearchAllowed()); err != nil {
 			return err
 		}
 	} else {
@@ -1115,7 +1119,12 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 				search = "Vibe's web search is off (--no-vibe-search)."
 			}
 			fmt.Fprintln(os.Stderr, search)
-			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's. Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's once you have signed in to Mistral; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+			if vibeLogin.ok {
+				fmt.Fprintf(os.Stderr, "Mistral sign-in: found in %s.\n", vibeLogin.where())
+			} else {
+				fmt.Fprintf(os.Stderr, "%s.\n", vibeLogin.missing())
+			}
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)
