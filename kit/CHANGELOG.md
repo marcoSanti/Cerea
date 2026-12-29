@@ -7,6 +7,16 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.106.0 — 2026-12-29
+
+Pins: Cerea `0.106.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.
+**To update from v0.105.0:** back up first, then `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.106.0` (or `git pull`), then `docker compose pull && docker compose up -d`. There is no new required setting. From an older version, read the notes of the versions in between too: v0.98.0 changes Pystino's database.
+**With several chat replicas,** stop all the old ones before you start the new ones.
+**Users with Cerea open** reload the page once after the update.
+**Update galopin** on every computer that runs coding agents, right after Cerea (with the desktop app, update the app): harmless commands on Auto and the Vibe changes need it.
+**Going back to v0.105.0** needs no database step: put the v0.105.0 files back and run `docker compose pull && docker compose up -d`.
+
+- **A workspace on the Computers page has its menu.** The ⋯ menu of the sidebar (New session, Rename, New worktree…, Archive) is now on the Computers page too, where a workspace had only **+**.
 - **Fewer reviews of harmless commands on Auto.** With commands on **Reviewer**, listing names outside the project (`ls ~/notes/AGENTS.md`) and everyday commands such as `echo "exit: $?"`, `pwd`, `which`, `test -f`, `stat`, `sort` and `git branch` now run at once, without a card or the reviewer, also with a wildcard in a file name (`ls *.md`). A `.env` file, a credential store or the contents of a file outside the project still are not. With outside access on **You**, listings outside the project are judged as before. No new setting. Update galopin (with the desktop app, update the app).
 - **A chat hears that its agent session ended in about 2 seconds, instead of 20 to 30.** The same goes for background tasks. While others of the chat's sessions or tasks still work, those that end within 20 seconds of each other are still told together. When the chat is replying, it is told as soon as that reply ends, after any message you have waiting; after a **Stop** it can take up to 15 seconds. No new setting and no action needed on update.
 - **Agent sessions of a removed computer leave the chat's side panel.** They used to stay there marked "Computer removed", with nothing to remove them by. They now go by themselves, those of computers you removed earlier too; the cards in the chat's text stay. For apps on the API (revision 8): `GET /api/v3/computers?include=agents` lists the ids of the removed computers as `removedIds`. No action needed on update; the Mac app needs its next version.
