@@ -7,6 +7,9 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Fixed: a schedule could run a coding agent on another model without saying so.** With Vibe and goose, when a run started a new session and the engine did not take the schedule's model, the run went on with the engine's own. Now the prompt is not sent, and the run is marked failed with the model and the reason; as with any failure, three in a row switch the schedule off. No galopin update needed.
+- **Schedules of a coding agent have one choice: Plan, Ask or Auto.** The editor no longer offers `build` and `plan` as an agent mode beside it; only opencode agents of your own are still listed there. **Check your schedules after the update:** one saved with the agent mode `plan` (the default until now) runs on Plan, whatever permission mode was saved with it, so it no longer runs commands. Open it and choose Auto if it should. No new setting, no galopin update needed.
+
 ## v0.106.0 — 2026-12-29
 
 Pins: Cerea `0.106.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.
