@@ -3230,7 +3230,7 @@
 	"admin.fetch.health.reachable": "Raggiungibile",
 	"admin.fetch.health.unreachable": "Non raggiungibile",
 	"admin.fetch.health.unreachable_reason": "Non raggiungibile: {reason}",
-	"admin.fetch.retired_setting": "{#code}{name}{/code} non ha più effetto. Se è nel file {#code}.env{/code}, puoi rimuoverlo.",
+	"admin.fetch.retired_setting": "{#code}{name}{/code} non ha più effetto. Puoi ignorarlo o, se è nel file {#code}.env{/code}, rimuoverlo.",
 	"admin.fetch.status.direct_only": "Nessun browser è configurato, quindi alcune pagine potrebbero non essere leggibili.",
 	"admin.fetch.status.fallback": "Usato quando una pagina non si può leggere direttamente.",
 	"admin.fetch.status.fallback_down": "Il browser non risponde, quindi alcune pagine potrebbero non essere leggibili.",

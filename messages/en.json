@@ -3190,7 +3190,7 @@
 	"admin.fetch.health.reachable": "Reachable",
 	"admin.fetch.health.unreachable": "Unreachable",
 	"admin.fetch.health.unreachable_reason": "Unreachable: {reason}",
-	"admin.fetch.retired_setting": "{#code}{name}{/code} no longer has any effect. If it is in your {#code}.env{/code} file, you can remove it.",
+	"admin.fetch.retired_setting": "{#code}{name}{/code} no longer has any effect. You can ignore it, or remove it if it is in your {#code}.env{/code} file.",
 	"admin.fetch.status.direct_only": "No browser is set up, so some pages may not be readable.",
 	"admin.fetch.status.fallback": "Used when a page can't be read directly.",
 	"admin.fetch.status.fallback_down": "The browser is not answering, so some pages may not be readable.",

@@ -3405,7 +3405,7 @@
 	"admin.fetch.health.reachable": "[Ŕéáćȟáƀľé]",
 	"admin.fetch.health.unreachable": "[Úńŕéáćȟáƀľé]",
 	"admin.fetch.health.unreachable_reason": "[Úńŕéáćȟáƀľé: {reason}]",
-	"admin.fetch.retired_setting": "[{#code}{name}{/code} ńó ľóńǧéŕ ȟáś áńý éƒƒéćť. Íƒ íť íś íń ýóúŕ {#code}.éńǚ{/code} ƒíľé, ýóú ćáń ŕéḿóǚé íť.]",
+	"admin.fetch.retired_setting": "[{#code}{name}{/code} ńó ľóńǧéŕ ȟáś áńý éƒƒéćť. Ýóú ćáń íǧńóŕé íť, óŕ ŕéḿóǚé íť íƒ íť íś íń ýóúŕ {#code}.éńǚ{/code} ƒíľé.]",
 	"admin.fetch.status.direct_only": "[Ńó ƀŕóŵśéŕ íś śéť úþ, śó śóḿé þáǧéś ḿáý ńóť ƀé ŕéáďáƀľé.]",
 	"admin.fetch.status.fallback": "[Úśéď ŵȟéń á þáǧé ćáń'ť ƀé ŕéáď ďíŕéćťľý.]",
 	"admin.fetch.status.fallback_down": "[Ťȟé ƀŕóŵśéŕ íś ńóť áńśŵéŕíńǧ, śó śóḿé þáǧéś ḿáý ńóť ƀé ŕéáďáƀľé.]",
