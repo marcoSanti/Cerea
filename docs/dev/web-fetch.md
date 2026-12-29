@@ -11,7 +11,7 @@ User docs: `docs/browser.md`. Code: `src/lib/server/fetching/`, `textGeneration/
   is skipped rather than waited for. Pasted and attached URLs follow the same rule; if rendering fails
   the page as sent is used. Documents, feeds and non-HTML are never rendered.
 - A redirect hop in the browser is checked as it is announced (the page is closed and discarded);
-  service workers are blocked. `FETCH_BACKEND` is ignored, with one warning at boot.
+  service workers are blocked. `FETCH_BACKEND` is ignored, with one warning at boot, and a notice on the admin page when the environment sets it.
 - Text is kept for the turn, so a read-on with `offset` neither fetches nor extracts again and does not
   count against the fetch limit. A forced `render` is cached apart from a direct read.
 - 403/404/410 retries once with the trailing slash toggled (never on a bare site address); the result

@@ -96,7 +96,7 @@
 	<div class="flex min-w-0 items-center">
 		<button
 			type="button"
-			class="group/header flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-2 text-left select-none focus:outline-hidden"
+			class="group/header flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2.5 text-left select-none focus:outline-hidden"
 			onclick={() => (isOpen = !isOpen)}
 			aria-expanded={isOpen}
 			aria-label={isOpen
@@ -145,7 +145,7 @@
 	{#if !live && !isOpen && preview}
 		<!-- The padding sits on the wrapper: on the clamped line itself it would
 		     show the start of a third line under the clamp. -->
-		<div class="px-2.5 pb-1.5">
+		<div class="px-3 pb-2">
 			<p
 				class="line-clamp-2 text-xs break-words {failure !== undefined && answer === undefined
 					? 'text-warn'
@@ -160,7 +160,7 @@
 	<!-- What can be done with the call sits on a line of its own, so the title keeps the room
 	     in the header. It wraps rather than squeeze the activity on a narrow card. -->
 	{#if canOpenTranscript || showActivity}
-		<div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2.5 pb-2">
+		<div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 px-3 pb-2.5">
 			{#if showActivity}
 				<!-- Two lines: it may say why the user's message waits. -->
 				<p
@@ -194,7 +194,7 @@
 	{/if}
 
 	{#if isOpen}
-		<div class="flex flex-col gap-2 border-t border-line px-2.5 py-2">
+		<div class="flex flex-col gap-2 border-t border-line px-3 py-2.5">
 			<span class="font-mono text-xs text-ink-faint sm:hidden">{update.model}</span>
 			{#if answer !== undefined && answer.length > 0}
 				<div
@@ -205,7 +205,7 @@
 				</div>
 			{:else if failure !== undefined}
 				<pre
-					class="rounded-lg bg-warn-subtle p-2 font-mono text-xs break-words whitespace-pre-wrap text-warn"
+					class="rounded-lg bg-warn-subtle px-3 py-2.5 font-mono text-xs break-words whitespace-pre-wrap text-warn"
 					data-testid="subagent-failure">{failure}</pre>
 			{:else if phase === "working"}
 				<p class="text-xs text-ink-faint">{m["chat.subagent.no_answer"]()}</p>

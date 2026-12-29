@@ -199,16 +199,14 @@
 				{@render children?.()}
 			</div>
 			{#if draft?.dirty && !item}
-				<div class="px-4 sm:px-6">
-					<SaveBar
-						docked
-						dirty
-						busy={draft.busy}
-						saveDisabled={draft.invalid}
-						onsave={draft.save}
-						ondiscard={draft.discard}
-					/>
-				</div>
+				<SaveBar
+					docked
+					dirty
+					busy={draft.busy}
+					saveDisabled={draft.invalid}
+					onsave={draft.save}
+					ondiscard={draft.discard}
+				/>
 			{/if}
 		{:else}
 			{@render children?.()}

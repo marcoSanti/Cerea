@@ -4,14 +4,14 @@
  * There is nothing to choose. A page is read directly first, and the headless
  * renderer is the fallback whenever `PLAYWRIGHT_WS_ENDPOINT` is set. This says
  * whether it is set, whether it answers, and whether the retired
- * `FETCH_BACKEND` is still lying around (its value is never returned).
+ * `FETCH_BACKEND` is still set in the environment (its value is never returned).
  *
  * Who may read it is the gateway's answer (`requireAdmin` → `/v1/me`).
  */
 
 import { json, type RequestHandler } from "@sveltejs/kit";
 import { requireAdmin } from "#lib/server/admin.ts";
-import { rendererConfigured, retiredFetchBackendSet } from "#lib/server/fetching/index.ts";
+import { rendererConfigured, retiredFetchBackendInEnv } from "#lib/server/fetching/index.ts";
 import { probePlaywrightHealth } from "#lib/server/fetching/playwright.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -20,6 +20,6 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const playwright = await probePlaywrightHealth();
 	return json({
 		renderer: { configured, reachable: playwright.reachable, reason: playwright.reason },
-		retiredSetting: retiredFetchBackendSet(),
+		retiredSetting: retiredFetchBackendInEnv(),
 	});
 };

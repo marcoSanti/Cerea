@@ -1123,7 +1123,7 @@
 				{m["code.files.drop_hint"]({ folder: uploadFolder })}
 			</div>
 		{/if}
-		<div class={open ? "hidden" : "p-1"}>
+		<div class={open ? "hidden" : "p-2"}>
 			<CodeFileTree
 				{deviceId}
 				{workspaceId}
@@ -1189,7 +1189,7 @@
 					<!-- Narrow: the text takes the whole width and the buttons sit under it
 					     (beside it they squeezed the text into a column on a phone). -->
 					<div
-						class="flex flex-col gap-2 border-b border-warn/30 bg-warn-subtle px-2 py-1.5 text-xs text-warn sm:flex-row sm:items-center"
+						class="flex flex-col gap-2 border-b border-warn/30 bg-warn-subtle px-3 py-2 text-xs text-warn sm:flex-row sm:items-center"
 						role="alert"
 						data-testid="file-changed-on-disk"
 					>

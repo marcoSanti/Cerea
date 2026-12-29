@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const config = { PLAYWRIGHT_WS_ENDPOINT: "ws://renderer.test:3000" } as Record<string, string>;
 vi.mock("#lib/server/config.ts", () => ({ config }));
+const env: Record<string, string> = {};
+vi.mock("$env/dynamic/private", () => ({ env }));
 const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };
 vi.mock("#lib/server/logger.ts", () => ({ logger }));
 const fetchDirectDetailed = vi.fn();
@@ -13,7 +15,8 @@ vi.mock("./direct", () => ({
 const probePlaywrightHealth = vi.fn();
 vi.mock("./playwright", () => ({ renderWithPlaywright, probePlaywrightHealth }));
 
-const { fetchPage, warnIfRetiredFetchBackendSet } = await import("./index");
+const { fetchPage, retiredFetchBackendInEnv, warnIfRetiredFetchBackendSet } =
+	await import("./index");
 const { FetchStatusError } = await import("./status");
 
 const url = "https://example.test/p";
@@ -215,5 +218,16 @@ describe("the retired FETCH_BACKEND key", () => {
 		delete config.FETCH_BACKEND;
 		warnIfRetiredFetchBackendSet();
 		expect(logger.warn).not.toHaveBeenCalled();
+	});
+
+	it("is shown to the administrator only when the environment sets it", () => {
+		config.FETCH_BACKEND = "playwright"; // saved by an older admin page
+		expect(retiredFetchBackendInEnv()).toBe(false);
+		delete config.FETCH_BACKEND;
+		env.FETCH_BACKEND = "  ";
+		expect(retiredFetchBackendInEnv()).toBe(false);
+		env.FETCH_BACKEND = "direct";
+		expect(retiredFetchBackendInEnv()).toBe(true);
+		delete env.FETCH_BACKEND;
 	});
 });

@@ -96,7 +96,7 @@
 {#snippet blocksView()}
 	{#if runState?.sandboxError}
 		<pre
-			class="scrollbar-custom max-h-60 overflow-y-auto rounded-lg bg-warn-subtle p-2 font-mono text-xs break-all whitespace-pre-wrap text-warn">{runState.sandboxError}</pre>
+			class="scrollbar-custom max-h-60 overflow-y-auto rounded-lg bg-warn-subtle px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap text-warn">{runState.sandboxError}</pre>
 	{/if}
 	{#each outputBlocks as block (block.label)}
 		<div class="space-y-1">
@@ -110,7 +110,7 @@
 			<pre
 				class="scrollbar-custom max-h-60 overflow-y-auto rounded-lg {block.tone === 'error'
 					? 'bg-warn-subtle text-warn'
-					: 'bg-gray-500/10'} p-2 font-mono text-xs break-all whitespace-pre-wrap">{block.text}</pre>
+					: 'bg-gray-500/10'} px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap">{block.text}</pre>
 		</div>
 	{/each}
 {/snippet}

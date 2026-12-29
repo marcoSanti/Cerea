@@ -1199,7 +1199,7 @@
 				data-testid="terminal-copy-overlay"
 				class="absolute inset-0 z-20 flex flex-col bg-surface"
 			>
-				<div class="shrink-0 border-b border-line bg-sunken p-1.5">
+				<div class="shrink-0 border-b border-line bg-sunken px-3 py-2">
 					<div class="flex items-center gap-1.5">
 						<button
 							type="button"
@@ -1239,14 +1239,14 @@
 				<pre
 					bind:this={copyPre}
 					data-testid="terminal-copy-text"
-					class="m-0 min-h-0 flex-1 overflow-auto p-2 font-mono text-xs break-words whitespace-pre-wrap text-ink select-text">{copyText}</pre>
+					class="m-0 min-h-0 flex-1 overflow-auto p-3 font-mono text-xs break-words whitespace-pre-wrap text-ink select-text">{copyText}</pre>
 			</div>
 		{/if}
 	</div>
 	{#if !narrowViewport.current}
 		<!-- Nothing floats over the output: selection lives in this slim bar. -->
 		<div
-			class="flex h-8 shrink-0 items-center gap-1.5 border-t border-line bg-sunken px-1.5 text-xs"
+			class="flex h-8 shrink-0 items-center gap-1.5 border-t border-line bg-sunken px-2.5 text-xs"
 		>
 			<button
 				type="button"
@@ -1280,7 +1280,7 @@
 		<div
 			role="toolbar"
 			aria-label={m["code.terminal.keys_label"]()}
-			class="grid shrink-0 grid-cols-9 gap-1 border-t border-line bg-sunken p-1.5"
+			class="grid shrink-0 grid-cols-9 gap-1 border-t border-line bg-sunken p-2"
 		>
 			{#snippet key(
 				label: string,

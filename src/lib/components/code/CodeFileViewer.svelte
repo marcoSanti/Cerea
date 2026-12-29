@@ -395,7 +395,7 @@
 <!-- Sticky inside the pane's scroll container, so Find, Go to line, Compare, Edit and
      Save stay in reach on a long file; it takes its own row, so it covers no line. -->
 <div
-	class="sticky top-0 z-20 flex min-h-8 flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1 text-xs"
+	class="sticky top-0 z-20 flex min-h-8 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-1.5 text-xs"
 	bind:clientHeight={barHeight}
 	data-testid="file-editor-bar"
 >
@@ -465,7 +465,7 @@
 {#if writable && onsave}
 	{#if conflict}
 		<div
-			class="flex flex-col gap-2 border-b border-warn/30 bg-warn-subtle px-2 py-1.5 text-xs text-warn sm:flex-row sm:items-center"
+			class="flex flex-col gap-2 border-b border-warn/30 bg-warn-subtle px-3 py-2 text-xs text-warn sm:flex-row sm:items-center"
 			role="alert"
 			data-testid="file-conflict"
 		>
@@ -492,12 +492,12 @@
 		</div>
 	{/if}
 	{#if saveError}
-		<p class="px-2 py-1 text-xs text-danger" role="alert">{saveError}</p>
+		<p class="px-3 py-1.5 text-xs text-danger" role="alert">{saveError}</p>
 	{/if}
 {/if}
 {#if onask && asked}
 	<div
-		class="flex items-center gap-2 border-b border-line px-2 py-1 text-xs"
+		class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-xs"
 		data-testid="file-ask-bar"
 	>
 		<span class="min-w-0 flex-1 truncate font-mono text-ink-faint">
@@ -515,7 +515,7 @@
 {#if comparing && editing}
 	<div data-testid="file-compare-view">
 		{#if isDesktop.current}
-			<div class="flex justify-end border-b border-line px-2 py-1 text-xs">
+			<div class="flex justify-end border-b border-line px-3 py-1.5 text-xs">
 				<button
 					type="button"
 					class={BUTTON}

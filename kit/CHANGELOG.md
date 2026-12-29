@@ -7,7 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
-- **Fixed: "sign out everywhere else" did not last in the chat.** A browser whose chat sign-in had been ended this way, or by an account being disabled and enabled again, could be signed back in without a password by the sign-in provider. It is now asked for the password again. If the provider does not ask, the sign-in is refused until the user signs out of the provider.
+- **Shorter text under Fetching a URL.** The **Web** admin page now says in one line what each part does, and mentions a leftover `FETCH_BACKEND` only when it is set in the environment, where you can remove it. No action needed on update.
 - **Fixed: a schedule could run a coding agent on another model without saying so.** With Vibe and goose, when a run started a new session and the engine did not take the schedule's model, the run went on with the engine's own. Now the prompt is not sent, and the run is marked failed with the model and the reason; as with any failure, three in a row switch the schedule off. No galopin update needed.
 
 ## v0.106.0 — 2026-12-29

@@ -333,7 +333,7 @@
 						<div class="text-xs font-semibold text-ink-faint uppercase">
 							{m["chat.elicitation.answered"]()}
 						</div>
-						<dl class="rounded-lg bg-sunken p-2 text-xs">
+						<dl class="rounded-lg bg-sunken px-3 py-2.5 text-xs">
 							{#each Object.entries(answered) as [name, value] (name)}
 								<div class="flex gap-2 py-px">
 									<dt class="shrink-0 font-medium text-ink-faint">

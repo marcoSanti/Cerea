@@ -412,11 +412,11 @@
 		<!-- Inside the run's one surface: no frame of its own. leading-4: the
 		     header row is what the folded button cluster centres on; a line
 		     height that follows the text size moves it off-centre. -->
-		<details class="px-4 pb-2 text-xs text-gray-500 dark:text-gray-400">
+		<details class="px-4 pb-3 text-xs text-gray-500 dark:text-gray-400">
 			<summary class="cursor-pointer leading-4">
 				{m["app.code_block.view_code"]({ count: generatedFileCount })}
 			</summary>
-			<div class="-mx-4 pt-1">{@render codeFence()}</div>
+			<div class="pt-2">{@render codeFence()}</div>
 		</details>
 	{/snippet}
 
