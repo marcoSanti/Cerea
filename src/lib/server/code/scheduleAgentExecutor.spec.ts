@@ -405,6 +405,51 @@ describe("a new session each run", () => {
 	});
 });
 
+// Vibe and goose: galopin's create only logs a model it could not set.
+describe("a session that came up on another model", () => {
+	beforeEach(() => {
+		machine.onOp("session.create", () => {
+			const session = { ...sessionRow("s1", "ws1", "Nightly"), modelId: "pystino/other" };
+			machine.model.sessions.push(session);
+			return { session };
+		});
+	});
+
+	it("gets the schedule's model before the prompt", async () => {
+		const run = await runNow(person.user._id, (await make())._id.toString());
+		expect(run.status).toBe("sent");
+		expect(ops("session.setModel")[0].args).toEqual({
+			sessionId: "s1",
+			modelId: "pystino/mock-model",
+		});
+		const sent = machine.opLog.map((o) => o.op);
+		expect(sent.indexOf("session.setModel")).toBeLessThan(sent.indexOf("session.prompt"));
+	});
+
+	it("gets no prompt when the engine refuses it: the run fails, names the model and links the session", async () => {
+		machine.onOp("session.setModel", () => {
+			throw new OpError("backend", "unknown model");
+		});
+		const run = await runNow(person.user._id, (await make())._id.toString());
+		expect(run).toMatchObject({
+			status: "failed",
+			detail: "setting the model pystino/mock-model: unknown model",
+			result: { ids: { sessionId: "s1" } },
+		});
+		expect(ops("session.prompt")).toHaveLength(0);
+	});
+
+	it("is an offline computer, not a failure, when the computer goes away meanwhile", async () => {
+		machine.onOp("session.setModel", () => {
+			throw new OpError("unavailable", "gone");
+		});
+		expect((await runNow(person.user._id, (await make())._id.toString())).status).toBe(
+			"missed-offline"
+		);
+		expect(ops("session.prompt")).toHaveLength(0);
+	});
+});
+
 describe("always this session", () => {
 	beforeEach(() => {
 		machine.model.sessions.push({
