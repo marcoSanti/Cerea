@@ -93,6 +93,15 @@ export function isAgentDevice(device: CodeDeviceView): boolean {
 	return device.machine?.mode !== "connectors";
 }
 
+/**
+ * The list has been read and this computer is not in it: it was removed. One that is offline, or
+ * that the user no longer uses for agents, still is; before the first read nothing is known.
+ */
+export function isComputerRemoved(id: string): boolean {
+	if (codeDeviceList.loading || codeDeviceList.fetchedAt === 0) return false;
+	return ![...codeDeviceList.devices, ...codeDeviceList.connectorsOnly].some((d) => d.id === id);
+}
+
 /** A machine was revoked/removed: drop it from the shared list now, without
  * waiting on a round trip, and discard any list read still in flight. */
 export function dropCodeDevice(id: string): void {

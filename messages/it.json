@@ -1925,7 +1925,6 @@
 	"chat.column.label": "Messaggi della chat",
 	"chat.composer_chips.remove": "Rimuovi {name}",
 	"chat.deliverables.agent_ended": "Terminata",
-	"chat.deliverables.agent_removed": "Computer rimosso",
 	"chat.deliverables.agent_tag": "AGENTE",
 	"chat.deliverables.artifact": "Artefatto",
 	"chat.deliverables.couldnt_load": "Impossibile caricare i file",

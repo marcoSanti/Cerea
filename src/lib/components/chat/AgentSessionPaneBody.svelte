@@ -7,7 +7,11 @@
 	import AgentView from "#lib/components/code/AgentView.svelte";
 	import CodeReauthCard from "#lib/components/code/CodeReauthCard.svelte";
 	import { loadCodeStatus } from "#lib/codeApi.ts";
-	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import {
+		codeDeviceList,
+		isComputerRemoved,
+		useCodeDevicePoll,
+	} from "#lib/stores/codeDeviceList.svelte.ts";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
 	import {
 		codeTreeCache,
@@ -23,9 +27,7 @@
 
 	let live = $derived(page.data.codeAgentsEnabled === true);
 	let device = $derived(codeDeviceList.devices.find((d) => d.id === session.deviceId));
-	let computerRemoved = $derived(
-		!device && !codeDeviceList.loading && codeDeviceList.fetchedAt > 0
-	);
+	let computerRemoved = $derived(isComputerRemoved(session.deviceId));
 	/** Only a list read after the pane opened can say the session is gone. */
 	const openedAt = Date.now();
 	let removal = $derived(
