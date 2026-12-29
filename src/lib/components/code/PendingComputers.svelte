@@ -100,7 +100,7 @@
 		{:else}
 			<ul class="mt-2 flex flex-col gap-2">
 				{#each pending as device (device.id)}
-					<li class="flex items-center gap-2 rounded-lg border border-line bg-surface p-2">
+					<li class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2.5">
 						<LucideLaptop class="size-4 shrink-0 text-ink-muted" />
 						<span class="min-w-0 flex-1 truncate text-sm text-ink">{device.name}</span>
 						<button

@@ -451,7 +451,7 @@
 		{#if isOpen}
 			<div class="space-y-2 border-t border-line px-4 py-3">
 				<pre
-					class="scrollbar-custom max-h-60 overflow-auto rounded-lg bg-gray-500/10 p-2 font-mono text-xs whitespace-pre-wrap"
+					class="scrollbar-custom max-h-60 overflow-auto rounded-lg bg-gray-500/10 px-3 py-2.5 font-mono text-xs whitespace-pre-wrap"
 					data-testid="run-code">{request.code}</pre>
 				<RunOutput state={displayState} showFiles={false} bare />
 			</div>

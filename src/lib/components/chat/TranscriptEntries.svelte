@@ -72,7 +72,7 @@
 				<div class="overflow-hidden rounded-lg border border-line" data-outcome={entry.outcome}>
 					<button
 						type="button"
-						class="flex w-full min-w-0 cursor-pointer items-start gap-1.5 px-2 py-1.5 text-left hover:bg-sunken"
+						class="flex w-full min-w-0 cursor-pointer items-start gap-1.5 px-3 py-2 text-left hover:bg-sunken"
 						aria-expanded={open[key] === true}
 						onclick={() => (open[key] = !open[key])}
 					>
@@ -103,11 +103,11 @@
 					{/if}
 					{#if bad && entry.result}
 						<pre
-							class="mx-2 mb-2 scrollbar-custom max-h-40 overflow-auto rounded-md bg-warn-subtle p-2 font-mono break-words whitespace-pre-wrap text-warn"
+							class="mx-3 mb-2.5 scrollbar-custom max-h-40 overflow-auto rounded-md bg-warn-subtle px-3 py-2 font-mono break-words whitespace-pre-wrap text-warn"
 							data-testid="transcript-reason">{entry.result}</pre>
 					{/if}
 					{#if open[key]}
-						<div class="space-y-1 border-t border-line px-2 py-1.5">
+						<div class="space-y-1.5 border-t border-line px-3 py-2">
 							{#if step}
 								<p class="text-ink-muted">
 									{m["chat.step.tool_name"]()}
@@ -116,12 +116,12 @@
 							{/if}
 							<p class="font-medium text-ink-muted">{m["chat.transcript.arguments"]()}</p>
 							<pre
-								class="scrollbar-custom max-h-48 overflow-auto rounded-md bg-sunken p-2 font-mono break-words whitespace-pre-wrap text-ink"
+								class="scrollbar-custom max-h-48 overflow-auto rounded-md bg-sunken px-3 py-2 font-mono break-words whitespace-pre-wrap text-ink"
 								data-testid="transcript-arguments">{entry.args}</pre>
 							{#if !bad && entry.result}
 								<p class="font-medium text-ink-muted">{m["chat.background.result"]()}</p>
 								<pre
-									class="scrollbar-custom max-h-80 overflow-auto rounded-md bg-sunken p-2 font-mono break-words whitespace-pre-wrap text-ink"
+									class="scrollbar-custom max-h-80 overflow-auto rounded-md bg-sunken px-3 py-2 font-mono break-words whitespace-pre-wrap text-ink"
 									data-testid="transcript-result">{entry.result}</pre>
 							{/if}
 							{#if entry.dropped}

@@ -29,7 +29,7 @@
 </script>
 
 <li
-	class="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
+	class="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
 	data-testid="background-schedule-row"
 	data-state={paused ? "paused" : "scheduled"}
 >

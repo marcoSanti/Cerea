@@ -151,7 +151,7 @@
 		</label>
 	{/if}
 
-	<details class="mb-3 rounded-lg border border-line p-2" data-testid="enroll-advanced">
+	<details class="mb-3 rounded-lg border border-line p-3" data-testid="enroll-advanced">
 		<summary class="cursor-pointer text-xs font-medium text-ink">
 			{m["code.enroll.advanced"]()}
 			{#if advancedCount > 0}

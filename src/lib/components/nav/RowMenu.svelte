@@ -64,7 +64,7 @@
 	{#if open}
 		<div
 			role="menu"
-			class="absolute top-full right-0 z-30 mt-1 min-w-36 overflow-hidden rounded-lg border border-line bg-surface py-0.5 shadow-lg"
+			class="absolute top-full right-0 z-30 mt-1 min-w-36 overflow-hidden rounded-lg border border-line bg-raised p-1 shadow-md [&_[role=menuitem]]:rounded-md"
 		>
 			<!-- The snippet is handed `close`, so an item can dismiss the menu
 			     without each caller repeating the state. -->

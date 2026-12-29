@@ -81,7 +81,7 @@
 		id="slash-command-listbox"
 		role="listbox"
 		aria-label={m["chat.slash.label"]()}
-		class="pointer-events-auto scrollbar-custom max-h-64 w-72 max-w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-line bg-surface py-1 text-xs shadow-lg"
+		class="pointer-events-auto scrollbar-custom max-h-64 w-72 max-w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-line bg-raised p-1 text-xs shadow-md"
 	>
 		{#if results.length === 0}
 			<p class="px-2.5 py-1.5 text-ink-faint">{m["chat.slash.none"]()}</p>
@@ -104,7 +104,7 @@
 							aria-selected={option.index === activeIndex}
 							aria-disabled={option.result.shadowed ? "true" : undefined}
 							class={[
-								"flex w-full items-center gap-2 px-2.5 py-1 text-left focus:outline-hidden",
+								"flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left focus:outline-hidden",
 								option.result.shadowed
 									? "cursor-not-allowed text-ink-faint"
 									: option.index === activeIndex

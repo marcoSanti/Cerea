@@ -128,7 +128,7 @@
 >
 	<button
 		type="button"
-		class="group/header flex w-full min-w-0 cursor-pointer items-center gap-2 px-2.5 py-2 text-left select-none focus:outline-hidden"
+		class="group/header flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2.5 text-left select-none focus:outline-hidden"
 		onclick={() => (userOpen = !open)}
 		aria-expanded={open}
 		aria-label={open
@@ -166,25 +166,25 @@
 	</button>
 
 	{#if phase === "waiting" && update.driving}
-		<div class="px-2.5 pb-2">
+		<div class="px-3 pb-2.5">
 			<p class="text-xs break-words text-warn" data-testid="browse-driving">
 				{m["chat.browse.driving"]()}
 			</p>
 		</div>
 	{:else if phase === "waiting" && update.waitingOn}
-		<div class="px-2.5 pb-2">
+		<div class="px-3 pb-2.5">
 			<p class="text-xs break-words text-warn" data-testid="browse-waiting">
 				{m["chat.browse.waiting"]({ sentence: update.waitingOn })}
 			</p>
 		</div>
 	{:else if phase === "working" && update.activity && !open}
-		<div class="px-2.5 pb-2">
+		<div class="px-3 pb-2.5">
 			<p class="truncate text-xs text-ink-faint" data-testid="browse-activity">
 				{update.activity}
 			</p>
 		</div>
 	{:else if !open && preview}
-		<div class="px-2.5 pb-2">
+		<div class="px-3 pb-2.5">
 			<p
 				class="line-clamp-2 text-xs break-words {failure !== undefined && outcome === undefined
 					? 'text-warn'
@@ -197,7 +197,7 @@
 	{/if}
 
 	{#if open}
-		<div class="flex flex-col gap-2 border-t border-line px-2.5 py-2">
+		<div class="flex flex-col gap-2 border-t border-line px-3 py-2.5">
 			{#if update.where}
 				<span class="text-xs text-ink-faint" data-testid="browse-where">
 					{update.where.kind === "window"
@@ -267,7 +267,7 @@
 				</div>
 			{:else if failure !== undefined}
 				<pre
-					class="rounded-lg bg-warn-subtle p-2 font-mono text-xs break-words whitespace-pre-wrap text-warn"
+					class="rounded-lg bg-warn-subtle px-3 py-2.5 font-mono text-xs break-words whitespace-pre-wrap text-warn"
 					data-testid="browse-failure">{failure}</pre>
 			{/if}
 
