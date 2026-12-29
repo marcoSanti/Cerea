@@ -1565,15 +1565,15 @@ galopin, a small agent that dials out to your origin over WebSocket, so no
 inbound port is needed on the machine.
 
 The pairing dialog prints **one command** to copy, already filled in with
-this deployment's issuer, gateway and client: install, enroll and run, one step
+this deployment's address: install, enroll and run, one step
 per line, each continuing only if the one before succeeded.
 
 ```sh
-curl -fsSL '<origin>/chat/galopin/install.sh' | sh -s -- --with-opencode &&
+curl -fsSL '<origin>/chat/galopin/install.sh' | sh -s -- --engine opencode --with-opencode &&
 ~/.local/bin/galopin enroll \
-  --issuer '<issuer>' \
-  --gateway '<origin>' \
-  --cerea '<origin>/chat' &&
+  --cerea '<origin>/chat' \
+  --engine opencode \
+  --default-group &&
 ~/.local/bin/galopin run
 ```
 

@@ -312,8 +312,14 @@
 				</span>
 			{:else}
 				<Rich parts={m["code.pair.explain"].parts()} tags={{ code: inlineCode }} />
+			{/if}
+			<!-- A container without the volume starts from nothing each time. -->
+			{#if !docker || keepPairing}
 				<span class="mt-1 block" data-testid="pair-again-note">
-					<Rich parts={m["code.pair.again_note"].parts()} tags={{ code: inlineCode }} />
+					{m["code.pair.again_note"]()}
+					{#if !docker}
+						<Rich parts={m["code.pair.again_reset"].parts()} tags={{ code: inlineCode }} />
+					{/if}
 				</span>
 			{/if}
 		</p>

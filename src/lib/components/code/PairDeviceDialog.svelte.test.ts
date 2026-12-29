@@ -602,6 +602,14 @@ describe("the Docker switch", () => {
 		await expect
 			.element(screen.getByTestId("pair-again-note"))
 			.toMatchTextContent(/keeps its other settings.*galopin reset/);
+		// A container keeps them only with its volume, and has no galopin at hand to reset.
+		await chooseDocker(screen);
+		await expect
+			.element(screen.getByTestId("pair-again-note"))
+			.toMatchTextContent(/keeps its other settings/);
+		await expect.element(screen.getByTestId("pair-again-note")).not.toMatchTextContent(/reset/);
+		await screen.getByTestId("pair-docker-keep").click();
+		expect(screen.getByTestId("pair-again-note").elements()).toHaveLength(0);
 	});
 
 	it("choosing Docker prints the docker run of this Cerea's image, with the dialog's own flags", async () => {
