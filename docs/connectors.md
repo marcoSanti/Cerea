@@ -71,9 +71,13 @@ guide](code-panel.md).
 A file a tool returns becomes a file of the chat: it appears in **In this chat** with a download card,
 code can read it at `/mnt/data/<name>`, and the assistant opens it with the document tools when the
 task needs it. It is recognised when the connector returns a file resource, an image or audio, or
-base64 text of at least 1 KB that decodes to a known type (PDF, image, Office file). The model does not
-see returned images. A file over 50 MB is not kept, and the result says so. A file with the same name
-and different content becomes a new version.
+base64 text of at least 1 KB that decodes to a known type (PDF, image, Office file). A file over 50 MB
+is not kept, and the result says so.
+
+A model that sees images looks at a returned picture, for example one from a folder you share, when
+your question needs it. A model that does not see images can only use the picture in code or in a
+document. When two different pictures a connector returns as images have the same name, both are kept
+(`photo.jpg`, `photo-2.jpg`). Other files with the same name and different content become a new version.
 
 ## Sending a file to a connector
 

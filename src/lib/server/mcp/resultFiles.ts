@@ -7,6 +7,8 @@ import {
 	LOOK_DOC_TOOL_NAME,
 	ADD_KNOWLEDGE_FILE_TOOL_NAME,
 } from "#lib/server/textGeneration/builtinTools/toolNames.ts";
+import { withFreeName } from "#lib/server/textGeneration/builtinTools/conversationFiles.ts";
+import { sha256Hex } from "#lib/server/webFetchCache.ts";
 import { MAX_DELIVERABLE_BYTES, storeDeliverable } from "#lib/server/execution/deliverables.ts";
 import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
 import type { Conversation } from "#lib/types/Conversation.ts";
@@ -14,7 +16,8 @@ import type { User } from "#lib/types/User.ts";
 import { logger } from "#lib/server/logger.ts";
 
 /**
- * Files an MCP tool returns become conversation files; the model never sees their bytes.
+ * Files an MCP tool returns become conversation files; the model never reads their bytes here (a model
+ * that sees images opens a picture with `view_image`).
  *
  * A connector can hand a file back three ways: an MCP `resource` block with a `blob`, `image` or `audio`
  * content, or base64 text inside the JSON of the result (`download-bytes` of the Microsoft 365 server).
@@ -98,6 +101,15 @@ const KNOWN_EXTENSIONS = new Set([
 
 const NAME_KEYS = ["name", "fileName", "filename", "file_name", "title"];
 const ARG_NAME_KEYS = ["fileName", "filename", "file_name", "name"];
+/** Arguments that name a file only when they end in one: they also take folders. */
+const ARG_PATH_KEYS = ["path", "file_path"];
+
+/** What an image or audio block's name may end in. */
+const MEDIA_EXTENSIONS = {
+	image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "tif", "tiff", "heic", "avif"],
+	audio: ["mp3", "wav", "ogg", "webm", "flac", "m4a", "aac"],
+};
+type Media = keyof typeof MEDIA_EXTENSIONS;
 
 const MIME_EXTENSION: Record<string, string> = {
 	"application/pdf": "pdf",
@@ -233,6 +245,10 @@ export function savedNote(name: string, size: number, pages?: number): string {
 		? `, ${pages} ${ext === "pptx" ? "slide" : "page"}${pages === 1 ? "" : "s"}`
 		: "";
 	const detail = `${formatSize(size)}${kind ? `, ${kind}` : ""}${count}`;
+	if (kind === "image") {
+		// No tool is named: the note is kept and replayed to models that may not have it.
+		return `[file saved to this conversation: ${name} (${detail}). The picture itself is not in this result; code can use it at /mnt/data/${name}]`;
+	}
 	if (DOCUMENT_EXTENSIONS.has(ext)) {
 		return `[file saved to this conversation: ${name} (${detail}). Read it with ${DOC_READ_TOOL_NAME} (text) or ${LOOK_DOC_TOOL_NAME} (pages as images); ${ADD_KNOWLEDGE_FILE_TOOL_NAME} can take it as is.]`;
 	}
@@ -337,6 +353,12 @@ class Saver {
 			const v = this.ctx.args?.[key];
 			if (typeof v === "string" && v.trim()) return v;
 		}
+		for (const key of ARG_PATH_KEYS) {
+			const v = this.ctx.args?.[key];
+			if (typeof v !== "string") continue;
+			const last = v.replace(/\\/g, "/").split("/").pop() ?? "";
+			if (extensionOf(last.trim())) return last;
+		}
 		return "";
 	}
 
@@ -346,11 +368,20 @@ class Saver {
 		wanted: string,
 		declaredMime: string | undefined,
 		fallbackStem: string,
-		requireSignature: boolean
+		requireSignature: boolean,
+		/** An image or audio block: it never replaces a different file of its name. */
+		media?: Media
 	): Promise<string> {
 		const cached = this.seen.get(b64);
 		if (cached) return cached;
-		const note = await this.saveNew(b64, wanted, declaredMime, fallbackStem, requireSignature);
+		const note = await this.saveNew(
+			b64,
+			wanted,
+			declaredMime,
+			fallbackStem,
+			requireSignature,
+			media
+		);
 		this.seen.set(b64, note);
 		return note;
 	}
@@ -360,7 +391,8 @@ class Saver {
 		wanted: string,
 		declaredMime: string | undefined,
 		fallbackStem: string,
-		requireSignature: boolean
+		requireSignature: boolean,
+		media?: Media
 	): Promise<string> {
 		const size = estimatedBytes(b64);
 		if (size > MAX_DELIVERABLE_BYTES) return tooLargeNote(size);
@@ -382,11 +414,15 @@ class Saver {
 					? MIME_EXTENSION[declaredMime.toLowerCase().split(";")[0].trim()]
 					: undefined) ??
 				"bin";
+			let fallback = 0;
 			if (!name) {
-				this.fallbackCount += 1;
-				name = `${fallbackStem}-${this.fallbackCount}.${extension}`;
+				fallback = this.fallbackCount += 1;
+				name = `${fallbackStem}-${fallback}.${extension}`;
 			} else if (!wantedExt) {
 				name = `${name}.${extension}`;
+			} else if (media && !MEDIA_EXTENSIONS[media].includes(wantedExt)) {
+				// A page of report.pdf returned as a picture is not a PDF.
+				name = `${name.slice(0, -wantedExt.length)}${extension}`;
 			}
 			const sniffedMime = type
 				? documentMime(type.mime, name)
@@ -396,16 +432,31 @@ class Saver {
 
 			this.files += 1;
 			const store = this.ctx.store ?? storeDeliverable;
-			const stored = await store({
-				conversationId: this.ctx.conversationId,
-				...(this.ctx.userId ? { userId: this.ctx.userId } : {}),
-				name,
-				mime: sniffedMime,
-				bytes,
-				tool: this.ctx.tool,
-				summary: `Returned by ${this.ctx.tool}`,
-				...(this.ctx.messageId ? { messageId: this.ctx.messageId } : {}),
-			});
+			const conversationId = this.ctx.conversationId;
+			const keep = (name: string) =>
+				store({
+					conversationId,
+					...(this.ctx.userId ? { userId: this.ctx.userId } : {}),
+					name,
+					mime: sniffedMime,
+					bytes,
+					tool: this.ctx.tool,
+					summary: `Returned by ${this.ctx.tool}`,
+					...(this.ctx.messageId ? { messageId: this.ctx.messageId } : {}),
+				});
+			const dot = name.lastIndexOf(".");
+			const stored = media
+				? await withFreeName(
+						conversationId,
+						(n) => {
+							if (fallback) return `${fallbackStem}-${fallback + n - 1}.${extension}`;
+							return n === 1 ? name : `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
+						},
+						sha256Hex(new Uint8Array(bytes).buffer),
+						keep
+					)
+				: await keep(name);
+			if (!stored) return notSavedNote("its name is taken");
 			if (!stored.ok) return notSavedNote(stored.error);
 			this.refs.push(stored.ref);
 			return savedNote(stored.ref.name, stored.ref.size, await pageCountOf(stored.ref.name, bytes));
@@ -505,7 +556,7 @@ class Saver {
 			const { payload } = splitDataUri(b.data);
 			const clean = payload.replace(/\s+/g, "");
 			const note = plausibleBase64(clean)
-				? await this.save(clean, this.argName(), mimeType, b.type, false)
+				? await this.save(clean, this.argName(), mimeType, b.type, false, b.type)
 				: notSavedNote("its data was not valid base64");
 			return { block: { type: "text", text: note }, note };
 		}

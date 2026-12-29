@@ -63,6 +63,12 @@ describe("view_image", () => {
 		expect(params.required).toEqual(["file"]);
 	});
 
+	it("says when to use it on a picture a tool result only names", () => {
+		const { description } = tool.definition.function;
+		expect(description).toContain("returned by a tool: a shared folder, connector");
+		expect(description).toContain("never guess from its name");
+	});
+
 	it("returns a crop as an image part with the right dimensions", async () => {
 		files.find.mockResolvedValue(found(await image(800, 600)));
 		const result = await run({
