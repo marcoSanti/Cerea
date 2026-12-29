@@ -27,6 +27,7 @@ import {
 } from "./fixtures";
 import { seedUser } from "./machineHarness";
 import { FakeMachine } from "./fake-machine";
+import { paneButton } from "./codePanes";
 import {
 	OpError,
 	type Backend,
@@ -290,6 +291,41 @@ test.describe("an agent shows the user a page", () => {
 		// A reload: the transcript is the computer's, so the card is derived again.
 		await page.reload();
 		await expect(page.getByRole("button", { name: "Open file: Quarterly report" })).toBeVisible();
+	});
+
+	test("the Artifacts view lists it, opens it, and Back returns to it on a phone", async ({
+		page,
+		db,
+		session,
+	}) => {
+		const { machine, sessionId, deviceId } = await open(page, db, session.sessionId);
+		serveFiles(machine, { text: REPORT, revision: "rev-1" });
+		machine.model.transcripts.set(sessionId, transcript());
+		await page.goto(`${E2E_APP_BASE}/code?device=${deviceId}&agent=${sessionId}`);
+		await expect(page.getByRole("button", { name: "Open file: Quarterly report" })).toBeVisible();
+
+		await (await paneButton(page, "Artifacts")).click();
+		const row = page.getByTestId("code-artifact");
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText(PAGE_PATH);
+		await shot(page, "03-artifacts-view");
+		await row.getByRole("button", { name: "Open Quarterly report in panel" }).click();
+		await expect(page.frameLocator("aside iframe[sandbox]").getByRole("heading")).toHaveText(
+			"Quarterly report"
+		);
+
+		// On a phone the button is in the Panels sheet, and Back returns to the list.
+		await page.setViewportSize({ width: 390, height: 780 });
+		await page.reload();
+		await expect(page.getByRole("button", { name: "Open file: Quarterly report" })).toBeVisible();
+		await (await paneButton(page, "Artifacts")).click();
+		await expect(row).toHaveCount(1);
+		if (SHOTS) await page.waitForTimeout(600); // the pane slides in
+		await shot(page, "04-artifacts-view-phone");
+		await row.getByRole("button", { name: "Open Quarterly report in panel" }).click();
+		await expect(page.locator("iframe[sandbox]")).toBeVisible();
+		await page.getByTestId("side-pane-back").click();
+		await expect(row).toHaveCount(1);
 	});
 
 	test("a page shown live by a running turn gets its card", async ({ page, db, session }) => {

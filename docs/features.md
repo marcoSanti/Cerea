@@ -80,7 +80,8 @@ need the gateway; the rest work with any OpenAI-compatible endpoint.
   can also run on [your own Mistral plan](agent-engines.md#using-your-own-mistral-plan).
 - **galopin**, the small program that runs on your computer: [Installing and running
   galopin](galopin.md).
-- Files an agent shows you open like the chat's own, and are kept when the computer is off:
+- Files an agent shows you open like the chat's own, are listed under the session's **Artifacts** button,
+  and are kept when the computer is off:
   [Artifacts](artifacts.md).
 
 ## Administration

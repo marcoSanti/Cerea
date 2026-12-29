@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyseCommand, summarizeApproval } from "./approvalSummary";
+import { shownArguments } from "./askMetadata";
 
 describe("analyseCommand", () => {
 	it("names a download piped into a shell", () => {
@@ -201,7 +202,7 @@ describe("summarizeApproval", () => {
 				tags: ["deletes"],
 			});
 			expect(edit("edit", ["/w/a.ts"]).command).toBeUndefined();
-			expect(edit("move", ["/w/a.ts"]).title).toBe("Change a file");
+			expect(edit("move", ["/w/a.ts"]).title).toBe("Move a file or folder");
 			expect(edit("delete", ["/w/a", { odd: 1 }]).title).toBe("Delete a file or folder");
 			expect(edit("delete", ["/w/build\n/../src"]).title).toBe("Delete /w/build…");
 			const outside = { acp: { kind: "delete", paths: ["/x"] } };
@@ -219,6 +220,40 @@ describe("summarizeApproval", () => {
 			expect(summarizeApproval({ tool: "execute", args }).facts).toEqual([
 				{ label: "command", value: "rm" },
 			]);
+		});
+
+		it("names the page a call without a command fetches", () => {
+			const acp = { kind: "fetch", input: { url: "https://a.test/x?q=1" } };
+			expect(summarizeApproval({ tool: "fetch", args: { acp }, class: "web" })).toMatchObject({
+				title: "Open a.test/x?q=1",
+				detail: "https://a.test/x?q=1",
+				tags: ["network"],
+			});
+			const odd = { kind: "fetch", input: { url: ["https://a.test"], query: "cats" } };
+			expect(summarizeApproval({ tool: "fetch", args: { acp: odd }, class: "web" }).title).toBe(
+				"Use the internet"
+			);
+		});
+
+		it("shows a call's own arguments, or everything when they leave something out", () => {
+			const input = { repo: "a/b", files: ["/w/a"] };
+			expect(shownArguments({ acp: { kind: "other", input } })).toBe(input);
+			expect(shownArguments({ acp: { input, paths: ["/w/a"] } })).toBe(input);
+			expect(shownArguments({ query: "q", acp: { input: { query: "q" } } })).toEqual({
+				query: "q",
+			});
+			for (const whole of [
+				{ query: "q", acp: { input: { query: "r" } } },
+				{ acp: { input, paths: ["/w/b"] } },
+				{ acp: { input, paths: "/w/a" } },
+				{ acp: { input, more: 1 } },
+				{ acp: { input }, more: 1 },
+				{ acp: { input: "text" } },
+				{ acp: { kind: "other" } },
+				{ filepath: "/w/a", diff: "x" },
+			]) {
+				expect(shownArguments(whole)).toBe(whole);
+			}
 		});
 
 		it("keeps the arguments of a tool that is not the shell", () => {

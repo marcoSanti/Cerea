@@ -33,7 +33,7 @@ import type {
 	Question,
 } from "#lib/types/machineProtocol.ts";
 import type { z } from "zod";
-import { acpCommandOf, acpPathsOf } from "#lib/utils/askMetadata.ts";
+import { acpCommandOf, acpPathsOf, shownArguments } from "#lib/utils/askMetadata.ts";
 import { argumentsText, questionWords } from "./approvals.ts";
 import { ApiProblem } from "./problem.ts";
 
@@ -216,7 +216,7 @@ export function permissionItem(row: PendingPermission, computerId: string): Agen
 		title = summary.title;
 		item.risks = summary.tags.map((id) => ({ id, label: RISK_LABELS[id]() }));
 		// What the card shows behind "Show details": a command as it is, else the arguments.
-		exact = summary.command ? summary.detail : argumentsText(args);
+		exact = summary.command ? summary.detail : argumentsText(shownArguments(args));
 		item.facts = summary.facts ?? [];
 	}
 
