@@ -734,7 +734,9 @@ describe("CodeNavTree workspace dialogs", () => {
 		appNavigation().goto.mockClear();
 		created({ agent: agent("new", "w1") });
 		await vi.waitFor(() => expect(appNavigation().goto).toHaveBeenCalled());
-		expect(appNavigation().goto.mock.calls[0]?.[0]).toBe("/code?device=d1&ws=w1&agent=new");
+		expect(appNavigation().goto).toHaveBeenCalledWith("/code?device=d1&ws=w1&agent=new", {
+			reset: false,
+		});
 		await expect.element(dialog.getByRole("textbox")).toHaveValue("beta");
 	});
 
@@ -753,7 +755,7 @@ describe("CodeNavTree workspace dialogs", () => {
 		await dialog.getByRole("button", { name: "Archive workspace" }).click();
 		await expect.element(dialog).not.toBeInTheDocument();
 		expect(apiMock.archiveWorkspace).toHaveBeenCalledWith("d1", "w1", { removeWorktree: true });
-		expect(appNavigation().goto.mock.calls[0]?.[0]).toBe("/code?device=d1");
+		expect(appNavigation().goto).toHaveBeenCalledWith("/code?device=d1", { reset: false });
 		WORKSPACES.d1 = [{ id: "w1", name: "alpha", path: "/a", isGitRepo: false }];
 	});
 });
