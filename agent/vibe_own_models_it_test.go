@@ -184,7 +184,7 @@ alias = "old"
 	if !own.has("mylab/big") || len(own.user) != 1 || own.mistral {
 		t.Fatalf("own = %+v", own)
 	}
-	if !strings.Contains(notes, "nokey: no OTHER_KEY") || strings.Contains(notes, "lab-secret") {
+	if !strings.Contains(notes, "nokey: the key named in") || strings.Contains(notes, "lab-secret") {
 		t.Errorf("notes = %s", notes)
 	}
 	// what one bad entry or file does to the rest
@@ -193,7 +193,7 @@ alias = "old"
 	odd := string(good) + `[[providers]]
 name = "pasted"
 api_base = "http://127.0.0.1:1/v1"
-api_key_env_var = "sk-pasted-key"
+api_key_env_var = "gsk_pasted"
 [[models]]
 name = "p"
 provider = "pasted"
@@ -212,13 +212,21 @@ provider = "galopin"
 	if err := os.WriteFile(conf, []byte(odd), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	bad := filepath.Join(userVibe, "config.d", "bad.toml")
+	if err := os.MkdirAll(filepath.Dir(bad), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte("not toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	odds := sessionVibeOwnModels(r.home, vibeSignIn{files: true})
-	if n := strings.Join(odds.notes(), "\n"); !odds.has("mylab/big") || !odds.has("mylab/nested") || len(odds.user) != 2 || strings.Contains(n, "sk-pasted") || !strings.Contains(n, "pasted: api_key_env_var must be") {
+	if n := strings.Join(odds.notes(), "\n"); !odds.has("mylab/big") || !odds.has("mylab/nested") || len(odds.user) != 2 || strings.Contains(n, "gsk_pasted") || !strings.Contains(n, "pasted: the key named in") || !strings.Contains(n, "bad.toml, which could not be read") {
 		t.Errorf("odd config: %+v\n%s", odds.user, n)
 	}
 	if strings.Contains(odds.user[1].TOML, "foo") {
 		t.Errorf("an unknown table was copied:\n%s", odds.user[1].TOML)
 	}
+	_ = os.Remove(bad)
 	if err := os.WriteFile(conf, good, 0o600); err != nil {
 		t.Fatal(err)
 	}

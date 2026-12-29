@@ -66,7 +66,7 @@ func (l vibeOwnList) has(id string) bool {
 		slices.ContainsFunc(l.user, func(m vibeUserModel) bool { return m.Alias == id })
 }
 
-// beside is the list next to the gateway's models, whose ids always stay theirs: a Mistral model
+// beside is the list next to the gateway's models, whose ids always stay theirs: an own model
 // with a gateway model's id becomes "own-account-<id>" (Vibe refuses duplicates), and one that
 // still has a gateway model's id is left out.
 func (l vibeOwnList) beside(gateway []string) vibeOwnList {
@@ -86,6 +86,9 @@ func (l vibeOwnList) beside(gateway []string) vibeOwnList {
 		}
 	}
 	for _, m := range user {
+		if was, is := "\nalias = "+strconv.Quote(m.Alias)+"\n", "\nalias = "+strconv.Quote(vibeOwnAliasPrefix+m.Alias)+"\n"; taken[m.Alias] && strings.Contains(m.TOML, was) {
+			m.TOML, m.Alias = strings.Replace(m.TOML, was, is, 1), vibeOwnAliasPrefix+m.Alias
+		}
 		if !taken[m.Alias] {
 			taken[m.Alias] = true
 			l.user = append(l.user, m)
@@ -108,7 +111,7 @@ func (l vibeOwnList) notes() []string {
 		out = append(out, "models of the providers in your own Vibe config: "+strings.Join(ids, ", "))
 	}
 	for _, s := range l.skipped {
-		out = append(out, "a provider of your own Vibe config is left out: "+s)
+		out = append(out, "left out of the providers in your own Vibe config: "+s)
 	}
 	return out
 }
@@ -153,7 +156,8 @@ func lookForVibeOwnModels(python, home string, s vibeSignIn, env []string) vibeO
 	list.mistral = s.ok
 	path := filepath.Join(home, vibeOwnModelsFile)
 	switch {
-	case !s.ok:
+	case !s.ok: // the next sign-in can be another account's
+		_ = os.Remove(path)
 	case list.err == nil:
 		if b, err := json.Marshal(list.models); err == nil {
 			if err := writeFileAtomic(path, b, 0o600); err != nil {
@@ -161,7 +165,7 @@ func lookForVibeOwnModels(python, home string, s vibeSignIn, env []string) vibeO
 			}
 		}
 	default:
-		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &list.models) == nil {
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &list.models) == nil && len(list.models) > 0 {
 			list.last = true
 		} else {
 			list.models = vibeUsualMistralModels

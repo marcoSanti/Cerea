@@ -66,7 +66,7 @@ async def look(base):
     return {"models": models, "locked": locked, "cached": cached}
 
 
-def read_user_config(home):
+def read_user_config(home, skipped):
     import tomllib
 
     from vibe.core.config.models import normalize_model_configs
@@ -75,12 +75,16 @@ def read_user_config(home):
     for path in [home / "config.toml", *sorted((home / "config.d").glob("*.toml"))]:
         if not path.is_file():
             continue
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            listed = normalize_model_configs(data.get("models")) or {}
+        except Exception as exc:  # not its text: a config can hold a secret
+            skipped.append(f"those in {path}, which could not be read ({type(exc).__name__})")
+            continue
         for p in data.get("providers") or []:
             if isinstance(p, dict) and isinstance(p.get("name"), str):
                 providers[p["name"]] = p
-        for alias, m in (normalize_model_configs(data.get("models")) or {}).items():
-            models[alias] = m
+        models |= listed
     return providers, models
 
 
@@ -92,10 +96,7 @@ def user_models(home, key_script, reserved):
 
     find_key = runpy.run_path(key_script)["find"]
     skipped = []
-    try:
-        providers, models = read_user_config(home)
-    except Exception as exc:  # not its text: a config can hold a secret
-        return {"providers": "", "models": [], "skipped": [f"your Vibe config could not be read ({type(exc).__name__})"]}
+    providers, models = read_user_config(home, skipped)
     kept = {"llamacpp": None}  # Vibe's own, defined without the user
     models = {a: m for a, m in models.items() if isinstance(m, dict) and isinstance(m.get("provider"), str)}
     used = {m["provider"] for m in models.values()}
@@ -111,7 +112,7 @@ def user_models(home, key_script, reserved):
         raw = {k: v for k, v in raw.items() if k in ProviderConfig.model_fields}
         var = provider.api_key_env_var
         if var and not provider.uses_vertex and not provider.credential_command:
-            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var):  # perhaps the key itself: not repeated
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var):
                 skipped.append(f"{name}: api_key_env_var must be the name of a variable")
                 continue
             try:
@@ -120,7 +121,8 @@ def user_models(home, key_script, reserved):
                 skipped.append(f"{name}: {home}/.env could not be read ({type(exc).__name__})")
                 continue
             if not key:
-                skipped.append(f"{name}: no {var} in {home}/.env or the system keyring")
+                # not the name: it can be the key itself, put there by mistake
+                skipped.append(f"{name}: the key named in api_key_env_var is not in {home}/.env or the system keyring")
                 continue
             raw.pop("api_key_env_var")
             raw["credential_command"] = [sys.executable, "-I", key_script, str(home), var]

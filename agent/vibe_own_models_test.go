@@ -129,7 +129,7 @@ func TestVibeOwnModelsLoop(t *testing.T) {
 func TestVibeOwnModelsBesideTheGateways(t *testing.T) {
 	home := t.TempDir()
 	own := usualVibeOwn(true)
-	own.user = []vibeUserModel{{Name: "b", Alias: "lab/b", TOML: "[[models]]\nname = \"b\"\nprovider = \"lab\"\nalias = \"lab/b\"\nmax_context_length = 9\n[models.foo]\nprovider = \"galopin\"\n"}, {Name: "c", Alias: "gw/c"}}
+	own.user = []vibeUserModel{{Name: "b", Alias: "lab/b", TOML: "[[models]]\nname = \"b\"\nprovider = \"lab\"\nalias = \"lab/b\"\nmax_context_length = 9\n[models.foo]\nprovider = \"galopin\"\n"}, {Name: "c", Alias: "gw/c", TOML: "[[models]]\nname = \"c\"\nprovider = \"gw\"\nalias = \"gw/c\"\n"}}
 	gw := []gatewayModel{{ID: "gw/c", ContextWindow: 50000}, {ID: "mistral-large-4-0", ContextWindow: 50000}}
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, own, true); err != nil {
 		t.Fatal(err)
@@ -139,12 +139,12 @@ func TestVibeOwnModelsBesideTheGateways(t *testing.T) {
 		t.Errorf("efforts = %v", efforts)
 	}
 	provider := vibeModelProvider(home)
-	for id, gateway := range map[string]bool{"mistral-large-4-0": true, "gw/c": true, "own-account-mistral-large-4-0": false, "lab/b": false} {
+	for id, gateway := range map[string]bool{"mistral-large-4-0": true, "gw/c": true, "own-account-mistral-large-4-0": false, "own-account-gw/c": false, "lab/b": false} {
 		if (provider(id) != "") != gateway {
 			t.Errorf("%s: gateway = %v", id, !gateway)
 		}
 	}
-	if n := own.beside([]string{"gw/c", "mistral-large-4-0"}); n.has("gw/c") || n.has("mistral-large-4-0") || !n.has("own-account-mistral-large-4-0") {
+	if n := own.beside([]string{"gw/c", "mistral-large-4-0"}); n.has("gw/c") || n.has("mistral-large-4-0") || !n.has("own-account-mistral-large-4-0") || !n.has("own-account-gw/c") {
 		t.Errorf("own = %+v", n)
 	}
 	old, _ := readVibeModels(filepath.Join(home, "config.toml"))
