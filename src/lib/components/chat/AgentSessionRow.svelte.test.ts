@@ -67,11 +67,12 @@ function agent(state: string) {
 }
 
 type Machine = { id: string; online: boolean };
-function machines(devices: Machine[], connectorsOnly: Machine[] = []) {
+function machines(devices: Machine[], connectorsOnly: Machine[] = [], removed: string[] = []) {
 	const named = (d: Machine) => ({ ...d, name: "Studio laptop", status: "paired" });
 	apiMock.listDevices.mockResolvedValue({
 		devices: devices.map(named),
 		connectorsOnly: connectorsOnly.map(named),
+		removed,
 	});
 }
 
@@ -98,6 +99,7 @@ beforeEach(() => {
 	resetCodeReauth();
 	codeDeviceList.devices = [];
 	codeDeviceList.connectorsOnly = [];
+	codeDeviceList.removed = [];
 	codeDeviceList.loading = true;
 	codeDeviceList.fetchedAt = 0;
 	for (const key of Object.keys(agentSessionRemovals)) delete agentSessionRemovals[key];
@@ -171,33 +173,28 @@ describe("Agent sessions section: what the computer confirms", () => {
 		expect(agentSessionRemovals["d1:ses 1"]).toBe("gone");
 	});
 
-	it("drops the row of a removed computer, whatever a new one is called, and brings it back if a newer list has it", async () => {
-		// Paired again: the same name, another id.
-		machines([{ id: "d2", online: true }]);
+	it("drops the row of a computer the user removed, also when it was the last one", async () => {
+		machines([{ id: "d1", online: false }]);
 		const screen = await renderPanel();
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		machines([], [], ["d1"]);
+		await refreshCodeDevices();
 		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
 		await expect.element(screen.getByText("No files yet")).toBeVisible();
-		machines([{ id: "d1", online: false }]);
-		await refreshCodeDevices();
-		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
 	});
 
-	it("drops the row when the last computer is removed", async () => {
-		machines([{ id: "d1", online: false }]);
+	it("keeps the row of a computer that is only missing from the list", async () => {
+		// The right to see it is gone for now, another computer was removed, the read fails.
+		machines([{ id: "d2", online: true }], [], ["d3"]);
 		const screen = await renderPanel();
+		await vi.waitFor(() => expect(codeDeviceList.fetchedAt).toBeGreaterThan(0));
 		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
-		dropCodeDevice("d1");
-		await expect.element(screen.getByTestId("agent-session-row")).not.toBeInTheDocument();
-	});
-
-	it("keeps the row while the computers cannot be read, and on one no longer used for agents", async () => {
 		apiMock.listDevices.mockRejectedValue(new Error("unreachable"));
-		const screen = await renderPanel();
-		await vi.waitFor(() => expect(codeDeviceList.loading).toBe(false));
-		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
-		machines([], [{ id: "d1", online: true }]);
 		await refreshCodeDevices();
-		expect(codeDeviceList.fetchedAt).toBeGreaterThan(0);
+		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
+		// Switched off for agents: it leaves the lists until the next read.
+		machines([], [{ id: "d1", online: true }]);
+		dropCodeDevice("d1");
 		await expect.element(screen.getByTestId("agent-session-row")).toBeVisible();
 	});
 

@@ -23,12 +23,15 @@ export const codeDeviceList = $state<{
 	devices: CodeDeviceView[];
 	/** The computers used only for connectors, from the same read (the Computers page lists them). */
 	connectorsOnly: CodeDeviceView[];
+	/** The ids of the computers the user removed, from the same read. */
+	removed: string[];
 	loading: boolean;
 	/** When the list was last read successfully; 0 before the first read. */
 	fetchedAt: number;
 }>({
 	devices: [],
 	connectorsOnly: [],
+	removed: [],
 	loading: true,
 	fetchedAt: 0,
 });
@@ -57,6 +60,7 @@ let stopResume: (() => void) | null = null;
 onCodeReauth(() => {
 	codeDeviceList.devices = [];
 	codeDeviceList.connectorsOnly = [];
+	codeDeviceList.removed = [];
 	listEpoch += 1;
 	codeDeviceList.loading = false;
 	codeDeviceList.fetchedAt = 0;
@@ -69,6 +73,7 @@ export function clearCodeDeviceList(): void {
 	listEpoch += 1;
 	codeDeviceList.devices = [];
 	codeDeviceList.connectorsOnly = [];
+	codeDeviceList.removed = [];
 	// With the sign-in stale nothing will read the list again, so "loading"
 	// would never end.
 	codeDeviceList.loading = !codeReauth.required;
@@ -94,12 +99,11 @@ export function isAgentDevice(device: CodeDeviceView): boolean {
 }
 
 /**
- * The list has been read and this computer is not in it: it was removed. One that is offline, or
- * that the user no longer uses for agents, still is; before the first read nothing is known.
+ * The user removed this computer: the server says so. Missing from the lists is not enough: it can
+ * be out of the user's rights for now, or just switched between agents and connectors.
  */
 export function isComputerRemoved(id: string): boolean {
-	if (codeDeviceList.loading || codeDeviceList.fetchedAt === 0) return false;
-	return ![...codeDeviceList.devices, ...codeDeviceList.connectorsOnly].some((d) => d.id === id);
+	return codeDeviceList.removed.includes(id);
 }
 
 /** A machine was revoked/removed: drop it from the shared list now, without
@@ -122,12 +126,13 @@ export async function refreshCodeDevices(opts: { ifStale?: boolean } = {}): Prom
 	const epoch = ++listEpoch;
 	const unheardBefore = unheard;
 	try {
-		const { devices, connectorsOnly = [] } = await listDevices();
+		const { devices, connectorsOnly = [], removed = [] } = await listDevices();
 		if (epoch === listEpoch) {
 			const next = reconcileById(codeDeviceList.devices, devices.filter(isAgentDevice));
 			if (next !== codeDeviceList.devices) codeDeviceList.devices = next;
 			const others = reconcileById(codeDeviceList.connectorsOnly, connectorsOnly);
 			if (others !== codeDeviceList.connectorsOnly) codeDeviceList.connectorsOnly = others;
+			if (removed.join() !== codeDeviceList.removed.join()) codeDeviceList.removed = removed;
 			codeDeviceList.fetchedAt = Date.now();
 			// With nobody subscribed there is no listener to take it back.
 			coveredAt = refCount > 0 && unheard === unheardBefore ? codeDeviceList.fetchedAt : 0;

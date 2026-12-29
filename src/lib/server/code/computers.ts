@@ -52,6 +52,22 @@ export async function ownedComputers(userId: ObjectId): Promise<CodeDevice[]> {
 		.toArray();
 }
 
+/**
+ * The ids of the computers the user removed, whatever their rights now: a removed one stays as a
+ * hidden row for good (`removeDevice.ts`). One the gateway revoked is not removed.
+ */
+export async function removedComputerIds(userId: ObjectId): Promise<string[]> {
+	const rows = await collections.codeDevices
+		.find({
+			userId: await ownerFilterValue(userId),
+			status: "revoked",
+			revokedAt: { $exists: false },
+		})
+		.project<{ _id: ObjectId }>({ _id: 1 })
+		.toArray();
+	return rows.map((row) => row._id.toHexString());
+}
+
 /** The computers the user sees. */
 export async function visibleComputers(
 	userId: ObjectId,
