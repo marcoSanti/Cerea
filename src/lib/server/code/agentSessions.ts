@@ -191,9 +191,10 @@ export class AgentStepError extends Error {
 }
 
 /**
- * A new session on a workspace, or `existing` reused with its mode and model set when they
- * differ. A new session with no mode is on `plan`, the strictest: a caller that sets a step
- * passes the mode that goes with it.
+ * A new session on a workspace, or `existing` reused with its mode set when it differs. Its model
+ * is only asked for here: every caller makes sure of it with `ensureModel` before a prompt goes. A
+ * new session with no mode is on `plan`, the strictest: a caller that sets a step passes the mode
+ * that goes with it.
  */
 export async function createOrReuseSession(
 	link: MachineLink,
@@ -215,10 +216,6 @@ export async function createOrReuseSession(
 			session = (await link.sessionSetMode({ sessionId: session.id, modeId: input.modeId }))
 				.session;
 		}
-		if (input.modelId && session.modelId !== input.modelId) {
-			session = (await link.sessionSetModel({ sessionId: session.id, modelId: input.modelId }))
-				.session;
-		}
 		return session;
 	}
 	const { session } = await link.sessionCreate({
@@ -230,6 +227,20 @@ export async function createOrReuseSession(
 	await forgetEarlierSession(input.owner.userId, input.owner.deviceId, session.id);
 	await recordSessionCreated({ ...input.owner, sessionId: session.id });
 	return session;
+}
+
+/**
+ * The session on the model that was chosen for it, or an error: it must not get a prompt then. Vibe
+ * and goose set the model after the create, and galopin only logs a failure there, so the session
+ * would work on the engine's own model. Asked again, the failure is an answer.
+ */
+export async function ensureModel(
+	link: MachineLink,
+	session: Session,
+	modelId: string | undefined
+): Promise<Session> {
+	if (!modelId || session.modelId === modelId) return session;
+	return (await link.sessionSetModel({ sessionId: session.id, modelId })).session;
 }
 
 /**
@@ -310,8 +321,8 @@ export async function sendPrompt(
 }
 
 /**
- * The chat's start: create the session, make sure of its model, set its word, send the prompt. Each failure is tagged
- * with its step (`AgentStepError`) so the caller can say what could not be done.
+ * The chat's start: create the session, make sure of its model, set its word, send the prompt. Each
+ * failure is tagged with its step (`AgentStepError`) so the caller can say what could not be done.
  */
 export async function startAgentSession(
 	link: MachineLink,
@@ -339,14 +350,10 @@ export async function startAgentSession(
 	} catch (err) {
 		throw new AgentStepError("create", err);
 	}
-	// Vibe and goose set the model after the create, and galopin only logs a failure there: the
-	// session would work on the engine's own model. Asked again, the failure is an answer.
-	if (input.modelId && session.modelId !== input.modelId) {
-		try {
-			({ session } = await link.sessionSetModel({ sessionId: session.id, modelId: input.modelId }));
-		} catch (err) {
-			throw new AgentStepError("model", err, session.id);
-		}
+	try {
+		session = await ensureModel(link, session, input.modelId);
+	} catch (err) {
+		throw new AgentStepError("model", err, session.id);
 	}
 	try {
 		// No mode means Plan here, as in `createOrReuseSession`.
