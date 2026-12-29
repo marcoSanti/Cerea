@@ -331,6 +331,9 @@ test.describe("an agent shows the user a page", () => {
 	test("a page shown live by a running turn gets its card", async ({ page, db, session }) => {
 		const { machine, sessionId, deviceId } = await open(page, db, session.sessionId);
 		serveFiles(machine, { text: REPORT, revision: "rev-1" });
+		// Starting the session opened its screen, whose own stream may still be about to answer:
+		// leave it, or the wait below takes that answer for the next page's.
+		await page.goto("about:blank");
 		// The first stream request of a page load is aborted and retried (the view
 		// remounts), and a `session.sync` the aborted one made does not mean a
 		// subscription is up. A stream *response* does: the bridge answers only after

@@ -98,6 +98,53 @@ export async function openApprovalCount(
 	});
 }
 
+/**
+ * Whether an ask of this turn (a question, a form, an approval) other than `answered` still holds it
+ * open: one nobody has answered, or one answered just now whose resume is not
+ * queued yet (a queued one is a parked row, see `otherParkedRows`).
+ */
+export async function hasOtherOpenAsk(
+	conversationId: ObjectId,
+	messageId: string,
+	answered?: string
+): Promise<boolean> {
+	const now = new Date();
+	const rows = await collections.mcpElicitations
+		.find(
+			{
+				conversationId,
+				"pending.messageId": messageId,
+				"pending.codeRun": { $exists: false },
+				...(answered ? { elicitationId: { $ne: answered } } : {}),
+				$or: [
+					{
+						status: "pending",
+						// An expired approval counts too: its refusal is still to be applied.
+						$or: [
+							{ "pending.kind": "tool-approval" },
+							{ expiresAt: { $exists: false } },
+							{ expiresAt: { $gt: now } },
+						],
+					},
+					{
+						status: "resolved",
+						consumedAt: { $exists: false },
+						stopped: { $ne: true },
+						resolvedAt: { $gt: new Date(now.getTime() - UNCONSUMED_APPROVAL_MS) },
+						$or: [{ "pending.kind": "tool-approval" }, { serverResume: { $exists: true } }],
+					},
+				],
+			},
+			{ projection: { elicitationId: 1, status: 1 } }
+		)
+		.toArray();
+	if (rows.some((row) => row.status === "pending")) return true;
+	if (rows.length === 0) return false;
+	const ids = rows.map((row) => row.elicitationId);
+	const queued = await collections.parkedCalls.countDocuments({ parkedCallId: { $in: ids } });
+	return queued < ids.length;
+}
+
 /** Other parked rows of the turn that will resume it or still hold it (waiting or being resumed). */
 export async function otherParkedRows(
 	conversationId: ObjectId,
@@ -120,10 +167,21 @@ export async function roundBlocker(
 ): Promise<"producer" | "approval" | "sibling" | null> {
 	if ((await liveProducerCount(conversationId, messageId)) > 0) return "producer";
 	// An approval's own resume only APPLIES its result (it never runs the model while the round
-	// has other calls open), so it needs the producer gone and nothing more.
-	if (self?.elicitationId) return null;
+	// has other calls open), so it needs the producer gone and nothing more. A sibling already
+	// claimed is a producer too, not registered yet: two resumes at once write the same reply, and
+	// one's result is lost. Both rows are claimed before either looks, so one always sees the other.
+	if (self?.elicitationId) {
+		const claimed = await collections.parkedCalls.countDocuments({
+			conversationId,
+			messageId,
+			status: "resuming",
+			...(self.rowId ? { _id: { $ne: self.rowId } } : {}),
+		});
+		return claimed > 0 ? "sibling" : null;
+	}
 	if ((await openApprovalCount(conversationId, messageId, self?.elicitationId)) > 0)
 		return "approval";
+	if (await hasOtherOpenAsk(conversationId, messageId)) return "approval";
 	if ((await otherParkedRows(conversationId, messageId, self?.rowId)) > 0) return "sibling";
 	return null;
 }

@@ -76,7 +76,13 @@ import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { deliver } from "#lib/server/generation/waitingMessages.ts";
 import { saveTurnMessage } from "#lib/server/conversation/messageStore.ts";
 import { compressUpdatesForStorage } from "./compressUpdates";
-import { deferDelayMs, liveProducerCount, otherParkedRows, roundBlocker } from "./roundJoin";
+import {
+	deferDelayMs,
+	hasOtherOpenAsk,
+	liveProducerCount,
+	otherParkedRows,
+	roundBlocker,
+} from "./roundJoin";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { findSettings } from "#lib/server/settingsStore.ts";
 
@@ -529,9 +535,15 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	// generationId. A resumed run that leaves the parked turn's id in place is
 	// invisible: its output only appears on a manual refresh.
 	message.generationId = generationId;
+	// A resume cut by a restart left this mark, and this one carries the reply on: kept, it would
+	// show the reply's open questions as closed.
+	message.interrupted = undefined;
 	await collections.conversations.updateOne(
 		{ _id: conv._id, "messages.id": message.id },
-		{ $set: { "messages.$.generationId": generationId, updatedAt: new Date() } }
+		{
+			$set: { "messages.$.generationId": generationId, updatedAt: new Date() },
+			$unset: { "messages.$.interrupted": "" },
+		}
 	);
 
 	const writer = await createGenerationWriter({
@@ -671,7 +683,11 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 				conv.approvedTools = [...new Set([...(conv.approvedTools ?? []), ...outcome.grantedTools])];
 			}
 			skipModel =
-				outcome.parkedAgain === true || (await otherParkedRows(conv._id, message.id, park._id)) > 0;
+				outcome.parkedAgain === true ||
+				// A question beside an approval: without this the model went on and the turn ended with
+				// the other card still on screen, answerable by nobody.
+				(await hasOtherOpenAsk(conv._id, message.id, park.parkedCallId)) ||
+				(await otherParkedRows(conv._id, message.id, park._id)) > 0;
 			// A sibling that carries the turn on also runs what was approved here for a helper.
 			if (skipModel) await holdSiblings(park);
 			if (skipModel && !(await stop.check())) apply(await turnAwaitingInput(turnKey));
@@ -1072,7 +1088,10 @@ async function deferClaim(
 		{
 			set: {
 				status: "waiting",
-				resumeAt: new Date(now.getTime() + deferDelayMs(park[count] ?? 0)),
+				// Spread, so two rows that stepped aside for each other do not meet again.
+				resumeAt: new Date(
+					now.getTime() + deferDelayMs(park[count] ?? 0) + Math.floor(Math.random() * 1_000)
+				),
 				updatedAt: now,
 			},
 			inc: { attempts: -1, [count]: 1 },

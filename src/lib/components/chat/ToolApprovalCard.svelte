@@ -11,6 +11,7 @@
 	import LucideX from "~icons/lucide/x";
 	import LucideChevronRight from "~icons/lucide/chevron-right";
 	import BlockWrapper from "./BlockWrapper.svelte";
+	import { closeAsk, closedAsks } from "#lib/stores/pendingQuestion.ts";
 	import { sendElicitationAnswer } from "#lib/utils/sendElicitationAnswer.ts";
 	import {
 		CONFIRM_ALWAYS_TAGS,
@@ -104,7 +105,9 @@
 	let now = $state(Date.now());
 	let outcome = $derived(resolved?.action ?? submitted);
 	let expired = $derived(!outcome && expiresAt !== undefined && now >= expiresAt);
-	let open = $derived(!outcome && !expired);
+	/** The server no longer waits for it, whatever this copy of the reply says. */
+	let closed = $derived(!outcome && $closedAsks.has(request.elicitationId));
+	let open = $derived(!outcome && !expired && !closed);
 
 	$effect(() => {
 		if (!open || expiresAt === undefined) return;
@@ -151,7 +154,7 @@
 		if (outcome === "decline") return m["chat.approval.denied"]();
 		if (resolved?.resolution === "expired" || expired) return m["chat.approval.timed_out"]();
 		if (resolved?.resolution === "aborted") return m["chat.approval.cancelled"]();
-		if (resolved?.resolution === "withdrawn") return m["chat.approval.withdrawn"]();
+		if (closed || resolved?.resolution === "withdrawn") return m["chat.approval.withdrawn"]();
 		return m["chat.approval.denied"]();
 	});
 
@@ -180,6 +183,10 @@
 			...(scope ? { content: { scope } } : {}),
 		});
 		submitting = null;
+		if (!result.ok && result.closed) {
+			closeAsk(request.elicitationId);
+			return;
+		}
 		if (!result.ok) {
 			error = result.error;
 			return;

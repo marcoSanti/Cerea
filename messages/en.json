@@ -1827,6 +1827,7 @@
 	"chat.artifact.kind.svg": "Image",
 	"chat.artifact.kind.table": "Table",
 	"chat.ask.back": "Back",
+	"chat.ask.closed": "This question was already closed. Your answer is in the message box: send it to go on.",
 	"chat.ask.expand": "Expand question",
 	"chat.ask.label": "Question from the assistant",
 	"chat.ask.minimize": "Minimize question",
