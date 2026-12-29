@@ -9,12 +9,14 @@ import (
 	"testing"
 )
 
-// stubVibeSignIn answers for this computer's keyring.
+// stubVibeSignIn answers for this computer's keyring, and for the list of models of the
+// account in it (the usual ones).
 func stubVibeSignIn(t *testing.T, s vibeSignIn) {
 	t.Helper()
 	old := findVibeSignIn
 	findVibeSignIn = func(string, []string) vibeSignIn { return s }
 	t.Cleanup(func() { findVibeSignIn = old })
+	stubVibeOwnModels(t, usualVibeOwn(s.ok))
 }
 
 func TestVibeSignInFromTheKeyringState(t *testing.T) {
@@ -131,7 +133,7 @@ func TestDropVibeMistralFromAnOldConfig(t *testing.T) {
 	gw := []gatewayModel{{ID: "alpha", ContextWindow: 50000}, {ID: "mistral-5-nano", ContextWindow: 50000}}
 	creds := &credentials{ShimPort: 1, ShimSecret: "s"}
 	path := filepath.Join(home, "config.toml")
-	if err := writeVibeEngineConfigWith(home, creds, gw, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(home, creds, gw, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	if err := dropVibeMistral(home); err != nil {

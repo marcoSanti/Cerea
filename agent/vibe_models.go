@@ -35,9 +35,15 @@ func refreshVibeConfig(ctx context.Context, creds *credentials, credsPath string
 	pol, _ := policy.Load(policyPathFor(credsPath))
 	old, _ := readVibeModels(path)
 	diff := vibeModelsDiff(old, vm)
-	own := pol.OwnProviders() && sessionVibeSignIn(home).ok
+	var own vibeOwnList
+	if pol.OwnProviders() {
+		own = sessionVibeOwnModels(home, sessionVibeSignIn(home))
+	}
 	if err := writeVibeEngineConfigWith(home, creds, models, own, pol.VibeSearchAllowed()); err != nil {
 		return nil, err
+	}
+	for _, n := range own.notes() {
+		logf("%s", n)
 	}
 	return diff, nil
 }

@@ -21,7 +21,7 @@ func TestVibeConfigNamesTheUsersSkillFolders(t *testing.T) {
 		t.Helper()
 		t.Setenv("VIBE_HOME", vibeHome)
 		home := filepath.Join(t.TempDir(), "vibe")
-		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, false, false); err != nil {
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, usualVibeOwn(false), false); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))

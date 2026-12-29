@@ -200,6 +200,36 @@ func TestLaunchVibe(t *testing.T) {
 	portFree(t, r.port)
 }
 
+// --model takes one of the user's own models by its id; the gateway's stay listed.
+func TestLaunchVibeStartsOnAnOwnModel(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{})
+	stubVibeOwnModels(t, vibeOwnList{providers: "[[providers]]\nname = \"mylab\"\n",
+		user: []vibeUserModel{{Name: "big-1", Alias: "mylab/big", TOML: "[[models]]\nname = \"big-1\"\nprovider = \"mylab\"\nalias = \"mylab/big\"\n"}}})
+	r := newLaunchRig(t, 0, "x")
+	r.creds_.Engine = engineVibe
+	if err := saveCredentials(r.creds, r.creds_); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(r.creds), policyFileName), []byte(`{"allowEngineProviders":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := r.opts()
+	o.vibeBin = fakeLaunchTool(t, r, "vibe", "vibe "+packaging.VibeVersion(), 0, nil, []string{"$VIBE_HOME/config.toml"})
+	o.model = "mylab/big"
+	if err := launchVibe(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	rec := r.recorded(t)
+	for _, want := range []string{`active_model = "mylab/big"`, `allowed_models = ["gw-model", "big-1"]`, `alias = "gw-model"`, `provider = "mylab"`} {
+		if !strings.Contains(rec, want) {
+			t.Errorf("missing %s:\n%s", want, rec)
+		}
+	}
+	if s := r.stderrBuf.String(); !strings.Contains(s, "starting on your own mylab/big, not billed to") {
+		t.Errorf("no billing line:\n%s", s)
+	}
+}
+
 func TestLaunchVibeNamedModelSkipsDiscoveryAndWarnsOnVersion(t *testing.T) {
 	r := newLaunchRig(t, 0, "x")
 	bin := fakeLaunchTool(t, r, "vibe", "vibe 0.0.1", 0, nil, []string{"$VIBE_HOME/config.toml"})

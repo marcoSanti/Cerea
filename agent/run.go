@@ -323,6 +323,12 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	if opts.backendKind == backendVibe && !opts.noRefreshModels && !opts.noShim {
 		snapshot := *creds
 		refreshVibeAtStart(ctx, &snapshot, credsPath, sh.Token)
+		if pol.OwnProviders() {
+			go refreshVibeOwnModelsLoop(ctx, vibeHomeFor(credsPath), vibeOwnModelsEvery, func(ctx context.Context) error {
+				_, err := refreshVibeConfig(ctx, &snapshot, credsPath, sh.Token)
+				return err
+			})
+		}
 	}
 
 	if opts.backendKind == backendNone {

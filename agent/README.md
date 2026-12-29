@@ -116,10 +116,17 @@ no `galopin vibe setup` (pointing the user's own Vibe at the proxy): it would me
 writing a provider into the user's `~/.vibe/config.toml`, and is not built.
 
 `enroll --allow-opencode-provider` ("Keep the engine's own providers") also applies to Vibe,
-as it does to opencode: it adds Vibe's built-in Mistral provider and two of its
-models (`vibeMistralModels` in `vibe_engine.go`, under Vibe's own display names) to the
+as it does to opencode: it adds Vibe's built-in Mistral provider and the
+models Mistral offers in Vibe on the user's plan to the
 generated `config.toml` (`engines/vibe/config.toml.tmpl`). Vibe's llamacpp built-in has no
-default model and is not added. It is recorded as policy `allowEngineProviders` (on Vibe and
+default model and is not added. The models are Vibe's model catalog, asked for and cached with
+Vibe's own code (`vibe_own_models.go`, `engines/vibe/list_own_models.py`, which imports private
+names: re-check it on every Vibe bump). Vibe's own use of the catalog stays off
+(`enable_model_catalog`): it would list a model under its plain id, which a gateway model may
+have. The other providers and models of the user's own Vibe config are added too, each model as
+`provider/alias`; `engines/vibe/own_key.py` gives Vibe a provider's key (as its
+`credential_command`), so that the key is in neither galopin's config nor the environment of
+commands. It is recorded as policy `allowEngineProviders` (on Vibe and
 opencode; not sent to Cerea as such) so `run` and `models refresh` render the same file. An
 opencode computer paired before it was recorded is read from galopin's own `opencode.json` (no
 `enabled_providers`; `own_providers.go`), without rewriting it. Like opencode, which rebuilds

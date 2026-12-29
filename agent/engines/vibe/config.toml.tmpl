@@ -56,7 +56,9 @@ api_key_env_var = "MISTRAL_API_KEY"
 browser_auth_base_url = "https://console.mistral.ai"
 browser_auth_api_base_url = "https://console.mistral.ai/api"
 backend = "mistral"
-{{end}}{{range .Models}}
+{{end}}{{if .UserProviders}}
+# From the user's own Vibe config.
+{{.UserProviders}}{{end}}{{range .Models}}
 [[models]]
 name = {{toml .ID}}
 provider = {{toml $.ProviderID}}
@@ -70,9 +72,11 @@ name = {{toml .Name}}
 provider = "mistral"
 alias = {{toml .Alias}}
 display_name = {{toml .Display}}
-max_context_length = {{.Context}}
-{{if .Threshold}}auto_compact_threshold = {{.Threshold}}
-{{end}}supports_images = true
-thinking = "high"
+{{if .Context}}max_context_length = {{.Context}}
+{{end}}{{if .Threshold}}auto_compact_threshold = {{.Threshold}}
+{{end}}supports_images = {{.Images}}
+{{if .Temperature}}temperature = {{.Temperature}}
+{{end}}{{if .Levels}}thinking = {{toml .Thinking}}
 thinking_levels = {{tomls .Levels}}
-{{end}}{{end}}
+{{end}}{{end}}{{end}}{{range .UserModels}}
+{{.TOML}}{{end}}

@@ -184,7 +184,7 @@ func TestVibeEngineOwnAndGatewayModelsOfOneName(t *testing.T) {
 		{ID: "mistral-5-flash", ContextWindow: 40000},
 		{ID: "mistral-large-4-0", ContextWindow: 40000},
 	}
-	if err := writeVibeEngineConfigWith(r.home, creds, gw, true, true); err != nil {
+	if err := writeVibeEngineConfigWith(r.home, creds, gw, usualVibeOwn(true), true); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(r.home, "config.toml")
