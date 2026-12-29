@@ -184,8 +184,8 @@ function presentedFrames(
 					{
 						presented: {
 							path: p.path,
-							kind: p.kind,
-							...(p.view ? { view: p.view } : {}),
+							// as the server writes it: one kind, the one the file opens as
+							kind: p.view ?? p.kind,
 							title: p.title,
 							note: p.note,
 							size: p.size,
