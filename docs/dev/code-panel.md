@@ -98,7 +98,7 @@ Nothing in it is escaped, and a command that exits non-zero is still `completed`
   `deny` on an engine without one; an older one ignores the word. So every path that starts or reuses a
   session and then applies a step uses `planHeld` / `holdPlan` (`code/agentSessions.ts`): Plan asked
   for and another `modeId` came back means `deny`, before any prompt, or the call fails. A step the user
-  picks later on an existing session is not held.
+  picks later on an existing session is not held. A schedule stored with `plan` is always on `deny`.
 - Which engine a mode control is for: `utils/engineModes.ts`, from `agent.provider` or the device's
   backends.
 - A turn's `error` event keeps its reason through the `idle` that ends the turn, until the next
