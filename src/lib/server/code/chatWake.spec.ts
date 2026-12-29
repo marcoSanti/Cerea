@@ -1043,6 +1043,25 @@ describe("how soon the chat is woken", () => {
 		}
 	});
 
+	it("keeps the newer end of a session when a wake goes back to a queue that has one", async () => {
+		const a = await seedConversation();
+		const s1 = await startFrom(a);
+		await onAgentSessionEnded(person.user._id, deviceId, s1.id, "ended");
+		await generating(a);
+		// The same session ends again, failed, while the first wake is looking.
+		const real = collections.generations.findOne.bind(collections.generations);
+		const spy = vi.spyOn(collections.generations, "findOne").mockImplementationOnce((async (
+			...args: Parameters<typeof real>
+		) => {
+			await onAgentSessionEnded(person.user._id, deviceId, s1.id, "failed");
+			return real(...args);
+		}) as never);
+		await runDueWakes(later());
+		spy.mockRestore();
+		expect(await collections.chatWakes.countDocuments({})).toBe(1);
+		expect((await row())?.sessions.map((s) => s.outcome)).toEqual(["failed"]);
+	});
+
 	it("groups with a session whose end is about to be told", async () => {
 		const a = await seedConversation();
 		const s1 = await startFrom(a, "First");

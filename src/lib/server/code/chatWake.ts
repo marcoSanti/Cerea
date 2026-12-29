@@ -912,18 +912,25 @@ async function requeue(row: ChatWake, dueAt: Date, afterReply = false): Promise<
 			WAKE,
 			{ _id: row._id },
 			{
-				// Looking is no failed attempt.
-				set: { state: "queued", dueAt, afterReply, attempts: 0, updatedAt: new Date() },
+				set: {
+					state: "queued",
+					dueAt,
+					afterReply,
+					// Looking is no failed attempt: this claim is taken back, one that died stays counted.
+					attempts: Math.max(0, row.attempts - 1),
+					updatedAt: new Date(),
+				},
 			}
 		);
 		runAt(row.conversationId, dueAt);
 	} catch (err) {
 		if ((err as { code?: number }).code !== 11000) throw err;
-		// A newer end queued its own row meanwhile: they become one, what it says of a session or a
-		// task standing over what this row does.
+		// Another end queued its own row meanwhile: they become one, what the newer row says of a
+		// session or a task standing.
 		const newer = await collections.chatWakes.findOne({
 			conversationId: row.conversationId,
 			state: "queued",
+			createdAt: { $gt: row.createdAt },
 		});
 		const sessions = row.sessions.filter(
 			(s) => !newer?.sessions.some((n) => n.deviceId === s.deviceId && n.sessionId === s.sessionId)
@@ -1046,15 +1053,16 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 	const account = userId ? await collections.users.findOne({ _id: userId }) : null;
 	const user = account && (await withUsableFormerIds(account));
 	const hasTasks = (row.tasks?.length ?? 0) > 0;
-	const conv = await collections.conversations.findOne(
-		{ _id: conversationId, userId: await ownerFilterValue(rowOwner) },
-		{
-			projection: hasTasks
-				? { title: 1, "messages.id": 1, "messages.children": 1 }
-				: { title: 1, messages: { $slice: -1 } },
-		}
-	);
-	if (!userId || !user || !conv) return finish(row, "gone");
+	const readChat = async () =>
+		collections.conversations.findOne(
+			{ _id: conversationId, userId: await ownerFilterValue(rowOwner) },
+			{
+				projection: hasTasks
+					? { title: 1, "messages.id": 1, "messages.children": 1 }
+					: { title: 1, messages: { $slice: -1 } },
+			}
+		);
+	if (!userId || !user || !(await readChat())) return finish(row, "gone");
 	if (!rowAvailable(row)) return finish(row, "switched-off");
 
 	const endedSessions = await stillEnded(row.sessions);
@@ -1094,6 +1102,10 @@ async function processWake(row: ChatWake, now: Date, owner: string): Promise<voi
 		if (!(await busy(new Date()))) await wakeAfterReply(conversationId);
 		return;
 	}
+
+	// Read now: a message of the user's may have come and been answered since.
+	const conv = await readChat();
+	if (!conv) return finish(row, "gone");
 
 	// At most N automatic turns per chat per hour; past it the end is a push, a mark and a card.
 	const recent = await collections.chatWakes.countDocuments({
