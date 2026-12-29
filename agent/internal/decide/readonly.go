@@ -56,6 +56,7 @@ func (p Policy) Reading(r Request) (readOnly, outsideListing bool) {
 		return false, false
 	}
 	ro.ws = filepath.Clean(ws)
+	ro.noCD = r.Command == "" && len(r.Patterns) > 1
 	// The stamp needs the agent's full command line AND every pattern to pass:
 	// a pattern can omit a redirect or a background job the line has (audit H1).
 	for _, cmd := range r.commandTexts() {
@@ -78,6 +79,8 @@ type roCheck struct {
 	dirs []string
 	// outside is set by a listing of a place outside.
 	outside bool
+	// noCD: the command came in pieces, so where a cd leads the next is not known.
+	noCD bool
 }
 
 func (ro *roCheck) script(src string) bool {
@@ -160,6 +163,10 @@ func literal(w *syntax.Word) (string, bool) {
 				return "", false
 			}
 			if strings.HasPrefix(v, "~") && i == 0 && !strings.HasPrefix(v, "~/") && v != "~" {
+				return "", false
+			}
+			// zsh reads `=ls` as the path of ls
+			if i == 0 && strings.HasPrefix(v, "=") && (len(w.Parts) > 1 || v != "=" && v != "==") {
 				return "", false
 			}
 			if strings.Contains(v, "\\") {
@@ -265,10 +272,8 @@ func (ro *roCheck) call(c *syntax.CallExpr) bool {
 	switch prog {
 	case "cat":
 		return ro.generic(rest, flagSpec{short: "AbeEnstTuv", long: map[string]int{"show-all": 0, "number-nonblank": 0, "show-ends": 0, "number": 0, "squeeze-blank": 0, "show-tabs": 0, "show-nonprinting": 0}}, false)
-	case "head":
-		return ro.generic(rest, flagSpec{short: "qvz0123456789", shortVal: "nc", long: map[string]int{"lines": 1, "bytes": 1, "quiet": 0, "silent": 0, "verbose": 0, "zero-terminated": 0}}, false)
-	case "tail":
-		return ro.generic(rest, flagSpec{short: "qvz0123456789", shortVal: "nc", long: map[string]int{"lines": 1, "bytes": 1, "quiet": 0, "silent": 0, "verbose": 0, "zero-terminated": 0}}, false)
+	case "head", "tail":
+		return ro.headTail(rest)
 	case "wc":
 		return ro.generic(rest, flagSpec{short: "clmwL", long: map[string]int{"bytes": 0, "chars": 0, "lines": 0, "words": 0, "max-line-length": 0}}, false)
 	case "grep":
@@ -299,7 +304,8 @@ func (ro *roCheck) call(c *syntax.CallExpr) bool {
 				}
 			}
 		}
-		return ro.generic(rest, s, false)
+		pos, _, ok := s.parse(rest)
+		return ok && ro.walk(pos)
 	case "sort":
 		return ro.generic(rest, flagSpec{short: "bdfghiMnRrsuVzcCm", shortVal: "kt", long: map[string]int{"reverse": 0, "unique": 0,
 			"numeric-sort": 0, "human-numeric-sort": 0, "version-sort": 0, "key": 1, "field-separator": 1}}, false)
@@ -347,9 +353,13 @@ func (ro *roCheck) call(c *syntax.CallExpr) bool {
 		return len(rest) > 1 && (rest[0] == "-v" || rest[0] == "-V") && commandNames(rest[1:])
 	case "du":
 		// not -L or -H: a followed link leads the walk out
-		return ro.generic(rest, flagSpec{short: "abchklmsSxP", shortVal: "dB", long: map[string]int{"all": 0, "apparent-size": 0, "bytes": 0,
+		pos, vals, ok := flagSpec{short: "abchklmsSxP", shortVal: "dB", long: map[string]int{"all": 0, "apparent-size": 0, "bytes": 0,
 			"total": 0, "human-readable": 0, "si": 0, "summarize": 0, "max-depth": 1, "one-file-system": 0,
-			"count-links": 0, "separate-dirs": 0, "block-size": 1}}, false)
+			"count-links": 0, "separate-dirs": 0, "block-size": 1}}.parse(rest)
+		if vals["s"] != nil || vals["summarize"] != nil {
+			return ok && ro.paths(pos) // totals only
+		}
+		return ok && ro.walk(pos)
 	case "ps":
 		return ro.ps(rest)
 	case "find":
@@ -381,6 +391,8 @@ type flagSpec struct {
 // vals has every flag given, keyed by name, with the values it took ("" for none).
 func (s flagSpec) parse(args []string) (pos []string, vals map[string][]string, ok bool) {
 	vals = map[string][]string{}
+	// BSD programs read no flag after a file: a flag's value there would be a file
+	late := func(v string) bool { return len(pos) > 0 && strings.ContainsAny(v, "/~") }
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -400,7 +412,9 @@ func (s flagSpec) parse(args []string) (pos []string, vals map[string][]string, 
 					return nil, nil, false
 				}
 				i++
-				val = args[i]
+				if val = args[i]; late(val) {
+					return nil, nil, false
+				}
 			}
 			vals[name] = append(vals[name], val)
 		case strings.HasPrefix(a, "-") && len(a) > 1:
@@ -416,7 +430,9 @@ func (s flagSpec) parse(args []string) (pos []string, vals map[string][]string, 
 							return nil, nil, false
 						}
 						i++
-						v = args[i]
+						if v = args[i]; late(v) {
+							return nil, nil, false
+						}
 					}
 					vals[string(c)] = append(vals[string(c)], v)
 					j = len(a)
@@ -439,6 +455,35 @@ func (ro *roCheck) generic(args []string, s flagSpec, noPaths bool) bool {
 		return false
 	}
 	return noPaths || ro.paths(pos)
+}
+
+var (
+	lineCount = regexp.MustCompile(`^-[0-9]+$`)
+	countWord = regexp.MustCompile(`^[+-]?[0-9]+[bkKMGT]?B?$`)
+)
+
+// headTail takes `-20` as a whole word only: in `-5c FILE` the c is a unit, and
+// FILE is no value of it. `+1f` is an old way to follow.
+func (ro *roCheck) headTail(args []string) bool {
+	var rest []string
+	for i, a := range args {
+		counted := i > 0 && slices.Contains([]string{"-n", "-c", "--lines", "--bytes"}, args[i-1])
+		if lineCount.MatchString(a) && !counted {
+			continue
+		}
+		rest = append(rest, a)
+	}
+	pos, vals, ok := flagSpec{short: "qvz", shortVal: "nc", long: map[string]int{"lines": 1, "bytes": 1, "quiet": 0,
+		"silent": 0, "verbose": 0, "zero-terminated": 0}}.parse(rest)
+	if !ok || slices.ContainsFunc(pos, func(a string) bool { return strings.HasPrefix(a, "+") }) {
+		return false
+	}
+	for _, k := range []string{"n", "c", "lines", "bytes"} {
+		if slices.ContainsFunc(vals[k], func(v string) bool { return !countWord.MatchString(v) }) {
+			return false
+		}
+	}
+	return ro.paths(pos)
 }
 
 func (ro *roCheck) grep(args []string) bool {
@@ -464,25 +509,33 @@ func (ro *roCheck) grep(args []string) bool {
 
 var psWord = regexp.MustCompile(`^[A-Za-z0-9,._=:%-]+$`)
 
+// ps refuses what may print the processes' environments: `e` in a BSD-style word,
+// `-E`, and `e` beside `x`, since procps reads `-auxe` the BSD way.
 func (ro *roCheck) ps(args []string) bool {
-	for _, a := range args {
-		l := strings.ToLower(a)
-		if strings.Contains(l, "env") || a == "--" {
+	letters, bsd := "", false
+	for i, a := range args {
+		if a == "--" || strings.Contains(strings.ToLower(a), "env") || !psWord.MatchString(strings.TrimLeft(a, "-")) {
 			return false
 		}
-		if strings.HasPrefix(a, "-") {
-			if !psWord.MatchString(strings.TrimLeft(a, "-")) {
+		switch {
+		case strings.HasPrefix(a, "--"):
+		case strings.HasPrefix(a, "-"):
+			// what follows an o is its list of columns
+			cluster, _, _ := strings.Cut(a[1:], "o")
+			letters += cluster
+		default:
+			columns := i > 0 && psColumns.MatchString(args[i-1]) && strings.ContainsAny(a, ",=")
+			if strings.ContainsAny(a, "eE") && !columns {
 				return false
 			}
-			continue
-		}
-		// a BSD-style word: `e` there prints each process's environment
-		if !psWord.MatchString(a) || strings.ContainsAny(a, "eE") && regexp.MustCompile(`^[A-Za-z]+$`).MatchString(a) {
-			return false
+			bsd = bsd || strings.Trim(a, "aux") == ""
 		}
 	}
-	return true
+	return !strings.Contains(letters, "E") &&
+		!(strings.Contains(letters, "e") && (bsd || strings.Contains(letters, "x")))
 }
+
+var psColumns = regexp.MustCompile(`^-[A-Za-z]*o$`)
 
 var findZero = map[string]bool{"-print": true, "-print0": true, "-empty": true, "-prune": true, "-a": true, "-o": true,
 	"-and": true, "-or": true, "-not": true, "!": true, "(": true, ")": true, "-true": true, "-false": true,
@@ -503,10 +556,7 @@ func (ro *roCheck) find(args []string) bool {
 		}
 		starts = append(starts, a)
 	}
-	if len(starts) == 0 {
-		starts = []string{"."}
-	}
-	if !ro.paths(starts) {
+	if !ro.walk(starts) {
 		return false
 	}
 	for ; i < len(args); i++ {
@@ -540,6 +590,10 @@ func (ro *roCheck) sed(args []string) bool {
 		return false
 	}
 	scripts := append(append([]string{}, vals["e"]...), vals["expression"]...)
+	// BSD reads no flag after the first file: a script there would not be the script
+	if len(scripts) > 0 && !slices.Equal(args[len(args)-len(pos):], pos) {
+		return false
+	}
 	if len(scripts) == 0 {
 		if len(pos) == 0 {
 			return false
@@ -569,7 +623,7 @@ func safeSed(sc string) bool {
 		if m := sedAddr.FindString(sc[i:]); m != "" {
 			i += len(m)
 		} else if sc[i] == '/' {
-			j := closing(sc, i+1, '/')
+			j := closingPattern(sc, i+1, '/')
 			if j < 0 {
 				return false
 			}
@@ -595,7 +649,7 @@ func safeSed(sc string) bool {
 			if d == '\\' || d == '\n' || d == ';' || d == ' ' || (d >= '0' && d <= '9') || (d|0x20 >= 'a' && d|0x20 <= 'z') {
 				return false
 			}
-			j := closing(sc, i+2, d)
+			j := closingPattern(sc, i+2, d)
 			if j < 0 {
 				return false
 			}
@@ -614,6 +668,32 @@ func safeSed(sc string) bool {
 			return false
 		}
 	}
+}
+
+// closingPattern is closing for a regular expression, -1 too when d is inside
+// brackets: seds differ on whether it ends the expression there.
+func closingPattern(s string, from int, d byte) int {
+	end := closing(s, from, d)
+	for i := from; i < end; i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '[':
+			j := i + 1
+			if j < end && s[j] == '^' {
+				j++
+			}
+			if j < end && s[j] == ']' {
+				j++
+			}
+			n := strings.IndexByte(s[min(j, end):end], ']')
+			if n < 0 {
+				return -1
+			}
+			i = j + n
+		}
+	}
+	return end
 }
 
 // closing is the index of the next unescaped d at or after from, or -1.
@@ -638,12 +718,13 @@ func printsPatch(a string) bool {
 	switch {
 	case strings.HasPrefix(a, "--"):
 		switch strings.SplitN(a, "=", 2)[0] {
-		case "--patch", "--patch-with-stat", "--patch-with-raw", "--cc", "--combined", "--full-diff", "--diff-merges", "--remerge-diff", "--textconv":
+		case "--patch", "--patch-with-stat", "--patch-with-raw", "--cc", "--combined", "--full-diff", "--diff-merges", "--remerge-diff", "--textconv",
+			"--unified", "--binary", "--dd":
 			return true
 		}
 		return false
 	}
-	return strings.ContainsAny(a[1:], "pucm") && !strings.ContainsAny(a[1:2], "0123456789")
+	return strings.ContainsAny(a[1:], "pucmUL") && !strings.ContainsAny(a[1:2], "0123456789")
 }
 
 func (ro *roCheck) git(args []string) bool {
@@ -803,13 +884,21 @@ func (ro *roCheck) systemctl(args []string) bool {
 
 var fieldRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*=[^\s]*$`)
 
+var journalLines = regexp.MustCompile(`^(all|\+?[0-9]+)$`)
+
 func (ro *roCheck) journalctl(args []string) bool {
-	pos, _, ok := flagSpec{short: "rxkbqeaS", shortVal: "unpoStUgtn", long: map[string]int{
+	pos, vals, ok := flagSpec{short: "rxkbqeaS", shortVal: "unpoStUgtn", long: map[string]int{
 		"unit": 1, "user-unit": 1, "lines": 1, "priority": 1, "output": 1, "since": 1, "until": 1, "grep": 1,
 		"identifier": 1, "reverse": 0, "no-pager": 0, "boot": 2, "dmesg": 0, "utc": 0, "quiet": 0, "no-hostname": 0,
 		"user": 0, "system": 0, "all": 0, "catalog": 0, "pager-end": 0, "case-sensitive": 2, "output-fields": 1}}.parse(args)
 	if !ok {
 		return false
+	}
+	// the count is optional: any other word after -n is read for itself (`-n -f`)
+	for _, v := range append(vals["n"], vals["lines"]...) {
+		if !journalLines.MatchString(v) {
+			return false
+		}
 	}
 	for _, p := range pos {
 		if !fieldRe.MatchString(p) {
@@ -833,14 +922,15 @@ func (ro *roCheck) absFrom(dir, a string) string {
 // abs is absFrom the workspace: for git, which only runs there.
 func (ro *roCheck) abs(a string) string { return ro.absFrom(ro.ws, a) }
 
-// ownProcess reports a place that means something else to the process asking:
-// galopin's own /proc/self is not the command's.
-func ownProcess(path string) bool {
+// notPlain reports a place that means something else to the process asking
+// (galopin's own /proc/self is not the command's), or that asks another machine.
+func notPlain(path string) bool {
 	switch path {
 	case "/dev/stdin", "/dev/stdout", "/dev/stderr":
 		return true
 	}
-	return under("/proc", path) || under("/sys", path) || under("/dev/fd", path)
+	return under("/proc", path) || under("/sys", path) || under("/dev/fd", path) ||
+		under("/net", path) || under("/Network", path)
 }
 
 // look resolves one path as named from dir: where it leads, and whether that is
@@ -850,7 +940,7 @@ func (ro *roCheck) look(dir, a string) (real string, inWS, ok bool) {
 		return "", false, false
 	}
 	abs := ro.absFrom(dir, a)
-	real, ok = resolve(abs, func(step string) bool { return !ownProcess(step) })
+	real, ok = resolve(abs, func(step string) bool { return !notPlain(step) })
 	if !ok || isSensitive(real) || isSensitive(a) {
 		return "", false, false
 	}
@@ -877,8 +967,12 @@ func (ro *roCheck) paths(pos []string) bool {
 			continue
 		}
 		for _, dir := range ro.dirs {
-			_, inWS, ok := ro.look(dir, a)
+			real, inWS, ok := ro.look(dir, a)
 			if !ok || !inWS && !ro.safe(dir, a) {
+				return false
+			}
+			// a pipe or a device can block for ever
+			if fi, err := os.Stat(real); err == nil && !fi.Mode().IsRegular() && !fi.IsDir() {
 				return false
 			}
 		}
@@ -927,6 +1021,29 @@ func (ro *roCheck) listing(args []string, s flagSpec, min int) bool {
 	return ok && len(pos) >= min && ro.listed(pos)
 }
 
+// walk is paths for a program that names everything below them, `.` by default: no
+// protected folder may be there.
+func (ro *roCheck) walk(pos []string) bool {
+	if len(pos) == 0 {
+		pos = []string{"."}
+	}
+	if !ro.paths(pos) {
+		return false
+	}
+	pr := ro.p.Protected
+	for _, a := range pos {
+		for _, dir := range ro.dirs {
+			real, _, _ := ro.look(dir, a)
+			for _, d := range slices.Concat(pr.OwnDirs, pr.SecretDirs) {
+				if _, err := os.Lstat(d); err == nil && under(pr.cmp(real), pr.cmp(d)) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 // ls lists, except recursively: a walk names everything below, protected folders
 // included, so it stays in the workspace and safe directories.
 func (ro *roCheck) ls(args []string) bool {
@@ -943,10 +1060,7 @@ func (ro *roCheck) ls(args []string) bool {
 	if vals["L"] != nil || vals["H"] != nil || vals["dereference"] != nil {
 		return false // following links leaves the walk's folder
 	}
-	if len(pos) == 0 {
-		pos = []string{"."}
-	}
-	return ro.paths(pos)
+	return ro.walk(pos)
 }
 
 // cd takes a folder of the workspace, written so that CDPATH plays no part, and
@@ -955,7 +1069,7 @@ func (ro *roCheck) cd(args []string) bool {
 	if len(args) > 0 && args[0] == "--" {
 		args = args[1:]
 	}
-	if len(args) != 1 {
+	if len(args) != 1 || ro.noCD {
 		return false
 	}
 	a := args[0]

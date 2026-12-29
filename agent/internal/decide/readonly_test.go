@@ -3,6 +3,7 @@ package decide
 import (
 	"galopin/internal/permrules"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -241,6 +242,9 @@ func wider(t *testing.T) (p Policy, ws, out, safe string) {
 			t.Fatal(err)
 		}
 	}
+	if err := exec.Command("mkfifo", filepath.Join(ws, "pipe")).Run(); err != nil {
+		t.Fatal(err)
+	}
 	p.SafeDirs = []string{safe}
 	return p, ws, out, safe
 }
@@ -347,6 +351,44 @@ func TestReadingOutcomes(t *testing.T) {
 	for _, c := range no {
 		if got := reading(p, ws, c); got != "none" {
 			t.Errorf("%q: %s, want none", c, got)
+		}
+	}
+	// flags whose value is optional or a unit, processes' environments, old spellings
+	for _, c := range []string{
+		"tail -100c " + out + "/x", "head -5c a.txt", "head a.txt -n " + out + "/x", "tail +1f a.txt", "tail -5f a.txt", "tail -n -f a.txt",
+		"journalctl -u ssh -n -f", "journalctl --lines --follow", "journalctl -n --vacuum-size=1M",
+		"ps -auxe", "ps -auxeww", "ps -axe", "ps -aux -e", "ps -e x", "ps eww1234", "ps e1234", "ps -E", "ps -au e", "ps -axE",
+		"git log -U3", "git log --unified=3", "git log --binary", "git log --dd", "git log -L1,2:a.txt",
+		"cat pipe", "sort pipe", "cat =ls", "grep x =ls", "sed 'w out' a.txt -e p", "sed 's/[/]/ ;s/w out/x/' a.txt", "sed -n '/[/]/p' a.txt",
+		"grep x a.txt -m " + out + "/x", "ls /net/host",
+	} {
+		if got := reading(p, ws, c); got != "none" {
+			t.Errorf("%q: %s, want none", c, got)
+		}
+	}
+	for _, c := range []string{
+		"head -20 a.txt", "head -n -5 a.txt", "tail -n +2 a.txt", "head -c 10k a.txt", "tail --lines=5 a.txt", "cat a.txt | tail -5",
+		"journalctl -n 50 -u ssh", "journalctl --lines=all", "ps -ef", "ps -eo pid,etime,comm --sort=-%mem", "ps aux --sort=-%mem",
+		"ps -o pid,etime= -p 1", "ps -aux", "ps -p 1234", "sed -n -e '1,5p' a.txt", "sed 's/[a-z]/x/' a.txt", "sed 's/a/[/' a.txt",
+		"git log -n 5 --stat", "du -a sub",
+	} {
+		if got := reading(p, ws, c); got != "read-only" {
+			t.Errorf("%q: %s, want read-only", c, got)
+		}
+	}
+	// a cd in one piece and the rest in another, with no whole line to follow
+	for _, pats := range [][]string{{"cd ./sub", "git status"}, {"cd ./sub", "ls"}} {
+		r := Request{Key: "bash", Patterns: pats, Workspace: ws}
+		if in, out := p.Reading(r); in || out {
+			t.Errorf("%q: read-only %v, outside listing %v", pats, in, out)
+		}
+	}
+	// a walk over protected folders names what is in them
+	home := p.Protected.Home
+	for c, want := range map[string]string{"ls -R": "none", "tree -a": "none", "find . -name x": "none", "du -a .": "none",
+		"du -sh .": "read-only", "ls -la": "read-only", "find ./src": "read-only"} {
+		if got := reading(p, home, c); got != want {
+			t.Errorf("at home, %q: %s, want %s", c, got, want)
 		}
 	}
 	// a cd may not happen: a path must pass from where it started too
