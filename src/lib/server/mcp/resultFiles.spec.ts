@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import sharp from "sharp";
 import {
 	pdfBytes,
 	pdfWithPages,
@@ -8,7 +9,16 @@ import {
 	tinyPptx,
 	tinyXlsx,
 } from "./resultFilesFixtures";
-import { saveResultFiles, safeFileName, MIN_BASE64_CHARS, pageCountOf } from "./resultFiles";
+import {
+	saveResultFiles,
+	savedNote,
+	safeFileName,
+	MIN_BASE64_CHARS,
+	pageCountOf,
+} from "./resultFiles";
+import { collections, ready } from "#lib/server/database.ts";
+import { deleteConversationDeliverables } from "#lib/server/execution/deliverables.ts";
+import { createViewImageBuiltin } from "#lib/server/textGeneration/builtinTools/viewImageTool.ts";
 import * as extractModule from "#lib/server/files/extractDocument.ts";
 import type { storeDeliverable } from "#lib/server/execution/deliverables.ts";
 
@@ -35,6 +45,10 @@ const ctx = (store: typeof storeDeliverable, args?: Record<string, unknown>) => 
 	tool: "download_bytes",
 	store,
 	...(args ? { args } : {}),
+});
+
+beforeAll(async () => {
+	await ready;
 });
 
 describe("saveResultFiles", () => {
@@ -269,5 +283,150 @@ describe("pageCountOf", () => {
 		expect(await pageCountOf("a.xlsx", tinyXlsx())).toBeUndefined();
 		expect(await pageCountOf("bad.pdf", Buffer.from("not a pdf"))).toBeUndefined();
 		expect(await pageCountOf("bad.pptx", Buffer.from("not a zip"))).toBeUndefined();
+	});
+});
+
+describe("pictures a connector returns", () => {
+	const conversations: ObjectId[] = [];
+	afterAll(async () => {
+		await deleteConversationDeliverables(conversations);
+		await collections.conversations.deleteMany({ _id: { $in: conversations } });
+	});
+
+	const paint = (background: string) =>
+		sharp({ create: { width: 20, height: 20, channels: 3, background } })
+			.png()
+			.toBuffer();
+
+	/** A chat with one assistant turn, and `read_image {path}` as it runs in it. */
+	async function chat() {
+		const conversationId = new ObjectId();
+		conversations.push(conversationId);
+		await collections.conversations.insertOne({
+			_id: conversationId,
+			title: "t",
+			model: "m",
+			sessionId: "s",
+			messages: [
+				{
+					id: "a1",
+					from: "assistant",
+					content: "",
+					oneVersionPerTurn: true,
+					ancestors: [],
+					children: [],
+				},
+			],
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		const read = (bytes: Buffer, args: Record<string, unknown>) =>
+			saveResultFiles(
+				{
+					text: "",
+					content: [{ type: "image", data: bytes.toString("base64"), mimeType: "image/png" }],
+				},
+				{ conversationId, messageId: "a1", tool: "read_image", args }
+			);
+		const rows = () => collections.codeExecutionOutputs.countDocuments({ conversationId });
+		return { conversationId, read, rows };
+	}
+
+	/** The colour of the pixels `view_image` shows for a name. */
+	async function seen(conversationId: ObjectId, file: string) {
+		const result = await createViewImageBuiltin()[0].execute(
+			{ file },
+			{ uuid: "u", toolCallId: "c", conversationId, messageId: "a1" }
+		);
+		if (!("images" in result) || !result.images) throw new Error(JSON.stringify(result));
+		const data = await sharp(Buffer.from(result.images[0].base64, "base64")).raw().toBuffer();
+		return [data[0], data[1], data[2]];
+	}
+
+	it("keeps two pictures of one name read together, and view_image shows each its own", async () => {
+		const { conversationId, read, rows } = await chat();
+		const [red, blue] = await Promise.all([paint("#ff0000"), paint("#0000ff")]);
+		const results = await Promise.all([
+			read(red, { path: "/share/beach/photo.png" }),
+			read(blue, { path: "C:\\share\\hills\\photo.png" }),
+		]);
+		const names = results.map((r) => r.refs[0].name);
+		expect([...names].sort()).toEqual(["photo-2.png", "photo.png"]);
+		expect(await rows()).toBe(2);
+		expect(await seen(conversationId, names[0])).toEqual([255, 0, 0]);
+		expect(await seen(conversationId, names[1])).toEqual([0, 0, 255]);
+		for (const result of results) {
+			expect(result.text).toContain("The picture itself is not in this result");
+			expect(result.text).not.toContain("view_image");
+		}
+	});
+
+	it("keeps one name for the same picture read twice", async () => {
+		const { read, rows } = await chat();
+		const red = await paint("#ff0000");
+		const args = { path: "/share/photo.png" };
+		expect((await read(red, args)).refs[0].name).toBe("photo.png");
+		expect((await read(red, args)).refs[0].name).toBe("photo.png");
+		expect(await rows()).toBe(1);
+	});
+
+	it("keeps one file a turn for pictures with no name, so screenshots do not fill the chat", async () => {
+		const { conversationId, read, rows } = await chat();
+		for (const colour of ["#ff0000", "#00ff00", "#0000ff"]) {
+			expect((await read(await paint(colour), {})).refs[0].name).toBe("image-1.png");
+		}
+		expect(await rows()).toBe(1);
+		expect(await seen(conversationId, "image-1.png")).toEqual([0, 0, 255]);
+	});
+
+	it("does not name base64 in a JSON result after the file at `path`", async () => {
+		const { store, calls } = fakeStore();
+		const pages = [realPng(48), realPng(64)].map((b) => b.toString("base64"));
+		await saveResultFiles(
+			{ text: JSON.stringify({ pages }) },
+			ctx(store, { path: "/share/report.pdf" })
+		);
+		expect(calls.map((c) => c.name)).toEqual(["file-1.png", "file-2.png"]);
+	});
+
+	it.each([
+		[{ path: "/share/Pictures" }, "image-1.png"],
+		[{ path: "/share/trip.2026/" }, "image-1.png"],
+		[{ file_path: "/share/beach.png" }, "beach.png"],
+		[{ path: "/share/report.pdf" }, "report.png"],
+	])("names a picture from %o: %s", async (args, name) => {
+		const { read } = await chat();
+		expect((await read(await paint("#ff0000"), args)).refs[0].name).toBe(name);
+	});
+
+	it("still makes a new version of another file of one name", async () => {
+		const { conversationId } = await chat();
+		const csv = (text: string) =>
+			saveResultFiles(
+				{
+					text: "",
+					content: [
+						{
+							type: "resource",
+							resource: {
+								uri: "file:///share/a.csv",
+								blob: Buffer.from(text).toString("base64"),
+							},
+						},
+					],
+				},
+				{ conversationId, tool: "read_file" }
+			);
+		expect((await csv("a\n1\n")).refs[0].name).toBe("a.csv");
+		expect((await csv("a\n2\n")).refs[0].name).toBe("a.csv");
+	});
+
+	it("never names view_image in a note", () => {
+		for (const ext of ["png", "jpg", "jpeg", "gif", "webp"]) {
+			const note = savedNote(`beach.${ext}`, 1_258_291);
+			expect(note).toBe(
+				`[file saved to this conversation: beach.${ext} (1.2 MB, image). The picture itself is not in this result; code can use it at /mnt/data/beach.${ext}]`
+			);
+		}
 	});
 });

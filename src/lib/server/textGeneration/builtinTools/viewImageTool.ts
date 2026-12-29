@@ -217,10 +217,10 @@ async function showImage(
 }
 
 /**
- * `view_image`: shows the model an image file of the conversation (an attachment, or a file a run or a tool
- * made), optionally one region of it, enlarged, or turned. An image saved by code reaches the user, never
- * the model, so this is how the model looks at a photo it was sent at full detail, at a crop it made in the
- * sandbox, or at a figure it drew.
+ * `view_image`: shows the model an image file of the conversation (an attachment, a file a run made, or a
+ * picture a tool returned or downloaded, whose result only names it), optionally one region of it, enlarged,
+ * or turned. An image saved by code reaches the user, never the model, so this is how the model looks at a
+ * photo it was sent at full detail, at a crop it made in the sandbox, or at a figure it drew.
  *
  * Offered only to a model that sees images (the caller checks). The picture rides in `images` and reaches the
  * model as image content in the round's next request, fitted to the model's image limits like an attachment
@@ -240,12 +240,13 @@ export function createViewImageBuiltin(pictureState?: PictureState): BuiltinTool
 				function: {
 					name: VIEW_IMAGE_TOOL_NAME,
 					description:
-						"Look at an image file of this conversation (a photo or scan the user attached, or an image a run saved): you get the picture as an image you can see. " +
-						"Images you save from code are shown to the user, not to you, so use this to see them. " +
-						"To read small print or dense tables, ask for a region with `crop`: it is cut from the full-resolution original, so a crop of a quarter of a page is far more legible than the whole page. " +
-						"Photos from a phone are shown upright (their orientation is applied); if the page is still turned, use `rotate`. " +
-						"Coordinates are in pixels of the picture as you see it, from the top left; the result tells you its full size, so you can ask for other regions. " +
-						`At most ${MAX_VIEW_CALLS_PER_TURN} calls and ${MAX_IMAGES_PER_TURN} images per turn, and each image costs about a thousand tokens or more: crop to what you need.`,
+						"Look at an image of this conversation (attached, saved by a run, or returned by a tool: a shared folder, connector, web page or browser download). " +
+						"Such a result only names it: if the answer depends on what it shows, look first; never guess from its name. " +
+						"Images your code saves are shown to the user, not to you. " +
+						"For small print, `crop` a region: it is cut from the full-resolution original. " +
+						"Phone photos are shown upright; `rotate` a page still turned. " +
+						"The result tells you the full size. " +
+						`At most ${MAX_VIEW_CALLS_PER_TURN} calls and ${MAX_IMAGES_PER_TURN} images per turn, about a thousand tokens or more each: crop to what you need.`,
 					parameters: {
 						type: "object",
 						properties: {

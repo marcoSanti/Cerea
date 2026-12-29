@@ -127,6 +127,8 @@ describe("web_fetch on a picture", () => {
 		const result = await fetcher([url], conversationId).execute({ url }, ctx("a1"));
 
 		expect(textOf(result)).toContain("Biscotti-di-frolla.jpg (40 x 30 px, 1 KB)");
+		expect(textOf(result)).toContain("The picture itself is not in this result");
+		expect(textOf(result)).not.toContain("view_image");
 		expect(result).toMatchObject({
 			extraUpdates: [
 				{
