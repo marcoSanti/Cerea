@@ -420,6 +420,17 @@ describe("ScheduleEditor permission step of a schedule that is moved or on anoth
 		expect(await savedTarget(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
 	});
 
+	it("gives an own agent's schedule its agent back when its computer is chosen again", async () => {
+		codeDeviceList.devices = [opencode, codeDevice("d3", "Other box", "opencode")] as never;
+		const { screen } = await mount({ editing: editing({ modeId: "docs" }) });
+		await pickComputer(screen, "d3");
+		await checked(screen, "Plan");
+		await pickComputer(screen, "d1");
+		await screen.getByLabelText("2. Workspace").selectOptions("w1");
+		await checked(screen, "Auto");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "docs", permissionMode: "allow" });
+	});
+
 	it("keeps the stored step when a schedule with no mode moves to another engine", async () => {
 		onVibe();
 		const { screen } = await mount({ editing: editing({}) });

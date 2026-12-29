@@ -149,7 +149,8 @@
 		stored.sessionMode === "existing" ? (stored.sessionId ?? NEW) : (initial.sessionId ?? NEW)
 	);
 	// Only a mode the permission step does not drive; "" otherwise.
-	let modeId = $state(stored.modeId && !isStepMode(stored.modeId) ? stored.modeId : "");
+	const storedOwnMode = stored.modeId && !isStepMode(stored.modeId) ? stored.modeId : "";
+	let modeId = $state(storedOwnMode);
 	let modelId = $state(stored.modelId ?? "");
 	// A stored Plan mode is the Plan step, whatever step was stored beside it.
 	let permissionMode = $state<"deny" | "ask" | "allow">(
@@ -369,7 +370,8 @@
 	function onDeviceChange() {
 		workspaceChoice = "";
 		sessionChoice = NEW;
-		modeId = "";
+		// Back on the stored computer, its stored agent goes with the stored step.
+		modeId = deviceId === stored.deviceId ? storedOwnMode : "";
 		modePicked = false;
 		modelId = "";
 		newPath = "";
