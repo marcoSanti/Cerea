@@ -652,6 +652,92 @@ describe("agent_start", () => {
 		});
 	});
 
+	describe("the computer's default profile", () => {
+		const OWN = "mistral/flash";
+		const start = (more: Record<string, unknown> = {}) =>
+			run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x", ...more });
+		const modelOf = (out: Record<string, unknown>) =>
+			machine.model.sessions.find((x) => x.id === out.sessionId)?.modelId ?? null;
+		const report = (over: { profiles?: boolean; ownModels?: boolean } = {}) =>
+			collections.codeDevices.updateOne(
+				{ _id: new ObjectId(deviceId) },
+				{
+					$set: {
+						"machine.capabilities.delegateProfiles": over.profiles ?? true,
+						"policy.allowFreeModels": over.ownModels ?? true,
+					},
+				}
+			);
+
+		beforeEach(async () => {
+			machine.model.models = [
+				{ id: "pystino/alpha", label: "alpha", providerId: "pystino", isDefault: true },
+				{ id: "pystino/beta", label: "beta", providerId: "pystino", isDefault: false },
+				{ id: OWN, label: "Flash (your account)", providerId: "mistral", isDefault: false },
+			];
+			machine.model.delegateProfiles = {
+				default: "usual",
+				profiles: { usual: { model: OWN }, other: { model: "pystino/alpha" } },
+			};
+			await saveUserReviewSettings(person.user._id, { sessionStartModel: "pystino/beta" });
+			await report();
+		});
+
+		it("comes before the user's default, with a model of the user's own provider", async () => {
+			expect(modelOf(parse(await start()))).toBe(OWN);
+		});
+
+		it("is beaten by a model the model names", async () => {
+			expect(modelOf(parse(await start({ modelId: "pystino/alpha" })))).toBe("pystino/alpha");
+			expect(ops("profiles.list")).toHaveLength(0);
+		});
+
+		it("leaves the user's default when no profile is the default", async () => {
+			machine.model.delegateProfiles.default = null;
+			expect(modelOf(parse(await start()))).toBe("pystino/beta");
+		});
+
+		it("is not asked for on a computer without profiles", async () => {
+			await report({ profiles: false });
+			expect(modelOf(parse(await start()))).toBe("pystino/beta");
+			expect(ops("profiles.list")).toHaveLength(0);
+		});
+
+		it("is none when the computer answers that it has no profiles", async () => {
+			machine.onOp("profiles.list", () => {
+				throw new OpError("unsupported", "no profiles");
+			});
+			expect(modelOf(parse(await start()))).toBe("pystino/beta");
+		});
+
+		it("starts nothing when its model is not offered, and lists what is", async () => {
+			machine.model.delegateProfiles.profiles.usual.model = "mistral/gone";
+			const error = errorOf(await start());
+			expect(error).toContain(
+				'The model of the computer\'s default profile "usual" (mistral/gone) is not available on build box.'
+			);
+			expect(error).toContain(`Flash (your account) (modelId ${OWN})`);
+			expect(error).toContain("Profiles");
+			expect(ops("session.create")).toHaveLength(0);
+		});
+
+		it("starts nothing on a model the computer may not use", async () => {
+			await report({ ownModels: false });
+			const error = errorOf(await start());
+			expect(error).toContain("is not available");
+			expect(error).not.toContain(`modelId ${OWN}`);
+			expect(ops("session.create")).toHaveLength(0);
+		});
+
+		it("starts nothing when the profiles cannot be read", async () => {
+			machine.onOp("profiles.list", () => {
+				throw new OpError("invalid", "profiles.json: broken");
+			});
+			expect(errorOf(await start())).toContain("could not be read");
+			expect(ops("session.create")).toHaveLength(0);
+		});
+	});
+
 	it("an invalid stored step reads as Ask", async () => {
 		await collections.agentReviewUserSettings.insertOne({
 			userId: person.user._id,

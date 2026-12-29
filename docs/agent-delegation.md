@@ -105,7 +105,8 @@ the whole set. The dialog is read-only, and says why, when the computer is offli
 old galopin.
 
 A named profile runs the delegate on its model; no name uses the default; with no default the delegate uses the
-spawner's model. A wrong name or an unavailable model refuses the start and lists the profiles. A profile changes
+spawner's model. A chat that [starts a session](#starting-agents-from-the-chat) on the computer uses its default
+too, unless you ask for another model. A wrong name or an unavailable model refuses the start and lists the profiles. A profile changes
 the model only, never what the delegate may do.
 
 ## Handoff, second opinion and committee
@@ -135,9 +136,12 @@ and delete one it started.
   computer and one workspace it uses those).
 - It starts the session and returns at once. The chat keeps a card with its state, [**Follow here**](agents-panel.md#follow-a-session-from-a-chat) and **Open session**;
   sessions are also listed under **Background work**, or **Completed** once finished, in the chat's [**In this chat** panel](artifacts.md#the-artifacts-panel).
-- A new session begins with your **New coding sessions** defaults. The chat never changes an existing
+- The model is the one you ask for. If you name none, it is the computer's default
+  [profile](#delegate-profiles), your own providers' models included; with no default profile, the **Model**
+  under **New coding sessions**; with neither, the computer's own default.
+- It begins in the step set under **New coding sessions** (**Begin in**). The chat never changes an existing
   session's permission step, and cannot choose yours, except to start on Plan.
-- If the computer does not offer your default model, nothing is started: the chat lists the models it does offer
+- If the computer does not offer the profile's model, or your default model, nothing is started: the chat lists the models it does offer
   and asks which to use. In a scheduled chat it only says so and names them. A computer reads its model list
   again when galopin restarts.
 - Ask it to stop and it stops a session this chat started or prompted, with its subagents and the commands
