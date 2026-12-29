@@ -185,8 +185,7 @@ export interface MachinePolicy {
 	maxTerminals?: number;
 	/** The relayed-coordination veto (ADR 0121, default allowed; `policy set --no-relayed-coordination`). */
 	relayedCoordination?: "allowed" | "denied";
-	/** The editor's save veto (`files.write`; a policy without it reads "denied";
-	 * a fresh `enroll` writes "allowed"). */
+	/** A word older versions wrote (the editor's save veto); galopin ignores it. */
 	fileWrite?: "allowed" | "denied";
 	/** Safe external directories given relative to the machine's own isolated
 	 * home directory (joined at write time), so entries under the home display
@@ -246,6 +245,8 @@ export async function startMachine(input: {
 	 * (needs npm's registry) and attached to a stand-in for the app's browser (`standInApp.ts`).
 	 */
 	playwrightEngine?: boolean;
+	/** The pairing code `enroll` keeps beside the credentials (file `pairing-code`), which `run` sends. */
+	pairingCode?: string;
 }): Promise<Machine> {
 	await buildAgent();
 	const name = input.name ?? `e2e-box-${randomUUID().slice(0, 6)}`;
@@ -280,6 +281,9 @@ export async function startMachine(input: {
 		}),
 		{ mode: 0o600 }
 	);
+	if (input.pairingCode) {
+		writeFileSync(join(root, "pairing-code"), `${input.pairingCode}\n`, { mode: 0o600 });
+	}
 
 	const [providerId, modelId] = MACHINE_MODEL.split("/");
 	const opencodeConfig = join(root, "opencode.json");

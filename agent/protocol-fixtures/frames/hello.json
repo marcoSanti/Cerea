@@ -7,6 +7,7 @@
 	"frame": {
 		"type": "hello",
 		"protocol": 1,
+		"pairingCode": "cerea_pc_EXAMPLE_EXAMPLE_EXAMPLE_EXAMPLE_EXAMPL",
 		"agent": {
 			"version": "0.20.0",
 			"os": "linux",
@@ -88,7 +89,7 @@
 			"allowFreeModels": false,
 			"files": "read",
 			"fileDeny": [".env", "*.pem"],
-			"fileWrite": "denied",
+			"fileWrite": "allowed",
 			"terminal": "allowed",
 			"maxTerminals": 8,
 			"commandShell": "allowed",

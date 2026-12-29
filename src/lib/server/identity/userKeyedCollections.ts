@@ -940,6 +940,18 @@ export const USER_KEYED_COLLECTIONS: UserKeyedCollectionEntry[] = [
 		count: (userId) => countByOwnerKeys(collections.codeAppPairings, "userId", userId),
 	},
 	{
+		name: "codePairingCodes",
+		owner: "userId",
+		mergeRule: "delete-stray",
+		eraseRule: "by-owner",
+		ownerField: "userId",
+		// A fifteen-minute pairing code (pairingCodes.ts), minted by the stray's session: carried to
+		// the target it would let that session pair a computer into the target's account.
+		merge: (stray) => deleteStrayRowsOwned(collections.codePairingCodes, "userId", stray),
+		erase: (userId) => eraseByOwnerKeys(collections.codePairingCodes, "userId", userId),
+		count: (userId) => countByOwnerKeys(collections.codePairingCodes, "userId", userId),
+	},
+	{
 		name: "codeRelayTickets",
 		owner: "userId",
 		mergeRule: "delete-stray",

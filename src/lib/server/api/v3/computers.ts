@@ -27,6 +27,7 @@ import { displayRunMode } from "#lib/galopinRunMode.ts";
 import { GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 import { machineMode } from "#lib/types/machineProtocol.ts";
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
+import { mintPairingCode } from "#lib/server/code/pairingCodes.ts";
 import { pageOfArray } from "./arrayPage.ts";
 import { ApiProblem, type ApiProblem as Problem } from "./problem.ts";
 import { agentDetail } from "./serialize/computerAgent.ts";
@@ -287,6 +288,15 @@ const UPGRADE_CODES: Record<UpgradeRefusal, ErrorCode> = {
 	unavailable: "unavailable",
 	failed: "upstream_error",
 };
+
+export async function createPairingCode(locals: App.Locals) {
+	const caller = await computersCaller(locals);
+	if (!caller.rights.agents) {
+		throw problem("forbidden", "Coding agents are not available to you.");
+	}
+	const { code, expiresAt } = await mintPairingCode(caller.userId, locals.sessionId);
+	return { code, expiresAt: expiresAt.toISOString() };
+}
 
 export async function upgradeComputer(locals: App.Locals, id: string) {
 	const caller = await computersCaller(locals);

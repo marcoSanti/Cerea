@@ -227,7 +227,7 @@ describe("quick open and search in files (files.find, files.grep)", () => {
 		machine.close();
 	});
 
-	it("refuses a machine enrolled with --no-files before asking it", async () => {
+	it("refuses an older galopin with files off before asking it", async () => {
 		const machine = await connectAndPair({
 			...SEARCHING,
 			policy: { ...POLICY, files: "off" },
@@ -245,7 +245,7 @@ describe("quick open and search in files (files.find, files.grep)", () => {
 			{ locals: user.locals }
 		);
 		expect(res.status).toBe(403);
-		expect(await res.text()).toContain("--no-files");
+		expect(await res.text()).toContain("update galopin on it");
 		expect(forwarded).toBe(false);
 		machine.close();
 	});
@@ -357,7 +357,7 @@ describe("live refresh (files-events: files.watch and files.changed)", () => {
 		old.close();
 	});
 
-	it("refuses a machine enrolled with --no-files", async () => {
+	it("refuses an older galopin with files off", async () => {
 		const off = await connectAndPair({ ...SEARCHING, policy: { ...POLICY, files: "off" } });
 		const offWs = await createWorkspace(off.deviceId as string);
 		expect((await openEvents(off, offWs.workspace.id)).res.status).toBe(403);

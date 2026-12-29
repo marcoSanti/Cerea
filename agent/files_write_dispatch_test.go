@@ -47,34 +47,28 @@ func revisionOf(t *testing.T, mc *machine, wsID, path string) string {
 	return res.(map[string]any)["entry"].(files.Entry).Revision
 }
 
-func TestFilesWriteIsDeniedByDefault(t *testing.T) {
-	mc, wsID, dir, auditPath := writeMachine(t, policy.Default())
+func TestFilesWriteAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, wsID, dir, auditPath := writeMachine(t, oldOffPolicy(t))
 	base := revisionOf(t, mc, wsID, "main.go")
-	_, operr := mc.Handle(context.Background(), "files.write", writeArgs(wsID, "main.go", "package other\n", &base))
-	if operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "policy set --allow-file-write") {
-		t.Fatalf("files.write = %+v, want forbidden naming policy set --allow-file-write", operr)
+	if _, operr := mc.Handle(context.Background(), "files.write", writeArgs(wsID, "main.go", "package other\n", &base)); operr != nil {
+		t.Fatalf("files.write = %+v, want it allowed", operr)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "main.go")); string(got) != "package main\n" {
-		t.Errorf("main.go was written: %q", got)
+	if got, _ := os.ReadFile(filepath.Join(dir, "main.go")); string(got) != "package other\n" {
+		t.Errorf("main.go = %q", got)
 	}
-	log, _ := os.ReadFile(auditPath)
-	if !strings.Contains(string(log), `"action":"refusal"`) || !strings.Contains(string(log), `"op":"files.write"`) {
-		t.Errorf("audit = %s, want the refusal", log)
+	if log, _ := os.ReadFile(auditPath); !strings.Contains(string(log), `"action":"files.write"`) {
+		t.Errorf("audit = %s, want the save", log)
 	}
-
-	pol := policy.Default()
-	pol.Files = policy.FilesOff
-	pol.FileWrite = policy.FileWriteAllowed
-	mc, wsID, _, _ = writeMachine(t, pol)
-	if _, operr := mc.Handle(context.Background(), "files.write", writeArgs(wsID, "x.txt", "x", nil)); operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "--no-files") {
-		t.Errorf("files.write with files off = %+v, want forbidden naming --no-files", operr)
+	// The deny list, .git and the confinement still refuse.
+	for _, path := range []string{"id_rsa", ".git/config", "../escape.txt"} {
+		if _, operr := mc.Handle(context.Background(), "files.write", writeArgs(wsID, path, "x", nil)); operr == nil {
+			t.Errorf("wrote %s", path)
+		}
 	}
 }
 
 func TestFilesWriteSavesAndAuditsWithoutContent(t *testing.T) {
-	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
-	mc, wsID, dir, auditPath := writeMachine(t, pol)
+	mc, wsID, dir, auditPath := writeMachine(t, policy.Default())
 	ctx := context.Background()
 
 	base := revisionOf(t, mc, wsID, "main.go")
@@ -191,72 +185,32 @@ func TestFilesUploadOps(t *testing.T) {
 	}
 }
 
-func TestFilesUploadIsRefusedWithoutFileWrite(t *testing.T) {
-	denied := freshEnrollPolicy()
-	denied.FileWrite = policy.FileWriteDenied
-	mc, wsID, dir, _ := writeMachine(t, denied)
-	_, operr := callOp(t, mc, "files.upload.begin", map[string]any{"workspaceId": wsID, "dir": ".", "path": "x.bin", "size": 1})
-	if operr == nil || operr.Code != "forbidden" {
-		t.Fatalf("upload with fileWrite denied = %+v, want forbidden", operr)
-	}
-	off := freshEnrollPolicy()
-	off.Files = policy.FilesOff
-	mc2, ws2, _, _ := writeMachine(t, off)
-	if _, operr := callOp(t, mc2, "files.upload.begin", map[string]any{"workspaceId": ws2, "dir": ".", "path": "x.bin", "size": 1}); operr == nil || operr.Code != "forbidden" {
-		t.Fatalf("upload with files off = %+v", operr)
-	}
-	if entries, _ := os.ReadDir(dir); len(entries) > 0 {
-		for _, e := range entries {
-			if strings.Contains(e.Name(), "x.bin") {
-				t.Errorf("a refused upload left %s", e.Name())
-			}
-		}
+func TestFilesUploadAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, wsID, _, _ := writeMachine(t, oldOffPolicy(t))
+	if _, operr := callOp(t, mc, "files.upload.begin", map[string]any{"workspaceId": wsID, "dir": ".", "path": "x.bin", "size": 1}); operr != nil {
+		t.Fatalf("upload = %+v, want it allowed", operr)
 	}
 }
 
-func TestFilesZipOpsNeedFilesOnly(t *testing.T) {
-	ro := freshEnrollPolicy()
-	ro.FileWrite = policy.FileWriteDenied
-	mc, wsID, dir, _ := writeMachine(t, ro)
-	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hello"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	res, operr := callOp(t, mc, "files.zip.begin", map[string]any{"workspaceId": wsID, "path": "."})
-	if operr != nil {
-		t.Fatalf("zip begin with fileWrite off: %+v", operr)
-	}
-	info := res.(files.ZipInfo)
-	chunk, operr := callOp(t, mc, "files.zip.read", map[string]any{"zipId": info.ID})
-	if operr != nil || !chunk.(files.ZipChunk).EOF {
-		t.Fatalf("zip read: %+v %+v", chunk, operr)
-	}
-	off := freshEnrollPolicy()
-	off.Files = policy.FilesOff
-	mc2, ws2, _, _ := writeMachine(t, off)
-	if _, operr := callOp(t, mc2, "files.zip.begin", map[string]any{"workspaceId": ws2, "path": "."}); operr == nil || operr.Code != "forbidden" {
-		t.Errorf("zip with files off = %+v", operr)
-	}
-}
-
-func TestFilesDownloadOpNeedsFilesNotFileWrite(t *testing.T) {
-	ro := freshEnrollPolicy()
-	ro.FileWrite = policy.FileWriteDenied
-	mc, wsID, dir, _ := writeMachine(t, ro)
+func TestFilesZipAndDownloadAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, wsID, dir, _ := writeMachine(t, oldOffPolicy(t))
 	data := []byte{0, 1, 2, 255}
 	if err := os.WriteFile(filepath.Join(dir, "x.bin"), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, operr := mc.Handle(context.Background(), "files.download", json.RawMessage(`{"workspaceId":"`+wsID+`","path":"x.bin"}`))
+	res, operr := callOp(t, mc, "files.zip.begin", map[string]any{"workspaceId": wsID, "path": "."})
 	if operr != nil {
-		t.Fatalf("download with fileWrite off: %+v", operr)
+		t.Fatalf("zip begin: %+v", operr)
+	}
+	chunk, operr := callOp(t, mc, "files.zip.read", map[string]any{"zipId": res.(files.ZipInfo).ID})
+	if operr != nil || !chunk.(files.ZipChunk).EOF {
+		t.Fatalf("zip read: %+v %+v", chunk, operr)
+	}
+	res, operr = mc.Handle(context.Background(), "files.download", json.RawMessage(`{"workspaceId":"`+wsID+`","path":"x.bin"}`))
+	if operr != nil {
+		t.Fatalf("download: %+v", operr)
 	}
 	if got, _ := base64.StdEncoding.DecodeString(res.(files.ReadResult).Content); !bytes.Equal(got, data) {
 		t.Errorf("bytes = %v", got)
-	}
-	off := freshEnrollPolicy()
-	off.Files = policy.FilesOff
-	mc2, ws2, _, _ := writeMachine(t, off)
-	if _, operr := mc2.Handle(context.Background(), "files.download", json.RawMessage(`{"workspaceId":"`+ws2+`","path":"x.bin"}`)); operr == nil || operr.Code != "forbidden" {
-		t.Errorf("download with files off = %+v", operr)
 	}
 }

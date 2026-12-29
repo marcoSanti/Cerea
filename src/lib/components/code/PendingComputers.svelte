@@ -22,10 +22,12 @@
 		/** Said when none waits; without it nothing is drawn then. */
 		empty?: string;
 		onpaired?: (device: CodeDeviceView) => void;
+		/** Called once a computer has been rejected. */
+		onrejected?: () => void;
 		/** Ask before rejecting. Not for use inside another dialog. */
 		askReject?: boolean;
 	}
-	let { empty, onpaired, askReject = false }: Props = $props();
+	let { empty, onpaired, onrejected, askReject = false }: Props = $props();
 
 	let busy = $state<string | null>(null);
 	let failure = $state<string | null>(null);
@@ -59,6 +61,7 @@
 		try {
 			await revokeDevice(device.id, device.cloudEnvironmentId);
 			dropCodeDevice(device.id);
+			onrejected?.();
 		} finally {
 			void refreshCodeDevices();
 		}

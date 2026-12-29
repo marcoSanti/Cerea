@@ -53,7 +53,6 @@ describe("galopin command lines", () => {
 			engine: "goose",
 			defaultGroup: true,
 			noTerminal: true,
-			allowFileWrite: true,
 			workspaceRoots: ["/work/a"],
 		});
 		expect(a).toEqual([
@@ -64,7 +63,6 @@ describe("galopin command lines", () => {
 			"goose",
 			"--default-group",
 			"--no-terminal",
-			"--allow-file-write",
 			"--workspace-root",
 			"/work/a",
 		]);

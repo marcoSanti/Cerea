@@ -93,16 +93,16 @@ Usage:
                account this machine enrolled under).
                With --engine vibe it keeps Vibe's own built-in provider
                (Mistral, with its two default models) next to the gateway's.
-               Sign in with Vibe itself ('vibe --setup'): galopin has no login
-               of its own. Only the system keyring is used: galopin never
-               passes on MISTRAL_API_KEY or your ~/.vibe/.env, so the key is
-               never in the environment of the commands the agent runs. A
-               command can still ask an unlocked keyring for it (Bash asks
-               first by default). After signing in, restart 'galopin run':
-               Vibe keeps a missing, rotated or signed-out key until then. A
-               computer with no system keyring (some headless Linux) cannot
-               use this.
-               Those models are listed and accepted with no other option. Usage
+               Sign in with 'galopin launch vibe -- --setup' or in Vibe itself.
+               The sign-in is kept in the system keyring or, on a Linux
+               computer without one, in ~/.vibe (mode 600). It is never in the
+               environment of the commands the agent runs, and galopin never
+               passes on MISTRAL_API_KEY, but such a command can still read
+               those files or ask an unlocked keyring (Bash asks first by
+               default). After signing in, restart 'galopin run': Vibe keeps a
+               missing, rotated or signed-out key until then.
+               Once you are signed in those models are listed and accepted
+               with no other option. Usage
                is billed to your own Mistral account, not tracked by this
                deployment; personal use under Mistral's terms: do not share
                the account. Like opencode's, the flag is read on every enroll:
@@ -167,21 +167,14 @@ Usage:
   --workspace-root PATH  Confine workspace.create to this path or below
                (repeatable; default unrestricted). Every occurrence is
                recorded; 'run' refuses a workspace outside all of them.
-  --no-files   Keep the /code explorer out of this machine's workspace files
-               (default: read-only browsing, confined to each workspace, with
-               secrets such as .env and private keys redacted).
+  Files        You can always browse and edit this computer's workspaces from
+               Cerea (confined to each workspace; private keys and credentials
+               files are hidden and never written).
   --file-deny GLOB  Also redact files matching GLOB (repeatable; a name like
                "*.secret", or a path tail like "config/prod.yml").
   --no-default-file-deny  Drop the built-in secret deny list, keeping only
                --file-deny's. The list prevents accidental exposure; it is
                not a boundary against the agent, which can read any file.
-  --no-file-write  Keep the /code file browser read-only on this machine
-               (default: it can open and save text files in the workspaces).
-               A save replaces the file atomically and only if it did not
-               change on disk since it was opened; files on the deny list
-               are never written. --allow-file-write is accepted and does
-               nothing (the default); 'galopin policy set --no-file-write'
-               and '--allow-file-write' switch it later.
   --no-terminal  Keep the /code panel from opening a real shell on this
                machine (default: terminals ALLOWED, which means anyone who
                controls your Cerea session can run commands as you here —
@@ -220,9 +213,17 @@ recorded issuer, gateway, Cerea origin, client id, billing group, port
 and opencode.json path are the defaults, so only the login is asked again;
 a flag you pass still wins. The group is asked only when the recorded one is
 no longer billable. A new machine id is minted, so Cerea shows the machine as
-a new device (a coding-agent machine waits for your Confirm in the chat; a
-connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
+a new device (a coding-agent machine waits for your Confirm in the chat unless
+it was enrolled with a pairing code; a connectors-only one is paired by itself). To pick up models added to the gateway, do NOT
 re-enroll: run 'galopin models refresh'.
+
+Environment:
+  GALOPIN_PAIR_CODE  The one-time code from the command under "Pair a computer".
+               A coding-agent computer enrolled with it needs no confirmation if
+               galopin starts within 10 minutes of copying the command.
+               It is kept beside the credentials until 'run' has sent it. It is
+               not an option, because other users of this computer can read
+               command lines.
 
 On a Mac where the Cerea app is paired and galopin's own folder is not, enroll
 without --creds adds coding agents to the app's entry for this Mac.
@@ -272,11 +273,8 @@ type enrollOptions struct {
 	permissionRules        []string
 	safeDirs               []string
 	noSafeDirs             bool
-	noFiles                bool
 	fileDeny               []string
 	noDefaultFileDeny      bool
-	allowFileWrite         bool
-	noFileWrite            bool
 	workspaceRoots         []string
 	allowTerminal          bool
 	allowCommandShell      bool
@@ -296,6 +294,8 @@ type enrollOptions struct {
 	appPairing bool
 	// appMachineID is that pairing's machine id when enroll began.
 	appMachineID string
+	// pairCode is GALOPIN_PAIR_CODE, taken out of the environment (pair_code.go).
+	pairCode string
 	// set holds the flag names given on the command line. When non-nil the
 	// policy is the existing one (base) with only those options changed
 	// (re-enrolling keeps every setting you did not pass); nil (a test calling
@@ -358,11 +358,13 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 	fs.Var(stringListFlag{&opts.workspaceRoots}, "workspace-root", "")
 	// Retired: still parsed so that an old pasted command enrolls, and ignored.
 	fs.Bool("allow-free-models", false, "")
-	fs.BoolVar(&opts.noFiles, "no-files", false, "")
 	fs.Var(stringListFlag{&opts.fileDeny}, "file-deny", "")
 	fs.BoolVar(&opts.noDefaultFileDeny, "no-default-file-deny", false, "")
-	fs.BoolVar(&opts.allowFileWrite, "allow-file-write", false, "")
-	fs.BoolVar(&opts.noFileWrite, "no-file-write", false, "")
+	// Retired: the computer's user can always browse and edit its workspaces.
+	// Accepted so that an older pasted command enrolls, and ignored.
+	for _, name := range retiredFileFlags {
+		fs.Bool(name, false, "")
+	}
 	// Terminals, the command shell and background subagents are on by default;
 	// the --allow-* spellings stay accepted (they now restate the default) so a
 	// command printed by an older panel still enrolls, and --no-* turns each off.
@@ -383,7 +385,8 @@ func newEnrollFlagSet(opts *enrollOptions) (fs *flag.FlagSet, noDiscover *bool) 
 }
 
 func runEnroll(args []string) error {
-	opts := enrollOptions{}
+	// First, before anything can start a child process.
+	opts := enrollOptions{pairCode: takePairCode()}
 	fs, noDiscover := newEnrollFlagSet(&opts)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -425,6 +428,9 @@ func runEnroll(args []string) error {
 	// Here and not in enrollPolicy, which runs twice.
 	if set["allow-free-models"] {
 		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing"+keepOwnProvidersHint(opts.engine))
+	}
+	if n := retiredFileFlagNotice(set); n != "" {
+		fmt.Fprintln(os.Stderr, "warning: "+n)
 	}
 	// A bad permission flag fails now, not after the person has signed in.
 	if _, err := enrollPolicy(&opts); err != nil {
@@ -993,6 +999,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if goose {
 		pol.AllowEngineProviders = nil
 	}
+	// Before anything here is written: a code an earlier enrolment left does not belong to the new
+	// credentials, also when this enrolment fails part way. This one's is kept last.
+	savePairCode(opts.creds, "")
 	// Read before the file is overwritten: adding coding agents to a connectors-only pairing keeps
 	// the machine id (see keepsMachineID).
 	keepID := !connectors && opts.cloud == nil && keepsMachineID(opts.creds, creds)
@@ -1010,12 +1019,16 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if connectors {
 		return finishConnectorsEnroll(opts)
 	}
+	var vibeLogin vibeSignIn
 	if goose {
 		if err := writeGooseEngineConfig(gooseRootFor(opts.creds), creds, models); err != nil {
 			return err
 		}
 	} else if vibe {
-		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, pol.OwnProviders(), pol.VibeSearchAllowed()); err != nil {
+		if pol.OwnProviders() {
+			vibeLogin = sessionVibeSignIn(vibeHomeFor(opts.creds))
+		}
+		if err := writeVibeEngineConfigWith(vibeHomeFor(opts.creds), creds, models, vibeLogin.ok, pol.VibeSearchAllowed()); err != nil {
 			return err
 		}
 	} else {
@@ -1043,7 +1056,6 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 	fmt.Fprintln(os.Stderr, filesPolicySummary(pol))
-	fmt.Fprintln(os.Stderr, fileWritePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))
@@ -1085,7 +1097,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 			fmt.Fprintf(os.Stderr, "warning: the default workspace was not created (%v): add one in the panel\n", err)
 		}
 	} else if keepID {
-		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents, and asks you to confirm it under Computers.")
+		asks := ", and asks you to confirm it under Computers."
+		if opts.pairCode != "" {
+			asks = "."
+		}
+		fmt.Fprintln(os.Stderr, "note: this computer keeps its machine id: Cerea sees the same computer, now with coding agents"+asks)
 	} else if _, err := rotateMachineID(filepath.Dir(opts.creds)); err != nil {
 		return fmt.Errorf("minting a new machine id: %w", err)
 	}
@@ -1103,7 +1119,12 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 				search = "Vibe's web search is off (--no-vibe-search)."
 			}
 			fmt.Fprintln(os.Stderr, search)
-			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's. Sign in with Vibe itself ('vibe --setup'; it needs a system keyring), then restart 'galopin run'; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's once you have signed in to Mistral; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
+			if vibeLogin.ok {
+				fmt.Fprintf(os.Stderr, "Mistral sign-in: found in %s.\n", vibeLogin.where())
+			} else {
+				fmt.Fprintf(os.Stderr, "%s.\n", vibeLogin.missing())
+			}
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "wrote opencode config %s (provider pystino via local proxy %s) and credentials %s\n", opts.output, shimAddr, opts.creds)
@@ -1112,7 +1133,14 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		}
 	}
 	fmt.Fprintf(os.Stderr, "%s\n", billingStartupLine(creds))
-	if opts.appPairing {
+	// Last, so that a failed enrolment leaves no code.
+	paired := savePairCode(opts.creds, opts.pairCode)
+	if opts.appPairing && paired {
+		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start or Try Again there if this Mac stays offline). %s If you had turned its coding agents off, turn them on there.\n", pairCodeNote)
+	} else if paired {
+		fmt.Fprintf(os.Stderr, "next: run 'galopin run'. %s\n", pairCodeNote)
+		fmt.Fprintf(os.Stderr, "      (for opencode on its own without the panel, 'galopin serve' runs just the local gateway proxy.)\n")
+	} else if opts.appPairing {
 		fmt.Fprintf(os.Stderr, "next: open the Cerea app, which runs galopin (press Start or Try Again there if this Mac stays offline), then confirm this computer in Cerea under Computers, or turn its coding agents on there if you had turned them off.\n")
 	} else {
 		fmt.Fprintf(os.Stderr, "next: run 'galopin run', then confirm this machine in the chat's /code panel.\n")
@@ -1378,30 +1406,19 @@ func confirmOverwrite(output, creds string, yes bool) error {
 	return nil
 }
 
-// filesPolicySummary says, in plain words, what the explorer may see.
+// filesPolicySummary says, in plain words, that the workspaces can be browsed
+// and edited from Cerea, and what stays hidden.
 func filesPolicySummary(pol policy.Policy) string {
-	if !pol.FilesAllowed() {
-		return "Files: OFF — the /code explorer cannot browse this machine's workspaces."
-	}
-	redacted := "the default secret list (.env, private keys, credentials files)"
+	hidden := "the default secret list (private keys, credentials files)"
 	switch {
 	case pol.NoDefaultFileDeny && len(pol.FileDeny) == 0:
-		redacted = "nothing"
+		hidden = "nothing"
 	case pol.NoDefaultFileDeny:
-		redacted = strings.Join(pol.FileDeny, ", ")
+		hidden = strings.Join(pol.FileDeny, ", ")
 	case len(pol.FileDeny) > 0:
-		redacted += " and " + strings.Join(pol.FileDeny, ", ")
+		hidden += " and " + strings.Join(pol.FileDeny, ", ")
 	}
-	return "Files: READ-ONLY — the /code explorer can browse each workspace; redacted: " + redacted + "."
-}
-
-// fileWritePolicySummary says, in plain words, whether the /code editor may
-// save files on this machine.
-func fileWritePolicySummary(pol policy.Policy) string {
-	if !pol.FilesAllowed() || !pol.FileWriteAllowed() {
-		return "File writes: DENIED — the /code editor cannot save files on this machine."
-	}
-	return "File writes: ALLOWED — the /code editor can save text files in each workspace (not files on the deny list)."
+	return "Files: you can browse and edit this computer's workspaces from Cerea; hidden: " + hidden + "."
 }
 
 // terminalPolicySummary says, in plain words, whether a terminal is allowed
@@ -1491,11 +1508,10 @@ func keepOwnProvidersHint(engine string) string {
 
 // freshEnrollPolicy is what a machine with no policy gets from `enroll` with
 // no option, and what `galopin reset` returns it to: closed except the
-// terminal, command shell, background subagents and the file editor, which
+// terminal, command shell and background subagents, which
 // are on by default; no class limits (ADR 0109).
 func freshEnrollPolicy() policy.Policy {
 	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
 	pol.Terminal = policy.TerminalAllowed
 	pol.CommandShell = policy.TerminalAllowed
 	pol.BackgroundSubagents = policy.TerminalAllowed
@@ -1555,30 +1571,11 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	if given("no-vibe-search") {
 		pol.NoVibeSearch = opts.noVibeSearch
 	}
-	if given("no-files") && opts.noFiles {
-		pol.Files = policy.FilesOff
-	}
 	if given("file-deny") && (opts.set == nil || len(opts.fileDeny) > 0) {
 		pol.FileDeny = opts.fileDeny
 	}
 	if given("no-default-file-deny") && opts.noDefaultFileDeny {
 		pol.NoDefaultFileDeny = true
-	}
-	// The file editor is on by default; --no-file-write turns it off and
-	// --allow-file-write is the old spelling of the default.
-	switch {
-	case opts.noFileWrite:
-		pol.FileWrite = policy.FileWriteDenied
-	case opts.set == nil:
-		if !opts.noFiles {
-			pol.FileWrite = policy.FileWriteAllowed
-		}
-	case opts.set["allow-file-write"]:
-		pol.FileWrite = policy.FileWriteAllowed
-	}
-	if pol.Files == policy.FilesOff {
-		// Nothing to save from.
-		pol.FileWrite = policy.FileWriteDenied
 	}
 	if opts.set == nil {
 		if opts.allowTerminal && !opts.noTerminal {

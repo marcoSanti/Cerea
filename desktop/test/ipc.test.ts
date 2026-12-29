@@ -39,7 +39,7 @@ describe("IPC validation", () => {
 			agent: false,
 			flow: "device",
 		});
-		expect(() => validate("galopin:pair", { agent: false, noFiles: true })).toThrow(IpcError);
+		expect(() => validate("galopin:pair", { agent: false, noTerminals: true })).toThrow(IpcError);
 		expect(() => validate("galopin:pair", { agent: true, engine: "emacs" })).toThrow(IpcError);
 	});
 

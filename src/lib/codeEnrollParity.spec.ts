@@ -182,8 +182,6 @@ function actualOf(enrolled: Enrolled) {
 	return {
 		workspaceRoots: (policy.workspaceRoots as string[] | null) ?? [],
 		allowFreeModels: policy.allowFreeModels === true,
-		files: word("files", "read"),
-		fileWrite: word("fileWrite", "denied"),
 		fileDeny: (policy.fileDeny as string[] | undefined) ?? [],
 		noDefaultFileDeny: policy.noDefaultFileDeny === true,
 		terminal: word("terminal", "denied"),
@@ -235,13 +233,11 @@ describe.skipIf(!HAVE_BINARY)(
 					fileDeny: ["*.pem", "config/prod?.yml"],
 				}),
 			],
-			["files off, secret list dropped", choose({ noFiles: true, noDefaultFileDeny: true })],
+			["secret list dropped", choose({ noDefaultFileDeny: true })],
 			[
 				"Vibe with its own providers and no web search",
 				choose({ engine: "vibe", allowOpencodeProvider: true, noVibeSearch: true }),
 			],
-			["file writes unticked", choose({ allowFileWrite: false })],
-			["file writes unticked with files off", choose({ noFiles: true, allowFileWrite: false })],
 			[
 				"everything at once",
 				choose({
@@ -253,8 +249,6 @@ describe.skipIf(!HAVE_BINARY)(
 					noAgentTools: true,
 					// not allowOpencodeProvider: galopin refuses it together with project config
 					workspaceRoots: ["/a b"],
-					noFiles: false,
-					allowFileWrite: false,
 					fileDeny: ["*.secret"],
 					noDefaultFileDeny: true,
 				}),
@@ -267,6 +261,9 @@ describe.skipIf(!HAVE_BINARY)(
 				async () => {
 					const enrolled = await enrollWith(choices);
 					expect(actualOf(enrolled)).toEqual(promisedPolicy(choices));
+					// Files have no setting: nothing about them is written.
+					expect(enrolled.policy).not.toHaveProperty("files");
+					expect(enrolled.policy).not.toHaveProperty("fileWrite");
 				},
 				60_000
 			);

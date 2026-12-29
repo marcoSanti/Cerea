@@ -88,6 +88,7 @@ func TestOwnProvidersAloneAllowOutsideModels(t *testing.T) {
 // --no-vibe-search is recorded, kept by a re-enroll that does not name it, and set by
 // policy set.
 func TestNoVibeSearchEnrollAndPolicySet(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{ok: true})
 	srv := fakeEnrollServer(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("VIBE_HOME", "")

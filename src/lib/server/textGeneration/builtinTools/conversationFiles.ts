@@ -12,6 +12,7 @@ import {
 	onBranch,
 	type Branch,
 } from "#lib/server/execution/fileVersions.ts";
+import { withTurnLock } from "#lib/server/execution/turnRows.ts";
 import type { BuiltinToolContext } from "./types";
 import { downloadFile, withheldMessage } from "#lib/server/files/downloadFile.ts";
 import type { PlannedAttachment } from "#lib/utils/execution/attachmentNames.ts";
@@ -192,6 +193,33 @@ export async function listFileVersions(
 	// attachment numbered at upload sits among the rows it follows.
 	versions.sort((a, b) => a.version - b.version);
 	return { name: attachment?.planned.name ?? wanted, versions, attachment: attachment?.planned };
+}
+
+/** Names tried before giving up; a chat keeps at most 200 produced files. */
+const MAX_NAMES = 250;
+
+/**
+ * Keeps bytes that are another file, never a new version of one: calls `keep` with the first of
+ * `nameAt(1)`, `nameAt(2)`... that is free or already holds these very bytes (`taken`). One at a
+ * time in a chat, so that two files kept together do not both find a name free. Undefined when
+ * every name is taken.
+ */
+export function withFreeName<T>(
+	conversationId: ObjectId,
+	nameAt: (n: number) => string,
+	sha256: string,
+	keep: (name: string, taken: FileVersion | undefined) => Promise<T>
+): Promise<T | undefined> {
+	return withTurnLock(`${conversationId.toString()}\u0000\u0000free-name`, async () => {
+		for (let n = 1; n <= MAX_NAMES; n += 1) {
+			const name = nameAt(n);
+			const taken = (await listFileVersions(conversationId, name))?.versions.find(
+				(version) => version.current
+			);
+			if (!taken || taken.sha256 === sha256) return keep(name, taken);
+		}
+		return undefined;
+	});
 }
 
 /**

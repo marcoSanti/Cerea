@@ -328,7 +328,7 @@ func (s *Server) resolve(p string, write bool) (resolved, error) {
 	}
 	// galopin's own, as spelled or as reached, is not there for any tool.
 	own := s.guard()
-	if own.covers(abs) || own.covers(filepath.Join(realAnc, strings.TrimPrefix(abs, anc))) {
+	if own.reaches(abs) {
 		return resolved{}, notFound(abs)
 	}
 	{

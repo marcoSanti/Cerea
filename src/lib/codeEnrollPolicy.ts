@@ -42,11 +42,6 @@ export interface EnrollPolicyChoices {
 	/** `--no-vibe-search`: only meaningful, and only emitted, for Vibe with its own providers. */
 	noVibeSearch: boolean;
 	workspaceRoots: string[];
-	noFiles: boolean;
-	/** The /code file browser may save text files (on by default). Unticking
-	 * prints `--no-file-write`, and only while files are on: with `--no-files`
-	 * there is nothing to save from. */
-	allowFileWrite: boolean;
 	fileDeny: string[];
 	noDefaultFileDeny: boolean;
 	/** `--default-group`: bill to the person's default billing group — the one
@@ -73,8 +68,6 @@ export function defaultPolicyChoices(): EnrollPolicyChoices {
 		allowOpencodeProvider: false,
 		noVibeSearch: false,
 		workspaceRoots: [],
-		noFiles: false,
-		allowFileWrite: true,
 		fileDeny: [],
 		noDefaultFileDeny: false,
 		billToDefault: true,
@@ -92,8 +85,6 @@ export const FLAG_CONTROLS: Readonly<Record<string, string>> = {
 	"allow-opencode-provider": "enroll-allow-opencode-provider",
 	"no-vibe-search": "enroll-no-vibe-search",
 	"workspace-root": "enroll-workspace-roots",
-	"no-files": "enroll-no-files",
-	"no-file-write": "enroll-allow-file-write",
 	"file-deny": "enroll-file-deny",
 	"no-default-file-deny": "enroll-no-default-file-deny",
 	"default-group": "enroll-bill-to-default",
@@ -157,8 +148,6 @@ export function policyFlagArgs(choices: EnrollPolicyChoices): string[] {
 	for (const root of listed(choices.workspaceRoots)) {
 		args.push("--workspace-root", quoteShellArg(root));
 	}
-	if (choices.noFiles) args.push("--no-files");
-	else if (!choices.allowFileWrite) args.push("--no-file-write");
 	for (const glob of listed(choices.fileDeny)) args.push("--file-deny", quoteShellArg(glob));
 	if (choices.noDefaultFileDeny) args.push("--no-default-file-deny");
 	return args;
@@ -178,8 +167,6 @@ export function advancedChangedCount(choices: EnrollPolicyChoices): number {
 		keepsOwnProviders(choices),
 		vibeSearchDisabled(choices),
 		listed(choices.workspaceRoots).length > 0,
-		choices.noFiles,
-		!choices.allowFileWrite && !choices.noFiles,
 		listed(choices.fileDeny).length > 0,
 		choices.noDefaultFileDeny,
 		!choices.billToDefault,
@@ -194,8 +181,6 @@ export function advancedChangedCount(choices: EnrollPolicyChoices): number {
 export interface PromisedPolicy {
 	workspaceRoots: string[];
 	allowFreeModels: false;
-	files: "read" | "off";
-	fileWrite: "allowed" | "denied";
 	fileDeny: string[];
 	noDefaultFileDeny: boolean;
 	terminal: "allowed" | "denied";
@@ -218,9 +203,6 @@ export function promisedPolicy(choices: EnrollPolicyChoices): PromisedPolicy {
 		workspaceRoots: listed(choices.workspaceRoots),
 		// Never set by an enroll any more; only an older pairing has it.
 		allowFreeModels: false,
-		files: choices.noFiles ? "off" : "read",
-		// The file editor is on by default (ADR 0107): off with files off or unticked.
-		fileWrite: allowed(!choices.noFiles && choices.allowFileWrite),
 		fileDeny: listed(choices.fileDeny),
 		noDefaultFileDeny: choices.noDefaultFileDeny,
 		terminal: allowed(choices.allowTerminal),

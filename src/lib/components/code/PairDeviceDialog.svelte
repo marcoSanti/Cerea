@@ -1,30 +1,39 @@
 <!--
-	Pair a machine: run the agent, then confirm it here.
+	Pair a machine: run the command printed here.
+
+	The command carries a one-time pairing code, minted by this signed-in page, so
+	the computer it pairs needs no Confirm (spec §4). Without one (it could not be
+	minted), or for a computer enrolled another way, the computer waits below for
+	Confirm.
 
 	`galopin` enrolls itself against this deployment's own OIDC issuer and
 	dials out with that credential (spec §3-4) — there is nothing to paste
-	and nothing to name here. It appears below as soon as it checks in, in `pending`; nothing
-	is forwarded to it until this dialog's Confirm click flips it to
+	and nothing to name here. One with no code appears below as soon as it checks in, in `pending`;
+	nothing is forwarded to it until this dialog's Confirm click flips it to
 	`paired` — the fresh human approval a phished device-code approval alone
 	never reaches (review C2). Reject is the same tombstoning action as
 	revoking a paired machine (spec §4): the row becomes `revoked` and a
 	reconnect under the same machine id is refused from then on.
 
 	The pending list here is the same shared poll `CodeNavTree` shows in the
-	sidebar (`codeDeviceList.svelte.ts`) — confirming from either place closes
-	this dialog via `onpaired`.
+	sidebar (`codeDeviceList.svelte.ts`) — a computer paired while the dialog is
+	open, by its code or a Confirm anywhere, closes it via `onpaired`.
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import { page } from "$app/state";
 	import { base } from "#lib/utils/base.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import Modal from "#lib/components/Modal.svelte";
 	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
 	import LucideLaptop from "~icons/lucide/laptop";
-	import type { CodeDeviceView } from "#lib/codeApi.ts";
-	import { codeDeviceList, useCodeDevicePoll } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { mintPairingCode, type CodeDeviceView } from "#lib/codeApi.ts";
+	import {
+		codeDeviceList,
+		refreshCodeDevices,
+		useCodeDevicePoll,
+	} from "#lib/stores/codeDeviceList.svelte.ts";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import {
 		buildDockerCommand,
@@ -72,6 +81,8 @@
 	let mode = $state<"native" | "docker">("native");
 	const docker = $derived(mode === "docker");
 	let containerName = $state(DEFAULT_CONTAINER_NAME);
+	/** The command's one-time code; undefined when there is none, and the command is printed bare. */
+	let pairingCode = $state<string>();
 	// On by default in Docker: step 3's detached command starts from the saved pairing.
 	let keepPairing = $state(true);
 	const modes = [
@@ -93,6 +104,7 @@
 		clientId: page.data.codeOidcClientId,
 		flow: page.data.codeMachineFlow,
 		...policyChoices,
+		pairingCode,
 	});
 	const command = $derived(
 		docker
@@ -142,7 +154,98 @@
 		)
 	);
 	const upgradeCommand = $derived(buildUpgradeCommand(origin));
-	onMount(() => useCodeDevicePoll({ fast: true }));
+
+	// A code lasts 15 minutes; a new one every 5 leaves whatever is copied at least 10, which is
+	// what the note promises. One that could not be renewed is not printed any more.
+	const CODE_RENEW_MS = 5 * 60_000;
+	const CODE_RETRY_MS = 60_000;
+	const CODE_CHECK_MS = 5_000;
+	const CODE_SHOWN_MS = CODE_RENEW_MS + 2 * CODE_CHECK_MS;
+
+	/** Replace the printed code now: Cerea has dropped it. */
+	let renewCode = () => {};
+
+	/** Keep `pairingCode` fresh until the returned stop is called. */
+	function keepCodeFresh(): () => void {
+		let stopped = false;
+		let busy = false;
+		let mintedAt = 0;
+		let nextAt = 0;
+		/** Goes up when the codes minted so far are dead. */
+		let generation = 0;
+		const tick = async () => {
+			// By the clock, not by a long timer: one is late after the computer has slept.
+			if (pairingCode && Date.now() - mintedAt >= CODE_SHOWN_MS) pairingCode = undefined;
+			if (stopped || busy || Date.now() < nextAt) return;
+			busy = true;
+			const asked = Date.now();
+			const current = generation;
+			try {
+				const { code } = await mintPairingCode();
+				if (stopped || current !== generation) return;
+				pairingCode = code;
+				mintedAt = asked;
+				nextAt = asked + CODE_RENEW_MS;
+			} catch {
+				// The command still works without one: the computer then waits for Confirm.
+				pairingCode = undefined;
+				nextAt = asked + CODE_RETRY_MS;
+			} finally {
+				busy = false;
+				if (current !== generation) {
+					nextAt = 0;
+					void tick();
+				}
+			}
+		};
+		renewCode = () => {
+			generation += 1;
+			pairingCode = undefined;
+			nextAt = 0;
+			void tick();
+		};
+		void tick();
+		const timer = setInterval(() => void tick(), CODE_CHECK_MS);
+		return () => {
+			stopped = true;
+			clearInterval(timer);
+		};
+	}
+
+	// `onpaired` once, whether the pairing is seen in the list or comes from Confirm below.
+	let announced = false;
+	function paired(device: CodeDeviceView) {
+		if (announced) return;
+		announced = true;
+		onpaired(device);
+	}
+
+	const openedAt = Date.now();
+	/** The computers already paired when the dialog opened, from the first read made since. */
+	let pairedAtOpen: Set<string> | undefined;
+	$effect(() => {
+		if (codeDeviceList.fetchedAt < openedAt) return;
+		const now = codeDeviceList.devices.filter(
+			(device) => device.status === "paired" && !device.cloudEnvironmentId
+		);
+		if (!pairedAtOpen) {
+			pairedAtOpen = new Set(now.map((device) => device.id));
+			return;
+		}
+		const fresh = now.find((device) => !pairedAtOpen?.has(device.id));
+		if (fresh) untrack(() => paired(fresh));
+	});
+
+	onMount(() => {
+		const stopPoll = useCodeDevicePoll({ fast: true });
+		// Read now, not from the cache: what is already paired must not look new.
+		void refreshCodeDevices();
+		const stopCodes = keepCodeFresh();
+		return () => {
+			stopPoll();
+			stopCodes();
+		};
+	});
 </script>
 
 {#snippet inlineCode(text: string)}<code class="font-mono">{text}</code>{/snippet}
@@ -181,6 +284,11 @@
 				value={command}
 			/>
 		</div>
+		{#if pairingCode}
+			<p class="mb-3 text-xs text-ink-muted" data-testid="pair-code-note">
+				{m["code.pair.code_note"]()}
+			</p>
+		{/if}
 		{#if !docker}
 			<details class="mb-3 text-xs text-ink-muted" data-testid="pair-older-galopin">
 				<summary class="cursor-pointer">{m["code.pair.older_galopin"]()}</summary>
@@ -284,7 +392,11 @@
 		{/if}
 
 		<div class="mt-6">
-			<PendingComputers empty={m["code.pair.none_yet"]()} {onpaired} />
+			<PendingComputers
+				empty={m["code.pair.none_yet"]()}
+				onpaired={paired}
+				onrejected={() => renewCode()}
+			/>
 		</div>
 
 		<div class="mt-6" data-testid="pair-keep-running">

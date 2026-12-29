@@ -318,6 +318,7 @@ func TestVibeWebSearchFollowsOwnProviders(t *testing.T) {
 
 // A start with search off turns it off in a config a skipped model refresh left on.
 func TestVibeStartTurnsSearchOffInAStaleConfig(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{ok: true})
 	home := filepath.Join(t.TempDir(), "vibe")
 	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, true, true); err != nil {
 		t.Fatal(err)
@@ -340,7 +341,7 @@ func TestVibeErrorHintPointsToVibesOwnSignIn(t *testing.T) {
 	expired := "Your Mistral sign-in has expired. Run `vibe --setup` to sign in again, then retry (or export MISTRAL_API_KEY in the environment for unattended runs)."
 	for _, msg := range []string{"Missing API key for mistral provider.", "Sign in to Mistral to continue.", "acp: session/set_model failed: rpc error -32000: Missing API key for mistral provider.",
 		expired, "Your Mistral sign-in cannot be used."} {
-		if h := vibeErrorHint(msg); !strings.Contains(h, "vibe --setup") || strings.Contains(h, "galopin vibe") {
+		if h := vibeErrorHint(msg); !strings.Contains(h, "galopin launch vibe -- --setup") {
 			t.Errorf("%q -> %q", msg, h)
 		} else if strings.Contains(h, vibeMistralKeyVar) {
 			t.Errorf("%q advises the environment: %q", msg, h)
@@ -356,6 +357,7 @@ func TestVibeErrorHintPointsToVibesOwnSignIn(t *testing.T) {
 // ---- enroll ----
 
 func TestEnrollAllowOpencodeProviderOnVibeIsPersistedShownAndKept(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{ok: true})
 	srv := fakeEnrollServer(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("VIBE_HOME", "")
@@ -452,6 +454,7 @@ func TestEnrollAllowOpencodeProviderOnOpencodeRecordsIt(t *testing.T) {
 
 // run's model refresh rewrites the config from the policy on disk.
 func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{ok: true})
 	srv := fakeEnrollServer(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("VIBE_HOME", "")
@@ -475,6 +478,15 @@ func TestRefreshVibeConfigFollowsThePolicy(t *testing.T) {
 	if !strings.Contains(string(cfg), "[tools.web_search]\npermission = \"ask\"") {
 		t.Errorf("the refreshed config leaves search off:\n%s", cfg)
 	}
+	// Signed out: the models and the search go, the choice stays.
+	stubVibeSignIn(t, vibeSignIn{})
+	if _, err := refreshVibeConfig(context.Background(), rec, creds, token); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := os.ReadFile(filepath.Join(vibeHomeFor(creds), "config.toml")); strings.Contains(string(cfg), "mistral-large") || strings.Contains(string(cfg), "[tools.web_search]\npermission = \"ask\"") {
+		t.Errorf("without a sign-in the config offers Mistral:\n%s", cfg)
+	}
+	stubVibeSignIn(t, vibeSignIn{ok: true})
 	// The choice off (policy reset to the defaults): the refresh drops Mistral again.
 	if err := policy.Save(policyPathFor(creds), policy.Default()); err != nil {
 		t.Fatal(err)

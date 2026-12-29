@@ -683,11 +683,13 @@ export const policySchema = def(
 		// `limits` (an older galopin still sends it) is not read: ADR 0109, no machine limits.
 		workspaceRoots: z.array(z.string()),
 		allowFreeModels: z.boolean(),
-		/** The explorer's read access (§9): "read" (default) or "off" (--no-files). */
+		/** The explorer's read access (§9): "read", or "off" from a connectors-only computer or an
+		 * older galopin with it turned off. */
 		files: z.enum(["read", "off"]).optional(),
 		/** The secret deny list in force (globs; "!" exempts). */
 		fileDeny: z.array(z.string()).optional(),
-		/** Write access (§9): "allowed" or "denied" (default; --allow-file-write). */
+		/** Write access (§9): "allowed", or "denied" from a connectors-only computer or an older
+		 * galopin with saving turned off. */
 		fileWrite: z.enum(["allowed", "denied"]).optional(),
 		/** The terminal veto (§9): "allowed" or "denied" (when absent; enroll writes "allowed"
 		 * unless --no-terminal). */
@@ -1538,6 +1540,9 @@ export const helloFrameSchema = def(
 		machine: machineSchema.optional(),
 		policy: policySchema,
 		credential: z.object({ state: credentialStateSchema }),
+		/** A one-time pairing code (§4): an agent computer presenting a good one needs no Confirm. A
+		 * secret: never logged or stored. */
+		pairingCode: z.string().max(128).optional(),
 	})
 );
 export type HelloFrame = Omit<z.infer<typeof helloFrameSchema>, "machine"> & { machine?: Machine };

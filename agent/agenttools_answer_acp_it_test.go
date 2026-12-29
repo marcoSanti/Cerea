@@ -71,6 +71,17 @@ func answersOnACP(t *testing.T, work string, scenario func(mockllm.Scenario), en
 			if err := os.WriteFile(saved, before, 0o600); err != nil {
 				t.Fatal(err)
 			}
+		} else if restart {
+			// The old galopin is not another process here: let it save what it saw of its
+			// engine's end, as one that stops does, before the new one reads the file.
+			for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				if now, _ := os.ReadFile(saved); strings.Contains(string(now), "The agent process restarted") {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatal("the old galopin saved no word of its engine's end")
+				}
+			}
 		}
 		mat := sessions.New(b, policy.Default())
 		if err := mat.Start(ctx); err != nil {

@@ -38,6 +38,19 @@ func searchRig(t *testing.T, pol policy.Policy) (*vibeRig, func() []string) {
 		http.Error(w, `{"message":"stand-in"}`, http.StatusForbidden)
 	}))
 	t.Cleanup(mistral.Close)
+	// the key is where the user's own Vibe keeps it on a computer with no keyring
+	userVibe := filepath.Join(os.Getenv("HOME"), ".vibe")
+	if err := os.MkdirAll(userVibe, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userVibe, ".env"), []byte("MISTRAL_API_KEY=not-a-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if pol.OwnProviders() { // the first start, with no sign-in, took them out
+		if err := writeVibeEngineConfigWith(r.home, r.creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000}}, true, pol.VibeSearchAllowed()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	path := filepath.Join(r.home, "config.toml")
 	cfg, _ := os.ReadFile(path)
 	text := strings.ReplaceAll(string(cfg), "https://api.mistral.ai/v1", mistral.URL+"/v1")
@@ -48,8 +61,10 @@ func searchRig(t *testing.T, pol policy.Policy) (*vibeRig, func() []string) {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(r.home, ".env"), []byte("MISTRAL_API_KEY=not-a-key\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if !pol.OwnProviders() { // then galopin gives Vibe no way to it: a stray one in its home
+		if err := os.WriteFile(filepath.Join(r.home, ".env"), []byte("MISTRAL_API_KEY=not-a-key\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r.start()
 	return r, func() []string {

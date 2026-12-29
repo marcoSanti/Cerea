@@ -38,6 +38,7 @@ import { sha256 } from "#lib/utils/sha256.ts";
 import { z } from "zod";
 import { dev } from "$app/env";
 import { redirect, type Cookies } from "@sveltejs/kit";
+import { dropPairingCodesOfSignIn } from "#lib/server/code/pairingCodes.ts";
 import { collections } from "#lib/server/database.ts";
 import JSON5 from "json5";
 import { logger } from "#lib/server/logger.ts";
@@ -1088,6 +1089,8 @@ export async function authenticateRequest(
 		}
 
 		if (result.invalidateSession) {
+			// The row may stay: what this sign-in asked for must not outlive it.
+			await dropPairingCodesOfSignIn(sessionId);
 			secretSessionId = crypto.randomUUID();
 			sessionId = await sha256(secretSessionId);
 

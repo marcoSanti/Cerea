@@ -37,7 +37,7 @@ test.describe("the /code editor and git panel", () => {
 	async function openFiles(page: Page, db: Db, sessionId: string): Promise<Machine> {
 		const sub = `e2e-${randomUUID()}`;
 		await seedUser(db, sessionId, sub);
-		const started = await startMachine({ sub, policy: { fileWrite: "allowed" } });
+		const started = await startMachine({ sub });
 		machine = started;
 		const repo = started.workspace;
 		mkdirSync(join(repo, "src"));

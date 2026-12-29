@@ -156,6 +156,7 @@ func TestLaunchVibeShowsTheConnectorsServerIT(t *testing.T) {
 	if err := os.WriteFile(w, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	stubVibeSignIn(t, vibeSignIn{ok: true, files: true})
 	// paired with Vibe, its own providers kept: the user's Mistral models are offered too
 	r.creds_.Engine = engineVibe
 	if err := saveCredentials(r.creds, r.creds_); err != nil {

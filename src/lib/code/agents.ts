@@ -179,6 +179,19 @@ export async function confirmDevice(id: string): Promise<{ confirmed: boolean }>
 	return { confirmed: true };
 }
 
+/** A one-time code for the pairing command: the computer it enrolls then needs no Confirm. */
+export async function mintPairingCode(): Promise<{ code: string; expiresAt: string }> {
+	try {
+		return await apiV3("/computers/pairing-code", {
+			method: "POST",
+			signal: AbortSignal.timeout(DEVICE_TIMEOUT_MS),
+		});
+	} catch (err) {
+		if (err instanceof ApiV3Error && err.code === "reauth_required") flagCodeReauth();
+		throw err;
+	}
+}
+
 /** Start an upgrade of a computer's galopin from here (C159): the owner's Upgrade button.
  * Refused (409) unless the computer is online and reported it can upgrade itself in place;
  * galopin answers once its installer has detached, so this waits longer than other calls. */

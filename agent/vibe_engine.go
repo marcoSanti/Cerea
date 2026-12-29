@@ -92,9 +92,10 @@ type vibeMistralModel struct {
 // from the process environment, else the .env in its VIBE_HOME (loaded into os.environ),
 // else the OS keyring (service ai.mistral.vibe), which it reads without putting the key in
 // os.environ. Its newer account sign-in is one entry of the same keyring (service
-// ai.mistral.vibe.oidc), shared by every VIBE_HOME on macOS and Linux. Vibe's shell tool hands os.environ to every command, so galopin passes the
-// key on in no way: MISTRAL_ is always stripped from the child's environment, the
-// supervised Vibe's VIBE_HOME is galopin's (no user .env), and only the keyring remains.
+// ai.mistral.vibe.oidc), shared by every VIBE_HOME on macOS and Linux. Vibe's shell tool hands os.environ to every command, so galopin never puts the
+// key there: MISTRAL_ is always stripped from the child's environment, the supervised
+// Vibe's VIBE_HOME is galopin's (no user .env), and only the keyring remains, or on a Linux
+// computer without one the backend galopin puts in its place (vibe_signin.go).
 const vibeMistralProvider = "mistral"
 
 // vibeMistralKeyVar is the variable Vibe stores the key under.
@@ -336,7 +337,45 @@ func disableVibeSearch(home string) error {
 	return writeFileAtomic(path, []byte(out), 0o600)
 }
 
+// dropVibeMistral takes the user's own Mistral models and the web search out of an existing
+// config.toml: `run` calls it when there is no sign-in, for a config a failed model refresh
+// left as it was. allowed_models goes too, or Vibe would add its own defaults back.
+func dropVibeMistral(home string) error {
+	if err := disableVibeSearch(home); err != nil {
+		return err
+	}
+	path := filepath.Join(home, "config.toml")
+	body, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	const table = "\n[[models]]\n"
+	parts := strings.Split(string(body), table)
+	kept := parts[:1]
+	var names []string
+	for _, p := range parts[1:] {
+		if strings.Contains(p, "\nprovider = "+tomlString(vibeMistralProvider)+"\n") {
+			continue
+		}
+		kept = append(kept, p)
+		if m := vibeModelName.FindStringSubmatch(p); m != nil {
+			names = append(names, m[1])
+		}
+	}
+	if len(kept) == len(parts) {
+		return nil
+	}
+	out := vibeAllowed.ReplaceAllLiteralString(strings.Join(kept, table), "allowed_models = ["+strings.Join(names, ", ")+"]")
+	return writeFileAtomic(path, []byte(out), 0o600)
+}
+
 var (
+	vibeModelName = regexp.MustCompile(`(?m)^name = (.*)$`)
+	vibeAllowed   = regexp.MustCompile(`(?m)^allowed_models = .*$`)
+
 	tomlTable      = regexp.MustCompile(`(?m)^\s*\[`)
 	vibeShellTools = regexp.MustCompile(`(?m)^[ \t]*managed_shell_tools_enabled[ \t]*=.*\n?`)
 )
@@ -543,7 +582,7 @@ func vibeErrorHint(message string) string {
 	expired := strings.Contains(l, "sign in to mistral to continue") || strings.Contains(l, "mistral sign-in") &&
 		(strings.Contains(l, "expired") || strings.Contains(l, "cannot be used"))
 	if missing || expired {
-		return "Vibe has no working Mistral sign-in in this computer's system keyring: it is missing or has expired. Sign in with Vibe itself ('vibe --setup'), then restart 'galopin run': Vibe remembers a missing key until it restarts, and keeps using an old or signed-out key until then too. A computer with no system keyring cannot use Vibe's own models here."
+		return "Vibe has no working Mistral sign-in on this computer: it is missing or has expired. Sign in there with 'galopin launch vibe -- --setup', then restart galopin: Vibe remembers a missing, old or signed-out key until it restarts."
 	}
 	return ""
 }

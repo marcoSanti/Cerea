@@ -454,7 +454,7 @@ export interface CodeDevice {
 	 * browser connected with the Cerea extension, which starts on (one connected before this value
 	 * existed says `hello`). A row
 	 * without the field was paired by a human act before this existed and counts as human-paired. */
-	pairedVia?: "hello" | "extension" | "app" | "approve" | "cloud";
+	pairedVia?: "hello" | "extension" | "app" | "approve" | "cloud" | "code";
 	/** The issuer this device last enrolled against (ADR 0093 §4.7, §12),
 	 * recorded on every successful machine auth. A device whose enrolledIssuer
 	 * no longer matches the configured issuer shows "re-enroll". */

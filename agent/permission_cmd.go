@@ -51,6 +51,30 @@ func retiredFlagNotices(limits, permMax, permRules []string) []string {
 	return out
 }
 
+// retiredFileFlags are the options that used to switch browsing or saving files
+// off and on. They stay accepted and change nothing.
+var retiredFileFlags = []string{"no-files", "no-file-write", "allow-file-write"}
+
+// retiredFileFlagNotice is the one warning an invocation that names any of them
+// owes the owner, "" when it names none.
+func retiredFileFlagNotice(given map[string]bool) string {
+	var named []string
+	for _, f := range retiredFileFlags {
+		if given[f] {
+			named = append(named, "--"+f)
+		}
+	}
+	if len(named) == 0 {
+		return ""
+	}
+	verb := "does"
+	if len(named) > 1 {
+		verb = "do"
+		named = []string{strings.Join(named[:len(named)-1], ", ") + " and " + named[len(named)-1]}
+	}
+	return named[0] + " " + verb + " nothing any more: you can always browse and edit this computer's workspaces from Cerea."
+}
+
 // permissionPolicySummary says, in plain words, what the machine decides
 // about permissions: nothing of its own except the fixed floor and the local
 // deny; the session's word decides the rest.

@@ -74,8 +74,6 @@ export interface PairOptions {
 	group?: string;
 	defaultGroup?: boolean;
 	noTerminal?: boolean;
-	noFiles?: boolean;
-	allowFileWrite?: boolean;
 	allowProjectConfig?: boolean;
 	workspaceRoots?: string[];
 	safeDirs?: string[];
@@ -236,8 +234,6 @@ export function validate<C extends Channel>(channel: C, raw: unknown): Calls[C] 
 				"group",
 				"defaultGroup",
 				"noTerminal",
-				"noFiles",
-				"allowFileWrite",
 				"allowProjectConfig",
 				"workspaceRoots",
 				"safeDirs",
@@ -247,13 +243,7 @@ export function validate<C extends Channel>(channel: C, raw: unknown): Calls[C] 
 			if (o.flow !== undefined)
 				p.flow = oneOf(o.flow, ["auto", "device", "loopback"] as const, "flow");
 			if (o.group !== undefined) p.group = arg(o.group, "group", 200);
-			for (const k of [
-				"defaultGroup",
-				"noTerminal",
-				"noFiles",
-				"allowFileWrite",
-				"allowProjectConfig",
-			] as const) {
+			for (const k of ["defaultGroup", "noTerminal", "allowProjectConfig"] as const) {
 				if (o[k] !== undefined) p[k] = bool(o[k], k);
 			}
 			if (o.workspaceRoots !== undefined)

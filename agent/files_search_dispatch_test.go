@@ -64,19 +64,17 @@ func TestSearchOpsServeTheWorkspaceAndHideDeniedFiles(t *testing.T) {
 	}
 }
 
-func TestSearchOpsRefusedWithNoFiles(t *testing.T) {
-	pol := policy.Default()
-	pol.Files = policy.FilesOff
-	mc, wsID := filesMachine(t, pol)
+func TestSearchOpsAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, wsID := filesMachine(t, oldOffPolicy(t))
+	t.Cleanup(mc.LinkDown)
 	for op, args := range map[string]string{
 		"files.find":    `{"workspaceId":"` + wsID + `","query":"main"}`,
 		"files.grep":    `{"workspaceId":"` + wsID + `","pattern":"main"}`,
 		"files.watch":   `{"workspaceId":"` + wsID + `","paths":["."]}`,
 		"files.unwatch": `{"watchId":"w_x"}`,
 	} {
-		_, operr := mc.Handle(context.Background(), op, json.RawMessage(args))
-		if operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "--no-files") {
-			t.Errorf("%s = %+v, want forbidden naming --no-files", op, operr)
+		if _, operr := mc.Handle(context.Background(), op, json.RawMessage(args)); operr != nil {
+			t.Errorf("%s = %+v, want it allowed", op, operr)
 		}
 	}
 }

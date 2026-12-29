@@ -764,8 +764,6 @@ function pairArg() {
 				engine: $<HTMLSelectElement>("p-engine").value as "opencode" | "goose" | "vibe",
 				defaultGroup: checked("p-default-group"),
 				noTerminal: checked("p-no-terminal"),
-				noFiles: checked("p-no-files"),
-				allowFileWrite: checked("p-file-write"),
 				allowProjectConfig: checked("p-project-config"),
 				...(roots.length ? { workspaceRoots: roots } : {}),
 			}

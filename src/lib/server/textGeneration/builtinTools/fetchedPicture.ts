@@ -7,10 +7,9 @@ import {
 } from "#lib/server/endpoints/images.ts";
 import { branchOf } from "#lib/server/execution/fileVersions.ts";
 import { storeDeliverable } from "#lib/server/execution/deliverables.ts";
-import { withTurnLock } from "#lib/server/execution/turnRows.ts";
 import type { FetchedPage } from "#lib/server/fetching/index.ts";
 import type { PersistedDeliverableRef } from "#lib/types/ParkedCall.ts";
-import { listFileVersions } from "./conversationFiles";
+import { listFileVersions, withFreeName } from "./conversationFiles";
 import { WEB_FETCH_TOOL_NAME } from "./fetchUrlUtils";
 
 /** The chat a fetched picture is kept in, and for whom. */
@@ -31,8 +30,6 @@ export type KeptPicture =
 	| { error: string };
 
 const MAX_STEM = 60;
-/** Names tried before giving up; a chat keeps at most 200 produced files. */
-const MAX_NAMES = 250;
 /** What an address may end in although the file it answers with is a picture. */
 const REPLACED_EXTENSION = /\.(jpe?g|jfif|png|apng|gif|webp|avif|php|aspx?|ashx|cgi|jsp)$/i;
 
@@ -97,19 +94,17 @@ export async function keepFetchedPicture(
 	const stem = pictureStem(url);
 	const sha256 = sha256Hex(picture.bytes);
 
-	// One at a time in a chat: two pictures fetched together must not both find a name free.
-	return withTurnLock(`${conversationId.toString()}\u0000${WEB_FETCH_TOOL_NAME}`, async () => {
-		for (let n = 1; n <= MAX_NAMES; n += 1) {
-			const name = `${stem}${n === 1 ? "" : `-${n}`}.${picture.ext}`;
-			const taken = (await listFileVersions(conversationId, name))?.versions.find(
-				(version) => version.current
-			);
-			if (taken && taken.sha256 !== sha256) continue;
+	const kept = await withFreeName<KeptPicture>(
+		conversationId,
+		(n) => `${stem}${n === 1 ? "" : `-${n}`}.${picture.ext}`,
+		sha256,
+		async (name, taken) => {
 			const kept = {
 				name,
 				note:
 					`This address is a picture. It is now a file of this conversation: ${name} ` +
 					`(${size.width} x ${size.height} px, ${Math.max(1, Math.round(bytes.byteLength / 1024))} KB). ` +
+					"The picture itself is not in this result. " +
 					"Use it by that name in any tool that takes a file of the conversation.",
 			};
 			if (taken?.origin === "attachment") {
@@ -132,6 +127,6 @@ export async function keepFetchedPicture(
 				? { ...kept, ref: stored.ref }
 				: { error: `The picture was fetched but could not be kept: ${stored.error}` };
 		}
-		return { error: "The picture was fetched but could not be kept: its name is taken." };
-	});
+	);
+	return kept ?? { error: "The picture was fetched but could not be kept: its name is taken." };
 }

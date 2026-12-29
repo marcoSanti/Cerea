@@ -24,34 +24,19 @@ func loadPol(t *testing.T, creds string) policy.Policy {
 	return p
 }
 
-// A first enroll with no option writes the defaults, and the file editor is on.
-func TestFreshEnrollWritesTheDefaultsWithTheFileEditorOn(t *testing.T) {
+// A first enroll with no option writes the defaults.
+func TestFreshEnrollWritesTheDefaults(t *testing.T) {
 	srv := fakeEnrollServer(t)
 	creds := filepath.Join(t.TempDir(), "credentials.json")
 	if err := runEnroll(enrollArgs(srv.URL, creds)); err != nil {
 		t.Fatal(err)
 	}
 	p := loadPol(t, creds)
-	if !p.FileWriteAllowed() || !p.TerminalAllowed() || len(p.Permission.Deny) != 0 {
+	if !p.TerminalAllowed() || len(p.Permission.Deny) != 0 {
 		t.Errorf("fresh policy = %+v", p)
 	}
 	if p.Permission.Limits != nil {
 		t.Errorf("limits = %v", p.Permission.Limits)
-	}
-	// --no-file-write turns it off; --allow-file-write stays accepted.
-	creds2 := filepath.Join(t.TempDir(), "credentials.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds2, "--no-file-write")); err != nil {
-		t.Fatal(err)
-	}
-	if loadPol(t, creds2).FileWriteAllowed() {
-		t.Error("--no-file-write left the editor on")
-	}
-	creds3 := filepath.Join(t.TempDir(), "credentials.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds3, "--allow-file-write")); err != nil {
-		t.Fatal(err)
-	}
-	if !loadPol(t, creds3).FileWriteAllowed() {
-		t.Error("--allow-file-write must remain accepted")
 	}
 }
 
@@ -64,7 +49,7 @@ func TestReEnrollKeepsEverythingExceptTheOptionsPassed(t *testing.T) {
 	root := t.TempDir()
 	if err := runEnroll(enrollArgs(srv.URL, creds,
 		"--deny", "command", "--deny", "outside", "--limit", "edit=never", "--safe-dir", "/srv/safe", "--file-deny", "*.secret",
-		"--no-terminal", "--max-terminals", "3", "--workspace-root", root, "--no-file-write",
+		"--no-terminal", "--max-terminals", "3", "--workspace-root", root,
 		"--no-agent-tools", "--no-command-shell", "--allow-project-config",
 	)); err != nil {
 		t.Fatal(err)
@@ -91,7 +76,6 @@ func TestReEnrollKeepsEverythingExceptTheOptionsPassed(t *testing.T) {
 		"terminal":       after.Terminal == policy.TerminalDenied,
 		"max terminals":  after.MaxTerminals == 3,
 		"workspace root": len(after.WorkspaceRoots) == 1,
-		"file editor":    !after.FileWriteAllowed(),
 		"agent tools":    !after.AgentToolsAllowed(),
 		"command shell":  !after.CommandShellAllowed(),
 		"project config": after.ProjectConfigAllowed(),
@@ -106,7 +90,7 @@ func TestReEnrollKeepsEverythingExceptTheOptionsPassed(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := loadPol(t, creds)
-	if !again.TerminalAllowed() || !again.Permission.Denied("web") || again.Permission.Denied("command") || again.MaxTerminals != 3 || again.FileWriteAllowed() {
+	if !again.TerminalAllowed() || !again.Permission.Denied("web") || again.Permission.Denied("command") || again.MaxTerminals != 3 {
 		t.Errorf("after the second re-enroll: %+v", again)
 	}
 }
@@ -123,7 +107,7 @@ func TestReEnrollOfAnOldPolicyDropsItsRetiredLimitsAndKeepsTheRest(t *testing.T)
 		t.Fatal(err)
 	}
 	p := loadPol(t, creds)
-	if p.Permission.Limits != nil || p.Permission.Rules != nil || p.TerminalAllowed() || p.FileWriteAllowed() {
+	if p.Permission.Limits != nil || p.Permission.Rules != nil || p.TerminalAllowed() {
 		t.Errorf("an old machine's settings were not kept: %+v", p)
 	}
 	raw, _ := os.ReadFile(policyPathFor(creds))
@@ -172,7 +156,7 @@ func TestResetRestoresTheDefaultsAndKeepsTheCredentials(t *testing.T) {
 	srv := fakeEnrollServer(t)
 	dir := t.TempDir()
 	creds := filepath.Join(dir, "credentials.json")
-	if err := runEnroll(enrollArgs(srv.URL, creds, "--deny", "command", "--no-terminal", "--no-file-write", "--safe-dir", "/srv/safe", "https://cerea.example.org")); err != nil {
+	if err := runEnroll(enrollArgs(srv.URL, creds, "--deny", "command", "--no-terminal", "--safe-dir", "/srv/safe", "https://cerea.example.org")); err != nil {
 		t.Fatal(err)
 	}
 	credsBefore, _ := os.ReadFile(creds)
@@ -194,7 +178,7 @@ func TestResetRestoresTheDefaultsAndKeepsTheCredentials(t *testing.T) {
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("after reset:\n got %+v\nwant %+v", p, want)
 	}
-	if !p.TerminalAllowed() || !p.FileWriteAllowed() || p.Permission.SafeDirs != nil {
+	if !p.TerminalAllowed() || p.Permission.SafeDirs != nil {
 		t.Errorf("reset did not restore the defaults: %+v", p)
 	}
 	if after, _ := os.ReadFile(creds); string(after) != string(credsBefore) {

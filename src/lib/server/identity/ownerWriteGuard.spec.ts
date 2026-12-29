@@ -33,6 +33,7 @@ const settings = await import("#lib/server/settingsStore.ts");
 const review = await import("#lib/server/agentReview.ts");
 const marks = await import("#lib/server/code/reviewMarks.ts");
 const pairing = await import("#lib/server/code/appPairing.ts");
+const pairingCodes = await import("#lib/server/code/pairingCodes.ts");
 const origins = await import("#lib/server/code/messageOrigins.ts");
 const approvals = await import("#lib/server/code/approvalRecords.ts");
 const chatWake = await import("#lib/server/code/chatWake.ts");
@@ -116,6 +117,7 @@ async function drive(userId: ObjectId) {
 		marks: [],
 	} as never);
 	await pairing.mintAppPairing(userId, "machine-0001");
+	await pairingCodes.mintPairingCode(userId, "session");
 	await origins.recordPromptOrigin({ userId, deviceId, sessionId }, "m1", { origin: "typed" });
 	await approvals.recordApproval(
 		{ userId, deviceId, sessionId, rootId: sessionId, requestId: "r1" },
@@ -191,6 +193,7 @@ describe("with the re-key on", () => {
 			"codeApprovals.userId",
 			"codeAudit.userId",
 			"codeMessageOrigins.userId",
+			"codePairingCodes.userId",
 			"codeRelayEvents.userId",
 			"codeRelayLedger.userId",
 			"codeRelayTickets.userId",

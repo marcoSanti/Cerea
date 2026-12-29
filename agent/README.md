@@ -129,20 +129,31 @@ is also what the hello reports as `allowFreeModels`): they stay non-gateway mode
 billed nor tracked (ADR 0089, 0125, 0158). `allowed_models` lists model
 names (Vibe matches the name, not the alias).
 
-galopin has no login: the user signs in with Vibe itself (`vibe --setup`). Credentials come
-only from the OS keyring (service `ai.mistral.vibe`, `vibe/utils/keyring.py`), which Vibe reads
+galopin has no login: the user signs in with Vibe itself (`galopin launch vibe -- --setup` runs it).
+Credentials come from the OS keyring (service `ai.mistral.vibe`, `vibe/utils/keyring.py`), which Vibe reads
 without putting the key in `os.environ` (checked in 3.2.9: `resolve_api_key` reads the keyring
 on demand; only the `.env` loader writes `os.environ`). Since 3.2 `vibe --setup` signs in
 with the Mistral account instead of an API key: that sign-in is one entry of the same keyring
 (service `ai.mistral.vibe.oidc`), which on macOS and Linux the supervised Vibe finds too (an API key saved earlier
 is still found). galopin passes on
-neither `MISTRAL_API_KEY` nor the user's `~/.vibe/.env`: `MISTRAL_` is stripped from the child's
-environment always (`engines/vibe.json`). So the key is never in the environment of the commands
-the agent runs and is not exposed passively; a command can still ask an unlocked keyring for it
-(Bash asks by default). A computer with no OS keyring (some headless Linux) cannot use this: Vibe then
-stores the key in `~/.vibe/.env`, which galopin deliberately does not pass on. Re-check this on
-every Vibe bump. A missing sign-in answers `Sign in to Mistral to continue.` or `Your Mistral sign-in has
-expired` (JSON-RPC -32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `vibe --setup` followed by a restart of `galopin run`: Vibe caches a keyring
+no `MISTRAL_API_KEY`: `MISTRAL_` is stripped from the child's environment always
+(`engines/vibe.json`). So the key is never in the environment of the commands the agent runs; a
+command can still ask an unlocked keyring for it (Bash asks by default).
+
+A Linux computer with no Secret Service, or a locked one and no screen, has no keyring to share.
+Plain Vibe then keeps the account in `~/.vibe/oidc_tokens.json` and a key in `~/.vibe/.env`, and
+galopin's Vibes, each with a VIBE_HOME of its own, would find neither. `vibe_signin.go` names
+`engines/vibe/galopin_vibe_file_keyring.py` as their Python keyring backend. To Vibe it is still "no
+keyring", so Vibe uses its own file store with its own locks, but the module points
+`OIDC_TOKENS_FILE` at `~/.vibe` and reads an API key from `~/.vibe/.env` without loading it into
+`os.environ`. One sign-in then serves the user's Vibe, `galopin launch vibe` and the sessions. With
+a locked keyring and no screen the user's Vibe takes its locks elsewhere, so there it and galopin's
+Vibes do not take turns at refreshing an account. The module takes its own two variables out of the environment as it loads. Commands
+run as the user and can read the files (ADR 0158). The own models and the web search are written to
+the config only when a sign-in is found: by attribute search in the Secret Service, by `security
+find-generic-password` without the secret on macOS, by the files otherwise; no secret of a keyring is
+read for it. Re-check all this on every Vibe bump. A missing sign-in answers `Sign in to Mistral to continue.` or `Your Mistral sign-in has
+expired` (JSON-RPC -32000), which `vibeErrorHint` (set only with the flag on) turns into a pointer to `galopin launch vibe -- --setup` followed by a restart of `galopin run`: Vibe caches a keyring
 miss for the life of its process (`get_api_key_from_keyring`), so a running vibe-acp keeps
 answering that after the sign-in, and keeps using a rotated or signed-out key until
 restarted.
@@ -419,13 +430,12 @@ Cerea repository root.
 
 ## Machine powers: files and a terminal (PROTOCOL.md §9)
 
-Two more things `/code` can do on an enrolled machine, each behind its own
-veto that only `enroll` can loosen:
+Two more things `/code` can do on an enrolled machine:
 
-- **Files**, read-only, confined to each workspace: on by default
-  (`enroll --no-files` turns it off), with a secret deny list (`.env`,
-  private keys, credentials files — `--file-deny GLOB` extends it,
-  `--no-default-file-deny` drops the defaults). The same gate and deny list cover
+- **Files**, confined to each workspace: the computer's user can always browse
+  and edit them from Cerea (there is no setting for it), with a secret deny list
+  (private keys, credentials files; `.env` files are not on it — `--file-deny GLOB`
+  extends it, `--no-default-file-deny` drops the defaults). The deny list and confinement cover
   **search**: `files.find` (quick open) and `files.grep` (search in files) look
   only at files git does not ignore (`git ls-files -co --exclude-standard`, or,
   outside a git work tree, a walk that reads each `.gitignore`), never at
@@ -437,8 +447,8 @@ veto that only `enroll` can loosen:
   ticks while none is held. Both show in the hello as `fileSearch` and `fileWatch`.
   **The small git panel** (`git.status`, `git.diff`, `git.stage`, `git.unstage`, `git.commit`,
   `git.branch`; hello capability `git`) runs the computer's own `git` in the workspace folder (it
-  must be the top of its work tree), never a shell and never a remote. Reading needs `files`;
-  stage, unstage, commit and branch create/switch need `fileWrite` too, and each is one audit line
+  must be the top of its work tree), never a shell and never a remote.
+  Stage, unstage, commit and branch create/switch are each one audit line
   (op and outcome, no path or message). A commit uses the computer's own git identity and runs the repository's hooks
   like a terminal commit (stdin closed, stopped after 120 s, output returned); a deny-listed file is left out of the status and refused everywhere.
 - **What the agent may do without asking** has two parts: a per-session
@@ -581,14 +591,12 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
 has no limits of its own, the local deny, the safe directories, and any note a
 retired field owes (limits in `policy.json` that are ignored).
 `galopin policy set` can locally **tighten** it without a full re-enroll —
-turn files, file writes or the terminal off, lower `--max-terminals`, add a
+turn the terminal off, lower `--max-terminals`, add a
 local `--deny CLASS` (and `--no-deny CLASS` to lift one), remove a safe
 directory with `--no-safe-dir PATH`, or add a `--file-deny` entry — but never
-loosen the rest back (the exceptions are `--no-deny CLASS` and
-`--allow-file-write`, which turns the editor back on); loosening always requires `enroll` again, since the
-policy is never writable over the link (§4). The **file editor is on by default**
-(`enroll --no-file-write` turns it off; `enroll --allow-file-write` is accepted and
-restates the default).
+loosen the rest back (the exception is `--no-deny CLASS`); loosening always requires `enroll` again, since the
+policy is never writable over the link (§4). `--no-files`, `--no-file-write` and
+`--allow-file-write` are still accepted so that old commands run, and do nothing.
 
 ## The browser: `galopin browser`
 

@@ -73,14 +73,33 @@ func TestFilesOpsServeTheWorkspaceAndRedact(t *testing.T) {
 	}
 }
 
-func TestFilesOpsRefusedWithNoFiles(t *testing.T) {
-	pol := policy.Default()
-	pol.Files = policy.FilesOff
-	mc, wsID := filesMachine(t, pol)
+func TestFilesOpsAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, wsID := filesMachine(t, oldOffPolicy(t))
+	ctx := context.Background()
 	for _, op := range []string{"files.list", "files.stat", "files.read", "files.status"} {
-		_, operr := mc.Handle(context.Background(), op, json.RawMessage(`{"workspaceId":"`+wsID+`","path":"main.go"}`))
-		if operr == nil || operr.Code != "forbidden" || !strings.Contains(operr.Message, "--no-files") {
-			t.Errorf("%s = %+v, want forbidden naming --no-files", op, operr)
+		path := "main.go"
+		if op == "files.list" {
+			path = "."
+		}
+		if _, operr := mc.Handle(ctx, op, json.RawMessage(`{"workspaceId":"`+wsID+`","path":"`+path+`"}`)); operr != nil {
+			t.Errorf("%s = %+v, want it allowed", op, operr)
+		}
+	}
+	// The deny list and the confinement still refuse.
+	if _, operr := mc.Handle(ctx, "files.read", json.RawMessage(`{"workspaceId":"`+wsID+`","path":"id_rsa"}`)); operr == nil || operr.Code != "forbidden" {
+		t.Errorf("reading id_rsa = %+v, want forbidden", operr)
+	}
+	if _, operr := mc.Handle(ctx, "files.read", json.RawMessage(`{"workspaceId":"`+wsID+`","path":"../x"}`)); operr == nil || operr.Code != "invalid" {
+		t.Errorf("reading ../x = %+v, want invalid", operr)
+	}
+}
+
+// A connectors-only machine offers no agent folders, whatever policy.json says.
+func TestConnectorsOnlyRefusesFileOps(t *testing.T) {
+	mc := &machine{}
+	for _, op := range []string{"files.list", "files.read", "files.write", "files.pull", "git.status"} {
+		if _, operr := mc.Handle(context.Background(), op, json.RawMessage(`{}`)); operr == nil || operr.Code != "unsupported" {
+			t.Errorf("%s = %+v, want unsupported", op, operr)
 		}
 	}
 }

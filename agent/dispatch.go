@@ -55,7 +55,10 @@ type machine struct {
 	live *policy.Live
 	// protected is galopin's own paths and the credential stores (decide.Protected).
 	protected decide.Protected
-	files     *files.Service
+	// ownPaths is galopin's own folders and files (own_paths.go), which no
+	// file op changes.
+	ownPaths []string
+	files    *files.Service
 	// xfer is the client of Cerea's ticketed transfer endpoint (files_transfer.go); nil until
 	// AttachTransfer.
 	xfer      *transfer.Client
@@ -2114,12 +2117,8 @@ func orEmpty[T any](s []T) []T {
 
 // opFiles answers the read-only explorer's ops (PROTOCOL.md §9.3). They are
 // machine ops: handled before any backend, confined by os.Root to the
-// workspace's directory, and refused outright when the owner enrolled with
-// --no-files.
+// workspace's directory.
 func (mc *machine) opFiles(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
-	if !mc.pol.FilesAllowed() {
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to browse files here")
-	}
 	var a struct {
 		WorkspaceID string `json:"workspaceId"`
 		Path        string `json:"path"`
@@ -2160,13 +2159,10 @@ func (mc *machine) opFiles(ctx context.Context, op string, args json.RawMessage)
 }
 
 // opFilesSearch answers files.find, files.grep, files.watch and files.unwatch
-// (PROTOCOL.md §9.3, ADR 0135). Same gate as the explorer: `files` policy,
-// the deny list, os.Root. Search never returns a path or a line from a
+// (PROTOCOL.md §9.3, ADR 0135). Confined like the explorer: the deny list,
+// os.Root. Search never returns a path or a line from a
 // deny-listed file; a watch never announces one.
 func (mc *machine) opFilesSearch(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
-	if !mc.pol.FilesAllowed() {
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to search files here")
-	}
 	var a struct {
 		WorkspaceID   string   `json:"workspaceId"`
 		Query         string   `json:"query"`
@@ -2221,19 +2217,9 @@ func (mc *machine) filesChanged(workspaceID string, paths []string, overflow boo
 
 // opFilesWrite answers files.write, the /code editor's save (PROTOCOL.md
 // §9.3). The read side's confinement holds (os.Root, the deny list, no
-// symlink followed), behind a second gate: the fileWrite policy, on by
-// default, off with `enroll --no-file-write` or `policy set --no-file-write`. Every attempt that reaches a
-// workspace is one audit line: the path, the size and the outcome, never the
-// content.
+// symlink followed). Every attempt that reaches a workspace is one audit
+// line: the path, the size and the outcome, never the content.
 func (mc *machine) opFilesWrite(args json.RawMessage) (any, *link.OpError) {
-	if !mc.pol.FilesAllowed() {
-		mc.audit.refusal("files.write", "files off by machine policy")
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to save files here")
-	}
-	if !mc.pol.FileWriteAllowed() {
-		mc.audit.refusal("files.write", "file write denied by machine policy")
-		return nil, opErrf("forbidden", "file saving is off on this machine: run `galopin policy set --allow-file-write` (or re-enroll without --no-file-write) to save files here")
-	}
 	var a struct {
 		WorkspaceID  string  `json:"workspaceId"`
 		Path         string  `json:"path"`
@@ -2253,6 +2239,9 @@ func (mc *machine) opFilesWrite(args json.RawMessage) (any, *link.OpError) {
 	}
 	body, err := files.DecodeContent(*a.Content, a.Encoding)
 	if err == nil {
+		err = mc.refuseOwn(w.Path, a.Path)
+	}
+	if err == nil {
 		var entry files.Entry
 		entry, err = mc.files.Write(w.Path, a.Path, body, a.BaseRevision)
 		if err == nil {
@@ -2270,17 +2259,9 @@ func (mc *machine) opFilesWrite(args json.RawMessage) (any, *link.OpError) {
 }
 
 // opFilesDelete answers files.delete (PROTOCOL.md §9.3): the change review's
-// revert of a file the agent created. The same two gates as files.write (files
-// on, fileWrite on), the same confinement and deny list, one audit line.
+// revert of a file the agent created. The same confinement and deny list as
+// files.write, one audit line.
 func (mc *machine) opFilesDelete(args json.RawMessage) (any, *link.OpError) {
-	if !mc.pol.FilesAllowed() {
-		mc.audit.refusal("files.delete", "files off by machine policy")
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to delete files here")
-	}
-	if !mc.pol.FileWriteAllowed() {
-		mc.audit.refusal("files.delete", "file write denied by machine policy")
-		return nil, opErrf("forbidden", "file saving is off on this machine: run `galopin policy set --allow-file-write` (or re-enroll without --no-file-write) to delete files here")
-	}
 	var a struct {
 		WorkspaceID  string  `json:"workspaceId"`
 		Path         string  `json:"path"`
@@ -2293,7 +2274,11 @@ func (mc *machine) opFilesDelete(args json.RawMessage) (any, *link.OpError) {
 	if !ok {
 		return nil, notFound("workspace")
 	}
-	if err := mc.files.Delete(w.Path, a.Path, a.BaseRevision); err != nil {
+	err := mc.refuseOwn(w.Path, a.Path)
+	if err == nil {
+		err = mc.files.Delete(w.Path, a.Path, a.BaseRevision)
+	}
+	if err != nil {
 		operr := filesErr(err)
 		mc.audit.fileDelete(w.ID, a.Path, operr.Code)
 		return nil, operr
@@ -2302,11 +2287,28 @@ func (mc *machine) opFilesDelete(args json.RawMessage) (any, *link.OpError) {
 	return map[string]any{}, nil
 }
 
+// refuseOwn is the error for a change to one of galopin's own folders or files,
+// or to anything inside them: they are not workspace files, also when a
+// workspace holds them. parts make the workspace-relative path; one the file
+// layer refuses anyway is left to it.
+func (mc *machine) refuseOwn(root string, parts ...string) error {
+	abs := root
+	for _, part := range parts {
+		rel, err := files.CleanRel(part)
+		if err != nil {
+			return nil
+		}
+		abs = filepath.Join(abs, filepath.FromSlash(rel))
+	}
+	if !filesconn.IsOwn(mc.ownPaths, abs) {
+		return nil
+	}
+	return fmt.Errorf("%w: galopin's own files are not changed from Cerea", files.ErrForbidden)
+}
+
 // opGit answers the small git panel's ops (PROTOCOL.md §9.3 git.*, ADR 0135).
-// Reads (status, diff, the branch list) need the files policy; anything that
-// changes the repository (stage, unstage, commit, branch create and switch)
-// is a write like files.write and needs fileWrite as well. Every write is one
-// audit line: the op and the outcome, never a path, a message or a diff.
+// Anything that changes the repository (stage, unstage, commit, branch create
+// and switch) is a write like files.write. Every write is one audit line: the op and the outcome, never a path, a message or a diff.
 func (mc *machine) opGit(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		WorkspaceID string   `json:"workspaceId"`
@@ -2322,14 +2324,6 @@ func (mc *machine) opGit(ctx context.Context, op string, args json.RawMessage) (
 	}
 	write := op == "git.stage" || op == "git.unstage" || op == "git.commit" ||
 		(op == "git.branch" && (a.Action == "create" || a.Action == "switch"))
-	if !mc.pol.FilesAllowed() {
-		mc.audit.refusal(op, "files off by machine policy")
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to use git here")
-	}
-	if write && !mc.pol.FileWriteAllowed() {
-		mc.audit.refusal(op, "file write denied by machine policy")
-		return nil, opErrf("forbidden", "file saving is off on this machine: run `galopin policy set --allow-file-write` (or re-enroll without --no-file-write) to change the repository here")
-	}
 	w, ok := mc.workspaces.Get(a.WorkspaceID)
 	if !ok {
 		return nil, notFound("workspace")
@@ -2370,22 +2364,11 @@ func (mc *machine) opGit(ctx context.Context, op string, args json.RawMessage) (
 }
 
 // opFilesUpload answers the chunked upload's ops (PROTOCOL.md §9.3):
-// files.upload.begin / .chunk / .commit / .abort. Behind the same gates as
-// files.write (files on, fileWrite on), with the same confinement and deny
-// list; galopin appends the chunks to a hidden temp file next to the target
+// files.upload.begin / .chunk / .commit / .abort. The same confinement and
+// deny list as files.write; galopin appends the chunks to a hidden temp file next to the target
 // and renames it into place at the commit. The audit has one line per upload
 // (workspace, path, size, outcome), at its commit or refusal, never a byte.
 func (mc *machine) opFilesUpload(op string, args json.RawMessage) (any, *link.OpError) {
-	if op != "files.upload.abort" {
-		if !mc.pol.FilesAllowed() {
-			mc.audit.refusal(op, "files off by machine policy")
-			return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to upload files here")
-		}
-		if !mc.pol.FileWriteAllowed() {
-			mc.audit.refusal(op, "file write denied by machine policy")
-			return nil, opErrf("forbidden", "file saving is off on this machine: run `galopin policy set --allow-file-write` (or re-enroll without --no-file-write) to upload files here")
-		}
-	}
 	var a struct {
 		WorkspaceID string  `json:"workspaceId"`
 		Dir         string  `json:"dir"`
@@ -2406,7 +2389,11 @@ func (mc *machine) opFilesUpload(op string, args json.RawMessage) (any, *link.Op
 		if !ok {
 			return nil, notFound("workspace")
 		}
-		id, err := mc.files.UploadBegin(w.Path, a.Dir, a.Path, a.Size, a.Overwrite, a.Mkdirs)
+		var id string
+		err := mc.refuseOwn(w.Path, a.Dir, a.Path)
+		if err == nil {
+			id, err = mc.files.UploadBegin(w.Path, a.Dir, a.Path, a.Size, a.Overwrite, a.Mkdirs)
+		}
 		if err != nil {
 			operr := filesErr(err)
 			mc.audit.fileUpload(w.ID, a.Dir, a.Path, int(a.Size), operr.Code)
@@ -2424,9 +2411,21 @@ func (mc *machine) opFilesUpload(op string, args json.RawMessage) (any, *link.Op
 		}
 		return map[string]any{"received": received}, nil
 	case "files.upload.commit":
-		entry, err := mc.files.UploadCommit(a.UploadID)
 		meta, _ := mc.uploadMeta.LoadAndDelete(a.UploadID)
 		m, _ := meta.([3]string)
+		var (
+			entry files.Entry
+			err   error
+		)
+		// Asked again: the folders may lead elsewhere since the upload began.
+		if w, ok := mc.workspaces.Get(m[0]); ok {
+			err = mc.refuseOwn(w.Path, m[1], m[2])
+		}
+		if err == nil {
+			entry, err = mc.files.UploadCommit(a.UploadID)
+		} else {
+			mc.files.UploadAbort(a.UploadID)
+		}
 		if err != nil {
 			operr := filesErr(err)
 			mc.audit.fileUpload(m[0], m[1], m[2], 0, operr.Code)
@@ -2443,11 +2442,8 @@ func (mc *machine) opFilesUpload(op string, args json.RawMessage) (any, *link.Op
 
 // opFilesZip answers the folder download's ops (PROTOCOL.md §9.3):
 // files.zip.begin (the pre-walk and the caps), files.zip.read (the next bytes
-// of the streamed zip) and files.zip.abort. Policy `files` only.
+// of the streamed zip) and files.zip.abort.
 func (mc *machine) opFilesZip(op string, args json.RawMessage) (any, *link.OpError) {
-	if !mc.pol.FilesAllowed() {
-		return nil, opErrf("forbidden", "this machine was enrolled with --no-files: re-enroll without it to browse files here")
-	}
 	var a struct {
 		WorkspaceID string `json:"workspaceId"`
 		Path        string `json:"path"`

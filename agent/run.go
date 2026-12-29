@@ -85,6 +85,13 @@ Usage:
   --no-refresh-models   Don't re-discover the gateway's models at start
                       (default: refreshed best-effort, 10s at most, into the
                       opencode.json enroll wrote; a failure only warns).
+
+Environment:
+  GALOPIN_PAIR_CODE   The one-time code from the command under "Pair a computer"
+                      (default: the one enroll kept). A coding-agent computer
+                      that sends it needs no confirmation. galopin removes it from
+                      its own environment at once, so the programs it starts do
+                      not inherit it.
 `
 
 type runOptions struct {
@@ -105,11 +112,14 @@ type runOptions struct {
 	machineName      string
 	port             int
 	noRefreshModels  bool
+	// pairCode is GALOPIN_PAIR_CODE, taken out of the environment (pair_code.go).
+	pairCode string
 }
 
 func runRun(args []string) error {
+	// First, before anything can start a child process.
+	opts := runOptions{pairCode: takePairCode()}
 	fs := flagSetWithHelp("run", runUsage)
-	opts := runOptions{}
 	fs.StringVar(&opts.cerea, "cerea", "", "")
 	fs.StringVar(&opts.credsPath, "creds", "", "")
 	fs.StringVar(&opts.stateDir, "state-dir", "", "")
@@ -358,6 +368,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
 	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
+	mc.ownPaths = ownPaths(stateDir, credsPath, mcpPath)
 	auditLog, err := newAuditLogger(stateDir)
 	if err != nil {
 		return err
@@ -419,18 +430,22 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// it now like a live one (ADR 0097: fail safe, then answer on start).
 	mc.answerPending(ctx)
 
+	pair := newPairCodeSender(credsPath, opts.pairCode)
 	lnk := link.New(link.Config{
 		CereaOrigin: cereaOrigin,
 		MachineID:   machineID,
 		MachineName: machineName,
 		Cred:        sh,
 		Hello: func() link.Hello {
-			return buildHello(back, effectiveUpgradePolicy(pol, mc.policyPath))
+			h := buildHello(back, effectiveUpgradePolicy(pol, mc.policyPath))
+			h.PairingCode = pair.code
+			return h
 		},
-		Handler: mc,
-		Binary:  mc,
-		Mcp:     mc,
-		Logf:    func(format string, args ...any) { logf(format, args...) },
+		OnWelcome: pair.welcomed,
+		Handler:   mc,
+		Binary:    mc,
+		Mcp:       mc,
+		Logf:      func(format string, args ...any) { logf(format, args...) },
 	})
 	mc.AttachLink(lnk)
 	go watchRemoteUpgrade(ctx, mc.policyPath, pol, policyPollEvery, func() {
@@ -605,6 +620,17 @@ func forwardEvents(ctx context.Context, mat *sessions.Materializer, lnk *link.Li
 	}
 }
 
+// The hello's policy words for files. A computer that runs coding agents always
+// reports read and allowed (there is no setting; an older Cerea requires these
+// exact words); a connectors-only one offers no agent folders and reports off
+// and denied.
+const (
+	filesRead        = "read"
+	filesOff         = "off"
+	fileWriteAllowed = "allowed"
+	fileWriteDenied  = "denied"
+)
+
 // buildHello assembles the hello frame's payload from live backend and
 // policy state (PROTOCOL.md §5).
 func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
@@ -625,8 +651,7 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		},
 	}}
 	h.Machine = link.MachineInfo{Mode: "agent", Capabilities: map[string]bool{
-		// fileWrite: this build implements files.write; whether the owner
-		// allows it is the policy's fileWrite, reported separately.
+		// fileWrite: this build implements files.write.
 		"files": true, "fileSearch": true, "fileWatch": true, "fileWrite": true, "git": true, "fileUpload": true, "fileDownload": true, "fileDelete": true, "fileTransfer": true, "folderDownload": true, "browserStage": true, "terminal": terminal.Supported,
 		// Delegate profiles (PROTOCOL.md §6): the profiles.list/set ops, with
 		// the agent tools they are for.
@@ -683,9 +708,9 @@ func buildHelloBase(pol policy.Policy) link.Hello {
 			Permission:          permissionInfo(pol),
 			WorkspaceRoots:      roots,
 			AllowFreeModels:     pol.OutsideModelsAllowed(), // own providers count too
-			Files:               filesPolicyWord(pol),
+			Files:               filesRead,
 			FileDeny:            orEmptyStrings(pol.EffectiveFileDeny()),
-			FileWrite:           fileWritePolicyWord(pol),
+			FileWrite:           fileWriteAllowed,
 			Terminal:            terminalPolicyWord(pol),
 			MaxTerminals:        pol.EffectiveMaxTerminals(),
 			CommandShell:        commandShellPolicyWord(pol),
@@ -800,20 +825,6 @@ func rotateMachineID(stateDir string) (string, error) {
 		return "", err
 	}
 	return loadOrMintMachineID(filepath.Join(stateDir, machineIDFileName))
-}
-
-func filesPolicyWord(pol policy.Policy) string {
-	if pol.FilesAllowed() {
-		return policy.FilesRead
-	}
-	return policy.FilesOff
-}
-
-func fileWritePolicyWord(pol policy.Policy) string {
-	if pol.FileWriteAllowed() {
-		return policy.FileWriteAllowed
-	}
-	return policy.FileWriteDenied
 }
 
 func terminalPolicyWord(pol policy.Policy) string {
@@ -965,7 +976,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 		return mc.lnk
 	}})
 
-	lnk := link.New(link.Config{
+	cfg := link.Config{
 		CereaOrigin: cereaOrigin,
 		MachineID:   machineID,
 		MachineName: machineName,
@@ -976,7 +987,20 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 		Handler: mc,
 		Mcp:     mc,
 		Logf:    func(format string, args ...any) { logf(format, args...) },
-	})
+	}
+	// An agent machine whose backend would not start is still an agent machine to Cerea, so it
+	// sends its pairing code; a connectors one does not.
+	if opts.agentUnavailable != "" {
+		pair := newPairCodeSender(credsPath, opts.pairCode)
+		hello := cfg.Hello
+		cfg.Hello = func() link.Hello {
+			h := hello()
+			h.PairingCode = pair.code
+			return h
+		}
+		cfg.OnWelcome = pair.welcomed
+	}
+	lnk := link.New(cfg)
 	mc.AttachLink(lnk)
 	sh.onExpired = func(message string) {
 		_ = lnk.PublishCredentialState("expired", message)
@@ -1027,8 +1051,8 @@ func buildConnectorsHello(pol policy.Policy) link.Hello {
 		"files": false, "fileSearch": false, "fileWatch": false, "fileWrite": false, "git": false,
 		"terminal": false, "delegateProfiles": false, "mcp": true, "browserStage": true, "sharedFileSave": true,
 	}}
-	h.Policy.Files = policy.FilesOff
-	h.Policy.FileWrite = policy.FileWriteDenied
+	h.Policy.Files = filesOff
+	h.Policy.FileWrite = fileWriteDenied
 	h.Policy.Terminal = policy.TerminalDenied
 	h.Policy.CommandShell = policy.TerminalDenied
 	h.Policy.AgentTools = policy.TerminalDenied

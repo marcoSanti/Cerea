@@ -235,7 +235,7 @@ describe("git reads (git.status, git.diff, git.branch list)", () => {
 		machine.close();
 	});
 
-	it("refuses a machine enrolled with --no-files", async () => {
+	it("refuses an older galopin with files off", async () => {
 		const machine = await connectAndPair({ ...GIT, policy: { ...POLICY, files: "off" as const } });
 		const deviceId = machine.deviceId as string;
 		const { workspace } = await createWorkspace(deviceId);
@@ -243,7 +243,7 @@ describe("git reads (git.status, git.diff, git.branch list)", () => {
 			locals: user.locals,
 		});
 		expect(res.status).toBe(403);
-		expect(await res.text()).toContain("--no-files");
+		expect(await res.text()).toContain("update galopin on it");
 		machine.close();
 	});
 });

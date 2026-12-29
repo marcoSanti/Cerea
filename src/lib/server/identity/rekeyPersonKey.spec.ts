@@ -162,6 +162,8 @@ function extras(collection: string, tag: string): Document {
 				iss: "https://idp.example.org",
 				backends: [],
 			};
+		case "codePairingCodes":
+			return { expiresAt: new Date(Date.now() + 600_000) };
 		case "codeAppPairings":
 			return { machineId: `machine-${tag}`, expiresAt: new Date(Date.now() + 600_000) };
 		case "cloudEnvironments":

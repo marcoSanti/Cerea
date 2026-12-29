@@ -229,13 +229,17 @@ func TestLaunchVibeOffersTheUsersOwnMistralModels(t *testing.T) {
 	for _, c := range []struct {
 		name, engine, policy string
 		own, search          bool
+		signIn               vibeSignIn
 	}{
-		{"vibe, own providers", engineVibe, `{"allowEngineProviders":true}`, true, true},
-		{"vibe, own providers, no search", engineVibe, `{"allowEngineProviders":true,"noVibeSearch":true}`, true, false},
-		{"vibe, gateway only", engineVibe, `{"allowEngineProviders":false}`, false, false},
-		{"opencode, own providers", "", `{"allowEngineProviders":true}`, false, false},
+		{"vibe, own providers", engineVibe, `{"allowEngineProviders":true}`, true, true, vibeSignIn{ok: true}},
+		{"vibe, own providers, no search", engineVibe, `{"allowEngineProviders":true,"noVibeSearch":true}`, true, false, vibeSignIn{ok: true}},
+		{"vibe, gateway only", engineVibe, `{"allowEngineProviders":false}`, false, false, vibeSignIn{ok: true}},
+		{"vibe, own providers, not signed in", engineVibe, `{"allowEngineProviders":true}`, false, false, vibeSignIn{}},
+		{"vibe, own providers, sign-in in files", engineVibe, `{"allowEngineProviders":true}`, true, true, vibeSignIn{ok: true, files: true}},
+		{"opencode, own providers", "", `{"allowEngineProviders":true}`, false, false, vibeSignIn{ok: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			stubVibeSignIn(t, c.signIn)
 			r := newLaunchRig(t, 0, "x")
 			r.creds_.Engine = c.engine
 			if err := saveCredentials(r.creds, r.creds_); err != nil {
@@ -246,7 +250,7 @@ func TestLaunchVibeOffersTheUsersOwnMistralModels(t *testing.T) {
 			}
 			r.baseEnv = append(r.baseEnv, "MISTRAL_API_KEY=leak")
 			o := r.opts()
-			o.vibeBin = fakeLaunchTool(t, r, "vibe", "vibe "+packaging.VibeVersion(), 0, []string{"MISTRAL_API_KEY"}, []string{"$VIBE_HOME/config.toml"})
+			o.vibeBin = fakeLaunchTool(t, r, "vibe", "vibe "+packaging.VibeVersion(), 0, []string{"MISTRAL_API_KEY", "PYTHON_KEYRING_BACKEND"}, []string{"$VIBE_HOME/config.toml"})
 			o.model = "gw-model"
 			if err := launchVibe(context.Background(), o); err != nil {
 				t.Fatal(err)
@@ -260,6 +264,12 @@ func TestLaunchVibeOffersTheUsersOwnMistralModels(t *testing.T) {
 			}
 			if got := strings.Contains(r.stderrBuf.String(), "and Vibe's web search use the Mistral sign-in"); got != c.search {
 				t.Errorf("web search in the billing line = %v, want %v", got, c.search)
+			}
+			if got := strings.Contains(r.stderrBuf.String(), "are not listed: there is no Mistral sign-in"); got == c.signIn.ok {
+				t.Errorf("missing sign-in said = %v:\n%s", got, r.stderrBuf.String())
+			}
+			if got := strings.Contains(rec, "PYTHON_KEYRING_BACKEND=galopin_vibe_file_keyring.Keyring"); got != c.signIn.files {
+				t.Errorf("file sign-in given to Vibe = %v, want %v:\n%s", got, c.signIn.files, rec)
 			}
 			search := searchOff
 			if c.search {

@@ -11,6 +11,7 @@ const dbm = await import("#lib/server/database.ts");
 const { indexesReady } = await import("./restPersonKey.indexes.ts");
 const h = await import("./restPersonKey.testHelpers.ts");
 const pairing = await import("#lib/server/code/appPairing.ts");
+const codes = await import("#lib/server/code/pairingCodes.ts");
 const tickets = await import("#lib/server/code/relay/tickets.ts");
 const limits = await import("#lib/server/code/relay/limits.ts");
 
@@ -22,6 +23,7 @@ const NAMES = [
 	"cloudEnvTokens",
 	"codeAudit",
 	"codeAppPairings",
+	"codePairingCodes",
 	"codeRelayTickets",
 	"codeRelayLedger",
 	"codeRelayEvents",
@@ -52,6 +54,28 @@ describe("app pairing", () => {
 		const rows = await dbm.collections.codeAppPairings.find({}).toArray();
 		expect(rows.map((r) => r.userId)).toEqual(["gw-a"]);
 		expect(await pairing.consumeAppPairing(a._id, "machine-1234")).toBe(true);
+	});
+});
+
+describe("pairing codes", () => {
+	it("are used up by their owner under either key, never another user's", async () => {
+		h.switchOffRekey();
+		await dbm.collections.sessions.insertOne({
+			_id: new ObjectId(),
+			sessionId: "pairing-session",
+			userId: a._id,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			expiresAt: new Date(Date.now() + 3_600_000),
+		});
+		const { code } = await codes.mintPairingCode(a._id, "pairing-session");
+		expect((await dbm.collections.codePairingCodes.findOne({}))?.userId).toEqual(a._id);
+		await h.enableRekey();
+		expect(await codes.consumePairingCode(b._id, code)).toBeNull();
+		expect(await codes.consumePairingCode(a._id, code)).toEqual({});
+		await codes.mintPairingCode(a._id, "pairing-session");
+		await dbm.collections.sessions.deleteMany({ sessionId: "pairing-session" });
+		expect((await dbm.collections.codePairingCodes.findOne({}))?.userId).toBe("gw-a");
 	});
 });
 

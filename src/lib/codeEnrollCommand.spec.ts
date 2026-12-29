@@ -281,7 +281,6 @@ describe("buildDockerCommand", () => {
 			...BASE_OPTIONS,
 			clientId: "my-client",
 			allowProjectConfig: true,
-			noFiles: true,
 			workspaceRoots: ["/my projects/*"],
 			fileDeny: ["**/.env"],
 			maxTerminals: 3,
@@ -410,5 +409,33 @@ describe("keeping it running", () => {
 		expect(KEEP_RUNNING_INSTALL).toBe("~/.local/bin/galopin service install");
 		expect(KEEP_RUNNING_UNINSTALL).toBe("~/.local/bin/galopin service uninstall");
 		expect(KEEP_RUNNING_LINGER).toBe('loginctl enable-linger "$USER"');
+	});
+});
+
+describe("a pairing code", () => {
+	const code = `cerea_pc_${"a".repeat(43)}`;
+	const opts = {
+		origin: "https://chat.example",
+		issuer: "https://issuer.example",
+		gatewayOrigin: "https://gw.example",
+		pairingCode: code,
+	};
+
+	it("is a variable of the enroll step only, never a flag", () => {
+		for (const explicit of [false, true]) {
+			const [install, enroll, run] = buildEnrollCommand({ ...opts, explicit }).split(" &&\n");
+			expect(enroll.startsWith(`GALOPIN_PAIR_CODE='${code}' \\\n~/.local/bin/galopin enroll`)).toBe(
+				true
+			);
+			expect(`${install}${run}`).not.toContain(code);
+			expect(enroll.split(code)).toHaveLength(2);
+		}
+	});
+
+	it("reaches the container by name", () => {
+		const command = buildDockerCommand({ ...opts, version: "1.0.0" });
+		expect(command.startsWith(`GALOPIN_PAIR_CODE='${code}' docker run -it --rm`)).toBe(true);
+		expect(command).toContain("-e GALOPIN_PAIR_CODE \\\n");
+		expect(command.split(code)).toHaveLength(2);
 	});
 });

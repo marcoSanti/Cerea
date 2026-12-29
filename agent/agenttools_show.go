@@ -231,9 +231,6 @@ func (at *agentTools) showUser(_ context.Context, tc *toolCaller, call backend.T
 	if rawPath == "" {
 		return "", refuse("path is required: the file in your workspace to show (relative to your working directory, or absolute)")
 	}
-	if !at.mc.pol.FilesAllowed() {
-		return "", refuse("this machine's owner turned the file browser off, so files cannot be shown to the person from here")
-	}
 	ws, ok := at.mc.workspaces.Get(tc.workspaceID)
 	if !ok {
 		return "", refuse("this session's workspace is not one galopin knows")

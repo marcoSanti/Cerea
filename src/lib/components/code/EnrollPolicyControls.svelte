@@ -51,8 +51,6 @@
 		| "noAgentTools"
 		| "allowOpencodeProvider"
 		| "noVibeSearch"
-		| "noFiles"
-		| "allowFileWrite"
 		| "noDefaultFileDeny"
 		| "billToDefault";
 
@@ -284,18 +282,6 @@
 				"/home/me/projects",
 				() => choices.workspaceRoots.push(""),
 				(index) => choices.workspaceRoots.splice(index, 1)
-			)}
-			{@render flag(
-				"noFiles",
-				"enroll-no-files",
-				m["code.enroll.no_files_label"](),
-				m["code.enroll.no_files_text"]()
-			)}
-			{@render flag(
-				"allowFileWrite",
-				"enroll-allow-file-write",
-				m["code.enroll.file_write_label"](),
-				m["code.enroll.file_write_text"]()
 			)}
 			{@render listField(
 				"enroll-file-deny",

@@ -18,12 +18,6 @@ import (
 )
 
 // writable is the default policy with the editor's writes on.
-func writable() policy.Policy {
-	pol := policy.Default()
-	pol.FileWrite = policy.FileWriteAllowed
-	return pol
-}
-
 // gitMachine is a machine over a fresh git repository with one commit, a
 // changed file, an untracked file and a denied one (id_rsa). The identity is
 // set in the repository's own config, standing for "the machine's git config".
@@ -86,7 +80,7 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 }
 
 func TestGitPanelOpsStageCommitAndBranch(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	a := `{"workspaceId":"` + ws + `"`
 
 	out, code, _ := gitCall(t, mc, "git.status", a+`}`)
@@ -175,7 +169,7 @@ func TestGitPanelOpsStageCommitAndBranch(t *testing.T) {
 }
 
 func TestGitPanelRefusesAWriteThatWouldLoseWork(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	a := `{"workspaceId":"` + ws + `"`
 	gitOut(t, dir, "branch", "other")
 	gitOut(t, dir, "switch", "-q", "other")
@@ -197,7 +191,7 @@ func TestGitPanelRefusesAWriteThatWouldLoseWork(t *testing.T) {
 }
 
 func TestGitPanelWithoutAnIdentityAsksForOne(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	gitOut(t, dir, "config", "--unset", "user.name")
 	gitOut(t, dir, "config", "--unset", "user.email")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -215,7 +209,7 @@ func TestGitPanelWithoutAnIdentityAsksForOne(t *testing.T) {
 }
 
 func TestGitPanelRefusesANonRepoAndASubfolder(t *testing.T) {
-	mc, ws, _ := gitMachine(t, writable(), false)
+	mc, ws, _ := gitMachine(t, policy.Default(), false)
 	a := `{"workspaceId":"` + ws + `"`
 	for op, args := range map[string]string{
 		"git.status": a + `}`, "git.diff": a + `,"path":"a.txt"}`, "git.stage": a + `,"paths":["a.txt"]}`,
@@ -227,7 +221,7 @@ func TestGitPanelRefusesANonRepoAndASubfolder(t *testing.T) {
 	}
 	// A workspace that is a subfolder of a repository is refused too: paths
 	// would be relative to the wrong folder.
-	mc2, ws2, dir := gitMachine(t, writable(), true)
+	mc2, ws2, dir := gitMachine(t, policy.Default(), true)
 	sub := filepath.Join(dir, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -242,40 +236,26 @@ func TestGitPanelRefusesANonRepoAndASubfolder(t *testing.T) {
 	}
 }
 
-func TestGitPanelFollowsThePolicy(t *testing.T) {
-	mc, ws, dir := gitMachine(t, policy.Default(), true)
+func TestGitPanelAllowedWithAnOldOffPolicy(t *testing.T) {
+	mc, ws, _ := gitMachine(t, oldOffPolicy(t), true)
 	a := `{"workspaceId":"` + ws + `"`
-	// Reads still work with fileWrite denied; every write is refused.
-	if _, code, _ := gitCall(t, mc, "git.status", a+`}`); code != "" {
-		t.Errorf("status with fileWrite denied = %q", code)
-	}
-	if _, code, _ := gitCall(t, mc, "git.branch", a+`}`); code != "" {
-		t.Errorf("branch list with fileWrite denied = %q", code)
-	}
-	for op, args := range map[string]string{
-		"git.stage": a + `,"paths":["main.go"]}`, "git.unstage": a + `,"paths":["main.go"]}`,
-		"git.commit": a + `,"message":"m"}`, "git.branch": a + `,"action":"create","name":"x"}`,
+	for _, c := range []struct{ op, args string }{
+		{"git.status", a + `}`},
+		{"git.diff", a + `,"path":"main.go"}`},
+		{"git.stage", a + `,"paths":["main.go"]}`},
+		{"git.unstage", a + `,"paths":["main.go"]}`},
+		{"git.stage", a + `,"paths":["main.go"]}`},
+		{"git.commit", a + `,"message":"m"}`},
+		{"git.branch", a + `,"action":"create","name":"x"}`},
 	} {
-		if _, code, msg := gitCall(t, mc, op, args); code != "forbidden" || !strings.Contains(msg, "file saving is off") {
-			t.Errorf("%s = %q %q, want forbidden", op, code, msg)
-		}
-	}
-	if got := gitOut(t, dir, "diff", "--cached", "--name-only"); got != "" {
-		t.Errorf("a refused stage changed the index: %q", got)
-	}
-
-	off := writable()
-	off.Files = policy.FilesOff
-	mc, ws, _ = gitMachine(t, off, true)
-	for _, op := range []string{"git.status", "git.diff", "git.stage", "git.unstage", "git.commit", "git.branch"} {
-		if _, code, msg := gitCall(t, mc, op, `{"workspaceId":"`+ws+`","path":"main.go","paths":["main.go"],"message":"m"}`); code != "forbidden" || !strings.Contains(msg, "--no-files") {
-			t.Errorf("%s with files off = %q %q", op, code, msg)
+		if _, code, msg := gitCall(t, mc, c.op, c.args); code != "" {
+			t.Errorf("%s = %q %q, want it allowed", c.op, code, msg)
 		}
 	}
 }
 
 func TestGitPanelNeverUsesARemoteOrALiteralPathspec(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	a := `{"workspaceId":"` + ws + `"`
 	// A pathspec magic or a glob is a file name, not a pattern: "*" stages nothing.
 	if _, code, _ := gitCall(t, mc, "git.stage", a+`,"paths":["*"]}`); code == "" {
@@ -316,7 +296,7 @@ func stageMain(t *testing.T, mc *machine, ws string) {
 }
 
 func TestGitCommitRunsHooksLikeATerminalCommit(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	stageMain(t, mc, ws)
 	// A passing hook: its output comes back, stdin is closed (cat ends at once),
 	// the cwd is the workspace, and commit-msg sees the message.
@@ -346,7 +326,7 @@ func TestGitCommitRunsHooksLikeATerminalCommit(t *testing.T) {
 }
 
 func TestGitCommitFailingHookAbortsAndShowsItsOutput(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	stageMain(t, mc, ws)
 	installHook(t, dir, "pre-commit", `i=1; while [ $i -le 300 ]; do echo "line $i"; i=$((i+1)); done; echo "style: bad" >&2; exit 1`)
 	_, operr := commitCall(t, mc, ws, "x")
@@ -368,7 +348,7 @@ func TestGitCommitFailingHookAbortsAndShowsItsOutput(t *testing.T) {
 }
 
 func TestGitCommitHookThatRewritesAFileShowsAsChanged(t *testing.T) {
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	stageMain(t, mc, ws)
 	installHook(t, dir, "pre-commit", `echo "// formatted" >> main.go`)
 	if _, operr := commitCall(t, mc, ws, "x"); operr != nil {
@@ -384,7 +364,7 @@ func TestGitCommitStopsAHookThatRunsPastTheLimit(t *testing.T) {
 	old := files.CommitTimeout
 	files.CommitTimeout = 700 * time.Millisecond
 	defer func() { files.CommitTimeout = old }()
-	mc, ws, dir := gitMachine(t, writable(), true)
+	mc, ws, dir := gitMachine(t, policy.Default(), true)
 	stageMain(t, mc, ws)
 	// A child that outlives the hook and keeps the pipe open: the whole group is stopped.
 	installHook(t, dir, "pre-commit", `echo "starting"; sleep 30 & sleep 30`)
