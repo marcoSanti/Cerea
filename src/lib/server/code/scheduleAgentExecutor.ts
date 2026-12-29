@@ -48,6 +48,7 @@ import {
 	busyReason,
 	checkOwnedTarget,
 	createOrReuseSession,
+	ensureModel,
 	planHeld,
 	ownedDevice,
 	sendPrompt,
@@ -316,6 +317,11 @@ registerExecutor({
 			ids: { deviceId: target.deviceId, workspaceId: target.workspaceId, sessionId: session.id },
 			label: session.title,
 		};
+		try {
+			session = await ensureModel(link, session, target.modelId);
+		} catch (err) {
+			return { ...failedFrom(err, `setting the model ${target.modelId}`), result };
+		}
 		// A new opencode session with no stored mode starts on Plan; a reused one keeps its own.
 		const asked = target.modeId ?? (existing || engineDefault ? undefined : "plan");
 		const permissionMode = planHeld(session, asked) ? "deny" : target.permissionMode;
