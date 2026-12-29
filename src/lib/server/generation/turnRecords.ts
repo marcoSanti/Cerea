@@ -1,6 +1,6 @@
 /**
  * The records a turn leaves under (conversation id, assistant message id): its event log,
- * its run, its state and any parked call. Message ids are chosen by the client (C156), so an
+ * its run, its state, any parked call and what it asked the user. Message ids are chosen by the client (C156), so an
  * id must not be reused while any of these still names it.
  */
 import { collections } from "#lib/server/database.ts";
@@ -33,6 +33,8 @@ export async function deleteTurnRecords(
 		collections.generationEvents.deleteMany(filter),
 		collections.turnStates.deleteMany(filter),
 		collections.parkedCalls.deleteMany(filter),
+		// A question, an approval or a form, with its answer. A question never expires by itself.
+		collections.mcpElicitations.deleteMany(filter),
 		collections.messageSendClaims.deleteMany(filter),
 		dropWaitingMessages(conversationId),
 	]);

@@ -197,6 +197,7 @@ describe("a deleted conversation's turn records", () => {
 			collections.generationEvents.deleteMany({}),
 			collections.turnStates.deleteMany({}),
 			collections.parkedCalls.deleteMany({}),
+			collections.mcpElicitations.deleteMany({}),
 		]);
 	});
 	it("are removed with it, and only its own", async () => {
@@ -222,6 +223,14 @@ describe("a deleted conversation's turn records", () => {
 				messageId,
 				parkedCallId: crypto.randomUUID(),
 			} as never);
+			// A question to the user, which has no expiry of its own.
+			await collections.mcpElicitations.insertOne({
+				conversationId,
+				elicitationId: crypto.randomUUID(),
+				status: "pending",
+				pending: { kind: "ask", messageId },
+				createdAt: at,
+			} as never);
 		}
 		await deleteConversationStorage(mine);
 		for (const collection of [
@@ -229,6 +238,7 @@ describe("a deleted conversation's turn records", () => {
 			collections.generationEvents,
 			collections.turnStates,
 			collections.parkedCalls,
+			collections.mcpElicitations,
 		] as unknown as { countDocuments: (f: object) => Promise<number> }[]) {
 			expect(await collection.countDocuments({ conversationId: mine })).toBe(0);
 			expect(await collection.countDocuments({ conversationId: other })).toBe(1);

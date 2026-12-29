@@ -1868,7 +1868,7 @@
 	async function answerQuestion(
 		action: ElicitationAction,
 		content?: Record<string, ElicitationValue>
-	): Promise<{ ok: boolean; error?: string }> {
+	): Promise<{ ok: boolean; error?: string; closed?: boolean }> {
 		if (!askQuestion) return { ok: false, error: m["code.view.no_question"]() };
 		const requestId = askQuestion.request.elicitationId;
 		try {
@@ -1891,7 +1891,7 @@
 				...(shown ? [shown] : [])
 			);
 			if (reply?.alreadyResolved) {
-				return { ok: false, error: m["code.view.already_answered"]() };
+				return { ok: false, closed: true, error: m["code.view.already_answered"]() };
 			}
 			return { ok: true };
 		} catch (err) {
@@ -2220,6 +2220,8 @@
 						conversationId={askQuestion.conversationId}
 						request={askQuestion.request}
 						onanswer={answerQuestion}
+						draftKey={codeDraftKey(deviceId, agentId)}
+						onclosed={(answer, key) => composerQuotes.add(key, answer)}
 					/>
 				{/if}
 				<QueuedMessages {queued} oncancel={cancelQueued} />

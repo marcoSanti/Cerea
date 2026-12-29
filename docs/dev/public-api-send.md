@@ -122,6 +122,12 @@ once. What the reply had parked (a timer, a code run, an approval, a helper, a q
 (`endRoundOnStop` with the message). With `lastEvent` the text is cut to what the events up to that
 number had given. A reply that has ended is not touched.
 
+Closing a question or an approval writes its row, not the message: whoever draws a reply's asks treats
+those of an ended reply (`interrupted`, or turn state `done` or `failed`) as closed (`askEnd` in
+`ChatMessage.svelte`), and an answer refused with `no_longer_waiting`, `already_answered` or
+`not_found` closes its card. A round that holds several asks goes on when the last is answered
+(`hasOtherOpenAsk` in `generation/roundJoin.ts`).
+
 A stop may name a reply whose send is not answered yet (a claim still `starting`): it is kept on the
 claim and answered 200, and the run reads it before it asks the model. Before the send is claimed the
 reply does not exist: 404. A stop kept this way ends with a send that fails, so do not repeat a send

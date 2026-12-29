@@ -1848,6 +1848,7 @@
 	"chat.artifact.kind.svg": "Immagine",
 	"chat.artifact.kind.table": "Tabella",
 	"chat.ask.back": "Indietro",
+	"chat.ask.closed": "Questa domanda era già chiusa. La tua risposta è nella casella del messaggio: inviala per continuare.",
 	"chat.ask.expand": "Espandi la domanda",
 	"chat.ask.label": "Domanda dell'assistente",
 	"chat.ask.minimize": "Riduci la domanda",
