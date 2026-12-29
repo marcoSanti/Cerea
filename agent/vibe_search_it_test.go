@@ -47,7 +47,7 @@ func searchRig(t *testing.T, pol policy.Policy) (*vibeRig, func() []string) {
 		t.Fatal(err)
 	}
 	if pol.OwnProviders() { // the first start, with no sign-in, took them out
-		if err := writeVibeEngineConfigWith(r.home, r.creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000}}, true, pol.VibeSearchAllowed()); err != nil {
+		if err := writeVibeEngineConfigWith(r.home, r.creds, []gatewayModel{{ID: "mock-model", ContextWindow: 32000}}, usualVibeOwn(true), pol.VibeSearchAllowed()); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -85,6 +85,10 @@ type vibeMistralModel struct {
 	Context   int
 	Threshold int // auto_compact_threshold, 0 for Vibe's default for the window
 	Levels    []string
+	Thinking  string // the level it starts on
+	Images    bool
+	// Temperature is a number, "" when it is left to Mistral.
+	Temperature string
 }
 
 // vibeMistralProvider is the provider the models above are reached through. The user signs
@@ -101,15 +105,17 @@ const vibeMistralProvider = "mistral"
 // vibeMistralKeyVar is the variable Vibe stores the key under.
 const vibeMistralKeyVar = "MISTRAL_API_KEY"
 
+// vibeUsualMistralModels is what is listed when the account's own list cannot be read
+// (vibe_own_models.go), and the ids these four keep when it can.
 // The two Mistral 5 models are listed under aliases of their own, so that a gateway model
 // added later under their name never takes a stored session's choice over (one bills the
 // gateway, the other the user's account). No threshold: Vibe's default for a window of
 // 1048576 is 256000 tokens. Vibe leaves their temperature to Mistral.
-var vibeMistralModels = []vibeMistralModel{
-	{Name: "mistral-large-4-0", Alias: "mistral-large-4-0", Display: "Mistral Large 4 (your Mistral account)", Context: 1048576, Threshold: 400000, Levels: []string{"low", "medium", "high"}},
-	{Name: "mistral-vibe-cli-latest", Alias: "mistral-medium-3.5", Display: "Mistral Medium 3.5 (your Mistral account)", Context: 262144, Levels: []string{"off", "high"}},
-	{Name: "mistral-5-flash", Alias: vibeOwnAliasPrefix + "mistral-5-flash", Display: "Mistral 5 Flash (your Mistral account)", Context: 1048576, Levels: []string{"low", "high", "max"}},
-	{Name: "mistral-5-nano", Alias: vibeOwnAliasPrefix + "mistral-5-nano", Display: "Mistral 5 Nano (your Mistral account)", Context: 1048576, Levels: []string{"low", "high", "max"}},
+var vibeUsualMistralModels = []vibeMistralModel{
+	{Name: "mistral-large-4-0", Alias: "mistral-large-4-0", Display: "Mistral Large 4 (your Mistral account)", Context: 1048576, Threshold: 400000, Levels: []string{"low", "medium", "high"}, Thinking: "high", Images: true},
+	{Name: "mistral-vibe-cli-latest", Alias: "mistral-medium-3.5", Display: "Mistral Medium 3.5 (your Mistral account)", Context: 262144, Levels: []string{"off", "high"}, Thinking: "high", Images: true},
+	{Name: "mistral-5-flash", Alias: vibeOwnAliasPrefix + "mistral-5-flash", Display: "Mistral 5 Flash (your Mistral account)", Context: 1048576, Levels: []string{"low", "high", "max"}, Thinking: "high", Images: true},
+	{Name: "mistral-5-nano", Alias: vibeOwnAliasPrefix + "mistral-5-nano", Display: "Mistral 5 Nano (your Mistral account)", Context: 1048576, Levels: []string{"low", "high", "max"}, Thinking: "high", Images: true},
 }
 
 // vibeOwnAliasPrefix starts the alias of a model on the user's own account.
@@ -124,30 +130,24 @@ const vibeOwnAliasPrefix = "own-account-"
 // its id. allowed_models lists model NAMES
 // (vibe_schema.py _matches_allowed matches the name, not the alias); for a gateway model
 // the name and the alias are the same.
-func withVibeMistral(on, webSearch bool) func(*engineTemplateData) {
+func withVibeMistral(own vibeOwnList, webSearch bool) func(*engineTemplateData) {
 	return func(d *engineTemplateData) {
-		if !on {
-			return
-		}
-		taken := map[string]bool{}
-		for _, id := range d.ModelIDs {
-			taken[id] = true
-		}
-		d.OwnProviders = true
-		d.WebSearch = webSearch
+		own := own.beside(d.ModelIDs)
 		d.AllowedIDs = append([]string(nil), d.ModelIDs...)
-		d.MistralModels = nil
-		for _, m := range vibeMistralModels {
-			if taken[m.Alias] && !strings.HasPrefix(m.Alias, vibeOwnAliasPrefix) {
-				m.Alias = vibeOwnAliasPrefix + m.Alias
+		allow := func(name string) {
+			if !slices.Contains(d.AllowedIDs, name) {
+				d.AllowedIDs = append(d.AllowedIDs, name)
 			}
-			if taken[m.Alias] { // a gateway model took that too
-				continue
+		}
+		if own.mistral {
+			d.OwnProviders, d.WebSearch, d.MistralModels = true, webSearch, own.models
+			for _, m := range own.models {
+				allow(m.Name)
 			}
-			d.MistralModels = append(d.MistralModels, m)
-			if !slices.Contains(d.AllowedIDs, m.Name) {
-				d.AllowedIDs = append(d.AllowedIDs, m.Name)
-			}
+		}
+		d.UserProviders, d.UserModels = own.providers, own.user
+		for _, m := range own.user {
+			allow(m.Name)
 		}
 	}
 }
@@ -161,14 +161,7 @@ func withVibeSkills() func(*engineTemplateData) {
 		if err != nil || user == "" {
 			return
 		}
-		vibeHome := os.Getenv("VIBE_HOME")
-		switch {
-		case vibeHome == "":
-			vibeHome = filepath.Join(user, ".vibe")
-		case vibeHome == "~" || strings.HasPrefix(vibeHome, "~/"):
-			vibeHome = filepath.Join(user, vibeHome[1:])
-		}
-		for _, dir := range []string{filepath.Join(user, ".agents"), filepath.Join(user, ".claude"), vibeHome} {
+		for _, dir := range []string{filepath.Join(user, ".agents"), filepath.Join(user, ".claude"), userVibeHome()} {
 			if abs, err := filepath.Abs(filepath.Join(dir, "skills")); err == nil {
 				d.SkillPaths = append(d.SkillPaths, abs)
 			}
@@ -277,22 +270,35 @@ func vibeConfigTOML(shimAddr, secret string, models []vibeModel, tweaks ...func(
 // empty only when absent: Vibe's own file, which must never list a folder (galopin
 // does not answer trust prompts, and rewrites nothing it did not write).
 func writeVibeEngineConfig(home string, creds *credentials, models []gatewayModel) error {
-	return writeVibeEngineConfigWith(home, creds, models, false, false)
+	return writeVibeEngineConfigWith(home, creds, models, vibeOwnList{}, false)
 }
 
 // writeVibeEngineConfigWith is writeVibeEngineConfig for a machine whose policy may
-// keep Vibe's own providers, and with them web_search (webSearch, ignored without them).
-func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, engineProviders, webSearch bool) error {
-	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(engineProviders, webSearch), withVibeSkills()); err != nil {
+// keep Vibe's own providers, with the models in own, and with them web_search (webSearch, ignored without them).
+func writeVibeEngineConfigWith(home string, creds *credentials, models []gatewayModel, own vibeOwnList, webSearch bool) error {
+	if err := vibeManifest.writeConfig(home, creds, models, withVibeMistral(own, webSearch), withVibeSkills()); err != nil {
 		return err
 	}
-	return writeVibeExtras(home, vibeModels(models))
+	return writeVibeExtras(home, vibeModels(models), own)
 }
 
 // writeVibeExtras is the Vibe-private half of the config write: the model -> efforts
 // record and the empty trust list.
-func writeVibeExtras(home string, vm []vibeModel) error {
+func writeVibeExtras(home string, vm []vibeModel, own vibeOwnList) error {
 	efforts := map[string][]string{}
+	ids := make([]string, len(vm))
+	for i, m := range vm {
+		ids[i] = m.ID
+	}
+	own = own.beside(ids)
+	if own.mistral {
+		for _, m := range own.models {
+			vm = append(vm, vibeModel{ID: m.Alias, Efforts: m.Levels})
+		}
+	}
+	for _, m := range own.user {
+		vm = append(vm, vibeModel{ID: m.Alias, Efforts: m.Levels})
+	}
 	for _, m := range vm {
 		var levels []string
 		for _, level := range m.Efforts {
@@ -443,11 +449,10 @@ func readVibeModels(path string) (map[string]int, error) {
 	}
 	out := map[string]int{}
 	var name, prov string
-	ctx := 0
+	ctx, in := 0, false // in: inside a [[models]] block
 	flush := func() {
-		// Only galopin's gateway models: Vibe's own Mistral models (policy
-		// AllowEngineProviders) are not part of the discovery diff.
-		if name != "" && ctx > 0 && prov != vibeMistralProvider {
+		// Only galopin's gateway models: the user's own are not part of the discovery diff.
+		if name != "" && ctx > 0 && prov == vibeProviderName {
 			out[name] = ctx
 		}
 		name, prov, ctx = "", "", 0
@@ -455,8 +460,10 @@ func readVibeModels(path string) (map[string]int, error) {
 	for _, line := range strings.Split(string(body), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
-		case line == "[[models]]":
+		case strings.HasPrefix(line, "["): // any other table ends a model's own
 			flush()
+			in = line == "[[models]]"
+		case !in:
 		case strings.HasPrefix(line, "name = "):
 			name, _ = strconv.Unquote(strings.TrimPrefix(line, "name = "))
 		case strings.HasPrefix(line, "provider = "):
@@ -477,6 +484,7 @@ type vibeConfigEntry struct {
 	label    string // display_name, empty when there is none
 	context  int
 	images   bool
+	thinking string // the level it starts on, empty for a gateway model
 }
 
 // vibeConfigEntries parses the [[models]] blocks of the Vibe home's config.toml, and
@@ -502,6 +510,10 @@ func vibeConfigEntries(home string) (entries []vibeConfigEntry, active string) {
 			cur = &vibeConfigEntry{}
 			continue
 		}
+		if strings.HasPrefix(line, "[") { // any other table ends a model's own
+			flush()
+			continue
+		}
 		if strings.HasPrefix(line, "active_model = ") && cur == nil {
 			active, _ = strconv.Unquote(strings.TrimPrefix(line, "active_model = "))
 			continue
@@ -518,6 +530,8 @@ func vibeConfigEntries(home string) (entries []vibeConfigEntry, active string) {
 			cur.label, _ = strconv.Unquote(strings.TrimPrefix(line, "display_name = "))
 		case strings.HasPrefix(line, "max_context_length = "):
 			cur.context, _ = strconv.Atoi(strings.TrimPrefix(line, "max_context_length = "))
+		case strings.HasPrefix(line, "thinking = "):
+			cur.thinking, _ = strconv.Unquote(strings.TrimPrefix(line, "thinking = "))
 		case line == "supports_images = true":
 			cur.images = true
 		}
@@ -549,6 +563,20 @@ func vibeConfiguredModels(home string) []backend.Model {
 		})
 	}
 	return out
+}
+
+// vibeModelEffortDefault is the level each of the user's own models starts on. A gateway model
+// has none: its default is Vibe's "off", which sends nothing.
+func vibeModelEffortDefault(home string) func(modelID string) string {
+	return func(modelID string) string {
+		entries, _ := vibeConfigEntries(home)
+		for _, e := range entries {
+			if e.alias == modelID {
+				return e.thinking
+			}
+		}
+		return ""
+	}
 }
 
 // vibeModelProvider is the ACP backend's ModelProvider for Vibe: the gateway provider

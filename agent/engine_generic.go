@@ -130,6 +130,8 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 		// a gateway model (engine list and session-reported models alike).
 		cfg.ModelProvider = vibeModelProvider(home)
 		cfg.Models = func() []backend.Model { return vibeConfiguredModels(home) }
+		// rewritten while Vibe runs: a new session reads it again, an open one when told to
+		cfg.ModelsCurrent, cfg.ReloadCommand = true, "/reload"
 		// a skipped or failed model refresh leaves an older config.toml
 		if err := pinVibeShellTools(home); err != nil {
 			return fmt.Errorf("turning Vibe's managed shell tools off: %w", err)
@@ -182,8 +184,9 @@ func (m *engineManifest) prepare(cfg *backendacp.Config, home string, pol policy
 			// A sign-in choice Vibe guessed itself is guessed again, from the keyring.
 			removeInferredVibeAuth(home, logf)
 		case "vibe-efforts":
-			efforts := readVibeEfforts(home)
-			cfg.ModelEfforts = func() map[string][]string { return efforts }
+			// read each time: the own models change while galopin runs
+			cfg.ModelEfforts = func() map[string][]string { return readVibeEfforts(home) }
+			cfg.ModelEffortDefault = vibeModelEffortDefault(home)
 			cfg.EffortsPath = filepath.Join(home, vibeSessionEffortsFile)
 		case "vibe-instructions":
 			removeVibeInstructions(home, logf)

@@ -69,6 +69,11 @@ func (b *Backend) effortTarget(st *sessionState) string {
 	}
 	if want == "" {
 		want = b.cfg.EffortDefault
+		if b.cfg.ModelEffortDefault != nil {
+			if d := b.cfg.ModelEffortDefault(st.modelID); d != "" {
+				want = d
+			}
+		}
 	}
 	if want == "" || !slices.Contains(st.effortValues, want) {
 		return ""

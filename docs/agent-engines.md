@@ -159,10 +159,9 @@ the next session.
 
 ### Using your own Mistral plan
 
-You can run a Vibe session on your own Mistral subscription. Four Mistral models
-(Mistral Large 4, Mistral Medium 3.5, Mistral 5 Flash and Mistral 5 Nano) then appear
-next to your gateway's, each marked **(your Mistral account)**, and you choose per
-session. A gateway model with the same name stays a separate entry, billed to the
+You can run a Vibe session on your own Mistral subscription. The models Mistral offers in
+Vibe on your plan then appear next to your gateway's, each marked **(your Mistral
+account)**, and you choose per session. A gateway model with the same name stays a separate entry, billed to the
 gateway.
 
 **Needs:** a Mistral account, and galopin installed from the command line. The desktop
@@ -201,9 +200,28 @@ as a server, keeps it in files that only your user can open:
    **New session** on it and pick a model marked **(your Mistral account)** in the
    model picker. Your gateway's model stays the default.
 
+galopin asks Mistral for the list when it starts and every 30 minutes, so a new model or
+another plan shows up by itself. To see it now, run `galopin models refresh`: it also names
+the models that need a higher plan. If the list cannot be read, the last one is used; if
+there is none, galopin says so and lists four usual models, which your plan may not include.
+
 In a terminal, [`galopin launch vibe`](galopin.md#galopin-launch) offers the same models,
 with the same sign-in and the same web search setting. There Vibe itself asks before each search.
 If it says that your Mistral sign-in has expired, or finds none, do step 2.
+
+#### Other providers in your own Vibe config
+
+With **Keep Vibe's own providers**, the providers you set up in your own Vibe
+(`[[providers]]` and `[[models]]` in `~/.vibe/config.toml`) work in agent sessions and in
+`galopin launch vibe` too. Their models are marked **(your NAME provider)** and are billed by
+that provider, not by your gateway. No Mistral sign-in is needed for them.
+
+- Keep the provider's key in `~/.vibe/.env`, under the name in `api_key_env_var`, or let the
+  provider's `credential_command` print it. A key that is only exported in your shell is not used.
+- A provider whose key is not found is left out: `galopin models refresh` says which and why.
+- Changes show up within 30 minutes, or after `galopin models refresh`.
+- Nothing else in your Vibe config is used. Changes you made to the built-in `mistral` provider
+  are not either.
 
 #### Mistral sign-in on a server
 
@@ -240,7 +258,7 @@ turned on pay-as-you-go.
 | ------------------------------------- | ------------------------------------------------------------------------------------------- |
 | The Mistral models are not listed     | Do steps 2 and 3. Still missing: do step 1, or read why in galopin's log                    |
 | "Vibe has no working Mistral sign-in" | Do step 2, then step 3. Vibe remembers a missing sign-in until it restarts                  |
-| Mistral Medium 3.5 is refused         | Mistral no longer includes it in Free and Pro: choose Mistral Large 4                       |
+| A Mistral model is refused            | Your plan may not include it: run `galopin models refresh`, then choose a listed model      |
 | "may not include this model"          | Mistral refused the model for your account: pick another, or check your plan                |
 | It worked until you enrolled again    | Every enroll reads `--allow-opencode-provider`: leave it out and the provider is turned off |
 

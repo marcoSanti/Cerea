@@ -290,6 +290,9 @@ type engineTemplateData struct {
 	// (`enroll --allow-opencode-provider` on Vibe); the vibe template reads these.
 	OwnProviders  bool
 	MistralModels []vibeMistralModel
+	// UserProviders and UserModels are from the user's own Vibe config, as TOML.
+	UserProviders string
+	UserModels    []vibeUserModel
 	AllowedIDs    []string
 	// SkillPaths are the folders Vibe loads the user's own skills from.
 	SkillPaths []string

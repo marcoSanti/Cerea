@@ -107,6 +107,13 @@ type Config struct {
 	Efforts       bool
 	EffortDefault string
 	ModelEfforts  func() map[string][]string
+	// ModelEffortDefault is the default level of one model, "" for EffortDefault.
+	ModelEffortDefault func(modelID string) string
+	// ModelsCurrent: Models is newer than what a session last reported.
+	ModelsCurrent bool
+	// ReloadCommand is the slash command that makes an open session read the agent's config
+	// again, "" for none: used when a session refuses a model that Models lists.
+	ReloadCommand string
 	// EffortsPath is the file galopin keeps each session's chosen level in, so that it
 	// survives a restart (efforts.go); "" keeps it in memory only.
 	EffortsPath string
