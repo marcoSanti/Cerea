@@ -11,6 +11,7 @@
  */
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -225,12 +226,27 @@ async function setUpPlaywrightEngine(stateDir: string, home: string): Promise<St
 	return app;
 }
 
+/** A port nothing listens on now, for galopin's own proxy. */
+async function freePort(): Promise<number> {
+	const server = createServer();
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const { port } = server.address() as AddressInfo;
+	await new Promise((resolve) => server.close(resolve));
+	return port;
+}
+
 export async function startMachine(input: {
 	sub: string;
 	name?: string;
 	policy?: MachinePolicy;
 	/** The app to dial; the stack's own by default (a spec that runs a second app passes its URL). */
 	cerea?: string;
+	/**
+	 * The engine that runs the sessions; opencode by default. goose and Vibe read the models from
+	 * the gateway through galopin's own proxy, so they run with it (`GALOPIN_GOOSE_BIN` and
+	 * `GALOPIN_VIBE_BIN` name the binaries).
+	 */
+	engine?: "goose" | "vibe";
 	/** Run no coding agent, only the machine's connectors (`run --connectors-only`). */
 	connectorsOnly?: boolean;
 	/** The machine's `mcp.json` `mcpServers`, written to its state dir before it starts. */
@@ -278,6 +294,7 @@ export async function startMachine(input: {
 			access_token: minted.access_token,
 			expires_in: minted.expires_in,
 			obtained_at_unix: Math.floor(Date.now() / 1000),
+			...(input.engine ? { shim_port: await freePort(), shim_secret: randomUUID() } : {}),
 		}),
 		{ mode: 0o600 }
 	);
@@ -394,9 +411,9 @@ export async function startMachine(input: {
 				creds,
 				"--cerea",
 				input.cerea ?? E2E_APP_URL,
-				"--no-shim",
-				"--opencode-config",
-				opencodeConfig,
+				...(input.engine
+					? ["--backend", input.engine]
+					: ["--no-shim", "--opencode-config", opencodeConfig]),
 				"--machine-name",
 				name,
 			],

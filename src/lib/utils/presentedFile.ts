@@ -216,13 +216,23 @@ export function normalizePresented(raw: unknown, callId: string): PresentedFile 
 	};
 }
 
+/**
+ * The record a result frame carries, in the browser. The server has already checked the machine's
+ * record and wrote the kind the file opens as, so `kind` names a chat kind itself here (a `.txt` is
+ * `code`), where the machine says it in `view`.
+ */
+function presentedOfFrame(raw: unknown, callId: string): PresentedFile | null {
+	const view = PRESENTED_VIEWS.find((v) => v === (raw as { kind?: unknown } | null)?.kind);
+	return normalizePresented(view ? { ...(raw as object), kind: "file", view } : raw, callId);
+}
+
 /** The presented file a tool call's frames carry (its result's `presented` output). */
 export function presentedOfToolUpdates(updates: MessageToolUpdate[]): PresentedFile | undefined {
 	for (const update of updates) {
 		if (!isMessageToolResultUpdate(update) || update.result.status !== ToolResultStatus.Success)
 			continue;
 		for (const out of update.result.outputs) {
-			const found = normalizePresented((out as { presented?: unknown }).presented, update.uuid);
+			const found = presentedOfFrame((out as { presented?: unknown }).presented, update.uuid);
 			if (found) return found;
 		}
 	}
@@ -244,10 +254,7 @@ export function presentedFilesOf(
 			if (!isMessageToolResultUpdate(update) || update.result.status !== ToolResultStatus.Success)
 				continue;
 			for (const output of update.result.outputs) {
-				const found = normalizePresented(
-					(output as { presented?: unknown }).presented,
-					update.uuid
-				);
+				const found = presentedOfFrame((output as { presented?: unknown }).presented, update.uuid);
 				// The machine's own message id when it said one: it is the same after a reload.
 				const turn = message.machineMessageId ?? message.id;
 				if (found) out.push(turn ? { ...found, turn } : found);

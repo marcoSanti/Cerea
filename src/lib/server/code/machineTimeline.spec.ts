@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- assertions on values the test just built */
 import { describe, expect, it } from "vitest";
-import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
+import { MessageUpdateType, type MessageToolUpdate } from "#lib/types/MessageUpdate.ts";
 import type { Message as ChatMessage } from "#lib/types/Message.ts";
 import type { AgentStreamUpdate } from "#lib/types/CodeAgent.ts";
 import { consumeAgentUpdates } from "#lib/utils/consumeAgentUpdates.ts";
+import { presentedFilesOf, presentedOfToolUpdates } from "#lib/utils/presentedFile.ts";
 import { lastFailedTurnId } from "#lib/utils/generationState.ts";
 import type {
 	Envelope,
@@ -2303,7 +2304,7 @@ describe("a file the agent showed the user (PROTOCOL.md §7 presented)", () => {
 			...over,
 		} as Part;
 	}
-	function outputsOf(part: Part) {
+	function updatesOf(part: Part): MessageToolUpdate[] {
 		const transcript: Transcript = {
 			messages: [{ message: assistantMessage("m1"), parts: [part] }],
 			permissions: [],
@@ -2311,7 +2312,12 @@ describe("a file the agent showed the user (PROTOCOL.md §7 presented)", () => {
 			usage: null,
 			todos: [],
 		};
-		const result = snapshotToUpdates(transcript).find(
+		return snapshotToUpdates(transcript).flatMap((u) =>
+			u.type === MessageUpdateType.Tool ? [u] : []
+		);
+	}
+	function outputsOf(part: Part) {
+		const result = updatesOf(part).find(
 			(u) => u.type === MessageUpdateType.Tool && u.subtype === "result"
 		);
 		return result && "result" in result && result.result.status === "success"
@@ -2326,6 +2332,30 @@ describe("a file the agent showed the user (PROTOCOL.md §7 presented)", () => {
 		});
 		expect(outputs[1]).toEqual({ presented });
 		expect(JSON.stringify(outputs)).not.toContain('"shown"');
+	});
+
+	it("is read back in the browser as the kind it opens as, for every kind galopin sends", () => {
+		for (const [path, kind, view, opensAs] of [
+			["notes.txt", "file", "code", "code"],
+			["app.py", "file", "code", "code"],
+			["page.html", "html", "code", "code"],
+			["flow.mmd", "file", "mermaid", "mermaid"],
+			["App.jsx", "file", "react", "react"],
+			["deck.md", "markdown", "slides", "slides"],
+			["page.html", "html", undefined, "html"],
+			["drawing.svg", "svg", undefined, "svg"],
+			["notes.md", "markdown", undefined, "markdown"],
+			["data.csv", "csv", undefined, "csv"],
+			["chart.png", "image", undefined, "image"],
+			["paper.pdf", "pdf", undefined, "pdf"],
+			["report.docx", "file", undefined, "file"],
+			["old.py", "file", undefined, "code"], // a galopin older than `view`
+		] as const) {
+			const updates = updatesOf(showPart({ presented: { ...presented, path, kind, view } }));
+			const name = `${path} as ${view ?? kind}`;
+			expect(presentedFilesOf([{ updates }]), name).toMatchObject([{ path, kind: opensAs }]);
+			expect(presentedOfToolUpdates(updates)?.kind, name).toBe(opensAs);
+		}
 	});
 
 	it("drops a record that is not a plain workspace path or a known kind, leaving the tool's own output", () => {
