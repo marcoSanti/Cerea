@@ -225,8 +225,18 @@ func TestLaunchVibeStartsOnAnOwnModel(t *testing.T) {
 			t.Errorf("missing %s:\n%s", want, rec)
 		}
 	}
-	if s := r.stderrBuf.String(); !strings.Contains(s, "starting on your own mylab/big, not billed to") {
+	if s := r.stderrBuf.String(); !strings.Contains(s, "on your own mylab/big, not billed to") {
 		t.Errorf("no billing line:\n%s", s)
+	}
+	stubVibeOwnModels(t, usualVibeOwn(true))
+	for model, active := range map[string]string{"mistral-large-4-0": "mistral-large-4-0", "own-account-mistral-5-nano": "own-account-mistral-5-nano"} {
+		o.model = model
+		if err := launchVibe(context.Background(), o); err != nil {
+			t.Fatal(err)
+		}
+		if rec := r.recorded(t); !strings.Contains(rec, `active_model = "`+active+`"`) {
+			t.Errorf("--model %s:\n%s", model, rec)
+		}
 	}
 }
 

@@ -124,3 +124,31 @@ func TestVibeOwnModelsLoop(t *testing.T) {
 		t.Errorf("asked %d times", n)
 	}
 }
+
+// A gateway model keeps its id, its levels and its bill, whatever the user's own are called.
+func TestVibeOwnModelsBesideTheGateways(t *testing.T) {
+	home := t.TempDir()
+	own := usualVibeOwn(true)
+	own.user = []vibeUserModel{{Name: "b", Alias: "lab/b", TOML: "[[models]]\nname = \"b\"\nprovider = \"lab\"\nalias = \"lab/b\"\nmax_context_length = 9\n[models.foo]\nprovider = \"galopin\"\n"}, {Name: "c", Alias: "gw/c"}}
+	gw := []gatewayModel{{ID: "gw/c", ContextWindow: 50000}, {ID: "mistral-large-4-0", ContextWindow: 50000}}
+	if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, gw, own, true); err != nil {
+		t.Fatal(err)
+	}
+	efforts := readVibeEfforts(home)
+	if efforts["mistral-large-4-0"] != nil || len(efforts["own-account-mistral-large-4-0"]) != 3 {
+		t.Errorf("efforts = %v", efforts)
+	}
+	provider := vibeModelProvider(home)
+	for id, gateway := range map[string]bool{"mistral-large-4-0": true, "gw/c": true, "own-account-mistral-large-4-0": false, "lab/b": false} {
+		if (provider(id) != "") != gateway {
+			t.Errorf("%s: gateway = %v", id, !gateway)
+		}
+	}
+	if n := own.beside([]string{"gw/c", "mistral-large-4-0"}); n.has("gw/c") || n.has("mistral-large-4-0") || !n.has("own-account-mistral-large-4-0") {
+		t.Errorf("own = %+v", n)
+	}
+	old, _ := readVibeModels(filepath.Join(home, "config.toml"))
+	if d := vibeModelsDiff(old, vibeModels(gw)); d.Changed() {
+		t.Errorf("the same list counts as a change: %+v", d)
+	}
+}

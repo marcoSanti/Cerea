@@ -8,6 +8,7 @@
 # the name of galopin's own provider.
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -96,7 +97,8 @@ def user_models(home, key_script, reserved):
     except Exception as exc:  # not its text: a config can hold a secret
         return {"providers": "", "models": [], "skipped": [f"your Vibe config could not be read ({type(exc).__name__})"]}
     kept = {"llamacpp": None}  # Vibe's own, defined without the user
-    used = {m.get("provider") for m in models.values() if isinstance(m, dict)}
+    models = {a: m for a, m in models.items() if isinstance(m, dict) and isinstance(m.get("provider"), str)}
+    used = {m["provider"] for m in models.values()}
     for name, raw in providers.items():
         # Mistral has its own list, and galopin's name is taken.
         if name in ("mistral", reserved) or name not in used:
@@ -106,10 +108,18 @@ def user_models(home, key_script, reserved):
         except ValueError:
             skipped.append(f"{name}: its settings are not valid")
             continue
-        raw = dict(raw)
+        raw = {k: v for k, v in raw.items() if k in ProviderConfig.model_fields}
         var = provider.api_key_env_var
         if var and not provider.uses_vertex and not provider.credential_command:
-            if not find_key(str(home), var):
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var):  # perhaps the key itself: not repeated
+                skipped.append(f"{name}: api_key_env_var must be the name of a variable")
+                continue
+            try:
+                key = find_key(str(home), var)
+            except Exception as exc:
+                skipped.append(f"{name}: {home}/.env could not be read ({type(exc).__name__})")
+                continue
+            if not key:
                 skipped.append(f"{name}: no {var} in {home}/.env or the system keyring")
                 continue
             raw.pop("api_key_env_var")
@@ -117,10 +127,10 @@ def user_models(home, key_script, reserved):
         kept[name] = raw
     out = []
     for alias, raw in models.items():
-        if not isinstance(raw, dict) or raw.get("provider") not in kept:
+        if raw["provider"] not in kept:
             continue
         provider = raw["provider"]
-        values = {k: v for k, v in raw.items() if v is not None and k != "requires"}
+        values = {k: v for k, v in raw.items() if v is not None and k != "requires" and k in ModelConfig.model_fields}
         try:
             model = ModelConfig.model_validate(values)
         except ValueError:
@@ -150,10 +160,13 @@ def main():
     out = {}
     if base:
         try:
-            out = asyncio.run(look(base))
+            out = asyncio.run(asyncio.wait_for(look(base), 15))
         except Exception as exc:
             out = {"error": type(exc).__name__}
-    out["user"] = user_models(Path(home), key_script, reserved)
+    try:
+        out["user"] = user_models(Path(home), key_script, reserved)
+    except Exception as exc:
+        out["user"] = {"providers": "", "models": [], "skipped": [f"all of them ({type(exc).__name__})"]}
     print(json.dumps(out))
 
 

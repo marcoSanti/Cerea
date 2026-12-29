@@ -68,8 +68,11 @@ func TestVibeEngineListsTheAccountsModels(t *testing.T) {
 		if l.cached {
 			ids = append(ids, "cached")
 		}
-		if l.err != nil {
+		if l.err != nil && !l.last {
 			return l.err.Error()
+		}
+		if l.last {
+			ids = append(ids, "last")
 		}
 		return strings.Join(ids, " ")
 	}
@@ -85,6 +88,13 @@ func TestVibeEngineListsTheAccountsModels(t *testing.T) {
 	body.Store("")
 	if got := names(); got != "own-account-lab-one cached" {
 		t.Errorf("no answer: %q", got)
+	}
+
+	if err := os.Remove(filepath.Join(r.home, "model_catalog_cache.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "own-account-lab-one last" {
+		t.Errorf("no answer and no copy of Vibe's: %q", got)
 	}
 
 	write := func() {
@@ -176,6 +186,41 @@ alias = "old"
 	}
 	if !strings.Contains(notes, "nokey: no OTHER_KEY") || strings.Contains(notes, "lab-secret") {
 		t.Errorf("notes = %s", notes)
+	}
+	// what one bad entry or file does to the rest
+	conf := filepath.Join(userVibe, "config.toml")
+	good, _ := os.ReadFile(conf)
+	odd := string(good) + `[[providers]]
+name = "pasted"
+api_base = "http://127.0.0.1:1/v1"
+api_key_env_var = "sk-pasted-key"
+[[models]]
+name = "p"
+provider = "pasted"
+alias = "p"
+[[models]]
+name = "n"
+provider = 7
+alias = "n"
+[[models]]
+name = "nested"
+provider = "mylab"
+alias = "nested"
+[models.foo]
+provider = "galopin"
+`
+	if err := os.WriteFile(conf, []byte(odd), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	odds := sessionVibeOwnModels(r.home, vibeSignIn{files: true})
+	if n := strings.Join(odds.notes(), "\n"); !odds.has("mylab/big") || !odds.has("mylab/nested") || len(odds.user) != 2 || strings.Contains(n, "sk-pasted") || !strings.Contains(n, "pasted: api_key_env_var must be") {
+		t.Errorf("odd config: %+v\n%s", odds.user, n)
+	}
+	if strings.Contains(odds.user[1].TOML, "foo") {
+		t.Errorf("an unknown table was copied:\n%s", odds.user[1].TOML)
+	}
+	if err := os.WriteFile(conf, good, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	// a session that is already open takes the model too
 	r.start()

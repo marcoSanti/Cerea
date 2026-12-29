@@ -132,38 +132,22 @@ const vibeOwnAliasPrefix = "own-account-"
 // the name and the alias are the same.
 func withVibeMistral(own vibeOwnList, webSearch bool) func(*engineTemplateData) {
 	return func(d *engineTemplateData) {
+		own := own.beside(d.ModelIDs)
 		d.AllowedIDs = append([]string(nil), d.ModelIDs...)
-		d.UserProviders = own.providers
+		allow := func(name string) {
+			if !slices.Contains(d.AllowedIDs, name) {
+				d.AllowedIDs = append(d.AllowedIDs, name)
+			}
+		}
+		if own.mistral {
+			d.OwnProviders, d.WebSearch, d.MistralModels = true, webSearch, own.models
+			for _, m := range own.models {
+				allow(m.Name)
+			}
+		}
+		d.UserProviders, d.UserModels = own.providers, own.user
 		for _, m := range own.user {
-			if slices.Contains(d.ModelIDs, m.Alias) { // a gateway model has that id
-				continue
-			}
-			d.UserModels = append(d.UserModels, m)
-			if !slices.Contains(d.AllowedIDs, m.Name) {
-				d.AllowedIDs = append(d.AllowedIDs, m.Name)
-			}
-		}
-		if !own.mistral {
-			return
-		}
-		taken := map[string]bool{}
-		for _, id := range d.ModelIDs {
-			taken[id] = true
-		}
-		d.OwnProviders = true
-		d.WebSearch = webSearch
-		d.MistralModels = nil
-		for _, m := range own.models {
-			if taken[m.Alias] && !strings.HasPrefix(m.Alias, vibeOwnAliasPrefix) {
-				m.Alias = vibeOwnAliasPrefix + m.Alias
-			}
-			if taken[m.Alias] { // a gateway model took that too
-				continue
-			}
-			d.MistralModels = append(d.MistralModels, m)
-			if !slices.Contains(d.AllowedIDs, m.Name) {
-				d.AllowedIDs = append(d.AllowedIDs, m.Name)
-			}
+			allow(m.Name)
 		}
 	}
 }
@@ -302,6 +286,11 @@ func writeVibeEngineConfigWith(home string, creds *credentials, models []gateway
 // record and the empty trust list.
 func writeVibeExtras(home string, vm []vibeModel, own vibeOwnList) error {
 	efforts := map[string][]string{}
+	ids := make([]string, len(vm))
+	for i, m := range vm {
+		ids[i] = m.ID
+	}
+	own = own.beside(ids)
 	if own.mistral {
 		for _, m := range own.models {
 			vm = append(vm, vibeModel{ID: m.Alias, Efforts: m.Levels})
@@ -311,9 +300,6 @@ func writeVibeExtras(home string, vm []vibeModel, own vibeOwnList) error {
 		vm = append(vm, vibeModel{ID: m.Alias, Efforts: m.Levels})
 	}
 	for _, m := range vm {
-		if efforts[m.ID] != nil { // the gateway's model keeps its id
-			continue
-		}
 		var levels []string
 		for _, level := range m.Efforts {
 			if slices.Contains(vibeEfforts, level) {
@@ -463,11 +449,10 @@ func readVibeModels(path string) (map[string]int, error) {
 	}
 	out := map[string]int{}
 	var name, prov string
-	ctx := 0
+	ctx, in := 0, false // in: inside a [[models]] block
 	flush := func() {
-		// Only galopin's gateway models: Vibe's own Mistral models (policy
-		// AllowEngineProviders) are not part of the discovery diff.
-		if name != "" && ctx > 0 && prov != vibeMistralProvider {
+		// Only galopin's gateway models: the user's own are not part of the discovery diff.
+		if name != "" && ctx > 0 && prov == vibeProviderName {
 			out[name] = ctx
 		}
 		name, prov, ctx = "", "", 0
@@ -475,8 +460,10 @@ func readVibeModels(path string) (map[string]int, error) {
 	for _, line := range strings.Split(string(body), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
-		case line == "[[models]]":
+		case strings.HasPrefix(line, "["): // any other table ends a model's own
 			flush()
+			in = line == "[[models]]"
+		case !in:
 		case strings.HasPrefix(line, "name = "):
 			name, _ = strconv.Unquote(strings.TrimPrefix(line, "name = "))
 		case strings.HasPrefix(line, "provider = "):
@@ -521,6 +508,10 @@ func vibeConfigEntries(home string) (entries []vibeConfigEntry, active string) {
 		if line == "[[models]]" {
 			flush()
 			cur = &vibeConfigEntry{}
+			continue
+		}
+		if strings.HasPrefix(line, "[") { // any other table ends a model's own
+			flush()
 			continue
 		}
 		if strings.HasPrefix(line, "active_model = ") && cur == nil {

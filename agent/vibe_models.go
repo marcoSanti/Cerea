@@ -67,7 +67,7 @@ func refreshVibeModelsCmd(ctx context.Context, creds *credentials, credsPath str
 	}
 	fmt.Fprint(os.Stderr, diff.Summary(filepath.Join(vibeHomeFor(credsPath), "config.toml")))
 	if diff.Changed() {
-		fmt.Fprintln(os.Stderr, "a running 'galopin run' keeps its old list: restart it to pick this one up.")
+		fmt.Fprintln(os.Stderr, "a running 'galopin run' offers this list from now on.")
 	}
 	return nil
 }

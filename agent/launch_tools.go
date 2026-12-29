@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -384,15 +385,28 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 		own = findVibeOwnModels(python, list, signIn, env)
 	}
 	// --model names a model of the gateway, or one of the user's own by its id.
+	// Which it is takes the gateway's list: an id the gateway has is always the gateway's.
 	gatewayModel, ownModel := opts.model, ""
-	if own.has(opts.model) {
-		gatewayModel, ownModel = "", opts.model
+	maybeOwn := own.has(opts.model) || own.has(strings.TrimPrefix(opts.model, vibeOwnAliasPrefix))
+	if maybeOwn {
+		gatewayModel = ""
 	}
 	models, err := ls.launchModels(ctx, gatewayModel)
 	if err != nil {
 		return err
 	}
 	vm := vibeModels(models)
+	if maybeOwn {
+		ids := make([]string, len(vm))
+		for i, m := range vm {
+			ids[i] = m.ID
+		}
+		if own.beside(ids).has(opts.model) {
+			ownModel = opts.model
+		} else if gatewayModel = opts.model; !slices.Contains(ids, gatewayModel) {
+			return fmt.Errorf("--model %s is neither a model of the gateway nor one of your own", gatewayModel)
+		}
+	}
 	if len(vm) == 0 {
 		return errors.New("the gateway listed no chat model")
 	}
@@ -441,9 +455,10 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 		return err
 	}
 	if ownModel != "" {
-		ls.logf("starting on your own %s, not billed to %s", ownModel, billingLabel(ls.creds))
+		ls.logf("local Mistral Vibe on your own %s, not billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", ownModel, billingLabel(ls.creds))
+	} else {
+		ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
 	}
-	ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
 	if signIn.ok {
 		what := "models marked (your Mistral account)"
 		if ls.pol.VibeSearchAllowed() {

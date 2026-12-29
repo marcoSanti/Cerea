@@ -202,7 +202,7 @@ as a server, keeps it in files that only your user can open:
 
 galopin asks Mistral for the list when it starts and every 30 minutes, so a new model or
 another plan shows up by itself. To see it now, run `galopin models refresh`: it also names
-the models that need a higher plan. If Mistral does not answer, the last list is used; if
+the models that need a higher plan. If the list cannot be read, the last one is used; if
 there is none, galopin says so and lists four usual models, which your plan may not include.
 
 In a terminal, [`galopin launch vibe`](galopin.md#galopin-launch) offers the same models,

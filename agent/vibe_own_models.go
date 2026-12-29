@@ -35,6 +35,8 @@ const (
 	// or a new model shows up by itself.
 	vibeOwnModelsEvery = 30 * time.Minute
 	vibeOwnDisplayMark = " (your Mistral account)"
+	// vibeOwnModelsFile keeps the last Mistral list read, in the Vibe home.
+	vibeOwnModelsFile = "galopin-own-models.json"
 )
 
 // vibeOwnList is what the account offers.
@@ -42,7 +44,8 @@ type vibeOwnList struct {
 	models []vibeMistralModel
 	locked []string // offered on a higher plan only
 	cached bool     // Mistral did not answer: this is Vibe's saved copy
-	err    error    // the list could not be read: models is the usual one
+	err    error    // the list could not be read: models is the last one, or the usual one
+	last   bool     // with err: models is the last one read here
 
 	mistral   bool            // there is a Mistral sign-in; the fields above mean nothing without one
 	providers string          // [[providers]] tables of the user's own Vibe config
@@ -61,6 +64,34 @@ type vibeUserModel struct {
 func (l vibeOwnList) has(id string) bool {
 	return l.mistral && slices.ContainsFunc(l.models, func(m vibeMistralModel) bool { return m.Alias == id }) ||
 		slices.ContainsFunc(l.user, func(m vibeUserModel) bool { return m.Alias == id })
+}
+
+// beside is the list next to the gateway's models, whose ids always stay theirs: a Mistral model
+// with a gateway model's id becomes "own-account-<id>" (Vibe refuses duplicates), and one that
+// still has a gateway model's id is left out.
+func (l vibeOwnList) beside(gateway []string) vibeOwnList {
+	taken := map[string]bool{}
+	for _, id := range gateway {
+		taken[id] = true
+	}
+	models, user := l.models, l.user
+	l.models, l.user = nil, nil
+	for _, m := range models {
+		if taken[m.Alias] && !strings.HasPrefix(m.Alias, vibeOwnAliasPrefix) {
+			m.Alias = vibeOwnAliasPrefix + m.Alias
+		}
+		if !taken[m.Alias] {
+			taken[m.Alias] = true
+			l.models = append(l.models, m)
+		}
+	}
+	for _, m := range user {
+		if !taken[m.Alias] {
+			taken[m.Alias] = true
+			l.user = append(l.user, m)
+		}
+	}
+	return l
 }
 
 // notes are the lines for the log.
@@ -93,6 +124,8 @@ func (l vibeOwnList) note() string {
 		s = "Mistral lists no model for your account"
 	}
 	switch {
+	case l.err != nil && l.last:
+		return fmt.Sprintf("could not read the list of models on your Mistral account (%v), so the last one is used: %s", l.err, strings.Join(names, ", "))
 	case l.err != nil:
 		return fmt.Sprintf("could not read the list of models on your Mistral account (%v), so the usual ones are listed, whether or not your plan has them: %s", l.err, strings.Join(names, ", "))
 	case l.cached:
@@ -112,13 +145,27 @@ var findVibeOwnModels = lookForVibeOwnModels
 func lookForVibeOwnModels(python, home string, s vibeSignIn, env []string) vibeOwnList {
 	list, err := askVibeOwnModels(python, home, s, env)
 	if err != nil {
-		list = vibeOwnList{models: vibeUsualMistralModels, err: err}
+		list = vibeOwnList{err: err}
 		if _, e := os.Stat(filepath.Join(userVibeHome(), "config.toml")); e == nil {
 			list.skipped = []string{"all of them: " + err.Error()}
 		}
 	}
-	if list.mistral = s.ok; s.ok && list.err != nil {
-		list.models = vibeUsualMistralModels
+	list.mistral = s.ok
+	path := filepath.Join(home, vibeOwnModelsFile)
+	switch {
+	case !s.ok:
+	case list.err == nil:
+		if b, err := json.Marshal(list.models); err == nil {
+			if err := writeFileAtomic(path, b, 0o600); err != nil {
+				logf("warning: keeping the list of your Mistral models: %v", err)
+			}
+		}
+	default:
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &list.models) == nil {
+			list.last = true
+		} else {
+			list.models = vibeUsualMistralModels
+		}
 	}
 	return list
 }

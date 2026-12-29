@@ -126,7 +126,7 @@ names: re-check it on every Vibe bump). Vibe's own use of the catalog stays off
 have. The other providers and models of the user's own Vibe config are added too, each model as
 `provider/alias`; `engines/vibe/own_key.py` gives Vibe a provider's key (as its
 `credential_command`), so that the key is in neither galopin's config nor the environment of
-commands. It is recorded as policy `allowEngineProviders` (on Vibe and
+commands. (One the user wrote out in their config, in `extra_headers`, is copied to galopin's, mode 600.) It is recorded as policy `allowEngineProviders` (on Vibe and
 opencode; not sent to Cerea as such) so `run` and `models refresh` render the same file. An
 opencode computer paired before it was recorded is read from galopin's own `opencode.json` (no
 `enabled_providers`; `own_providers.go`), without rewriting it. Like opencode, which rebuilds
