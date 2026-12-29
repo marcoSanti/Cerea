@@ -383,16 +383,19 @@ async function opAgain(ctx: CallContext) {
 		);
 	}
 	const own = await deviceSchedule(ctx, latest.toString());
+	const target = parseTargetOf(own);
 	// The note becomes part of the next run's prompt, so it may not go to a run with looser
 	// permissions than the session that wrote it. The check alone is only the schedule once more.
-	const { permissionMode } = parseTargetOf(own);
-	const mine = ctx.frame.caller.permissionMode;
-	if (args.note?.trim() && RANK[permissionMode] > RANK[mine]) {
-		throw new CallError(
-			"forbidden",
-			`The next run is on ${WORD[permissionMode]} and you are on ${WORD[mine]}, so you cannot leave ` +
-				"it a note. Plan the check without one."
-		);
+	if (args.note?.trim()) {
+		const { permissionMode } = asRun(target, await startsOnPlan(ctx));
+		const mine = ctx.frame.caller.permissionMode;
+		if (RANK[permissionMode] > RANK[mine]) {
+			throw new CallError(
+				"forbidden",
+				`The next run is on ${WORD[permissionMode]} and you are on ${WORD[mine]}, so you cannot ` +
+					"leave it a note. Plan the check without one."
+			);
+		}
 	}
 	const at = resolveAgainAt({ inMinutes: args.inMinutes, at: args.at }, own.timezone);
 	const updated = await planAgain(ctx.userId, own._id.toString(), { at, note: args.note });

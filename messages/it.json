@@ -823,7 +823,7 @@
 	"code.schedule_editor.save_failed": "Impossibile salvare",
 	"code.schedule_editor.saving": "Salvataggio in corso…",
 	"code.schedule_editor.session": "3. Sessione",
-	"code.schedule_editor.session_existing_hint": "Ogni esecuzione va in questa sessione; il suo modello e le sue impostazioni di permessi vengono impostati su quelli indicati sotto.",
+	"code.schedule_editor.session_existing_hint": "Ogni esecuzione va in questa sessione; il suo agente, il suo modello e i suoi permessi vengono impostati secondo le scelte qui sotto.",
 	"code.schedule_editor.session_new": "Una nuova sessione a ogni esecuzione",
 	"code.schedule_editor.session_new_hint": "A ogni esecuzione parte in questo workspace una sessione con titolo “nome · data”.",
 	"code.schedule_editor.stop_after": "Interrompi dopo (esecuzioni)",

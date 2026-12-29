@@ -830,6 +830,19 @@ describe("schedule.again", () => {
 		ok(await machine.call("schedule.again", { inMinutes: 30 }, ask));
 	});
 
+	it("takes a note for a run that starts on Plan, whatever step is stored", async () => {
+		const own = await personSchedule(deviceId, { maxOccurrences: 3 });
+		await collections.schedules.updateOne({ _id: own._id }, { $unset: { "target.modeId": "" } });
+		await recordRun(own._id, session.id);
+		ok(
+			await machine.call(
+				"schedule.again",
+				{ inMinutes: 30, note: "look" },
+				{ caller: { permissionMode: "deny" } }
+			)
+		);
+	});
+
 	it("stamps what a scheduled run creates, and says so to that schedule's runs", async () => {
 		const own = await personSchedule(deviceId);
 		await recordRun(own._id, session.id);

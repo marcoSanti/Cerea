@@ -168,7 +168,13 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 				enabled: true,
 				recurrence: { type: "daily", at: "09:00" },
 				timezone: "UTC",
-				target: { deviceId: "d1", workspaceId: "w1", permissionMode: "ask" },
+				target: {
+					deviceId: "d1",
+					workspaceId: "w1",
+					sessionMode: "existing",
+					sessionId: "s1",
+					permissionMode: "ask",
+				},
 			},
 		});
 		await expect
@@ -315,6 +321,159 @@ describe("ScheduleEditor new workspace", () => {
 		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(api.createWorkspace).toHaveBeenCalledTimes(1);
 		expect(api.createSchedule.mock.calls[1][0].target.workspaceId).toBe("w-new");
+	});
+});
+
+describe("ScheduleEditor permission step of a schedule that is moved or on another engine", () => {
+	const opencode = codeDevice("d1", "Build box", "opencode");
+	const editing = (target: Record<string, unknown>) => ({
+		id: "sch1",
+		kind: "agent",
+		name: "n",
+		prompt: "p",
+		enabled: true,
+		recurrence: { type: "daily", at: "09:00" },
+		timezone: "UTC",
+		target: {
+			deviceId: "d1",
+			workspaceId: "w1",
+			sessionMode: "new",
+			permissionMode: "allow",
+			...target,
+		},
+	});
+
+	function codeDevice(id: string, name: string, engine: string) {
+		return {
+			id,
+			name,
+			status: "paired",
+			online: true,
+			backends: [{ id: engine, version: "1.0.0", capabilities: {} }],
+			policy: { workspaceRoots: [], allowFreeModels: false },
+		};
+	}
+
+	function onVibe() {
+		codeDeviceList.devices = [opencode, codeDevice("d3", "Vibe box", "vibe")] as never;
+		api.listProviders.mockImplementation(async (id: string) => ({
+			providers: [{ id: id === "d3" ? "vibe" : "opencode", available: true }],
+		}));
+		api.listProviderModes.mockResolvedValue({
+			modes: [
+				{ id: "ask", label: "Ask" },
+				{ id: "plan", label: "Plan" },
+			],
+		});
+	}
+
+	type Screen = Awaited<ReturnType<typeof mount>>["screen"];
+	const checked = (screen: Screen, name: string) =>
+		expect.element(screen.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+
+	/** The models arrive last, together with the engine's usual mode. */
+	async function pickComputer(screen: Screen, id: string) {
+		await screen.getByLabelText("1. Computer").selectOptions(id);
+		await expect
+			.element(screen.getByLabelText("Model").getByRole("option", { name: "Mock model" }))
+			.toBeInTheDocument();
+	}
+
+	async function savedTarget(screen: Screen) {
+		api.updateSchedule.mockResolvedValue({ schedule: { id: "sch1" } });
+		await screen.getByRole("button", { name: "Save changes" }).click();
+		await vi.waitFor(() => expect(api.updateSchedule).toHaveBeenCalled());
+		return api.updateSchedule.mock.calls[0][1].target;
+	}
+
+	it("shows Plan when a schedule with no mode leaves a computer that is gone", async () => {
+		const { screen } = await mount({ editing: editing({ deviceId: "gone" }) });
+		await checked(screen, "Auto");
+		await pickComputer(screen, "d1");
+		await screen.getByLabelText("2. Workspace").selectOptions("w1");
+		await checked(screen, "Plan");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
+	});
+
+	it("shows Plan when a fixed session becomes a new one each run, and back", async () => {
+		const { screen } = await mount({
+			editing: editing({ sessionMode: "existing", sessionId: "s1" }),
+		});
+		const sessions = screen.getByLabelText("3. Session");
+		await expect.element(sessions.getByRole("option", { name: "Docs pass" })).toBeInTheDocument();
+		await checked(screen, "Auto");
+		await sessions.selectOptions("__new__");
+		await checked(screen, "Plan");
+		await sessions.selectOptions("s1");
+		await checked(screen, "Auto");
+		await sessions.selectOptions("__new__");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
+	});
+
+	it("shows Plan when an own agent's schedule moves to another opencode computer", async () => {
+		codeDeviceList.devices = [opencode, codeDevice("d3", "Other box", "opencode")] as never;
+		const { screen } = await mount({ editing: editing({ modeId: "docs" }) });
+		await checked(screen, "Auto");
+		await pickComputer(screen, "d3");
+		await screen.getByLabelText("2. Workspace").selectOptions("w1");
+		await checked(screen, "Plan");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
+	});
+
+	it("keeps the stored step when a schedule with no mode moves to another engine", async () => {
+		onVibe();
+		const { screen } = await mount({ editing: editing({}) });
+		await checked(screen, "Plan");
+		await pickComputer(screen, "d3");
+		await screen.getByLabelText("2. Workspace").selectOptions("w1");
+		await checked(screen, "Auto");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "ask", permissionMode: "allow" });
+	});
+
+	it("saves a stored Plan on another engine as Plan, not as its usual mode", async () => {
+		onVibe();
+		const { screen } = await mount({
+			editing: editing({ deviceId: "d3", modeId: "plan", permissionMode: "ask" }),
+		});
+		await expect
+			.element(screen.getByLabelText("Model").getByRole("option", { name: "Mock model" }))
+			.toBeInTheDocument();
+		await checked(screen, "Plan");
+		expect(await savedTarget(screen)).toMatchObject({ modeId: "plan", permissionMode: "deny" });
+	});
+
+	it("saves a new schedule on Plan on another engine as Plan", async () => {
+		onVibe();
+		const { screen, onsaved } = await mount();
+		await pickComputer(screen, "d3");
+		await screen.getByLabelText("2. Workspace").selectOptions("w1");
+		await screen.getByLabelText("Name", { exact: true }).fill("n");
+		await screen.getByLabelText("Prompt", { exact: true }).fill("p");
+		await screen.getByRole("radio", { name: "Plan" }).click();
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(api.createSchedule.mock.calls[0][0].target).toMatchObject({
+			modeId: "plan",
+			permissionMode: "deny",
+		});
+	});
+
+	it("keeps a step clicked before the user's defaults arrive", async () => {
+		let answer: (value: unknown) => void = () => {};
+		api.getAutoApproval.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		await screen.getByRole("radio", { name: "Plan" }).click();
+		answer({ available: true, perClass: {}, sessionStart: { step: "allow", modelId: null } });
+		await new Promise((resolve) => setTimeout(resolve));
+		await checked(screen, "Plan");
+		await screen.getByLabelText("Name", { exact: true }).fill("n");
+		await screen.getByLabelText("Prompt", { exact: true }).fill("p");
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(api.createSchedule.mock.calls[0][0].target).toMatchObject({
+			modeId: "plan",
+			permissionMode: "deny",
+		});
 	});
 });
 

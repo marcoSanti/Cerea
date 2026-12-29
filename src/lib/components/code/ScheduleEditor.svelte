@@ -221,15 +221,24 @@
 			: inUnusualMode(engine ?? "", modeId, modes)
 	);
 
-	// An old opencode schedule with no stored mode, on a new session each run, really runs on
-	// Plan: show that. The computer list may load after mount, so this waits for the engine.
-	let planShown = false;
+	// Where a run goes now, against where the stored schedule sends it.
+	const sessionNow = $derived(makingWorkspace ? NEW : sessionChoice);
+	const storedSession = stored.sessionMode === "existing" ? stored.sessionId : NEW;
+	const moved = $derived(deviceId !== stored.deviceId || sessionNow !== storedSession);
+
+	// Moving an old schedule must not loosen it. With no stored mode, only a fixed session left
+	// where it was has a mode of its own, and an agent of the user's own stays on its computer:
+	// anywhere else on opencode the run is on Plan, so show that. The computer list may load after
+	// mount, so this waits for the engine unless the schedule was moved.
 	$effect(() => {
-		if (planShown || stepClicked || !editing || stored.modeId || stored.sessionMode !== "new")
-			return;
-		if (deviceId !== stored.deviceId || !engine || !hasCustomAgents(engine)) return;
-		planShown = true;
-		permissionMode = "deny";
+		if (!editing || kind !== "agent" || stepClicked || isStepMode(stored.modeId ?? "")) return;
+		const keepsStored = stored.modeId
+			? deviceId === stored.deviceId
+			: !moved && stored.sessionMode === "existing";
+		permissionMode =
+			(engine || moved) && hasCustomAgents(engine) && !keepsStored
+				? "deny"
+				: (stored.permissionMode ?? "ask");
 	});
 	const recurrence = $derived<Recurrence>(
 		preset === "hours"
@@ -315,7 +324,7 @@
 				if (!a.sessionStart) return;
 				sessionDefaults = a.sessionStart;
 				// A schedule's third step is Auto: Allow (hands off) is not offered to an unattended run.
-				if (stored.permissionMode === undefined) {
+				if (stored.permissionMode === undefined && !stepClicked) {
 					const step = a.sessionStart.step;
 					permissionMode = step === "deny" ? "deny" : step === "ask" ? "ask" : "allow";
 				}
@@ -446,15 +455,16 @@
 			// A schedule saved without a mode keeps none until the user chooses something that says
 			// what it may do: naming one would switch a fixed session's own mode, so saving could
 			// loosen it.
-			const storedSession = stored.sessionMode === "existing" ? stored.sessionId : NEW;
 			const untouched =
-				editing !== undefined &&
-				!stored.modeId &&
-				deviceId === stored.deviceId &&
-				(existing ? sessionChoice : NEW) === storedSession &&
-				!stepClicked &&
-				!modePicked;
-			const mode = untouched ? "" : modeId || (permissionMode === "deny" ? "plan" : "build");
+				editing !== undefined && !stored.modeId && !moved && !stepClicked && !modePicked;
+			// Another engine's usual mode, filled in above, must not override Plan.
+			const usualOnPlan =
+				permissionMode === "deny" &&
+				engine !== undefined &&
+				!hasCustomAgents(engine) &&
+				modeId === usualMode(engine);
+			const own = usualOnPlan ? "" : modeId;
+			const mode = untouched ? "" : own || (permissionMode === "deny" ? "plan" : "build");
 			const target = {
 				deviceId,
 				workspaceId,

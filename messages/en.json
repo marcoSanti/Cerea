@@ -818,7 +818,7 @@
 	"code.schedule_editor.save_failed": "Could not save",
 	"code.schedule_editor.saving": "Saving…",
 	"code.schedule_editor.session": "3. Session",
-	"code.schedule_editor.session_existing_hint": "Every run goes to this one session; its model and permission setting are set to the ones below.",
+	"code.schedule_editor.session_existing_hint": "Every run goes to this one session; its agent, model and permission setting are set from the choices below.",
 	"code.schedule_editor.session_new": "A new session each run",
 	"code.schedule_editor.session_new_hint": "Each run starts a session titled “name · date” in this workspace.",
 	"code.schedule_editor.stop_after": "Stop after (runs)",
