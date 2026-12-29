@@ -611,6 +611,7 @@
 	"code.pair.older_galopin": "Using an older galopin?",
 	"code.pair.older_galopin_note": "An older galopin cannot ask this Cerea for its sign-in settings. Use this longer command, which spells them out.",
 	"code.pair.explain": "{#code}enroll{/code} signs the computer into your account with this deployment's identity provider; {#code}run{/code} starts the agent, which dials out here. A computer that needs confirming appears below.",
+	"code.pair.again_note": "Pairing this computer again? The engine, and whether it keeps its own providers, follow this command. The computer keeps its other settings unless the command names them. To start from the defaults, run {#code}galopin reset{/code} first.",
 	"code.pair.install_label": "Install, enroll and run",
 	"code.pair.keep_docker_text": "The first run above is interactive, for the sign-in code. Once the computer is paired, stop it (Ctrl-C) and start it in the background with this command. It restarts if it stops or when Docker starts.",
 	"code.pair.keep_docker_undo": "To stop and remove it (the pairing stays in its volume), run",

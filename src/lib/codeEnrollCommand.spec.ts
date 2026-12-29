@@ -210,8 +210,17 @@ describe("the goose engine", () => {
 		expect(command).toContain("  --engine vibe \\\n");
 	});
 
-	it("prints nothing for the default engine", () => {
-		expect(buildEnrollCommand({ ...BASE_OPTIONS, engine: "opencode" })).not.toContain("--engine");
+	it("names opencode too, to the installer and to enroll: a computer paired before with another engine would keep it", () => {
+		const command = buildEnrollCommand({ ...BASE_OPTIONS, engine: "opencode" });
+		expect(command).toContain("install.sh' | sh -s -- --engine opencode &&");
+		expect(command).toContain("  --engine opencode \\\n");
+		expect(
+			buildEnrollCommand({ ...BASE_OPTIONS, engine: "opencode", installOpencode: true })
+		).toContain("install.sh' | sh -s -- --engine opencode --with-opencode &&");
+	});
+
+	it("names no engine when nobody chose one, so the computer keeps its own", () => {
+		expect(buildEnrollCommand(BASE_OPTIONS)).not.toContain("--engine");
 	});
 });
 
@@ -270,6 +279,7 @@ describe("buildDockerCommand", () => {
 				"  --issuer 'https://idp.example.org' \\",
 				"  --gateway 'https://gateway.example.org' \\",
 				"  --cerea 'https://cerea.example.org/chat' \\",
+				"  --engine opencode \\",
 				"  --default-group",
 			].join("\n")
 		);
@@ -279,6 +289,7 @@ describe("buildDockerCommand", () => {
 	it("prints exactly the flags the native enroll prints, whatever is chosen", () => {
 		const choices = {
 			...BASE_OPTIONS,
+			engine: "opencode" as const,
 			clientId: "my-client",
 			allowProjectConfig: true,
 			workspaceRoots: ["/my projects/*"],
@@ -302,7 +313,8 @@ describe("buildDockerCommand", () => {
 		const command = buildDockerCommand({ ...DOCKER, engine: "goose", installOpencode: true });
 		expect(command).not.toContain("install.sh");
 		expect(command).not.toContain("--with-opencode");
-		expect(command).not.toContain("--engine");
+		expect(command).toContain("  --engine opencode \\\n");
+		expect(command).not.toContain("goose");
 		expect(command).not.toContain("galopin run");
 	});
 
@@ -365,6 +377,8 @@ describe("buildDockerCommand, read by a real shell", () => {
 			"https://gateway.example.org",
 			"--cerea",
 			"https://cerea.example.org/chat",
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--workspace-root",
 			"/my projects/*",

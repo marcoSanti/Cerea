@@ -9,12 +9,13 @@
  * A pure function, not a component method, so it has its own unit specs
  * independent of rendering: the shape of the printed command is exactly as
  * load-bearing as the values inside it. The machine-policy flags come from
- * `codeEnrollPolicy.ts`: a default emits nothing.
+ * `codeEnrollPolicy.ts`: a default emits nothing, except the engine and billing.
  */
 import {
 	defaultPolicyChoices,
 	policyFlagArgs,
 	quoteShellArg,
+	type EnrollEngine,
 	type EnrollPolicyChoices,
 } from "#lib/codeEnrollPolicy.ts";
 
@@ -36,6 +37,9 @@ export const DEFAULT_CODE_CLIENT_ID = "opencode-enrollment";
 export const OPENCODE_VERSION = "2.6.0";
 
 export interface EnrollCommandOptions extends Partial<EnrollPolicyChoices> {
+	/** The engine the user chose, always printed. Left out when nobody chose one (the panel's
+	 * enroll-again card): the computer then keeps the engine it was paired with. */
+	engine?: EnrollEngine;
 	/** This deployment's own address, base path included (`PublicConfig`'s
 	 * `origin`) — used for both the installer's URL and `--cerea`. */
 	origin: string;
@@ -120,25 +124,26 @@ function enrollFlagLines(opts: EnrollCommandOptions): string[] {
 	if (opts.explicit && (opts.flow === "device" || opts.flow === "loopback")) {
 		push(`--${opts.flow}`);
 	}
-	push(...policyFlagArgs(policyChoicesOf(opts)));
+	push(...policyFlagArgs({ ...policyChoicesOf(opts), engine: opts.engine }));
 	return flags;
 }
 
 export function buildEnrollCommand(opts: EnrollCommandOptions): string {
 	const origin = opts.origin.replace(/\/+$/, "");
-	const engine = policyChoicesOf(opts).engine;
 	// The served installer also installs the engine: the pinned goose or Mistral Vibe
 	// release, or, with `--with-opencode`, the pinned opencode release; all are verified
 	// against checksums or hashes recorded in this repo. opencode lands in
 	// $HOME/.opencode/bin, which galopin finds itself (agent opencode.go's
 	// Start), so no PATH export is needed here.
-	const engineArgs =
-		engine === "goose" || engine === "vibe"
-			? ` -s -- --engine ${engine}`
-			: opts.installOpencode
-				? " -s -- --with-opencode"
-				: "";
-	const install = `curl -fsSL ${quoteShellArg(`${origin}/galopin/install.sh`)} | sh${engineArgs}`;
+	const installArgs: string[] = [];
+	// opencode too: the installer's closing text then prints the same choice.
+	if (opts.engine) installArgs.push("--engine", opts.engine);
+	if (opts.installOpencode && (opts.engine ?? "opencode") === "opencode") {
+		installArgs.push("--with-opencode");
+	}
+	const install =
+		`curl -fsSL ${quoteShellArg(`${origin}/galopin/install.sh`)} | sh` +
+		(installArgs.length ? ` -s -- ${installArgs.join(" ")}` : "");
 
 	let enroll = [`${GALOPIN_BIN} enroll`, ...enrollFlagLines(opts)].join(CONT);
 	// On the enroll step only: it is a prefix of that one command, so neither the installer nor

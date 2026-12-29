@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Fixed: pairing a computer again with opencode kept its old engine.** The command from **Pair a computer** left the engine out when it was opencode, so a computer paired before with Mistral Vibe or goose went on starting that one. The command now always names the engine. The computer's other settings are still kept, and the dialog now says so; `galopin reset` returns them to the defaults.
+
 ## v0.106.0 — 2026-12-29
 
 Pins: Cerea `0.106.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.51.2`, other images unchanged.

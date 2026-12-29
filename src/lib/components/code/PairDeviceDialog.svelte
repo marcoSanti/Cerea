@@ -312,6 +312,9 @@
 				</span>
 			{:else}
 				<Rich parts={m["code.pair.explain"].parts()} tags={{ code: inlineCode }} />
+				<span class="mt-1 block" data-testid="pair-again-note">
+					<Rich parts={m["code.pair.again_note"].parts()} tags={{ code: inlineCode }} />
+				</span>
 			{/if}
 		</p>
 		{#if docker}
