@@ -733,8 +733,42 @@ describe("agent_start", () => {
 			machine.onOp("profiles.list", () => {
 				throw new OpError("invalid", "profiles.json: broken");
 			});
-			expect(errorOf(await start())).toContain("could not be read");
+			const error = errorOf(await start());
+			expect(error).toContain("could not be read");
+			expect(error).toContain("name a model");
 			expect(ops("session.create")).toHaveLength(0);
+		});
+
+		// Vibe and goose list bare ids, and galopin's create only logs a model it could not set.
+		describe("on an engine that came up on another model", () => {
+			beforeEach(() => {
+				machine.model.models = [
+					{ id: "nano", label: "nano", providerId: "pystino", isDefault: true },
+					{ id: "flash", label: "Flash (your account)", providerId: "mistral", isDefault: false },
+				];
+				machine.model.delegateProfiles.profiles.usual.model = "flash";
+				machine.onOp("session.create", () => ({
+					session: addSession(machine, { backend: "vibe", modelId: "nano", permissionMode: "ask" }),
+				}));
+			});
+
+			it("sets the model before the prompt goes", async () => {
+				expect(modelOf(parse(await start()))).toBe("flash");
+				const sent = machine.opLog.map((o) => o.op);
+				expect(sent.indexOf("session.setModel")).toBeGreaterThan(-1);
+				expect(sent.indexOf("session.setModel")).toBeLessThan(sent.indexOf("session.prompt"));
+			});
+
+			it("sends no prompt when the engine refuses the model, and says so", async () => {
+				machine.onOp("session.setModel", () => {
+					throw new OpError("backend", "unknown model");
+				});
+				const error = errorOf(await start());
+				expect(error).toContain("setting the session's model: unknown model");
+				expect(error).toContain("The prompt was not sent");
+				expect(ops("session.prompt")).toHaveLength(0);
+				expect((await auditRows()).at(-1)).toMatchObject({ outcome: "failed:model" });
+			});
 		});
 	});
 

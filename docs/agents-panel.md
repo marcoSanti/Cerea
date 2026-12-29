@@ -68,10 +68,10 @@ environment** (where your deployment offers it) and **New session**, then:
 
 Start a session from a workspace, or with **New session**. The dialog asks for a **Mode** (the
 permission step, preset from your defaults), a model and an optional title. Set your defaults under
-**Resources → New coding sessions** (**Begin in** and **Model**). In a session a chat
-starts, the computer's [default profile](agent-delegation.md#starting-agents-from-the-chat) comes before **Model**. If the computer does not
+**Resources → New coding sessions** (**Begin in** and **Model**). If the computer does not
 offer your default model, the session uses the computer's own and says so. If the computer refuses
-the session, the dialog stays open with the reason until you try again.
+the session, the dialog stays open with the reason until you try again. A session that a chat starts takes its model
+[in another order](agent-delegation.md#starting-agents-from-the-chat): the computer's default profile comes first.
 
 **Plan** only reads, whichever agent the computer runs. Where the agent has no plan agent of its own
 (Mistral Vibe, goose), Plan is set as the permission step, and if the computer cannot set it the

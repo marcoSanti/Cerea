@@ -181,7 +181,7 @@ export function sessionState(session: Session, openQuestions = 0): AgentSessionS
 /** Names the step that failed, so a caller can phrase its own outcome. */
 export class AgentStepError extends Error {
 	constructor(
-		readonly step: "create" | "permission" | "prompt",
+		readonly step: "create" | "model" | "permission" | "prompt",
 		readonly original: unknown,
 		/** The session, once it was created: it exists even though a later step failed. */
 		readonly sessionId?: string
@@ -310,7 +310,7 @@ export async function sendPrompt(
 }
 
 /**
- * The chat's start: create the session, set its word, send the prompt. Each failure is tagged
+ * The chat's start: create the session, make sure of its model, set its word, send the prompt. Each failure is tagged
  * with its step (`AgentStepError`) so the caller can say what could not be done.
  */
 export async function startAgentSession(
@@ -338,6 +338,15 @@ export async function startAgentSession(
 		});
 	} catch (err) {
 		throw new AgentStepError("create", err);
+	}
+	// Vibe and goose set the model after the create, and galopin only logs a failure there: the
+	// session would work on the engine's own model. Asked again, the failure is an answer.
+	if (input.modelId && session.modelId !== input.modelId) {
+		try {
+			({ session } = await link.sessionSetModel({ sessionId: session.id, modelId: input.modelId }));
+		} catch (err) {
+			throw new AgentStepError("model", err, session.id);
+		}
 	}
 	try {
 		// No mode means Plan here, as in `createOrReuseSession`.

@@ -534,10 +534,15 @@ async function sessionModel(
 	try {
 		profile = await defaultProfile(link, device);
 	} catch (err) {
+		// A file galopin cannot read stays that way: only the user can mend it, or name a model.
+		const broken = err instanceof OpError && err.code === "invalid";
 		return {
 			error:
 				`No session was started. The default profile of ${device.name}, which names the model to use, could not be read ` +
-				`(${opMessage(err, "reading the profiles")}). Tell the user, and try again in a moment.`,
+				`(${opMessage(err, "reading the profiles")}). ` +
+				(broken
+					? "Tell the user: they can name a model for this session, or save the computer's profiles again under Computers."
+					: "Tell the user, and try again in a moment."),
 		};
 	}
 	if (!profile && !preferred) return { modelId: undefined };
@@ -663,6 +668,7 @@ async function startSession(
 		const step = err instanceof AgentStepError ? err.step : "create";
 		const what = {
 			create: "creating the session",
+			model: "setting the session's model",
 			permission: "setting the permission mode",
 			prompt: "sending the prompt",
 		}[step];
@@ -679,7 +685,9 @@ async function startSession(
 			step === "prompt" && created
 				? `The session was created (sessionId ${created}), and it may or may not have the prompt: ` +
 					"check it with agent_read; agent_stop can stop it."
-				: "Nothing more was done.";
+				: step === "model"
+					? "The prompt was not sent, so nothing runs on another model. Tell the user."
+					: "Nothing more was done.";
 		return {
 			error: `${opMessage(err instanceof AgentStepError ? err.original : err, what)} ${after}`,
 		};
