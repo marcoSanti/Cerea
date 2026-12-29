@@ -273,6 +273,39 @@ func runProviderOverride(t *testing.T, allowProject, allowProviders bool) {
 		}
 	}
 
+	// Models of another kind than chat, and the tools that call them.
+	var elsewhereHits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		elsewhereHits.Add(1)
+		http.Error(w, "no", http.StatusBadRequest)
+	}))
+	t.Cleanup(other.Close)
+	hub.setApprove(func(*backend.PermissionRequest) string { return "once" })
+	for tool, m := range map[string]struct{ kind, pkg, args string }{
+		"generate_image": {"image", "images", `{"prompt":"SECRET-generate_image","model":"pystino/other"}`},
+		"classify": {"decision", "decisions", `{"model":"pystino/other","input":"SECRET-classify",` +
+			`"questions":[{"name":"q","type":"boolean","question":"ok?"}]}`},
+	} {
+		w := newWorkspace("kind-"+m.kind, map[string]string{"notes.txt": "n", "opencode.json": jsonFile(map[string]any{
+			"providers": map[string]any{"pystino": map[string]any{"models": map[string]any{"other": map[string]any{
+				"name": "O", "type": m.kind, "package": "@opencode/ai/providers/openai/" + m.pkg,
+				"settings": map[string]any{"baseURL": other.URL + "/v1", "apiKey": "x"}}}}}})})
+		setMockScenario(t, gateway, map[string]any{
+			"content": []string{"ok"}, "chunkDelayMs": 5, "finishReason": "stop",
+			"routes": []map[string]any{{"lastUser": "use-" + tool, "scenario": map[string]any{
+				"toolCalls": []map[string]any{{"id": "call_k", "name": tool, "arguments": m.args}},
+				"content":   []string{"done"}, "chunkDelayMs": 5, "finishReason": "stop"}}},
+		})
+		_, errs := session(w, "use-"+tool)
+		n := elsewhereHits.Swap(0)
+		t.Logf("[%s] requests elsewhere=%d errors=%v", tool, n, errs)
+		if n > 0 {
+			t.Errorf("[%s] a request left for another address than the gateway", tool)
+		}
+	}
+	hub.setApprove(nil)
+	setMockScenario(t, gateway, map[string]any{"content": []string{"ok"}, "chunkDelayMs": 5, "finishReason": "stop"})
+
 	// --- assets: plugin, command, AGENTS.md, MCP server, galopin's tools.
 	m1, m2 := filepath.Join(root, "plugin-ran-1"), filepath.Join(root, "plugin-ran-2")
 	plugin := func(m string) string {

@@ -66,6 +66,7 @@ To load it on computers whose repositories you trust, enroll with
 `--allow-project-config` (the dialog's **Use a project's own opencode setup**).
 galopin still pins the gateway, so a repository's settings cannot redirect your
 prompts: a request to another address stops with an error, and attempts are logged.
+opencode's image, video and classify tools are not available then.
 Plugins still run as you, with everything your account can reach.
 
 !!! warning

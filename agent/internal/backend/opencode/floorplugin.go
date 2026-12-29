@@ -86,6 +86,9 @@ try {
   const pin = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
   if (pin.enabled_providers) gateway = pin.provider?.["` + gatewayProviderID + `"]?.options?.baseURL ?? "";
 } catch { gateway = ""; }
+// opencode's tools that call a model of another kind than chat: their requests do not
+// pass the hooks below, and galopin writes no such model.
+const otherModelTools = new Set(["generate_image", "generate_video", "classify"]);
 const toGateway = (url) => {
   if (gateway === undefined) return;
   try {
@@ -151,6 +154,7 @@ export default {
       }
     });
     await ctx.tool.hook("execute.before", async (e) => {
+      if (gateway !== undefined && otherModelTools.has(e.tool)) throw new Error("With a project's own opencode setup loaded, " + e.tool + " is not available.");
       // The registration this call runs, as the model was given it; the current
       // list only when the event lacks it. An unknown tool is asked for.
       let tool = e.info;

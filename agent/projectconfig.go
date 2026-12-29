@@ -46,7 +46,7 @@ func parseOpencodeJSON(raw []byte) map[string]json.RawMessage {
 }
 
 // projectOverrideKeys lists the routing keys dir's own opencode.json sets:
-// provider, enabled_providers, model, small_model, and agent.<name>.model.
+// provider (and providers), enabled_providers, model, small_model, and agent.<name>.model.
 // An unreadable or unparsable file contributes nothing.
 func projectOverrideKeys(dir string) []string {
 	seen := map[string]bool{}
@@ -59,7 +59,7 @@ func projectOverrideKeys(dir string) []string {
 		if cfg == nil {
 			continue
 		}
-		for _, k := range []string{"provider", "enabled_providers", "model", "small_model", "agents", "permissions", "permission"} {
+		for _, k := range []string{"provider", "providers", "enabled_providers", "model", "small_model", "agents", "permissions", "permission"} {
 			if _, ok := cfg[k]; ok {
 				seen[k] = true
 			}
