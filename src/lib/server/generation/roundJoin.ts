@@ -98,6 +98,53 @@ export async function openApprovalCount(
 	});
 }
 
+/**
+ * Whether an ask of this turn (a question, a form, an approval) other than `answered` still holds it
+ * open: one nobody has answered, or one answered just now whose resume is not
+ * queued yet (a queued one is a parked row, see `otherParkedRows`).
+ */
+export async function hasOtherOpenAsk(
+	conversationId: ObjectId,
+	messageId: string,
+	answered?: string
+): Promise<boolean> {
+	const now = new Date();
+	const rows = await collections.mcpElicitations
+		.find(
+			{
+				conversationId,
+				"pending.messageId": messageId,
+				"pending.codeRun": { $exists: false },
+				...(answered ? { elicitationId: { $ne: answered } } : {}),
+				$or: [
+					{
+						status: "pending",
+						// An expired approval counts too: its refusal is still to be applied.
+						$or: [
+							{ "pending.kind": "tool-approval" },
+							{ expiresAt: { $exists: false } },
+							{ expiresAt: { $gt: now } },
+						],
+					},
+					{
+						status: "resolved",
+						consumedAt: { $exists: false },
+						stopped: { $ne: true },
+						resolvedAt: { $gt: new Date(now.getTime() - UNCONSUMED_APPROVAL_MS) },
+						$or: [{ "pending.kind": "tool-approval" }, { serverResume: { $exists: true } }],
+					},
+				],
+			},
+			{ projection: { elicitationId: 1, status: 1 } }
+		)
+		.toArray();
+	if (rows.some((row) => row.status === "pending")) return true;
+	if (rows.length === 0) return false;
+	const ids = rows.map((row) => row.elicitationId);
+	const queued = await collections.parkedCalls.countDocuments({ parkedCallId: { $in: ids } });
+	return queued < ids.length;
+}
+
 /** Other parked rows of the turn that will resume it or still hold it (waiting or being resumed). */
 export async function otherParkedRows(
 	conversationId: ObjectId,
@@ -124,6 +171,7 @@ export async function roundBlocker(
 	if (self?.elicitationId) return null;
 	if ((await openApprovalCount(conversationId, messageId, self?.elicitationId)) > 0)
 		return "approval";
+	if (await hasOtherOpenAsk(conversationId, messageId)) return "approval";
 	if ((await otherParkedRows(conversationId, messageId, self?.rowId)) > 0) return "sibling";
 	return null;
 }

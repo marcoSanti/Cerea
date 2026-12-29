@@ -82,6 +82,7 @@
 		isMessageAgentSessionUpdate,
 	} from "#lib/utils/messageUpdates.ts";
 	import {
+		MessageElicitationUpdateType,
 		MessageUpdateType,
 		MessageToolUpdateType,
 		MessageCodeExecutionUpdateType,
@@ -383,6 +384,18 @@
 		stripArtifacts(message.content.replace(THINK_BLOCK_REGEX, "")).trim()
 	);
 
+	/**
+	 * How the reply's end closed the asks it left open: a stop, a failure or a restart closes them on
+	 * the server and writes nothing here, and a card for one would take no answer and never go away.
+	 * Not for a coding session, whose computer closes its own asks: a subagent's can outlive a turn.
+	 */
+	let askEnd = $derived.by((): "aborted" | "withdrawn" | undefined => {
+		if (onanswerElicitation || message.from !== "assistant") return undefined;
+		const state = turnStateOf(message)?.state;
+		if (message.interrupted || state === "failed") return "aborted";
+		return state === "done" ? "withdrawn" : undefined;
+	});
+
 	type ElicitationBlock = {
 		type: "elicitation";
 		request: ElicitationRequestPayload;
@@ -525,7 +538,8 @@
 	let pendingAskOnly = $derived.by(() => {
 		// Reasoning is not an answer: a turn that only thought aloud before asking
 		// still has nothing to show beside the card.
-		if (!isLast || message.content?.replace(thinkBlockPattern("g"), "").trim()) return false;
+		if (askEnd || !isLast || message.content?.replace(thinkBlockPattern("g"), "").trim())
+			return false;
 		const updates = message.updates ?? [];
 		const calls = updates.filter(isMessageToolCallUpdate);
 		const asks = calls.filter((u) => u.call.name === "ask_user_question");
@@ -806,6 +820,19 @@
 						res.push({ type: "text" as const, content: addedText });
 					}
 				}
+			}
+		}
+
+		if (askEnd) {
+			for (const block of res) {
+				if (block.type !== "elicitation" || block.resolved) continue;
+				block.resolved = {
+					type: MessageUpdateType.Elicitation,
+					subtype: MessageElicitationUpdateType.Resolved,
+					elicitationId: block.request.elicitationId,
+					action: "cancel",
+					resolution: askEnd,
+				};
 			}
 		}
 

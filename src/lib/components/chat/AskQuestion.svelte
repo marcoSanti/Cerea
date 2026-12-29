@@ -17,6 +17,7 @@
 		questionDraft,
 		saveQuestionDraft,
 		clearQuestionDraft,
+		closeAsk,
 	} from "#lib/stores/pendingQuestion.ts";
 	import { isCatchAllLabel } from "#lib/utils/questionOptions.ts";
 
@@ -32,12 +33,14 @@
 		onanswer?: (
 			action: ElicitationAction,
 			content?: Record<string, ElicitationValue>
-		) => Promise<{ ok: boolean; error?: string }>;
+		) => Promise<{ ok: boolean; error?: string; closed?: boolean }>;
+		/** The question had already ended when it was answered; `answer` is what was chosen, in words. */
+		onclosed?: (answer: string) => void;
 		/** Drawn inside another card: no box of its own. */
 		flat?: boolean;
 	}
 
-	let { conversationId, request, onanswer, flat = false }: Props = $props();
+	let { conversationId, request, onanswer, onclosed, flat = false }: Props = $props();
 	/** The jump arrows stay off the options and buttons; the view does not move for them. */
 	const keepClear = useRevealAsk(() => true);
 
@@ -113,6 +116,18 @@
 		return typed ? [...chosen(f.name), typed] : chosen(f.name);
 	};
 
+	/** The questions with what was chosen, as a message that makes sense on its own. */
+	const inWords = () =>
+		fields
+			.flatMap((f) => {
+				const labels = answerFor(f).map(
+					(value) =>
+						(f.kind === "select" && f.options.find((o) => o.value === value)?.label) || value
+				);
+				return labels.length ? [`${f.description ?? f.title ?? f.name}\n${labels.join(", ")}`] : [];
+			})
+			.join("\n\n");
+
 	const answered = $derived(field ? answerFor(field).length > 0 : false);
 
 	function advance() {
@@ -140,22 +155,35 @@
 			}
 		}
 
+		// Read now: the reply can end while the answer travels, and take the card and its props away.
+		const { elicitationId } = request;
+		const words = action === "accept" ? inWords() : "";
+		const giveBack = onclosed;
 		const result = onanswer
 			? await onanswer(action, action === "accept" ? content : undefined)
 			: await sendElicitationAnswer({
 					conversationId,
-					elicitationId: request.elicitationId,
+					elicitationId,
 					action,
 					...(action === "accept" ? { content } : {}),
 				});
 		submitting = false;
+		if (!result.ok && result.closed) {
+			// Nothing waits for it, so neither button could ever close the card. What was chosen is
+			// given back, to be sent as a message.
+			if (words) giveBack?.(words);
+			clearQuestionDraft(elicitationId);
+			closeAsk(elicitationId);
+			unregisterQuestion(elicitationId);
+			return;
+		}
 		if (!result.ok) {
 			error = result.error ?? null;
 			return;
 		}
 		// Only this question: another may still be open behind it.
-		clearQuestionDraft(request.elicitationId);
-		unregisterQuestion(request.elicitationId);
+		clearQuestionDraft(elicitationId);
+		unregisterQuestion(elicitationId);
 	}
 
 	const rowClass =

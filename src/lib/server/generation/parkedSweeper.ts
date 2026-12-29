@@ -76,7 +76,13 @@ import { resumeParkedToolCall } from "#lib/server/mcp/resumeElicitation.ts";
 import { deliver } from "#lib/server/generation/waitingMessages.ts";
 import { saveTurnMessage } from "#lib/server/conversation/messageStore.ts";
 import { compressUpdatesForStorage } from "./compressUpdates";
-import { deferDelayMs, liveProducerCount, otherParkedRows, roundBlocker } from "./roundJoin";
+import {
+	deferDelayMs,
+	hasOtherOpenAsk,
+	liveProducerCount,
+	otherParkedRows,
+	roundBlocker,
+} from "./roundJoin";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { findSettings } from "#lib/server/settingsStore.ts";
 
@@ -671,7 +677,11 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 				conv.approvedTools = [...new Set([...(conv.approvedTools ?? []), ...outcome.grantedTools])];
 			}
 			skipModel =
-				outcome.parkedAgain === true || (await otherParkedRows(conv._id, message.id, park._id)) > 0;
+				outcome.parkedAgain === true ||
+				// A question beside an approval: without this the model went on and the turn ended with
+				// the other card still on screen, answerable by nobody.
+				(await hasOtherOpenAsk(conv._id, message.id, park.parkedCallId)) ||
+				(await otherParkedRows(conv._id, message.id, park._id)) > 0;
 			// A sibling that carries the turn on also runs what was approved here for a helper.
 			if (skipModel) await holdSiblings(park);
 			if (skipModel && !(await stop.check())) apply(await turnAwaitingInput(turnKey));

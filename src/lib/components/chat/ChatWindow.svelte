@@ -284,6 +284,9 @@
 		if (!appSuggestion) return;
 		const text = appSuggestion.text;
 		appSuggestion = null;
+		await addToDraft(text);
+	}
+	async function addToDraft(text: string) {
 		draft = draft.trim() ? `${draft.replace(/\s+$/, "")}\n\n${text}` : text;
 		await tick();
 		document.querySelector<HTMLTextAreaElement>("textarea[data-testid='chat-input']")?.focus();
@@ -1124,7 +1127,14 @@
 					<AgentNeedsLine sessions={chatAgentSessions} />
 				{/if}
 				{#if askQuestion}
-					<AskQuestion conversationId={askQuestion.conversationId} request={askQuestion.request} />
+					<AskQuestion
+						conversationId={askQuestion.conversationId}
+						request={askQuestion.request}
+						onclosed={(answer) => {
+							$error = m["chat.ask.closed"]();
+							void addToDraft(answer);
+						}}
+					/>
 				{/if}
 				{#if modelRetired}
 					<div

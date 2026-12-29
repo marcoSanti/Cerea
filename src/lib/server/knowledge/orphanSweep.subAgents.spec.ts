@@ -1,4 +1,4 @@
-/** The sweep's backstop for a sub-agent transcript written as its chat was deleted. */
+/** The sweep's part for what a deleted chat left behind: sub-agent transcripts, and asks. */
 import { ObjectId } from "mongodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
@@ -12,6 +12,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	await cleanupTestData();
 	await collections.subAgentTranscripts.deleteMany({});
+	await collections.mcpElicitations.deleteMany({});
 });
 
 const DAY = 86_400_000;
@@ -76,5 +77,41 @@ describe("orphaned sub-agent transcripts", () => {
 		expect(counts.orphanSubAgentTranscripts).toBe(1);
 		const left = await collections.subAgentTranscripts.find({}).toArray();
 		expect(left.map((row) => row.uuid).sort()).toEqual(["gone-new", "live-old"]);
+	});
+});
+
+describe("orphaned questions and approvals", () => {
+	it("go once a day old, answered or not, and those of a chat that is there stay", async () => {
+		const live = new ObjectId();
+		const gone = new ObjectId();
+		await collections.conversations.insertOne({
+			_id: live,
+			title: "Chat",
+			model: "m",
+			rootMessageId: "r",
+			messages: [],
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		});
+		const row = (elicitationId: string, conversationId: ObjectId, age: number, status: string) => ({
+			_id: new ObjectId(),
+			elicitationId,
+			conversationId,
+			status,
+			createdAt: new Date(Date.now() - age),
+		});
+		await collections.mcpElicitations.insertMany([
+			row("live-old", live, 3 * DAY, "pending"),
+			row("gone-open", gone, 2 * DAY, "pending"),
+			row("gone-answered", gone, 2 * DAY, "resolved"),
+			row("gone-new", gone, DAY / 2, "pending"),
+		] as never);
+
+		const counts = await sweepKnowledgeOrphans();
+
+		expect(counts.orphanAsks).toBe(2);
+		const left = await collections.mcpElicitations.find({}).toArray();
+		expect(left.map((ask) => ask.elicitationId).sort()).toEqual(["gone-new", "live-old"]);
+		await collections.mcpElicitations.deleteMany({});
 	});
 });

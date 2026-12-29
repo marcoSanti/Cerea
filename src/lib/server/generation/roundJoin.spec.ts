@@ -447,6 +447,115 @@ describe("a round's join (C155)", () => {
 		});
 	});
 
+	describe("a question beside an approval in one round", () => {
+		const ASK_UUID = "uuid-ask";
+
+		async function askedBoth() {
+			await seedRound();
+			await collections.conversations.updateOne(
+				{ _id: conversationId, "messages.id": "asst-1" },
+				{
+					$set: {
+						"messages.$.updates": [
+							call(MCP_UUID, "slow"),
+							call(ASK_UUID, "ask_user_question"),
+						] as never,
+					},
+				}
+			);
+			await openApproval("elic-approval");
+			await collections.mcpElicitations.insertOne({
+				_id: new ObjectId(),
+				elicitationId: "elic-ask",
+				conversationId,
+				status: "pending",
+				request: {
+					elicitationId: "elic-ask",
+					source: "assistant",
+					server: "",
+					mode: "form",
+					message: "Which?",
+					fields: [
+						{
+							kind: "select",
+							name: "q1",
+							title: "Which",
+							description: "Which?",
+							required: true,
+							multiple: false,
+							options: [{ value: "A", label: "A" }],
+						},
+					],
+				},
+				pending: {
+					kind: "ask",
+					messageId: "asst-1",
+					toolCallId: "call-ask",
+					toolUuid: ASK_UUID,
+				},
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			} as never);
+			await turnAwaitingInput({ conversationId, messageId: "asst-1", producerId: "gen-p" });
+		}
+
+		const answer = (elicitationId: string) =>
+			submitElicitationAnswer({
+				elicitationId,
+				conversationId,
+				action: "accept",
+				...(elicitationId === "elic-ask" ? { content: { q1: "A" } } : {}),
+				serverResume: {},
+			}).then(async (result) => {
+				const row = await collections.mcpElicitations.findOne({ elicitationId });
+				if (result.ok && result.resume && row?.pending) {
+					await queueApprovalResume({ elicitationId, conversationId, pending: row.pending });
+					await sweepParkedCalls();
+				}
+				return result;
+			});
+		it("holds a code answer while a question or a form is unanswered", async () => {
+			await askedBoth();
+			await collections.mcpElicitations.deleteOne({ elicitationId: "elic-approval" });
+			await codeRow();
+
+			await sweepParkedCalls();
+
+			expect(seen.resumes).toHaveLength(0);
+			expect((await collections.parkedCalls.findOne({ conversationId }))?.status).toBe("waiting");
+		});
+
+		const consumed = (elicitationId: string) =>
+			vi.waitFor(async () => {
+				const row = await collections.mcpElicitations.findOne({ elicitationId });
+				expect(row?.consumedAt).toBeInstanceOf(Date);
+			});
+
+		it.each([
+			["elic-approval", "elic-ask"],
+			["elic-ask", "elic-approval"],
+		])(
+			"%s answered first leaves %s open, and the model runs once with both",
+			async (first, last) => {
+				await askedBoth();
+
+				expect(await answer(first)).toMatchObject({ ok: true });
+				await consumed(first);
+				expect(seen.resumes).toHaveLength(0);
+				expect((await collections.turnStates.findOne({ conversationId }))?.status).toBe(
+					"awaiting_input"
+				);
+
+				expect(await answer(last)).toMatchObject({ ok: true });
+				await vi.waitFor(() => expect(seen.resumes).toHaveLength(1));
+				await consumed(last);
+				const uuids = seen.resumes[0].updates.map((u) => `${u.subtype}:${u.uuid}`);
+				expect(uuids).toContain(`result:${ASK_UUID}`);
+				expect(uuids).toContain(`error:${MCP_UUID}`);
+			}
+		);
+	});
+
 	it("ignores a browser's resume request for a tool approval, so the call cannot run twice", async () => {
 		await seedRound();
 		await openApproval("elic-3");

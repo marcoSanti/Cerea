@@ -17,7 +17,12 @@
 	import BlockWrapper from "./BlockWrapper.svelte";
 	import { sendElicitationAnswer } from "#lib/utils/sendElicitationAnswer.ts";
 	import { isCatchAllLabel } from "#lib/utils/questionOptions.ts";
-	import { registerQuestion, unregisterQuestion } from "#lib/stores/pendingQuestion.ts";
+	import {
+		closeAsk,
+		closedAsks,
+		registerQuestion,
+		unregisterQuestion,
+	} from "#lib/stores/pendingQuestion.ts";
 	import { forDateInput } from "#lib/utils/elicitationDate.ts";
 	import { urlWarningsFor } from "#lib/utils/elicitationUrl.ts";
 
@@ -69,7 +74,9 @@
 	let now = $state(Date.now());
 	let outcome = $derived(resolved?.action ?? submitted);
 	let expired = $derived(!outcome && expiresAt !== undefined && now >= expiresAt);
-	let open = $derived(!outcome && !expired);
+	/** The server no longer waits for it, whatever this copy of the reply says. */
+	let closed = $derived(!outcome && $closedAsks.has(request.elicitationId));
+	let open = $derived(!outcome && !expired && !closed);
 	/** Drawn by the composer instead; this component still renders the settled row. */
 	let liftedToComposer = $derived(open && request.source === "assistant");
 
@@ -223,6 +230,10 @@
 			...(action === "accept" && request.mode === "form" ? { content: payload() } : {}),
 		});
 		submitting = false;
+		if (!result.ok && result.closed) {
+			closeAsk(request.elicitationId);
+			return;
+		}
 		if (!result.ok) {
 			error = result.error;
 			return;
@@ -247,7 +258,7 @@
 				: m["chat.elicitation.answered"]();
 		if (outcome === "decline") return m["chat.elicitation.declined"]();
 		if (resolved?.resolution === "aborted") return m["chat.elicitation.cancelled_reply"]();
-		if (resolved?.resolution === "withdrawn")
+		if (closed || resolved?.resolution === "withdrawn")
 			return request.source === "assistant"
 				? m["chat.elicitation.no_longer_asked"]()
 				: m["chat.elicitation.stopped_waiting"]({ server: request.server });

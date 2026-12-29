@@ -24,6 +24,15 @@ export function unregisterQuestion(elicitationId: string) {
 	questions.update((current) => current.filter((q) => q.request.elicitationId !== elicitationId));
 }
 
+/**
+ * Asks the server said it no longer waits for. The page may still hold a copy of the reply that
+ * shows them open, so the cards ask here too: such a card must not come back.
+ */
+const closed = writable<ReadonlySet<string>>(new Set());
+export const closedAsks = derived(closed, ($closed) => $closed);
+export const closeAsk = (elicitationId: string) =>
+	closed.update((ids) => new Set(ids).add(elicitationId));
+
 export const pendingQuestions = derived(questions, ($questions) => $questions);
 
 export const firstQuestionFor = (conversationId: string | undefined) =>

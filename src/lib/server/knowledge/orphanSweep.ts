@@ -15,7 +15,8 @@
  *   at. Only ones older than a day: an upload waits for its `attach` call, and
  *   sweeping a file somebody is about to attach would fail their upload.
  * - **Transcripts** (`chat:conversation:<id>`) whose conversation was deleted.
- * - **Sub-agent transcripts** whose conversation is gone, a day or more old. This part does not
+ * - **Sub-agent transcripts**, and the **questions and approvals** a reply asked, whose
+ *   conversation is gone, a day or more old. This part does not
  *   need knowledge bases to be enabled either.
  * - **Attachments** in the same bucket whose conversation, share or code
  *   device is gone, and shares whose conversation is (`orphanAttachments.ts`,
@@ -25,7 +26,7 @@
  * It never fails loudly: each part is its own try/catch, logs and moves on,
  * and the counts are logged so a sweep that finds work is visible.
  */
-import { ObjectId } from "mongodb";
+import { ObjectId, type Collection, type Filter } from "mongodb";
 
 import { collections } from "#lib/server/database.ts";
 import { onExit } from "#lib/server/exitHandler.ts";
@@ -52,6 +53,7 @@ export interface SweepCounts {
 	orphanAttachments: number;
 	orphanShares: number;
 	orphanSubAgentTranscripts: number;
+	orphanAsks: number;
 }
 
 function batches<T>(items: T[], size = BATCH): T[][] {
@@ -171,17 +173,20 @@ async function sweepTranscripts(counts: SweepCounts): Promise<void> {
 	}
 }
 
-/** A transcript written as its conversation was deleted (`subAgentTranscripts/writer.ts`). */
-async function sweepSubAgentTranscripts(counts: SweepCounts, now: Date): Promise<void> {
-	const old = { createdAt: { $lt: new Date(now.getTime() - UPLOAD_GRACE_MS) } };
-	// Sorted, then grouped on the same field: the {conversationId, uuid} index gives one key per
-	// conversation and no transcript is read. The age is asked at the delete instead.
-	const conversations = await collections.subAgentTranscripts
+/** The rows of `rows` whose conversation is gone, a day or more old. `rows` has an index that begins with `conversationId`. */
+async function sweepByConversation<T extends { conversationId: ObjectId; createdAt: Date }>(
+	rows: Collection<T>,
+	now: Date
+): Promise<number> {
+	// Sorted, then grouped on the same field: the index gives one key per conversation and no row
+	// is read. The age is asked at the delete instead.
+	const conversations = await rows
 		.aggregate<{ _id: ObjectId }>([
 			{ $sort: { conversationId: 1 } },
 			{ $group: { _id: "$conversationId" } },
 		])
 		.toArray();
+	let removed = 0;
 	const gone = await missingFrom(
 		conversations.map((row) => row._id),
 		(batch) =>
@@ -192,12 +197,13 @@ async function sweepSubAgentTranscripts(counts: SweepCounts, now: Date): Promise
 				.then((found) => found.map((r) => r._id))
 	);
 	for (const batch of batches(gone)) {
-		const { deletedCount } = await collections.subAgentTranscripts.deleteMany({
-			...old,
+		const { deletedCount } = await rows.deleteMany({
+			createdAt: { $lt: new Date(now.getTime() - UPLOAD_GRACE_MS) },
 			conversationId: { $in: batch },
-		});
-		counts.orphanSubAgentTranscripts += deletedCount;
+		} as Filter<T>);
+		removed += deletedCount;
 	}
+	return removed;
 }
 
 /**
@@ -246,6 +252,7 @@ export async function sweepKnowledgeOrphans(now = new Date()): Promise<SweepCoun
 		orphanAttachments: 0,
 		orphanShares: 0,
 		orphanSubAgentTranscripts: 0,
+		orphanAsks: 0,
 	};
 	// Transcripts first: deleting one removes its chunks and file along the
 	// proper path, so the chunk pass below has less to find.
@@ -267,7 +274,23 @@ export async function sweepKnowledgeOrphans(now = new Date()): Promise<SweepCoun
 			},
 		],
 	];
-	parts.push(["subAgentTranscripts", () => sweepSubAgentTranscripts(counts, now)]);
+	parts.push([
+		"subAgentTranscripts",
+		// One written as its conversation was deleted (`subAgentTranscripts/writer.ts`).
+		async () => {
+			counts.orphanSubAgentTranscripts = await sweepByConversation(
+				collections.subAgentTranscripts,
+				now
+			);
+		},
+	]);
+	parts.push([
+		"asks",
+		// Releases up to 0.105.0 left them behind when a conversation was deleted.
+		async () => {
+			counts.orphanAsks = await sweepByConversation(collections.mcpElicitations, now);
+		},
+	]);
 	parts.push([
 		"transfer",
 		async () => {
