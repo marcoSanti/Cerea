@@ -340,6 +340,9 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	for _, n := range pol.Permission.Notices {
 		logf("policy: warning: %s", n)
 	}
+	if opts.backendKind == "" || opts.backendKind == "opencode" {
+		ignoreUnpinnedProjectConfig(&pol, opts.opencodeConfig, logf)
+	}
 	live := policy.NewLive(pol.Permission)
 	back, err := startBackend(ctx, opts, stateDir, pol, live, logf)
 	if err != nil {

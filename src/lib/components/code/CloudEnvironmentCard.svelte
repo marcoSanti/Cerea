@@ -29,7 +29,7 @@
 </script>
 
 <div
-	class="mx-2 mb-2 rounded-lg border border-line bg-surface p-2 text-xs"
+	class="mx-2 mb-2 rounded-lg border border-line bg-surface p-3 text-xs"
 	data-testid="cloud-card"
 	data-state={env?.state ?? "creating"}
 	aria-label={m["code.cloud.card_label"]({ name })}

@@ -411,7 +411,7 @@
 					{m["chat.approval.arguments"]()}
 				</div>
 				<pre
-					class="overflow-x-auto rounded-lg bg-sunken p-2 font-mono text-xs whitespace-pre-wrap text-ink-muted">{acpCommand
+					class="overflow-x-auto rounded-lg bg-sunken px-3 py-2.5 font-mono text-xs whitespace-pre-wrap text-ink-muted">{acpCommand
 						? exactText
 						: argsJson}</pre>
 				{#if acpCommand}{@render commandFacts()}{/if}
@@ -598,7 +598,7 @@
 									</dt>
 									<dd class="min-w-0 text-ink">
 										<pre
-											class="mt-1 max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-sans text-sm whitespace-pre-wrap text-ink-muted"
+											class="mt-1 max-h-48 overflow-auto rounded-lg bg-sunken px-3 py-2.5 font-sans text-sm whitespace-pre-wrap text-ink-muted"
 											data-testid="relay-body">{relayBodyShown}</pre>
 										{#if relayFacts.op !== "spawn" && relayBody.length > RELAY_PREVIEW}
 											<button
@@ -649,7 +649,7 @@
 							<dd class="min-w-0 text-ink">
 								{#if fact.long}
 									<pre
-										class="mt-1 max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-sans text-sm whitespace-pre-wrap text-ink-muted">{fact.value}</pre>
+										class="mt-1 max-h-48 overflow-auto rounded-lg bg-sunken px-3 py-2.5 font-sans text-sm whitespace-pre-wrap text-ink-muted">{fact.value}</pre>
 								{:else}
 									{fact.value}
 								{/if}
@@ -692,7 +692,7 @@
 							/>
 						</div>
 						<pre
-							class="max-h-48 overflow-auto rounded-lg bg-sunken p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-ink-muted">{exactText}</pre>
+							class="max-h-48 overflow-auto rounded-lg bg-sunken px-3 py-2.5 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-ink-muted">{exactText}</pre>
 					</div>
 				{/if}
 			{/if}

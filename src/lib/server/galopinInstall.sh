@@ -186,7 +186,8 @@ if [ -n "$upgrade" ]; then
 	upgrade_finish
 	exit 0
 fi
+# Named whenever it was chosen, opencode too: a computer paired before keeps its old engine when
+# enroll is not told one. Not named when nobody chose, for the same reason.
 engineflag=""
-[ "$engine" = goose ] && engineflag=" --engine goose"
-[ "$engine" = vibe ] && engineflag=" --engine vibe"
+if [ -n "$engine_set" ]; then engineflag=" --engine $engine"; fi
 @NEXT@

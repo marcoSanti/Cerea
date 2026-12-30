@@ -361,6 +361,27 @@ describe("a new session each run", () => {
 		await runNow(person.user._id, row._id.toString());
 		expect(ops("session.create")[0].args).toMatchObject({ modeId: "plan" });
 		expect(ops("session.create")[0].args).not.toHaveProperty("modelId");
+		// Plan only reads, whatever step the schedule stores ("allow" here).
+		expect(machine.model.sessions[0].permissionMode).toBe("deny");
+		expect((await listRuns(person.user._id, row._id.toString()))[0].detail).toContain(
+			"with Plan permissions"
+		);
+	});
+
+	it("runs Plan on Deny, also for a row stored with another step", async () => {
+		const row = await make({}, { modeId: "plan", permissionMode: "allow" });
+		expect((await getSchedule(person.user._id, row._id.toString())).target.permissionMode).toBe(
+			"deny"
+		);
+		// As an older row or app left it.
+		await collections.schedules.updateOne(
+			{ _id: row._id },
+			{ $set: { "target.permissionMode": "allow" } }
+		);
+		await runNow(person.user._id, row._id.toString());
+		expect(machine.model.sessions[0].modeId).toBe("plan");
+		expect(machine.model.sessions[0].permissionMode).toBe("deny");
+		expect(ops("session.prompt")).toHaveLength(1);
 	});
 
 	it("skips while the previous run's session is still working, creating nothing", async () => {
@@ -482,6 +503,7 @@ describe("always this session", () => {
 	});
 
 	it("leaves a session's mode and model alone when they already match", async () => {
+		machine.model.sessions[0].permissionMode = "deny";
 		const row = await make(
 			{},
 			{

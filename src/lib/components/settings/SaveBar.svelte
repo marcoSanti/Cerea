@@ -65,7 +65,7 @@
 	<div
 		data-testid="save-bar"
 		data-docked="true"
-		class="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t border-line bg-surface px-1 py-3"
+		class="sticky bottom-0 z-10 flex items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3 sm:px-6"
 	>
 		{#if !quiet && ondiscard}
 			<span class="mr-auto min-w-0 truncate text-sm text-ink-muted" role="status"

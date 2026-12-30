@@ -519,7 +519,7 @@
 					{@const target = artifactTarget(file)}
 					{@const FileIcon = fileIcon(file.name)}
 					<li
-						class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
+						class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
 					>
 						<FileIcon class="size-3.5 shrink-0 text-ink-faint" />
 						<span class="min-w-0 flex-1">
@@ -681,7 +681,7 @@
 										latestArtifactVersion(item.identifier)?.type ?? "markdown"
 									)}
 									<li
-										class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
+										class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
 									>
 										<Icon class="size-3.5 shrink-0 text-ink-faint" />
 										<span class="min-w-0 flex-1">
@@ -707,7 +707,7 @@
 									</li>
 								{:else if item.kind === "trackio"}
 									<li
-										class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
+										class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
 									>
 										<LucideLayoutDashboard class="size-3.5 shrink-0 text-ink-faint" />
 										<span class="min-w-0 flex-1">
@@ -738,7 +738,7 @@
 									{:else}
 										{@const FileIcon = fileIcon(item.name)}
 										<li
-											class="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"
+											class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
 										>
 											<FileIcon class="size-3.5 shrink-0 text-ink-faint" />
 											<span class="min-w-0 flex-1">

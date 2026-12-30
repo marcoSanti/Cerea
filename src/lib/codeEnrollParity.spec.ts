@@ -116,6 +116,8 @@ afterAll(async () => {
 });
 
 interface Enrolled {
+	/** The engine `run` will start: the credential file records none for opencode. */
+	engine: string;
 	policy: Record<string, unknown> & {
 		permission?: {
 			max?: Record<string, string>;
@@ -127,8 +129,10 @@ interface Enrolled {
 
 /** Runs the dialog's enroll step as the person's shell would, and reads back
  * what it wrote. */
-async function enrollWith(choices: EnrollPolicyChoices): Promise<Enrolled> {
-	const dir = mkdtempSync(join(scratch, "machine-"));
+async function enrollWith(
+	choices: EnrollPolicyChoices,
+	dir = mkdtempSync(join(scratch, "machine-"))
+): Promise<Enrolled> {
 	const command = buildEnrollCommand({
 		origin: "https://cerea.example.org/chat",
 		issuer: idpUrl,
@@ -142,7 +146,7 @@ async function enrollWith(choices: EnrollPolicyChoices): Promise<Enrolled> {
 	// The command names the binary as ~/.local/bin/galopin; HOME is this
 	// machine's scratch directory, so put the built binary there.
 	mkdirSync(join(dir, ".local", "bin"), { recursive: true });
-	execFileSync("ln", ["-s", join(installDir, "galopin"), join(dir, ".local", "bin", "galopin")]);
+	execFileSync("ln", ["-sf", join(installDir, "galopin"), join(dir, ".local", "bin", "galopin")]);
 	const enrollStep = `${steps[1]} --device --no-discover --yes --output ${JSON.stringify(
 		join(dir, "opencode.json")
 	)} --creds ${JSON.stringify(join(dir, "creds.json"))}`;
@@ -166,6 +170,7 @@ async function enrollWith(choices: EnrollPolicyChoices): Promise<Enrolled> {
 		);
 	});
 	return {
+		engine: JSON.parse(readFileSync(join(dir, "creds.json"), "utf8")).engine || "opencode",
 		policy: JSON.parse(readFileSync(join(dir, "policy.json"), "utf8")),
 		// Vibe writes its own config, not opencode.json.
 		opencode: existsSync(join(dir, "opencode.json"))
@@ -261,6 +266,7 @@ describe.skipIf(!HAVE_BINARY)(
 				async () => {
 					const enrolled = await enrollWith(choices);
 					expect(actualOf(enrolled)).toEqual(promisedPolicy(choices));
+					expect(enrolled.engine).toBe(choices.engine);
 					// Files have no setting: nothing about them is written.
 					expect(enrolled.policy).not.toHaveProperty("files");
 					expect(enrolled.policy).not.toHaveProperty("fileWrite");
@@ -268,5 +274,17 @@ describe.skipIf(!HAVE_BINARY)(
 				60_000
 			);
 		}
+
+		it("pairing again changes the engine to the one chosen, opencode included, and keeps the other settings", async () => {
+			const dir = mkdtempSync(join(scratch, "machine-"));
+			const before = await enrollWith(
+				choose({ engine: "vibe", allowTerminal: false, allowProjectConfig: true }),
+				dir
+			);
+			expect(before.engine).toBe("vibe");
+			const after = await enrollWith(defaultPolicyChoices(), dir);
+			expect(after.engine).toBe("opencode");
+			expect(actualOf(after)).toMatchObject({ terminal: "denied", projectConfig: "allowed" });
+		}, 60_000);
 	}
 );

@@ -215,10 +215,7 @@
 	{:else if !ready || !view}
 		<!-- inside the delay: nothing yet -->
 	{:else if !view.configured}
-		<div
-			class="rounded-lg border border-line bg-surface px-3 py-3"
-			data-testid="push-not-configured"
-		>
+		<div class="rounded-lg border border-line bg-surface p-4" data-testid="push-not-configured">
 			<h2 class="text-sm font-medium text-ink">
 				{m["settings.notifications.not_set_up.title"]()}
 			</h2>
@@ -269,7 +266,7 @@
 			<h2 class="pt-3 text-sm font-medium text-ink">
 				{m["settings.notifications.tell_me_when.title"]()}
 			</h2>
-			<p class="text-xs text-ink-muted">
+			<p class="pb-2 text-xs text-ink-muted">
 				{m["settings.notifications.tell_me_when.description"]()}
 			</p>
 			<div class="divide-y divide-line">

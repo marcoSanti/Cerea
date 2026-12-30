@@ -3,7 +3,12 @@ import { ObjectId } from "mongodb";
 
 import { collections, ready } from "#lib/server/database.ts";
 import { mockGateway } from "./mockGateway";
-import { foldPendingStrays, GatewayLoginError, resolveGatewayLogin } from "./gatewayLogin";
+import {
+	foldPendingStrays,
+	GatewayLoginError,
+	resolveGatewayLogin,
+	StaleSignInError,
+} from "./gatewayLogin";
 import { logger } from "#lib/server/logger.ts";
 import { writeOwnerKey } from "#lib/server/identity/personKey.ts";
 
@@ -51,6 +56,27 @@ describe("resolveGatewayLogin (ADR 0093 §4.3)", () => {
 
 		expect(resolved.user?._id.equals(target._id)).toBe(true);
 		expect(resolved.pendingStrays).toHaveLength(0);
+	});
+
+	it("refuses a sign-in older than sessions_valid_after, writing nothing", async () => {
+		const gateway = mockGateway();
+		const stray = await insertUser({ issuer: "https://old.example.org", hfUserId: "stale-sub" });
+		gateway.tokens.set("tok-stale", {
+			id: "gw-stale",
+			identities: [{ issuer: "https://old.example.org", subject: "stale-sub" }],
+			sessionsValidAfter: "2026-03-01T12:00:00.900Z",
+		});
+		const options = { baseUrl: BASE_URL, fetchImpl: gateway.fetch };
+		const second = Date.parse("2026-03-01T12:00:00Z") / 1000;
+
+		await expect(resolveGatewayLogin("tok-stale", options, second - 1)).rejects.toThrow(
+			StaleSignInError
+		);
+		expect(await collections.users.findOne({ _id: stray._id })).not.toHaveProperty("gatewayUserId");
+
+		// `auth_time` has whole seconds: the cut-off's own second is not older.
+		const resolved = await resolveGatewayLogin("tok-stale", options, second);
+		expect(resolved.user?._id.equals(stray._id)).toBe(true);
 	});
 
 	it("logs and fails the login when the account it adopts keeps changing", async () => {

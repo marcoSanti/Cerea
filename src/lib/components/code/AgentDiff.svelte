@@ -781,7 +781,7 @@
 									{/if}
 								{/if}
 							</header>
-							<div class="diff-view overflow-x-auto font-mono text-xs leading-relaxed">
+							<div class="diff-view overflow-x-auto py-1.5 font-mono text-xs leading-relaxed">
 								{#each hunk.lines as line, i (i)}
 									{@const n = line.newLine ?? line.oldLine ?? 0}
 									<div class="dl dl-{line.type}" data-ln={n} data-kind={line.type}>
@@ -853,6 +853,7 @@
 	}
 	.dl-text {
 		flex: 1;
+		padding-right: 0.75rem;
 	}
 	.dl-add {
 		background: rgba(80, 161, 79, 0.1);

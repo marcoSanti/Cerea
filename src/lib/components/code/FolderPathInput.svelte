@@ -209,7 +209,7 @@
 			aria-label={m["code.workspace_dialog.matching"]()}
 			tabindex="-1"
 			onmousedown={(e) => e.preventDefault()}
-			class="absolute z-20 mt-1 scrollbar-custom max-h-48 w-full overflow-y-auto rounded-lg border border-line bg-surface py-1 text-sm shadow-lg"
+			class="absolute z-20 mt-1 scrollbar-custom max-h-48 w-full overflow-y-auto rounded-lg border border-line bg-raised p-1 text-sm shadow-md"
 		>
 			{#each suggestions as dir, index (dir.path)}
 				<button
@@ -218,7 +218,7 @@
 					role="option"
 					tabindex="-1"
 					aria-selected={index === active}
-					class="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-ink hover:bg-hover focus:outline-hidden {index ===
+					class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ink hover:bg-hover focus:outline-hidden {index ===
 					active
 						? 'bg-hover'
 						: ''}"

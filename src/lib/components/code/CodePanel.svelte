@@ -111,10 +111,12 @@
 		<NeedsYouInbox publish scroll />
 	{/if}
 	{#if !enabled}
-		<div class="pointer-events-auto {s.EMPTY}">
-			<LucideCodeXml class={s.EMPTY_ICON} />
-			<p class={s.EMPTY_TITLE}>{m["code.panel.disabled_title"]()}</p>
-			<p class={s.EMPTY_DETAIL}>{m["code.panel.disabled_detail"]()}</p>
+		<div class="pointer-events-auto p-4 sm:p-6">
+			<div class={s.EMPTY}>
+				<LucideCodeXml class={s.EMPTY_ICON} />
+				<p class={s.EMPTY_TITLE}>{m["code.panel.disabled_title"]()}</p>
+				<p class={s.EMPTY_DETAIL}>{m["code.panel.disabled_detail"]()}</p>
+			</div>
 		</div>
 	{:else if sk.visible}
 		<div class="pointer-events-auto p-6">
@@ -137,9 +139,9 @@
 			{:else if codeDeviceList.loading && !deviceGone}
 				<!-- inside the delay: nothing yet -->
 			{:else if selected?.status === "pending"}
-				<div class="pointer-events-auto scrollbar-custom min-h-0 flex-1 overflow-y-auto p-6">
+				<div class="pointer-events-auto scrollbar-custom min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
 					<div class={s.EMBEDDED}>
-						<div class="p-6">
+						<div class="p-4 sm:p-6">
 							<div class={s.HEADER}>
 								<h2 class={s.TITLE}>{selected.name}</h2>
 								<p class={s.SUBTITLE}>

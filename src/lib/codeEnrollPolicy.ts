@@ -9,7 +9,9 @@
  * - a default emits **nothing**: the printed command carries a flag only for
  *   a choice that differs from what `enroll` does on its own — with the one
  *   deliberate divergence below (`billToDefault`: the dialog ticks it, while
- *   `enroll` itself keeps requiring an explicit `--default-group`);
+ *   `enroll` itself keeps requiring an explicit `--default-group`) and the
+ *   engine, always named: a computer paired before keeps its recorded engine
+ *   when the command does not say one, so a silent default would be ignored;
  * - there are no machine limits (ADR 0109): the dialog prints no `--limit`, and galopin ignores
  *   one if an old command is pasted;
  * - every value a person types is shell-quoted (`quoteShellArg`), so a path
@@ -29,7 +31,7 @@ export type EnrollEngine = "opencode" | "goose" | "vibe";
 
 /** Everything the dialog lets a person choose about the machine's policy. */
 export interface EnrollPolicyChoices {
-	/** `--engine goose` or `--engine vibe`; opencode (the default) prints nothing. */
+	/** `--engine`, printed for opencode too (see the rules above). */
 	engine: EnrollEngine;
 	allowTerminal: boolean;
 	/** Only meaningful, and only emitted, when `allowTerminal` is on. */
@@ -113,21 +115,29 @@ export function maxTerminalsProblem(value: number): string | null {
 }
 
 /** Whether `--allow-opencode-provider` applies: goose has no providers of its own. */
-export function keepsOwnProviders(choices: EnrollPolicyChoices): boolean {
+export function keepsOwnProviders(
+	choices: Pick<EnrollPolicyChoices, "allowOpencodeProvider"> & { engine?: EnrollEngine }
+): boolean {
 	return choices.engine !== "goose" && choices.allowOpencodeProvider;
 }
 
 /** Whether `--no-vibe-search` applies: Vibe's search exists only with its own providers. */
-export function vibeSearchDisabled(choices: EnrollPolicyChoices): boolean {
+export function vibeSearchDisabled(
+	choices: Pick<EnrollPolicyChoices, "allowOpencodeProvider" | "noVibeSearch"> & {
+		engine?: EnrollEngine;
+	}
+): boolean {
 	return choices.engine === "vibe" && choices.allowOpencodeProvider && choices.noVibeSearch;
 }
 
 /** The enroll flags the choices turn into, already shell-quoted, in a fixed
- * order. Defaults contribute nothing. */
-export function policyFlagArgs(choices: EnrollPolicyChoices): string[] {
+ * order. Defaults contribute nothing, except billing and the engine. Without an
+ * engine none is named, and a computer paired before keeps its own. */
+export function policyFlagArgs(
+	choices: Omit<EnrollPolicyChoices, "engine"> & { engine?: EnrollEngine }
+): string[] {
 	const args: string[] = [];
-	if (choices.engine === "goose" || choices.engine === "vibe")
-		args.push("--engine", choices.engine);
+	if (choices.engine) args.push("--engine", choices.engine);
 	if (choices.billToDefault) {
 		args.push("--default-group");
 	}

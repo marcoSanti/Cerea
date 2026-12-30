@@ -7,8 +7,12 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Fixed: pairing a computer again with opencode kept its old engine.** The command from **Pair a computer** left the engine out when it was opencode, so a computer paired before with Mistral Vibe or goose went on starting that one. The command now always names the engine. The computer's other settings are still kept, and the dialog now says so; `galopin reset` returns its permissions and features to the defaults.
+- **galopin: pairing again checks the options you choose together with those the computer already has.** Options that cannot be combined are now refused in that case too, before the sign-in, with the command that resolves it. A computer that already has both keeps opencode's own providers and ignores a project's own opencode setup, and galopin says so when it starts. Update galopin on your computers to get this.
+- **Shorter text under Fetching a URL.** The **Web** admin page now says in one line what each part does, and mentions a leftover `FETCH_BACKEND` only when it is set in the environment, where you can remove it. No action needed on update.
 - **Fixed: a schedule could run a coding agent on another model without saying so.** With Vibe and goose, when a run started a new session and the engine did not take the schedule's model, the run went on with the engine's own. Now the prompt is not sent, and the run is marked failed with the model and the reason; as with any failure, three in a row switch the schedule off. No galopin update needed.
 - **Fixed: a schedule that reuses a Vibe session failed after galopin restarted.** When the schedule names a model, each run failed until somebody opened the session, and three in a row switched the schedule off. galopin now opens the session first. Update galopin on computers with Vibe (with the Cerea app, update the app), and switch such a schedule on again if it is off.
+- **Schedules of a coding agent have one choice: Plan, Ask or Auto.** The editor no longer offers `build` and `plan` as an agent mode beside it; only opencode agents of your own are still listed there. **Check your schedules after the update:** one saved with the agent mode `plan` (the default until now) runs on Plan, whatever permission mode was saved with it, so it no longer runs commands. Open it and choose Auto if it should. No new setting, no galopin update needed.
 
 ## v0.106.0 — 2026-12-29
 

@@ -63,14 +63,19 @@ describe("enrollFlags (the TypeScript copy)", () => {
 		}
 	});
 
-	it("the empty dialog emits exactly the one flag whose default is the dialog's, not enroll's", () => {
+	it("the empty dialog emits the engine and the one flag whose default is the dialog's, not enroll's", () => {
 		// Every control's default is what `enroll` does on its own, so it
-		// prints nothing -- except Bill to my default group: the dialog ticks
+		// prints nothing -- except the engine, always named because a computer
+		// paired before keeps its old one otherwise, and Bill to my default group: the dialog ticks
 		// it (a paired machine follows the console default group), while
 		// `enroll` itself keeps requiring an explicit --default-group. The
 		// flags table records enroll's default; this is the deliberate
 		// divergence, pinned here.
-		expect(policyFlagArgs(defaultPolicyChoices())).toEqual(["--default-group"]);
+		expect(policyFlagArgs(defaultPolicyChoices())).toEqual([
+			"--engine",
+			"opencode",
+			"--default-group",
+		]);
 		// And every flag the dialog can print is a known, exposed one. Terminals
 		// off and a terminal cap are exclusive, so it takes two dialogs to print them all.
 		const everything = [true, false].flatMap((allowTerminal) =>

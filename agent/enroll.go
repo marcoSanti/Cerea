@@ -483,6 +483,15 @@ func runEnroll(args []string) error {
 	if applyRecordedDefaults(&opts, set) {
 		fmt.Fprintf(os.Stderr, "note: re-enrolling: using the settings recorded in %s where you gave no flag.\n", opts.creds)
 	}
+	// Said before the sign-in; enrollPolicy applies the same rule to what is written.
+	if opts.allowOpencodeProviders && !opts.connectorsOnly {
+		if kept, err := policy.Load(policyPathFor(opts.creds)); err == nil {
+			kept.AllowEngineProviders = &opts.allowOpencodeProviders
+			if !goesTogether(opts.engine, kept) {
+				return errKeptProjectConfig
+			}
+		}
+	}
 	var confirm func(string) bool
 	if opts.yes {
 		confirm = func(string) bool { return true }
@@ -1636,6 +1645,9 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	}
 	if given("max-terminals") {
 		pol.MaxTerminals = opts.maxTerminals
+	}
+	if !opts.connectorsOnly && !goesTogether(opts.engine, pol) {
+		return policy.Policy{}, errKeptProjectConfig
 	}
 	return pol, nil
 }

@@ -1,8 +1,10 @@
 <!--
 	Create or edit a schedule. The target is an ordered picker — machine, then a
 	workspace on it (or a new one, made when the schedule is saved), then a new
-	session each run or one existing session — followed by mode, model and the
-	permission word, the prompt and the timetable.
+	session each run or one existing session — followed by model and the permission
+	word, the prompt and the timetable. As in the session composer, the permission
+	step also picks opencode's agent (Plan runs `plan`, the others `build`); a mode
+	menu appears only for other modes, such as the user's own opencode agents.
 
 	The workspace and session lists come from the same /code listings the tree
 	uses (`listWorkspaces`, `listWorkspaceAgents`); an offline machine can be
@@ -39,7 +41,7 @@
 		type ScheduleView,
 		getAutoApproval,
 	} from "#lib/codeApi.ts";
-	import { hasCustomAgents, inUnusualMode, usualMode } from "#lib/utils/engineModes.ts";
+	import { hasCustomAgents, inUnusualMode, isStepMode, usualMode } from "#lib/utils/engineModes.ts";
 	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
 	import type {
 		CodeAgentSession,
@@ -146,9 +148,17 @@
 	let sessionChoice = $state(
 		stored.sessionMode === "existing" ? (stored.sessionId ?? NEW) : (initial.sessionId ?? NEW)
 	);
-	let modeId = $state(stored.modeId ?? "");
+	// Only a mode the permission step does not drive; "" otherwise.
+	const storedOwnMode = stored.modeId && !isStepMode(stored.modeId) ? stored.modeId : "";
+	let modeId = $state(storedOwnMode);
 	let modelId = $state(stored.modelId ?? "");
-	let permissionMode = $state<"deny" | "ask" | "allow">(stored.permissionMode ?? "ask");
+	// A stored Plan mode is the Plan step, whatever step was stored beside it.
+	let permissionMode = $state<"deny" | "ask" | "allow">(
+		stored.modeId === "plan" ? "deny" : (stored.permissionMode ?? "ask")
+	);
+	// What the user chose here, as opposed to what was filled in for them.
+	let stepClicked = $state(false);
+	let modePicked = false;
 	// A schedule's third step is Auto (ADR 0109): an unattended run is routed by the owner's rows
 	// and never hands off.
 	const thirdLabel = $derived(m["code.permission_mode.auto"]());
@@ -200,16 +210,41 @@
 	const makingWorkspace = $derived(workspaceChoice === NEW);
 	const knownWorkspace = $derived(workspaces.find((w) => w.id === workspaceChoice));
 	const timezones = allTimezones();
-	/** The mode choice is for opencode's agents. Elsewhere it shows only for a stored mode that is
-	 * not the usual one, or a Plan mode the chosen step does not say. */
+	/** The mode menu is for the user's own opencode agents. On other engines it shows only for a
+	 * mode that is not the usual one. */
 	const engine = $derived(
 		device?.backends?.find((b) => b.id === provider)?.id ?? device?.backends?.[0]?.id
 	);
+	const ownModes = $derived(modes.filter((x) => !isStepMode(x.id)));
 	const showMode = $derived(
-		!engine ||
-			hasCustomAgents(engine) ||
-			(modeId === "plan" ? permissionMode !== "deny" : inUnusualMode(engine, modeId, modes))
+		hasCustomAgents(engine)
+			? ownModes.length > 0 || modeId !== ""
+			: inUnusualMode(engine ?? "", modeId, modes)
 	);
+
+	// Where a run goes now, against where the stored schedule sends it.
+	const sessionNow = $derived(makingWorkspace ? NEW : sessionChoice);
+	const storedSession = stored.sessionMode === "existing" ? stored.sessionId : NEW;
+	const moved = $derived(deviceId !== stored.deviceId || sessionNow !== storedSession);
+
+	// Moving an old schedule must not loosen it. With no stored mode, only a fixed session left
+	// where it was has a mode of its own, and an agent of the user's own stays on its computer:
+	// anywhere else a schedule from or to opencode is on Plan, so show that. A stored computer that
+	// is gone counts as opencode. The computer list may load after mount, so an unmoved schedule
+	// waits for the engine.
+	const storedEngine = $derived(
+		pairedDevices.find((d) => d.id === stored.deviceId)?.backends?.[0]?.id
+	);
+	$effect(() => {
+		if (!editing || kind !== "agent" || stepClicked || isStepMode(stored.modeId ?? "")) return;
+		const keepsStored = stored.modeId
+			? deviceId === stored.deviceId
+			: !moved && stored.sessionMode === "existing";
+		const opencode = moved
+			? hasCustomAgents(engine) || hasCustomAgents(storedEngine)
+			: engine !== undefined && hasCustomAgents(engine);
+		permissionMode = opencode && !keepsStored ? "deny" : (stored.permissionMode ?? "ask");
+	});
 	const recurrence = $derived<Recurrence>(
 		preset === "hours"
 			? { type: "hours", every: Math.trunc(Number(hoursEvery)) }
@@ -248,12 +283,11 @@
 			modes = modeList.modes;
 			models = modelList.models;
 			applyModelDefault();
-			if (!modeId) {
-				// Another engine's modes are its permission settings: its usual one, so the step below
-				// decides what a run may do ("build" is the word for a list without it).
-				const wanted = hasCustomAgents(provider) ? "plan" : usualMode(provider);
-				const fallback = hasCustomAgents(provider) ? (modes[0]?.id ?? "") : "build";
-				modeId = modes.find((x) => x.id === wanted)?.id ?? fallback;
+			// Another engine's modes are its permission settings: its usual one, so the step below
+			// decides what a run may do.
+			if (!modeId && !hasCustomAgents(provider)) {
+				const usual = usualMode(provider);
+				modeId = modes.find((x) => x.id === usual)?.id ?? "";
 			}
 		} catch (err) {
 			machineNote = err instanceof Error ? err.message : m["code.schedule_editor.could_not_read"]();
@@ -295,7 +329,7 @@
 				if (!a.sessionStart) return;
 				sessionDefaults = a.sessionStart;
 				// A schedule's third step is Auto: Allow (hands off) is not offered to an unattended run.
-				if (stored.permissionMode === undefined) {
+				if (stored.permissionMode === undefined && !stepClicked) {
 					const step = a.sessionStart.step;
 					permissionMode = step === "deny" ? "deny" : step === "ask" ? "ask" : "allow";
 				}
@@ -340,7 +374,9 @@
 	function onDeviceChange() {
 		workspaceChoice = "";
 		sessionChoice = NEW;
-		modeId = "";
+		// Back on the stored computer, its stored agent goes with the stored step.
+		modeId = deviceId === stored.deviceId ? storedOwnMode : "";
+		modePicked = false;
 		modelId = "";
 		newPath = "";
 	}
@@ -422,10 +458,19 @@
 				workspaceChoice = workspace.id;
 			}
 			const existing = sessionChoice !== NEW && !makingWorkspace;
-			// Picked while the computer could not be asked: no mode would mean Plan, which on an
-			// engine without custom agents would overrule the step chosen here.
-			const moved = !editing || deviceId !== stored.deviceId;
-			const mode = modeId || (moved && engine && !hasCustomAgents(engine) ? "build" : "");
+			// A schedule saved without a mode keeps none until the user chooses something that says
+			// what it may do: naming one would switch a fixed session's own mode, so saving could
+			// loosen it.
+			const untouched =
+				editing !== undefined && !stored.modeId && !moved && !stepClicked && !modePicked;
+			// Another engine's usual mode, filled in above, must not override Plan.
+			const usualOnPlan =
+				permissionMode === "deny" &&
+				engine !== undefined &&
+				!hasCustomAgents(engine) &&
+				modeId === usualMode(engine);
+			const own = usualOnPlan ? "" : modeId;
+			const mode = untouched ? "" : own || (permissionMode === "deny" ? "plan" : "build");
 			const target = {
 				deviceId,
 				workspaceId,
@@ -768,18 +813,20 @@
 							class={s.INPUT}
 							style="font-size: 16px;"
 							bind:value={modeId}
+							onchange={(e) => (modePicked = e.currentTarget.value !== "")}
 							disabled={busy || !deviceId}
 						>
 							<option value="">{m["code.schedule_editor.mode_default"]()}</option>
-							{#each modes as mode (mode.id)}
+							{#each ownModes as mode (mode.id)}
 								<option value={mode.id}>{mode.label}</option>
 							{/each}
-							{#if modeId && !modes.some((x) => x.id === modeId)}
-								<option value={modeId}>{modeId}</option>
+							{#if modeId && !ownModes.some((x) => x.id === modeId)}
+								<option value={modeId}>{modes.find((x) => x.id === modeId)?.label ?? modeId}</option
+								>
 							{/if}
 						</select>
 					</div>{/if}
-				<div class="min-w-0">
+				<div class={["min-w-0", !showMode && "sm:col-span-2"]}>
 					<label class={s.LABEL} for="sched-model">{m["code.schedule_editor.model"]()}</label>
 					<select
 						id="sched-model"
@@ -808,7 +855,10 @@
 							role="radio"
 							aria-checked={permissionMode === value}
 							class={permissionMode === value ? s.PRIMARY : s.SECONDARY}
-							onclick={() => (permissionMode = value)}
+							onclick={() => {
+								permissionMode = value;
+								stepClicked = true;
+							}}
 							disabled={busy}
 						>
 							{label}

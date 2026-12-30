@@ -68,7 +68,7 @@
 	width="w-[90dvw] md:{s.OVERLAY_PICKER}"
 	labelledBy="model-picker-title"
 >
-	<div class="{s.PANEL} pt-4">
+	<div class="p-4 sm:p-6">
 		<div class={s.HEADER}>
 			<h2 id="model-picker-title" class={s.TITLE}>{title}</h2>
 			<p class={s.SUBTITLE}>{subtitle}</p>
@@ -82,7 +82,7 @@
 				bind:this={searchEl}
 				bind:value={query}
 				type="search"
-				class={s.SEARCH}
+				class="{s.SEARCH} pl-9"
 				placeholder={m["app.model_picker.search_placeholder"]()}
 				aria-label={m["app.model_picker.search_label"]()}
 			/>

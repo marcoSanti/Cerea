@@ -97,6 +97,7 @@ docker run -it --rm \
   --issuer 'https://cerea.example.org/authelia' \
   --gateway 'https://cerea.example.org' \
   --cerea 'https://cerea.example.org/chat' \
+  --engine opencode \
   --default-group
 ```
 
@@ -165,8 +166,8 @@ galopin-home` forgets the pairing.
 
 The **Pair a computer** dialog shows the common options. **Advanced** holds the
 rest, and a control shown in amber opens something up. A control at its default
-adds nothing to the command, except **Bill to my default group**, which starts
-ticked.
+adds nothing to the command, except the coding engine, which is always named, and
+**Bill to my default group**, which starts ticked.
 
 The options below set what **the computer** allows. The chat cannot loosen them.
 What a session may do within them is its
@@ -277,7 +278,8 @@ agent needs a restart).
 One flag is read each time: repeat `--allow-opencode-provider` to keep the engine's own
 providers and models, or they are turned off.
 
-Enrolling again also keeps your sign-in settings, group and engine, but the computer
+Enrolling again also keeps your sign-in settings and group, and the engine unless
+the command names one (the dialog's command always does), but the computer
 gets a new identity, except when you add coding agents to a connectors-only one.
 Either way, the command from **Pair a computer** needs no confirmation; without it,
 confirm the computer again in the panel. Stop the running galopin

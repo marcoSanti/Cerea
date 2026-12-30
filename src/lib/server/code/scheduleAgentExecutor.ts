@@ -49,7 +49,6 @@ import {
 	checkOwnedTarget,
 	createOrReuseSession,
 	ensureModel,
-	planHeld,
 	ownedDevice,
 	sendPrompt,
 	workspaceNameOn,
@@ -112,7 +111,8 @@ export function parseTarget(target: unknown): AgentTarget | null {
 		...(t.sessionId ? { sessionId: t.sessionId } : {}),
 		...(t.modeId ? { modeId: t.modeId } : {}),
 		...(t.modelId ? { modelId: t.modelId } : {}),
-		permissionMode: t.permissionMode,
+		// Plan only reads: one choice, though old rows and older apps may store another step.
+		permissionMode: t.modeId === "plan" ? "deny" : t.permissionMode,
 		labels: {
 			machine: t.labels?.machine ?? "",
 			workspace: t.labels?.workspace ?? "",
@@ -324,7 +324,7 @@ registerExecutor({
 		}
 		// A new opencode session with no stored mode starts on Plan; a reused one keeps its own.
 		const asked = target.modeId ?? (existing || engineDefault ? undefined : "plan");
-		const permissionMode = planHeld(session, asked) ? "deny" : target.permissionMode;
+		const permissionMode = asked === "plan" ? "deny" : target.permissionMode;
 		try {
 			// A schedule's "allow" keeps meaning Auto (ADR 0109): an unattended run is still routed to
 			// the owner's reviewer or to them, never silently hands off.
