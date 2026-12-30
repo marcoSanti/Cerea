@@ -19,6 +19,7 @@ import { base } from "#lib/utils/base.ts";
 import JSON5 from "json5";
 import { updateUser, issuerEmailSchema } from "./updateUser.js";
 import { collections } from "#lib/server/database.ts";
+import { StaleSignInError } from "#lib/server/identity/gatewayLogin.ts";
 import { hasGrant } from "#lib/server/schedules/grants.ts";
 import { sealingAvailable } from "#lib/server/mcp/secretBox.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
@@ -67,6 +68,12 @@ function resumeSignIn(cookies: Cookies, next: unknown, redirectUrl: unknown): ne
 	if (hasLoginRetryCookie(cookies)) params.set("failed", "1");
 	else setLoginRetryCookie(cookies);
 
+	keepDestination(params, next, redirectUrl);
+	redirect(302, `${base}/login?${params}`);
+}
+
+/** The return path and the alternative redirect URL of a sign-in, carried into the next one. */
+function keepDestination(params: URLSearchParams, next: unknown, redirectUrl: unknown) {
 	const path = typeof next === "string" ? sanitizeReturnPath(next) : undefined;
 	if (path) params.set("next", path);
 	if (
@@ -75,7 +82,6 @@ function resumeSignIn(cookies: Cookies, next: unknown, redirectUrl: unknown): ne
 	) {
 		params.set("callback", redirectUrl);
 	}
-	redirect(302, `${base}/login?${params}`);
 }
 
 export async function GET({ url, locals, cookies, request, getClientAddress }) {
@@ -201,14 +207,32 @@ export async function GET({ url, locals, cookies, request, getClientAddress }) {
 		}
 	}
 
-	await updateUser({
-		userData,
-		token,
-		locals,
-		cookies,
-		userAgent: request.headers.get("user-agent") ?? undefined,
-		ip: getClientAddress(),
-	});
+	try {
+		await updateUser({
+			userData,
+			token,
+			locals,
+			cookies,
+			userAgent: request.headers.get("user-agent") ?? undefined,
+			ip: getClientAddress(),
+		});
+	} catch (err) {
+		if (!(err instanceof StaleSignInError)) throw err;
+		// The provider answered from a session of its own that the gateway has since ended (a
+		// sign-out everywhere, a disabled account). The password is asked for, once: the signed
+		// state says whether this sign-in already did.
+		logger.warn({ forced: Boolean(validatedToken.reauth) }, "oidc_sign_in_older_than_cut_off");
+		if (validatedToken.reauth) {
+			error(
+				403,
+				"Your previous sign-in has ended. To sign in again, first sign out of your sign-in provider."
+			);
+		}
+		const params = new URLSearchParams({ reauth: "1" });
+		if (validatedToken.offline) params.set("offline", "1");
+		keepDestination(params, validatedToken.next, validatedToken.redirectUrl);
+		redirect(302, `${base}/login?${params}`);
+	}
 
 	clearLoginRetryCookie(cookies);
 

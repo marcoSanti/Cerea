@@ -636,7 +636,8 @@ async function generateCsrfToken(
 	sessionId: string,
 	redirectUrl: string,
 	next?: string,
-	offline?: boolean
+	offline?: boolean,
+	reauth?: boolean
 ): Promise<string> {
 	const sanitizedNext = sanitizeReturnPath(next);
 	const data = {
@@ -644,11 +645,13 @@ async function generateCsrfToken(
 		redirectUrl,
 		...(sanitizedNext ? { next: sanitizedNext } : {}),
 		...(offline ? { offline: true } : {}),
+		...(reauth ? { reauth: true } : {}),
 	} as {
 		expiration: number;
 		redirectUrl: string;
 		next?: string;
 		offline?: boolean;
+		reauth?: boolean;
 	};
 
 	return Buffer.from(
@@ -834,7 +837,8 @@ export async function getOIDCAuthorizationUrl(
 		params.sessionId,
 		settings.redirectURI,
 		sanitizeReturnPath(params.next),
-		offline
+		offline,
+		params.reauth
 	);
 
 	const codeVerifier = randomPKCECodeVerifier();
@@ -998,6 +1002,8 @@ export async function validateAndParseCsrfToken(
 	next?: string;
 	/** The login also asked for `offline_access` (so an `invalid_scope` may be about it). */
 	offline?: boolean;
+	/** The login asked the provider to authenticate the person again (`prompt=login`). */
+	reauth?: boolean;
 } | null> {
 	try {
 		const { data, signature } = z
@@ -1007,6 +1013,7 @@ export async function validateAndParseCsrfToken(
 					redirectUrl: z.string().url(),
 					next: z.string().optional(),
 					offline: z.boolean().optional(),
+					reauth: z.boolean().optional(),
 				}),
 				signature: z.string().length(64),
 			})
@@ -1019,6 +1026,7 @@ export async function validateAndParseCsrfToken(
 				redirectUrl: data.redirectUrl,
 				next: sanitizeReturnPath(data.next),
 				...(data.offline ? { offline: true } : {}),
+				...(data.reauth ? { reauth: true } : {}),
 			};
 		}
 	} catch (e) {

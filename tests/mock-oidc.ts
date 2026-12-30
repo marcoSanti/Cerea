@@ -47,6 +47,10 @@ export interface BrowserUser {
 	email: string;
 	/** How long ago the provider's session says the user authenticated, unless it asks again. */
 	authAgeS?: number;
+	/** A provider that keeps its old session even when asked with `prompt=login`. */
+	ignoresPromptLogin?: boolean;
+	/** A provider whose ID token has no `auth_time`. */
+	noAuthTime?: boolean;
 }
 
 export interface MockOidc {
@@ -134,7 +138,7 @@ export async function startMockOidc(
 			const known = ssoSessions.get(sid);
 			const now = Math.floor(Date.now() / 1000);
 			if (req.method === "POST") {
-				const asked = query.get("prompt") === "login";
+				const asked = query.get("prompt") === "login" && !user.ignoresPromptLogin;
 				const authTime = asked ? now : now - (user.authAgeS ?? 0);
 				const id = randomUUID();
 				ssoSessions.set(id, { sub: user.sub, authTime });
@@ -145,7 +149,8 @@ export async function startMockOidc(
 				return true;
 			}
 			authorizations.push(query);
-			if (known && known.sub === user.sub && query.get("prompt") !== "login") {
+			const forced = query.get("prompt") === "login" && !user.ignoresPromptLogin;
+			if (known && known.sub === user.sub && !forced) {
 				sendCode(res, query, user, known.authTime);
 				return true;
 			}
@@ -208,7 +213,7 @@ export async function startMockOidc(
 		const tokens = await issue(refreshToken, grant);
 		const nonce = found.query.get("nonce");
 		const idToken = await new SignJWT({
-			auth_time: found.authTime,
+			...(found.user.noAuthTime ? {} : { auth_time: found.authTime }),
 			...(nonce ? { nonce } : {}),
 		})
 			.setProtectedHeader({ alg: "RS256", kid })
