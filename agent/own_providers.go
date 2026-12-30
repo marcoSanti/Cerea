@@ -1,10 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
+	backendopencode "galopin/internal/backend/opencode"
 	"galopin/internal/decide"
 	"galopin/internal/policy"
 )
@@ -55,6 +59,35 @@ func loadMachinePolicy(stateDir string, creds *credentials) (policy.Policy, erro
 	if err == nil {
 		home, _ := os.UserHomeDir()
 		inferOwnProviders(&pol, creds, decide.NewProtected(home, stateDir))
+		if creds != nil && creds.Mode != modeConnectors && !goesTogether(creds.Engine, pol) {
+			pol.ProjectConfig = policy.TerminalDenied
+			fmt.Fprintln(os.Stderr, "warning: project config is ignored on this computer because opencode's own providers are kept. "+
+				"'galopin policy set --no-project-config' makes that permanent; to load it instead, enroll again without --allow-opencode-provider.")
+		}
 	}
 	return pol, err
 }
+
+// ignoreUnpinnedProjectConfig turns project config off for this run when the opencode.json
+// opencode starts with has no provider allowlist: opencode is started that way then, and what
+// galopin reports has to match.
+func ignoreUnpinnedProjectConfig(pol *policy.Policy, configPath string, logf func(string, ...any)) {
+	if !pol.ProjectConfigAllowed() || backendopencode.PinsProviders(configPath) {
+		return
+	}
+	pol.ProjectConfig = policy.TerminalDenied
+	logf("warning: project config is ignored: opencode's config (%s) does not limit it to the gateway's provider", cmp.Or(configPath, "none"))
+}
+
+// goesTogether is enroll's rule that opencode's own providers and a repo's project config are
+// not combined, judged on the settings a computer holds and not on one command's flags. The
+// other engines do not take providers from a repo.
+func goesTogether(engine string, pol policy.Policy) bool {
+	opencode := engine == "" || engine == engineOpencode
+	return !(opencode && pol.OwnProviders() && pol.ProjectConfigAllowed())
+}
+
+// errKeptProjectConfig refuses --allow-opencode-provider where project config stays on from an
+// earlier enroll.
+var errKeptProjectConfig = errors.New("--allow-opencode-provider cannot be combined with project config, which is on from an earlier enroll of this computer. " +
+	"Run 'galopin policy set --no-project-config' first, then enroll again")

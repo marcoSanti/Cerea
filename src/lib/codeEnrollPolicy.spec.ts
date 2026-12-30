@@ -15,24 +15,28 @@ const choose = (over: Partial<EnrollPolicyChoices>): EnrollPolicyChoices => ({
 	...over,
 });
 // Every choice set starts from the dialog's own defaults, and the dialog now
-// opens with the billing box ticked: the expected arrays below carry its
-// --default-group first (its default is pinned in "the dialog's defaults"
+// opens with the billing box ticked: the expected arrays below carry the
+// engine, always named, then its --default-group (its default is pinned in "the dialog's defaults"
 // and "billing to the console default").
 const flags = (over: Partial<EnrollPolicyChoices>) => policyFlagArgs(choose(over));
 
 describe("the dialog's defaults", () => {
-	it("an untouched dialog adds exactly one policy flag: --default-group, the one default the dialog deliberately does not share with enroll", () => {
-		expect(policyFlagArgs(defaultPolicyChoices())).toEqual(["--default-group"]);
+	it("an untouched dialog names the engine and adds --default-group, the one default it deliberately does not share with enroll", () => {
+		expect(policyFlagArgs(defaultPolicyChoices())).toEqual([
+			"--engine",
+			"opencode",
+			"--default-group",
+		]);
 	});
 
-	it("the default choices are exactly what the command already prints, byte for byte", () => {
+	it("the default choices print the same command as naming opencode alone, byte for byte", () => {
 		const base = {
 			origin: "https://cerea.example.org/chat",
 			issuer: "https://idp.example.org",
 			gatewayOrigin: "https://gateway.example.org",
 		};
 		expect(buildEnrollCommand({ ...base, ...defaultPolicyChoices() })).toBe(
-			buildEnrollCommand(base)
+			buildEnrollCommand({ ...base, engine: "opencode" })
 		);
 	});
 
@@ -56,19 +60,35 @@ describe("the dialog's defaults", () => {
 
 describe("each control emits exactly its flag", () => {
 	const cases: Array<[string, Partial<EnrollPolicyChoices>, string[]]> = [
-		["terminal off", { allowTerminal: false }, ["--default-group", "--no-terminal"]],
-		["trust repos", { allowProjectConfig: true }, ["--default-group", "--allow-project-config"]],
-		["command shell off", { allowCommandShell: false }, ["--default-group", "--no-command-shell"]],
+		[
+			"terminal off",
+			{ allowTerminal: false },
+			["--engine", "opencode", "--default-group", "--no-terminal"],
+		],
+		[
+			"trust repos",
+			{ allowProjectConfig: true },
+			["--engine", "opencode", "--default-group", "--allow-project-config"],
+		],
+		[
+			"command shell off",
+			{ allowCommandShell: false },
+			["--engine", "opencode", "--default-group", "--no-command-shell"],
+		],
 		[
 			"background subagents off",
 			{ allowBackgroundSubagents: false },
-			["--default-group", "--no-background-subagents"],
+			["--engine", "opencode", "--default-group", "--no-background-subagents"],
 		],
-		["no agent tools", { noAgentTools: true }, ["--default-group", "--no-agent-tools"]],
+		[
+			"no agent tools",
+			{ noAgentTools: true },
+			["--engine", "opencode", "--default-group", "--no-agent-tools"],
+		],
 		[
 			"opencode provider",
 			{ allowOpencodeProvider: true },
-			["--default-group", "--allow-opencode-provider"],
+			["--engine", "opencode", "--default-group", "--allow-opencode-provider"],
 		],
 		[
 			"Vibe's web search off",
@@ -83,24 +103,28 @@ describe("each control emits exactly its flag", () => {
 		[
 			"web search off on opencode",
 			{ allowOpencodeProvider: true, noVibeSearch: true },
-			["--default-group", "--allow-opencode-provider"],
+			["--engine", "opencode", "--default-group", "--allow-opencode-provider"],
 		],
 		[
 			"no default file deny",
 			{ noDefaultFileDeny: true },
-			["--default-group", "--no-default-file-deny"],
+			["--engine", "opencode", "--default-group", "--no-default-file-deny"],
 		],
 		[
 			"a workspace root",
 			{ workspaceRoots: ["/srv/work"] },
-			["--default-group", "--workspace-root", "'/srv/work'"],
+			["--engine", "opencode", "--default-group", "--workspace-root", "'/srv/work'"],
 		],
 		[
 			"a file deny glob",
 			{ fileDeny: ["*.secret"] },
-			["--default-group", "--file-deny", "'*.secret'"],
+			["--engine", "opencode", "--default-group", "--file-deny", "'*.secret'"],
 		],
-		["bill to the console default", { billToDefault: true }, ["--default-group"]],
+		[
+			"bill to the console default",
+			{ billToDefault: true },
+			["--engine", "opencode", "--default-group"],
+		],
 	];
 	for (const [label, over, expected] of cases) {
 		it(`${label}`, () => {
@@ -110,13 +134,21 @@ describe("each control emits exactly its flag", () => {
 
 	it("max terminals: a number only with terminals on, only when not 8", () => {
 		expect(flags({ allowTerminal: true, maxTerminals: 3 })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--max-terminals",
 			"3",
 		]);
-		expect(flags({ allowTerminal: true, maxTerminals: 8 })).toEqual(["--default-group"]);
+		expect(flags({ allowTerminal: true, maxTerminals: 8 })).toEqual([
+			"--engine",
+			"opencode",
+			"--default-group",
+		]);
 		// A number left behind in a hidden field is not a flag.
 		expect(flags({ allowTerminal: false, maxTerminals: 3 })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--no-terminal",
 		]);
@@ -124,7 +156,11 @@ describe("each control emits exactly its flag", () => {
 
 	it("max terminals: an unusable number emits nothing rather than a refused enroll", () => {
 		for (const bad of [0, -1, 2.5, Number.NaN]) {
-			expect(flags({ allowTerminal: true, maxTerminals: bad })).toEqual(["--default-group"]);
+			expect(flags({ allowTerminal: true, maxTerminals: bad })).toEqual([
+				"--engine",
+				"opencode",
+				"--default-group",
+			]);
 			expect(maxTerminalsProblem(bad)).not.toBeNull();
 		}
 		expect(maxTerminalsProblem(1)).toBeNull();
@@ -132,6 +168,8 @@ describe("each control emits exactly its flag", () => {
 
 	it("repeatable lists emit one flag per entry, in order, skipping blanks", () => {
 		expect(flags({ workspaceRoots: ["/a", "  ", "/b"], fileDeny: ["", "x*", "y"] })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--workspace-root",
 			"'/a'",
@@ -225,6 +263,8 @@ describe("no machine limits (ADR 0109)", () => {
 describe("quoting", () => {
 	it("a path with spaces reaches enroll as one argument", () => {
 		expect(flags({ workspaceRoots: ["/home/me/my projects"] })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--workspace-root",
 			"'/home/me/my projects'",
@@ -233,6 +273,8 @@ describe("quoting", () => {
 
 	it("a glob is quoted so the shell cannot expand it", () => {
 		expect(flags({ fileDeny: ["*.pem", "config/prod?.yml", "[a-z]*"] })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--file-deny",
 			"'*.pem'",
@@ -246,6 +288,8 @@ describe("quoting", () => {
 	it("an embedded single quote, a dollar and a backtick stay inert", () => {
 		expect(quoteShellArg("it's")).toBe(`'it'"'"'s'`);
 		expect(flags({ workspaceRoots: ["/a/$(rm -rf ~)/`x`"] })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--workspace-root",
 			"'/a/$(rm -rf ~)/`x`'",
@@ -266,6 +310,8 @@ describe("quoting", () => {
 
 	it("trims stray spaces around a typed value, not inside it", () => {
 		expect(flags({ workspaceRoots: ["  /a b  "] })).toEqual([
+			"--engine",
+			"opencode",
 			"--default-group",
 			"--workspace-root",
 			"'/a b'",

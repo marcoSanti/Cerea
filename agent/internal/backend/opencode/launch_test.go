@@ -48,7 +48,7 @@ func TestLaunchEnvStripsProviderCredentialsAndSelectors(t *testing.T) {
 func TestLaunchEnvIsTheSupervisedEnvMinusTheStripped(t *testing.T) {
 	dir := t.TempDir()
 	conf := filepath.Join(dir, "opencode.json")
-	if err := os.WriteFile(conf, []byte(`{"provider":{"pystino":{"models":{"m":{}}}}}`), 0o600); err != nil {
+	if err := os.WriteFile(conf, []byte(`{"enabled_providers":["pystino"],"provider":{"pystino":{"models":{"m":{}}}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, project := range []bool{false, true} {

@@ -29,3 +29,25 @@ func TestPinnedConfigNamesGatewayModels(t *testing.T) {
 		t.Error("the allowlist was dropped")
 	}
 }
+
+func TestPinsProviders(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"enabled_providers":["pystino"]}`:            true,
+		`{"enabled_providers":["pystino","opencode"]}`: false,
+		`{"enabled_providers":["opencode"]}`:           false,
+		`{"enabled_providers":[]}`:                     false,
+		`{}`:                                           false,
+		`not json`:                                     false,
+	} {
+		path := filepath.Join(t.TempDir(), "opencode.json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := PinsProviders(path); got != want {
+			t.Errorf("PinsProviders(%s) = %v, want %v", body, got, want)
+		}
+	}
+	if PinsProviders("") || PinsProviders(filepath.Join(t.TempDir(), "none.json")) {
+		t.Error("a missing file does not pin")
+	}
+}

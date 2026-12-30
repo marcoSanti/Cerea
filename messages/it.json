@@ -616,6 +616,8 @@
 	"code.pair.older_galopin": "Usi una versione più vecchia di galopin?",
 	"code.pair.older_galopin_note": "Una versione più vecchia di galopin non può chiedere a questa Cerea le sue impostazioni di accesso. Usa questo comando più lungo, che le scrive per esteso.",
 	"code.pair.explain": "{#code}enroll{/code} fa accedere il computer al tuo account con il provider di identità di questa installazione; {#code}run{/code} avvia l'agente, che si collega qui. Un computer da confermare compare qui sotto.",
+	"code.pair.again_note": "Stai associando di nuovo questo computer? Il motore, e se mantiene i propri provider, seguono questo comando. Il computer mantiene le altre impostazioni, a meno che il comando non le indichi.",
+	"code.pair.again_reset": "Per riportare autorizzazioni e funzioni ai valori predefiniti, esegui prima {#code}galopin reset{/code}.",
 	"code.pair.install_label": "Installa, registra ed esegui",
 	"code.pair.keep_docker_text": "La prima esecuzione qui sopra è interattiva, per il codice di accesso. Quando il computer è associato, fermala (Ctrl-C) e avviala in background con questo comando. Riparte se si ferma o all'avvio di Docker.",
 	"code.pair.keep_docker_undo": "Per fermarlo e rimuoverlo (l'associazione resta nel suo volume), esegui",

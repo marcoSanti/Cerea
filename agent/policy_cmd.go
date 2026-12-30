@@ -322,6 +322,10 @@ func runPolicySet(args []string) error {
 	if err := policy.Save(path, pol); err != nil {
 		return err
 	}
+	// Said as run and policy show read it; the file keeps only what was set.
+	if shown, err := loadMachinePolicy(dir, creds); err == nil {
+		pol = shown
+	}
 	fmt.Fprintln(os.Stderr, filesLine(&pol, creds))
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))

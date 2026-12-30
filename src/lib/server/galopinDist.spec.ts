@@ -173,7 +173,6 @@ describe("install.sh", () => {
 		expect(script).toContain(`= "${VIBE_VERSION}" ]`);
 		// galopin's own directory: never over a Vibe the user installed themselves
 		expect(script).toContain('"$dir/galopin-vibe/venv"');
-		expect(script).toContain(" --engine vibe");
 		expect(script).toContain(`vibe_pinned=${VIBE_VERSION}`);
 		expect(script).toContain('if [ "$engine" = vibe ]; then upgrade_vibe; fi');
 		expect(script).not.toMatch(/@[A-Z0-9_]+@/);
@@ -193,6 +192,46 @@ describe("install.sh", () => {
 				encoding: "utf8",
 			});
 			expect(run.status).not.toBe(0);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
+	it("prints the enroll command with the engine that was chosen, opencode too, and none when nobody chose", () => {
+		const script = renderInstallScript("https://stack.example.org/chat", { enrollReady: true });
+		const home = mkdtempSync(join(tmpdir(), "galopin-next-"));
+		try {
+			// curl -fsSL -o FILE URL: a stand-in binary, and the SHA256SUMS that match it.
+			writeFileSync(
+				join(home, "curl"),
+				`#!/bin/sh
+case "$4" in
+	*/SHA256SUMS) for n in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+		printf '%s  galopin-%s\\n' "$(printf fake | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d ' ' -f 1)" "$n"
+	done >"$3" ;;
+	*) printf fake >"$3" ;;
+esac
+`,
+				{ mode: 0o755 }
+			);
+			const enrollLine = (...args: string[]) => {
+				const run = spawnSync("sh", ["-s", "--", ...args], {
+					input: script,
+					env: {
+						PATH: `${home}:${process.env.PATH ?? ""}`,
+						HOME: home,
+						TMPDIR: home,
+						GALOPIN_INSTALL_DIR: join(home, "bin"),
+					},
+					encoding: "utf8",
+				});
+				expect(run.stderr).toBe("");
+				expect(run.status).toBe(0);
+				return run.stdout.split("\n").find((line) => line.includes("galopin enroll --cerea"));
+			};
+			const bare = "  galopin enroll --cerea https://stack.example.org/chat";
+			expect(enrollLine("--engine", "opencode")).toBe(`${bare} --engine opencode`);
+			expect(enrollLine()).toBe(bare);
 		} finally {
 			rmSync(home, { recursive: true, force: true });
 		}
