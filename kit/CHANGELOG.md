@@ -7,6 +7,21 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.107.0 — 2026-12-30
+
+Pins: Cerea `0.107.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.52.0`, other images unchanged.
+**To update from v0.106.0:** back up first, then `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.107.0` (or `git pull`), then `docker compose pull && docker compose up -d`. There is no new required setting and no database step. From an older version, read the notes of the versions in between too: v0.98.0 changes Pystino's database.
+**With several chat replicas,** stop all the old ones before you start the new ones.
+**Users with Cerea open** reload the page once after the update.
+**Update galopin** on every computer that runs coding agents, right after Cerea (the **Computers** page offers the update; with the desktop app, update the app). Restart running cloud environments. If the sandbox host is a separate machine, update it too.
+**The first Python sandbox after an update** downloads its image (`cerea-sandbox-python`, about 220 MB) because `docker compose pull` does not fetch it. To avoid the wait, run `docker pull ghcr.io/paoloviviani/cerea-sandbox-python:0.107.0` after the update.
+**Going back to v0.106.0** needs no database step: put the v0.106.0 files back and run `docker compose pull && docker compose up -d`.
+
+- **Users can change their own password in the console (Pystino 0.52.0).** With the bundled sign-in, **Change password…** in the account menu asks for the current password and needs no mail server. It can also sign out the user's other browsers.
+- **Fixed: "sign out everywhere else" did not last in the chat.** A browser whose chat sign-in had been ended this way, or by an account being disabled and enabled again, could be signed back in without a password by the sign-in provider. It is now asked for the password again. If the provider does not ask, the sign-in is refused until the user signs out of the provider.
+- **Users can set quotas on their own providers and models (Pystino 0.52.0).** With the `byok` capability, **Add a quota** on **Overview** in the console also lists the user's own providers.
+- **Costs a provider reports are charged in any currency, and OpenRouter requests are recorded (Pystino 0.52.0).** For a provider billed at its reported cost, the reported cost is converted and charged instead of the model's own price, and a cost quota counts the amount charged. OpenRouter requests were closed as abandoned, with a cost estimated from the prompt alone, because PostgreSQL refused the row. On such providers a cost quota may be reached sooner than before. This changes the costs recorded for new requests only.
+- **Fixed: uneven padding in the dark theme.** Surfaces in the chat, the coding-agent panels, the settings, the navigation and overlays had inconsistent padding in the dark theme, and the hover highlight of a menu item could reach past the rounded corners of its menu. Thanks to Marco Santi.
 - **Fixed: pairing a computer again with opencode kept its old engine.** The command from **Pair a computer** left the engine out when it was opencode, so a computer paired before with Mistral Vibe or goose went on starting that one. The command now always names the engine. The computer's other settings are still kept, and the dialog now says so; `galopin reset` returns its permissions and features to the defaults.
 - **galopin: pairing again checks the options you choose together with those the computer already has.** Options that cannot be combined are now refused in that case too, before the sign-in, with the command that resolves it. A computer that already has both keeps opencode's own providers and ignores a project's own opencode setup, and galopin says so when it starts. Update galopin on your computers to get this.
 - **Shorter text under Fetching a URL.** The **Web** admin page now says in one line what each part does, and mentions a leftover `FETCH_BACKEND` only when it is set in the environment, where you can remove it. No action needed on update.

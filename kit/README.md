@@ -657,7 +657,7 @@ This reports everything wrong at once:
 Among them, what identity configuration turns up:
 - an external IdP with no admin rule — set `--admin-email`, or `--admin-claim` with `--admin-claim-value`; a half-set claim pair, or an `OIDC_ADMIN_EMAIL` entry that is not a valid address, is reported the same way;
 - `OIDC_LINK_BY_EMAIL` on — the reminder to turn it off when the transition is done;
-- the `team` preset without SMTP — users cannot reset their own password;
+- the `team` preset without SMTP — users cannot reset a forgotten password (they can still change their own while signed in);
 - `pystino idp check --discovery-only`, run in the gateway container against the configured issuer;
 - with an external IdP, any configured scope the issuer's `scopes_supported` does not list (`--offline` skips the lookup).
 - with an external IdP and coding agents on, whether the issuer accepts galopin's client id (`OIDC_MACHINE_CLIENT_ID`): it starts a device authorization at the issuer's device endpoint (GitLab's `<issuer>/oauth/authorize_device` when none is advertised), the first step of `galopin enroll`, and approves nothing. A refusal (`invalid_client`) is an error that names `./configure --machine-client-id <id>`; an issuer it cannot reach, a device endpoint that is not `https://`, or an answer it cannot read is only a warning (`--offline` skips it). Redirects are not followed;
@@ -1221,9 +1221,11 @@ Its accounts are managed from the console's **Users** page:
 Groups and roles live in the console too (the **Groups** page): the bundled
 users file carries no groups of its own.
 
-With SMTP set (`./configure --smtp-host …`), users reset their own password
+With SMTP set (`./configure --smtp-host …`), users reset a forgotten password
 from the sign-in page. Without it, only an administrator can, by issuing a
-one-time password from the Users page.
+one-time password from the Users page. A signed-in user can always change their
+own password in the console (account menu, **Change password…**, from
+Pystino 0.52.0); it asks for the current one and needs no mail server.
 
 **Need MFA?** The bundled Authelia is one-factor: its TOTP and WebAuthn are
 switched off. Deployments that need a second factor use an external IdP such
