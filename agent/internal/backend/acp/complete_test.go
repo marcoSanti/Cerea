@@ -199,45 +199,54 @@ func TestAgentRestartReopensOnNextPrompt(t *testing.T) {
 	}
 }
 
-// A scheduled run that reuses a session sets its model before it prompts, also right after a restart.
-func TestSetModelOpensASessionTheAgentDoesNotHold(t *testing.T) {
-	b, fa := newBackend(t, func(fa *fakeAgent) {
-		open := false
-		fa.hook = func(fa *fakeAgent, id json.RawMessage, method string, _ map[string]any) bool {
-			switch method {
-			case "session/resume", "session/load":
-				open = true
-			case "session/set_model", "session/set_config_option":
-				if !open {
-					fa.conn.respond(id, nil, &rpcError{Code: -32602, Message: "Session not found"})
-					return true
+// A scheduled run that reuses a session sets its mode and its model before it prompts, also right
+// after a restart.
+func TestSettingModeOrModelOpensASessionTheAgentDoesNotHold(t *testing.T) {
+	for name, set := range map[string]func(b *Backend, id string) (backend.Session, error){
+		"mode": func(b *Backend, id string) (backend.Session, error) {
+			return b.SetMode(context.Background(), "/w", id, "default")
+		},
+		"model": func(b *Backend, id string) (backend.Session, error) {
+			return b.SetModel(context.Background(), "/w", id, "sonnet")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, fa := newBackend(t, func(fa *fakeAgent) {
+				open := false
+				fa.hook = func(fa *fakeAgent, id json.RawMessage, method string, _ map[string]any) bool {
+					switch method {
+					case "session/resume", "session/load":
+						open = true
+					case "session/set_mode", "session/set_model", "session/set_config_option":
+						if !open {
+							fa.conn.respond(id, nil, &rpcError{Code: -32602, Message: "Session not found"})
+							return true
+						}
+					}
+					return false
 				}
+			})
+			ctx := context.Background()
+			s, err := b.CreateSession(ctx, "/w", backend.CreateSessionOptions{})
+			if err != nil {
+				t.Fatal(err)
 			}
-			return false
-		}
-	})
-	ctx := context.Background()
-	s, err := b.CreateSession(ctx, "/w", backend.CreateSessionOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.processStarted() // a new agent process: it holds nothing
-	got, err := b.SetModel(ctx, "/w", s.ID, "sonnet")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.ModelID != "sonnet" {
-		t.Errorf("model = %q, want sonnet", got.ModelID)
-	}
-	if n := len(fa.called("session/resume")) + len(fa.called("session/load")); n != 1 {
-		t.Errorf("opened %d times, want 1", n)
-	}
-	if err := b.Prompt(ctx, "/w", s.ID, backend.Prompt{Text: "x"}); err != nil {
-		t.Fatal(err)
-	}
-	<-fa.promptReqs
-	if n := len(fa.called("session/resume")) + len(fa.called("session/load")); n != 1 {
-		t.Errorf("the prompt opened it again: %d times", n)
+			b.processStarted() // a new agent process: it holds nothing
+			got, err := set(b, s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "mode" && got.ModeID != "default" || name == "model" && got.ModelID != "sonnet" {
+				t.Errorf("mode %q, model %q after setting the %s", got.ModeID, got.ModelID, name)
+			}
+			if err := b.Prompt(ctx, "/w", s.ID, backend.Prompt{Text: "x"}); err != nil {
+				t.Fatal(err)
+			}
+			<-fa.promptReqs
+			if n := len(fa.called("session/resume")) + len(fa.called("session/load")); n != 1 {
+				t.Errorf("opened %d times, want 1", n)
+			}
+		})
 	}
 }
 
