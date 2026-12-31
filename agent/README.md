@@ -94,6 +94,16 @@ none of them is on the computer (`--with-opencode` installs it regardless), and 
 
 ## Several agents at once
 
+`run` starts every agent it finds (opencode, Mistral Vibe, goose) under its own config and
+approval rules, and the panel offers them all; PROTOCOL.md "Several agents" has the rules.
+In short: a program of yours is used only if it is that agent and recent enough, and is
+never updated; one that is only found keeps its sessions and saved approvals apart from
+yours (your opencode sign-ins there do not apply: it uses the gateway); one that keeps
+stopping or cannot list its sessions is reported rather than silently left out. With no
+agent at all, galopin keeps looking while it serves the connectors. `run --backend`,
+`--acp-command`, `--opencode-bin` or `--no-shim`, and running in a container, mean one
+agent only.
+
 `agents_it_test.go` runs `run` with real opencode, goose and Vibe against `internal/mockllm`:
 all three are listed, each takes a turn, and each spawns onto another through a profile.
 Locally: `GALOPIN_AGENTS_IT=1 go test -run ThreeAgents .` with `opencode`, `goose` and
@@ -581,7 +591,8 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   name, never the prompt. See [PROTOCOL.md](PROTOCOL.md) §5 "Machine calls"
   and §6 "Schedule tools".
 - **The delegation skill** (written with the agent tools, never without
-  them): `skills/delegation/SKILL.md`, the same text for every agent
+  them): `skills/delegation/SKILL.md`, the same text for every agent (with the
+  names Vibe has for the tools)
   (`internal/delegation`), in a directory galopin owns: opencode's config
   directory, Vibe's `VIBE_HOME/skills`, goose's `GOOSE_PATH_ROOT/config/skills`.
   It tells the model when to use the session tools and the schedule tools, in
