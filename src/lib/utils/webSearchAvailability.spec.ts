@@ -25,6 +25,6 @@ describe("webSearchUnavailableReason", () => {
 		);
 		expect(
 			webSearchUnavailableReason({ webSearchAvailable: false, gatewayIsAdmin: true })
-		).toContain("Administration → Web");
+		).toContain("gateway console");
 	});
 });
