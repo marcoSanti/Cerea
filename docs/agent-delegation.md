@@ -101,7 +101,10 @@ To set them, open **Agents and profiles** on the computer's card on the **Comput
 **⋯** on a profile to edit it, make it the default or remove it. With an older galopin, use the computer's **⋯** menu
 in the sidebar, **Profiles**. Each row has **Default**, **Name** (lowercase letters, digits, `_`, `-`, up to 32
 characters), the agent where there are several, and **Model**. **Save** replaces the whole set. The dialog is read-only, and says why, when the computer is offline, has no agent tools or runs an
-old galopin.
+old galopin, or when its profiles could not be read. If one agent's models cannot be read, the dialog says so and
+that agent's profiles stay as they are.
+
+A profile keeps the agent it was saved with: changing the computer's default agent moves none.
 
 A named profile runs the delegate on its agent and model; no name uses the default; with no default the delegate
 uses the spawner's agent and model. A chat that [starts a session](#starting-agents-from-the-chat) on the computer uses its default
