@@ -412,7 +412,7 @@ func (at *agentTools) gatewayFileTool(ctx context.Context, tc *toolCaller, call 
 
 // gatewayGate is the session's word for these tools: the tools class.
 func (at *agentTools) gatewayGate(tc *toolCaller) (permrules.Action, error) {
-	rh, ok := at.mc.back.(backend.RuleHost)
+	rh, ok := at.mc.backFor(tc.session.ID).(backend.RuleHost)
 	if !ok {
 		return permrules.Ask, nil
 	}

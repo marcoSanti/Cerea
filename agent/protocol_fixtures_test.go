@@ -638,6 +638,8 @@ type (
 // production type only so a test can name it would change galopin for no behaviour.
 func resultTarget(op string) any {
 	switch op {
+	case "agents.list", "agents.setDefault":
+		return &agentsAnswer{}
 	case "workspace.list":
 		return &struct {
 			Workspaces []workspaceView `json:"workspaces"`
@@ -1145,6 +1147,8 @@ func TestProtocolFixtureReqsThroughHandle(t *testing.T) {
 			for _, id := range []string{"ses_01", "ses_02"} {
 				mc.trackSession(w, backend.Session{ID: id, Backend: "stub", Status: backend.StatusIdle})
 			}
+			mc.agents = newAgentHost(t.TempDir(), engineOpencode)
+			mc.agents.adopt(engineOpencode, &fxRunningBackend{back})
 			t.Cleanup(func() { mc.terminals.CloseAll(true) })
 
 			var req struct {
@@ -1293,3 +1297,8 @@ func TestConnectorsHelloMatchesItsFixture(t *testing.T) {
 		t.Errorf("policy keys: fixture has %v that the hello lacks, hello has %v the fixture lacks", missing, extra)
 	}
 }
+
+// fxRunningBackend is the stub as an agent galopin started.
+type fxRunningBackend struct{ *fxStubBackend }
+
+func (*fxRunningBackend) Stop() error { return nil }

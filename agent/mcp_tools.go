@@ -34,7 +34,7 @@ var mcpTools = []mcpserve.Tool{
 		Description: "Hand work to a NEW top-level session in this workspace (the person can open it and talk to it). Write the prompt as a full briefing: it cannot see this conversation. " +
 			"It reports back: when it finishes, its final message arrives in this session as a message from galopin; you are also told if it fails or waits for the person's approval. Do not poll. Pass report:false for fire-and-forget. " +
 			"It uses your mode (or \"plan\", read-only), and never more permission than you have. Limits apply (depth, live sessions, rate). " +
-			"Its model is your own unless the machine has delegate profiles (see session_profiles): a profile is a named model, and with none named the machine's default profile applies. A model is not a permission.",
+			"Its model is your own unless the machine has delegate profiles (see session_profiles): a profile is a named model, possibly on another agent of this machine, and with none named the machine's default profile applies. Neither is a permission.",
 		Schema: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","description":"Short title for the new session."},` +
 			`"prompt":{"type":"string","description":"The first prompt: everything the new session needs, it cannot see this conversation."},` +
 			`"mode":{"type":"string","description":"The new session's mode: \"plan\", \"build\", or \"inherit\" for your own."},` +

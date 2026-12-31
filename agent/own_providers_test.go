@@ -66,11 +66,11 @@ func TestOwnProvidersAloneAllowOutsideModels(t *testing.T) {
 	ctx := context.Background()
 	offer := offerBack{models: []backend.Model{{ID: "free/x", ProviderID: "mistral"}}}
 	pol := policy.Policy{AllowEngineProviders: boolPtr(true)}
-	mc := &machine{back: offer, pol: pol}
-	if !mc.modelAllowed(ctx, "", "free/x") {
+	mc := &machine{engines: enginesOf(offer), pol: pol}
+	if !mc.modelAllowed(ctx, mc.defaultBack(), "", "free/x") {
 		t.Error("the gate refused a model of the kept providers")
 	}
-	if got, hidden, err := mc.offeredModels(ctx, ""); err != nil || len(got) != 1 || hidden != 0 {
+	if got, hidden, err := mc.offeredModels(ctx, mc.defaultBack(), ""); err != nil || len(got) != 1 || hidden != 0 {
 		t.Errorf("offered = %v hidden = %d err = %v", got, hidden, err)
 	}
 	if !buildHelloBase(pol).Policy.AllowFreeModels {
@@ -79,8 +79,8 @@ func TestOwnProvidersAloneAllowOutsideModels(t *testing.T) {
 	if got := pol.FilterModelIDs([]string{"free/x"}); len(got) != 1 {
 		t.Errorf("FilterModelIDs = %v", got)
 	}
-	closed := &machine{back: offer, pol: policy.Policy{AllowEngineProviders: boolPtr(false)}}
-	if closed.modelAllowed(ctx, "", "free/x") || buildHelloBase(closed.pol).Policy.AllowFreeModels {
+	closed := &machine{engines: enginesOf(offer), pol: policy.Policy{AllowEngineProviders: boolPtr(false)}}
+	if closed.modelAllowed(ctx, closed.defaultBack(), "", "free/x") || buildHelloBase(closed.pol).Policy.AllowFreeModels {
 		t.Error("a machine without them allows them")
 	}
 }
@@ -300,8 +300,8 @@ func TestEarlierAllowFreeModelsStillHonoured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mc := &machine{back: offerBack{models: []backend.Model{{ID: "opencode/free", ProviderID: "opencode"}}}, pol: pol}
-	if !mc.modelAllowed(context.Background(), "", "opencode/free") || !buildHelloBase(pol).Policy.AllowFreeModels {
+	mc := &machine{engines: enginesOf(offerBack{models: []backend.Model{{ID: "opencode/free", ProviderID: "opencode"}}}), pol: pol}
+	if !mc.modelAllowed(context.Background(), mc.defaultBack(), "", "opencode/free") || !buildHelloBase(pol).Policy.AllowFreeModels {
 		t.Error("an earlier choice is no longer honoured")
 	}
 	if !pinProviderAllowed("opencode/free", pol) {

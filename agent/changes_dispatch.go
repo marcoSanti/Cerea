@@ -79,9 +79,9 @@ func (mc *machine) opSessionChanges(ctx context.Context, args json.RawMessage) (
 			"files": orEmpty(res.Files), "truncated": res.Truncated,
 		}, nil
 	case errors.Is(err, turnchanges.ErrNotARepo):
-		differ, ok := mc.back.(backend.Differ)
+		differ, ok := mc.backFor(a.SessionID).(backend.Differ)
 		if !ok {
-			return nil, opErrf("unsupported", "backend %s has no diff capability", mc.back.ID())
+			return nil, opErrf("unsupported", "backend %s has no diff capability", mc.backFor(a.SessionID).ID())
 		}
 		files, derr := differ.Diff(ctx, dir, a.SessionID)
 		if derr != nil {

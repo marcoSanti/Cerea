@@ -31,14 +31,17 @@ Usage:
                 [--group NAME | --default-group] [--output PATH]
                 [--creds PATH] [--shim-port PORT] [--no-discover]
                 [--allow-opencode-provider] [--connectors-only]
-                [--engine opencode|goose|vibe] [--group-choice-cmd ARG ...] [--yes]
+                [--engine auto|opencode|goose|vibe] [--group-choice-cmd ARG ...] [--yes]
 
-  --engine     The coding engine this machine runs: opencode (default), goose
-               or vibe (Mistral Vibe; needs the pinned release, which the install
-               line fetches with 'install.sh | sh -s -- --engine vibe'; enroll
-               then writes galopin's own Vibe home, never ~/.vibe).
-               (ADR 0110; needs the pinned goose release, which the install
-               line fetches with 'install.sh | sh -s -- --engine goose').
+  --engine     The coding agent this computer is paired with: opencode
+               (default), goose, vibe (Mistral Vibe), or auto: the first
+               installed of opencode, Mistral Vibe and goose, else opencode.
+               'run' offers every agent it finds; new sessions start on this
+               one until the user picks another. goose and vibe need the
+               pinned release, which the install line fetches ('install.sh |
+               sh -s -- --engine vibe'), or your own install; enroll writes
+               galopin's own config for them (never ~/.vibe or
+               ~/.config/goose).
                Recorded in the credential file, used by 'run', and kept when
                you re-enroll without the flag. With goose, enroll writes
                galopin's own goose config (never ~/.config/goose) instead of
@@ -373,11 +376,18 @@ func runEnroll(args []string) error {
 	if opts.device && opts.loopback {
 		return fmt.Errorf("--device and --loopback conflict: pick one flow")
 	}
+	if opts.engine == engineAuto {
+		opts.engine = engineOpencode
+		if !opts.connectorsOnly {
+			opts.engine = installedEngine()
+			fmt.Fprintf(os.Stderr, "note: --engine auto: pairing with %s\n", agentName(opts.engine))
+		}
+	}
 	if !validEngine(opts.engine) {
 		if _, rejected := engineRejected[opts.engine]; rejected {
 			return fmt.Errorf("--engine %q: %v", opts.engine, engineRefusal(opts.engine))
 		}
-		return fmt.Errorf("--engine %q: want %q, %q or %q", opts.engine, engineOpencode, engineGoose, engineVibe)
+		return fmt.Errorf("--engine %q: want %q, %q, %q or %q", opts.engine, engineAuto, engineOpencode, engineGoose, engineVibe)
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -1090,11 +1100,11 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 
 	if goose {
 		fmt.Fprintf(os.Stderr, "wrote galopin's goose config under %s (provider galopin via local proxy %s; never ~/.config/goose) and credentials %s\n", gooseRootFor(opts.creds), shimAddr, opts.creds)
-		fmt.Fprintf(os.Stderr, "engine: goose %s. %s\n", packaging.GooseVersion(), gooseInstalledNote())
+		fmt.Fprintln(os.Stderr, engineNote(engineGoose, packaging.GooseVersion(), gooseInstalledNote))
 		fmt.Fprintf(os.Stderr, "'galopin goose setup' also points your own goose (Desktop, CLI, editor extension) at the same proxy.\n")
 	} else if vibe {
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
-		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
+		fmt.Fprintln(os.Stderr, engineNote(engineVibe, packaging.VibeVersion(), vibeInstalledNote))
 		if pol.OwnProviders() {
 			search := "Vibe's web search is on. A search follows the \"Fetch or search the web\" rule: it asks, or runs on Allow or Auto ('galopin policy set --no-vibe-search' turns it off)."
 			if pol.NoVibeSearch {
