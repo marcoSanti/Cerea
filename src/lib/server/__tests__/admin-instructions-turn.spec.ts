@@ -12,6 +12,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import superjson from "superjson";
 import { ObjectId } from "mongodb";
+import { MessageUpdateType } from "#lib/types/MessageUpdate.ts";
 import { collections, ready } from "#lib/server/database.ts";
 import {
 	cleanupTestData,
@@ -203,6 +204,65 @@ describe("a chat turn", { concurrent: false }, () => {
 	});
 });
 
+describe("hidden values in the turn details", { concurrent: false }, () => {
+	const reply = async function* () {
+		yield* streamFor({ content: "ok" });
+		yield {
+			choices: [],
+			pystino_redaction: {
+				applied: true,
+				entities: [{ type: "PERSON", count: 2 }],
+				values: [
+					{ type: "PERSON", original: "Ada Admin" },
+					{ type: "PERSON", original: "Ugo User" },
+				],
+			},
+		};
+	};
+
+	/** The values of the last stats a turn streams, with and without tools. */
+	async function originals(supportsTools: boolean) {
+		const { conv, locals } = await setup();
+		const model = models.find((m) => m.id === DEFAULT_MODEL);
+		if (!model) throw new Error("fixture model missing");
+		mocks.create.mockImplementation(async () => reply());
+		let values: string[] | undefined;
+		for await (const event of textGeneration({
+			model: { ...model, supportsTools },
+			endpoint: await model.getEndpoint(),
+			conv,
+			messages: [{ id: "u", from: "user", content: "hello" }],
+			promptedAt: new Date(),
+			ip: "127.0.0.1",
+			locals,
+			abortController: new AbortController(),
+			generationId: crypto.randomUUID(),
+			messageId: crypto.randomUUID(),
+		})) {
+			if (event.type === MessageUpdateType.TurnStats) {
+				values = event.stats.redaction?.values?.map((v) => v.original);
+			}
+		}
+		// The path under test is the one that ran: only the tool loop sends tools.
+		expect("tools" in (mocks.create.mock.calls[0][0] as object)).toBe(supportsTools);
+		return values;
+	}
+
+	it.each([true, false])(
+		"drop those from instructions users may not read (tools: %s)",
+		async (supportsTools) => {
+			mocks.admin.text = "Ask Ada Admin before answering.";
+			mocks.admin.visible = "false";
+			expect(await originals(supportsTools)).toEqual(["Ugo User"]);
+		}
+	);
+
+	it.each([true, false])("keep them while users may (tools: %s)", async (supportsTools) => {
+		mocks.admin.text = "Ask Ada Admin before answering.";
+		expect(await originals(supportsTools)).toEqual(["Ada Admin", "Ugo User"]);
+	});
+});
+
 describe("what is not a chat turn", { concurrent: false }, () => {
 	it("title generation's completion does not carry it", async () => {
 		mocks.admin.text = "ADMIN RULES";
@@ -244,6 +304,7 @@ describe("what is not a chat turn", { concurrent: false }, () => {
 			"src/lib/server/api/v3/settings.ts",
 			"src/lib/server/env/schema.ts",
 			"src/lib/server/textGeneration/builtinTools/nestedAgent.ts",
+			"src/lib/server/textGeneration/generate.ts",
 			"src/lib/server/textGeneration/index.ts",
 			"src/lib/server/textGeneration/mcp/runMcpFlow.ts",
 			"src/lib/server/textGeneration/preprompt.ts",

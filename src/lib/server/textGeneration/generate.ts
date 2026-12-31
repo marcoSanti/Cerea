@@ -11,6 +11,7 @@ import { generateSummaryOfReasoning } from "./reasoning";
 import { artifactsEnabledForTurn } from "./artifacts";
 import { logger } from "../logger";
 import { TurnStatsCollector, mergeCallReport, redactionFromError } from "../turnStats";
+import { hiddenAdminInstructions } from "#lib/server/adminInstructions.ts";
 import { appConfig } from "#lib/server/appConfig.ts";
 
 type GenerateContext = Omit<TextGenerationContext, "messages"> & { messages: EndpointMessage[] };
@@ -56,7 +57,10 @@ export async function* generate(
 		};
 	}
 
-	const turnStats = new TurnStatsCollector({ model: model.displayName });
+	const turnStats = new TurnStatsCollector({
+		model: model.displayName,
+		hiddenText: hiddenAdminInstructions(),
+	});
 	const call = turnStats.begin();
 
 	let stream: Awaited<ReturnType<typeof endpoint>>;

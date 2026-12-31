@@ -23,7 +23,7 @@ import { apiRoute, apiRouteBefore } from "../route.ts";
 const GUARDED_PATHS =
 	/^\/api\/v3\/(agents|workspaces|terminals|cloud-environments|schedules)(\/|$)/;
 
-/** Background access: read and ended without a recent sign-in, as in the web interface. */
+/** Background access: read without a recent sign-in, as in the web interface. */
 const EXEMPT = ["/api/v3/schedules/access"];
 
 const lacksRecentSignIn = (entry: Pick<Endpoint, "area" | "path" | "recentSignIn">) =>

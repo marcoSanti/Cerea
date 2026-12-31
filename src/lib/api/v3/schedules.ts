@@ -381,7 +381,7 @@ export const getScheduleAccessEndpoint = defineEndpoint({
 	response: z.object({
 		required: z.boolean().describe("This server needs access from the user for that."),
 		granted: z.boolean().describe("Signing in gave it."),
-		active: z.boolean().describe("Scheduled chats are using it now."),
+		active: z.boolean().describe("Same as `granted`; kept for older clients."),
 		chatSchedules: z.number().int().describe("How many chat schedules there are."),
 	}),
 });
