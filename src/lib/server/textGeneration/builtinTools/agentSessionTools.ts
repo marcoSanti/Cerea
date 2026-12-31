@@ -23,7 +23,7 @@ import { recordCodeAuditRow } from "#lib/server/code/audit.ts";
 import { isMachineOnline, MachineLink } from "#lib/server/code/machines.ts";
 import { PROMPT_MAY_HAVE_RUN, promptRows } from "#lib/server/code/promptAudit.ts";
 import { allowsModel, isGatewayModel } from "#lib/server/code/modelPolicy.ts";
-import { findOfferedModel } from "#lib/utils/activeModel.ts";
+import { findOfferedModel, findProfileModel } from "#lib/utils/activeModel.ts";
 import { stopPassTiming } from "#lib/server/code/stopAgentWork.ts";
 import { refusePermission } from "#lib/server/code/relay/tickets.ts";
 import {
@@ -530,6 +530,13 @@ async function defaultProfile(
 
 const agentName = (id: string) => engineLabel(id) ?? id;
 
+/** Where the computer's profiles are on the Computers page: a galopin that lists its agents has a
+ * block for them, an older one a menu entry. */
+const profilesPlace = (device: CodeDevice) =>
+	device.machine?.capabilities?.agents
+		? 'in the computer\'s "Agents and profiles"'
+		: "in the computer's menu, Profiles";
+
 /**
  * The coding agent for a new session: the one named, else the default profile's, else the computer's
  * default. `profile` is what the profile's model may be taken from: none for another agent's.
@@ -563,7 +570,7 @@ function pickAgent(
 		return {
 			error:
 				`No session was started. The default profile of ${device.name}, "${clip(profile.name, MAX_TITLE)}", runs on ` +
-				`${clip(profile.engine ?? "", 80)}, which is not running there. Tell the user; they can change the profile under Computers.`,
+				`${clip(profile.engine ?? "", 80)}, which is not running there. Tell the user; they can change the profile under Computers, ${profilesPlace(device)}.`,
 		};
 	}
 	return { backend: profileAgent ?? backends[0], profile };
@@ -582,7 +589,7 @@ function unreadProfile(device: CodeDevice, err: unknown): { error: string } {
 			`No session was started. The default profile of ${device.name}, which names the model to use, could not be read ` +
 			`(${opMessage(err, "reading the profiles")}). ` +
 			(broken
-				? "Tell the user: they can name a model for this session, or save the computer's profiles again under Computers."
+				? `Tell the user: they can name a model for this session, or save the computer's profiles again under Computers, ${profilesPlace(device)}.`
 				: "Tell the user, and try again in a moment."),
 	};
 }
@@ -616,7 +623,7 @@ async function sessionModel(
 	// profile holds the computer's own id for any model it offers, the user's own providers included.
 	const usable = models.filter((m) => allowsModel(device, m) && (profile || isGatewayModel(m)));
 	const offered = profile
-		? usable.find((m) => m.id === profile.model)
+		? findProfileModel(usable, profile.model)
 		: findOfferedModel(usable, preferred ?? "");
 	if (offered) return { modelId: offered.id };
 	const listed = usable
@@ -633,7 +640,7 @@ async function sessionModel(
 					"If there is nobody to ask (a scheduled run), say in your answer that nothing was started and which of these models the user can choose."
 				: `It offers no model${profile ? "" : " on the user's account"} that can be used from here. Say in your answer that nothing was started.`) +
 			(profile
-				? " The user can change the profile under Computers, in the computer's menu, Profiles."
+				? ` The user can change the profile under Computers, ${profilesPlace(device)}.`
 				: "") +
 			" The computer reads its model list again when galopin restarts.",
 	};

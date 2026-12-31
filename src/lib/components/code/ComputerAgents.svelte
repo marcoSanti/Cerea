@@ -20,7 +20,7 @@
 	import type { CodeProviderModel } from "#lib/types/CodeAgent.ts";
 	import type { DelegateProfile, DelegateProfiles } from "#lib/types/machineProtocol.ts";
 	import { refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
-	import { findOfferedModel } from "#lib/utils/activeModel.ts";
+	import { findProfileModel } from "#lib/utils/activeModel.ts";
 	import { backendForEngine } from "#lib/utils/computerAgents.ts";
 	import { engineKey, engineLabel } from "#lib/utils/engineLabel.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
@@ -142,7 +142,7 @@
 			engineLabel(backendForEngine(device, profile.engine)?.id) ??
 			profile.engine ??
 			"";
-		const model = findOfferedModel(listed[agent?.engine ?? ""] ?? [], profile.model);
+		const model = findProfileModel(listed[agent?.engine ?? ""] ?? [], profile.model);
 		return `${name} · ${model?.label ?? profile.model}`;
 	}
 

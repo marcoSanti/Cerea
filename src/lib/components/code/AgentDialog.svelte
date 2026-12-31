@@ -46,7 +46,7 @@
 	on a given engine.
 -->
 <script lang="ts">
-	import { findOfferedModel } from "#lib/utils/activeModel.ts";
+	import { findOfferedModel, findProfileModel } from "#lib/utils/activeModel.ts";
 	import { m } from "#lib/paraglide/messages.js";
 	import { onMount } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";
@@ -188,9 +188,9 @@
 		models = listed ?? [];
 		const preferred = wanted ?? defaultModelId;
 		if (!preferred) return;
-		const offered =
-			findOfferedModel(models, preferred) ??
-			findOfferedModel(models, preferred.replace(/^pystino\//, ""));
+		const offered = wanted
+			? findProfileModel(models, preferred)
+			: findOfferedModel(models, preferred);
 		if (offered) modelId = offered.id;
 		else if (wanted && !listed) modelId = wanted;
 		else if (wanted) modelNote = "profile";

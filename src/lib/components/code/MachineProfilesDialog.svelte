@@ -42,7 +42,7 @@
 	import { backendForEngine, engineOf } from "#lib/utils/computerAgents.ts";
 	import { engineLabel } from "#lib/utils/engineLabel.ts";
 	import { delegateProfilesSupport } from "#lib/utils/delegateProfiles.ts";
-	import { findOfferedModel } from "#lib/utils/activeModel.ts";
+	import { findProfileModel } from "#lib/utils/activeModel.ts";
 	/** The sentence for each reason a machine cannot be edited. */
 	const PROFILES_DETAIL = {
 		offline: m["code.profiles.offline"],
@@ -157,7 +157,7 @@
 		const models = modelsOf(row.engine);
 		if (!row.model || models.some((x) => x.id === row.model)) return models;
 		// The same model under the other form of its id (`m` and `pystino/m`).
-		const same = findOfferedModel(models, row.model);
+		const same = findProfileModel(models, row.model);
 		if (same) return models.map((x) => (x === same ? { ...x, id: row.model } : x));
 		// Not offered only when that agent's list says so.
 		const listed = models.length > 0;
@@ -209,9 +209,7 @@
 	/** Another agent: keep the model if it offers it, else its first. */
 	function agentChosen(row: Row) {
 		const models = modelsOf(row.engine);
-		const kept =
-			findOfferedModel(models, row.model) ??
-			findOfferedModel(models, row.model.replace(/^pystino\//, ""));
+		const kept = findProfileModel(models, row.model);
 		row.model = kept?.id ?? models[0]?.id ?? row.model;
 		saved = false;
 	}
