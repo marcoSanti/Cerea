@@ -54,8 +54,8 @@ session.
   that turn's final answer. Sessions on your other computers do not send answers back.
 
 Otherwise each call follows the session's step: Plan refuses, Ask shows a card (there is no "always"),
-Allow runs it, and Auto follows your **agents** row. On Ask and Auto, reading or messaging a session in
-another workspace always asks, and so does a message sent by a subagent. See [Permissions](agent-permissions.md). A message
+and Auto and Allow run it. On Ask, reading or messaging a session in another workspace asks, and so does a
+message sent by a subagent; on Auto they run. See [Permissions](agent-permissions.md). A message
 that arrives while the target is working is folded into its turn; its transcript marks it as from another
 agent.
 
@@ -78,20 +78,18 @@ With more than one computer, an agent can list, read, message and start sessions
 **yours**, through Cerea.
 
 - **Whether you are asked follows the calling session's step.** Plan refuses; Ask shows a card; Allow goes
-  ahead without one; Auto follows your **agents (coordination)** row (Runs, your approval model, or you). Listing
+  ahead without one; Auto goes ahead too, with or without an approval model. Listing
   never asks. A message can reach a session on **Allow**, which may then act on it without asking you.
 - **A card is also shown** when Cerea has no record that you chose that step for the session (it was set on
   the computer itself, or more than 90 days ago), and until **both** computers run a galopin that supports
   this. The card shows the computer, workspace, session and the full message or prompt. There is no
   "always". Answer it in Cerea: an answer given on the computer itself does not count.
-- Your approval model reads the whole message or prompt. One too long for it to read in full (about 4,000
-  characters), or naming a secret file while your secrets row is **You**, comes to you.
 - The other computer marks the message as coming from an agent on another computer, allowed by you or by the
   permissions you set. A session started this way begins on **Ask**, inherits no "always" answers and does
   not report back.
 - Limits: 8 KB a message, three hops between computers, five sends or reads a minute per pair, 30 requests a
   minute per computer. An offline computer gets an error; nothing is queued.
-- Turn it off for yourself under **Resources → Other computers** (**Let my agents talk to my other
+- Turn it off for yourself under **Resources → Agent coordination permissions** (**Let my agents talk to my other
   computers**), or on one computer with `galopin policy set --no-relayed-coordination`.
 
 ## Delegate profiles

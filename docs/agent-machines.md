@@ -127,7 +127,7 @@ Each session has one setting, in its composer. New sessions start on **Ask**.
 | --------- | ---------------------------------------------------------------------------- |
 | **Plan**  | it reads and plans; changes are refused                                      |
 | **Ask**   | you get an approval card (reading the project does not ask)                  |
-| **Auto**  | each kind of action runs, goes to your approval model, or comes to you       |
+| **Auto**  | routine actions run; the rest goes to your approval model or to you          |
 | **Allow** | everything runs, credential files and calls to your other computers included |
 
 On **Allow**, only galopin's own files and what you denied on the computer are

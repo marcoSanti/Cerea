@@ -78,13 +78,11 @@ caller's own, paired. Things that bite:
   field;
 - the permission word is set **before** the prompt, and for "always this session"
   it is set on that session and stays; the machine's ceiling caps it as everywhere;
-- **coordination is the session's word and the Agents row, not a grant.** There
+- **coordination is the session's word, not a grant.** There
   are no schedule coordination options and the executor never calls
   `session.grantCoordination` (deprecated, a no-op in galopin). A run's
   `session_list`/`session_read`/`session_send`/`session_spawn` follow its word:
-  a schedule's Allow runs as Auto (ADR 0109), so the Resources -> Agents
-  `agents` row decides (Runs runs, anything else is a card for the approval model or
-  the owner). A stored `canMessage`/`canSpawn` of an older schedule is read and
+  a schedule's Allow runs as Auto (ADR 0109), where coordination runs. A stored `canMessage`/`canSpawn` of an older schedule is read and
   dropped on the next normalisation; the agent tools' retired `coordination`
   argument is accepted and ignored;
 - **who wrote the prompt** (ADR 0156): `promptWrittenBy` (`person` | `chat` | `agent`) is stamped by the

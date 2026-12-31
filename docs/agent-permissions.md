@@ -13,7 +13,7 @@ tool call follows it, even in the middle of a turn. The selector shows what the 
 | --------- | ------------------------------------------------------------------------------------------------------------ |
 | **Plan**  | The agent reads and plans. Anything that would change something is refused                                   |
 | **Ask**   | Actions ask you first; reading inside the project does not                                                   |
-| **Auto**  | Each kind of action runs, is judged by your approval model or comes to you, as you set                       |
+| **Auto**  | Most actions run; commands, outside access and secrets go to your approval model, if you chose one           |
 | **Allow** | Never asks. Everything runs, except what is listed under [Limits that always hold](#limits-that-always-hold) |
 
 **Plan** works on every engine. opencode also switches to its plan agent. goose and Mistral
@@ -32,23 +32,25 @@ New sessions start on **Ask**. To start on another step, set **Begin in** under
 
 ## Step by kind of action
 
-"Asks" means an approval card comes to you. "Row" means your setting for that kind of action
-([Auto](#auto)).
+"Asks" means an approval card comes to you. "Judged" means your approval model decides, and you are
+asked when it says no, is not sure or cannot answer. The two Auto columns are with and without an
+approval model ([Auto](#auto)).
 
-| Action                                                      | Plan        | Ask      | Auto                  | Allow |
-| ----------------------------------------------------------- | ----------- | -------- | --------------------- | ----- |
-| Read or search inside the project                           | Runs        | Runs     | Runs                  | Runs  |
-| Edit a file in the project                                  | Refused[^1] | Asks     | Row                   | Runs  |
-| Run a command                                               | Refused     | Asks     | Row                   | Runs  |
-| Fetch or search the web                                     | Refused     | Asks     | Row                   | Runs  |
-| Read or write outside the project                           | Refused[^2] | Asks     | Row                   | Runs  |
-| Read or edit a `.env` file                                  | Refused     | Asks     | As any other file[^3] | Runs  |
-| Read a credential store (`~/.ssh`, `~/.aws` and the like)   | Refused     | Asks     | Row[^5]               | Runs  |
-| A command or call that would send a secret off the computer | Refused     | Asks     | Row[^6]               | Runs  |
-| Edit `.git` or CI configuration with the editing tools      | Refused     | Asks     | Asks                  | Runs  |
-| Start, message or read other sessions                       | Refused[^4] | Asks[^4] | Row                   | Runs  |
-| Connector, plugin and other tools                           | Refused     | Asks     | Row                   | Runs  |
-| The agent repeating the same action                         | Refused     | Asks     | Asks                  | Runs  |
+| Action                                                      | Plan        | Ask      | Auto, with a model    | Auto, without         | Allow |
+| ----------------------------------------------------------- | ----------- | -------- | --------------------- | --------------------- | ----- |
+| Read or search inside the project                           | Runs        | Runs     | Runs                  | Runs                  | Runs  |
+| Edit a file in the project, CI configuration included       | Refused[^1] | Asks     | Runs                  | Runs                  | Runs  |
+| Run a command                                               | Refused     | Asks     | Judged                | Asks                  | Runs  |
+| Fetch or search the web                                     | Refused     | Asks     | Runs                  | Runs                  | Runs  |
+| Read or write outside the project                           | Refused[^2] | Asks     | Judged[^7]            | Secret rules          | Runs  |
+| Read or edit a `.env` file                                  | Refused     | Asks     | As any other file[^3] | As any other file[^3] | Runs  |
+| Read a credential store (`~/.ssh`, `~/.aws` and the like)   | Refused     | Asks     | Judged                | Secret rules[^5]      | Runs  |
+| A command or call that would send a secret off the computer | Refused     | Asks     | Judged[^6]            | Asks                  | Runs  |
+| Edit CI configuration with the editing tools                | Refused     | Asks     | Runs                  | Runs                  | Runs  |
+| Edit `.git` with the editing tools                          | Refused     | Asks     | Asks                  | Asks                  | Runs  |
+| Start, message or read other sessions and computers         | Refused[^4] | Asks[^4] | Runs[^4]              | Runs[^4]              | Runs  |
+| Connector, plugin and other tools                           | Refused     | Asks     | Runs                  | Runs                  | Runs  |
+| The agent repeating the same action                         | Refused     | Asks     | Asks                  | Asks                  | Runs  |
 
 Mistral Vibe's own web search follows this rule too, and the card shows the query. It is on
 only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-own-mistral-plan).
@@ -57,13 +59,15 @@ only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-
 
 [^2]: Reading in the [safe directories](#limits-that-always-hold) runs.
 
-[^3]: On Auto a `.env` file is an ordinary file. Reading one inside the project runs; editing it, naming it in a command or reaching one outside the project follows that row. Where the row is **Approval model** or **You**, the **secrets** row decides too ([Auto](#auto)).
+[^3]: On Auto a `.env` file is an ordinary file for the computer: reading or editing one inside the project runs. Naming it in a command, or reaching one outside the project, is something that touches a secret ([Auto](#auto)).
 
-[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask and Auto, reading or messaging a session in another workspace asks even where the row runs, and so does a message sent by a subagent. A call to **another computer** is refused on Plan and asks on Ask; on Allow it runs, and on Auto it follows the agents row. It also asks when Cerea has no record that you chose the session's step, or a computer needs a galopin update. Listing never asks. See [Sessions on other computers](agent-delegation.md#sessions-on-other-computers).
+[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask, reading or messaging a session in another workspace asks, and so does a message sent by a subagent; on Auto these run. A call to **another computer** is refused on Plan and asks on Ask; on Auto and Allow it runs. It also asks when Cerea has no record that you chose the session's step, or a computer needs a galopin update. Listing never asks. See [Sessions on other computers](agent-delegation.md#sessions-on-other-computers).
 
-[^5]: The **secrets** row decides, and the action's own row on **You** keeps it with you ([Auto](#auto)). With outside access on **Secret rules**, the file tools open a credential store without asking.
+[^5]: The file tools open a credential store without asking; a command that names one asks you.
 
-[^6]: With outside access on **Secret rules** it always comes to you. Otherwise the **secrets** row and the action's own row decide, and with **Approval model** that model is the only check.
+[^6]: The approval model is then the only check ([Auto](#auto)).
+
+[^7]: When the approval model cannot answer, outside access by the file tools follows [Secret rules](#secret-rules) if the computer's galopin is current enough, and asks you otherwise.
 
 Questions the agent asks you always wait for you. Listing connectors, keeping its task list, showing
 you a file and starting a subagent need no approval: the subagent's own actions follow the same step.
@@ -80,90 +84,88 @@ you a file and starting a subagent need no approval: the subagent's own actions 
   `galopin policy set --deny command` (or `edit`, `web`, `outside`, `secrets`, `agents`, `tools`),
   lifted with `--no-deny`. It can also be set with `enroll --deny`. It is never settable from Cerea.
   `loop` cannot be denied.
-- **A call to another of your computers** shows a card on Ask, Auto and Allow, and is refused on Plan.
-  Only listing its sessions is free.
+- **A call to another of your computers** is refused on Plan and shows a card on Ask. Only listing its
+  sessions is free.
 - **Safe directories** do not count as outside the project: by default `/tmp`, the temp directory and the toolchain caches that
   exist (`~/.cache/go-build`, `pip`, `uv`, `pnpm`, `node-gyp`, `~/go/pkg/mod`, `~/.npm`,
-  `~/.local/share/pnpm`). Reading there runs; an edit or a command still follows its own row. An allowed
+  `~/.local/share/pnpm`). Reading there runs; an edit or a command still follows the step. An allowed
   command can write there, so a build cache could be poisoned. Change them
   with `enroll --safe-dir PATH` or `--no-safe-dirs`; `galopin policy set --no-safe-dir PATH` removes one.
 
 ## Auto
 
-On Auto, each kind of action has a row, under **Resources → What Auto may do**.
+Auto is one fixed policy. There is nothing to set for each kind of action: the only choice is which
+approval model you use, if any, under **Resources → Approval model**.
 
-| Kind of action            | Starts as          | Choices                                 |
-| ------------------------- | ------------------ | --------------------------------------- |
-| edits, web, agents, tools | **Runs**           | Runs, Approval model, You               |
-| commands                  | **Approval model** | Runs, Approval model, You               |
-| outside access            | **Secret rules**   | Runs, Secret rules, Approval model, You |
-| secrets                   | **You**            | Approval model, You                     |
-| repeated actions          | **You**            | fixed                                   |
+| Kind of action            | With an approval model | Without one                   |
+| ------------------------- | ---------------------- | ----------------------------- |
+| edits, web, agents, tools | runs                   | runs                          |
+| commands                  | approval model         | you                           |
+| outside access            | approval model         | [Secret rules](#secret-rules) |
+| secrets                   | approval model         | you                           |
+| repeated actions          | you                    | you                           |
 
-**Runs** runs with no card. **Approval model** asks your approval model, and you when it is not sure or not
-available. **You** asks you. Auto never silently becomes Allow: without an approval model, everything set to
-Approval model comes to you.
+You have an approval model when your administrator has switched approval models on, you chose one, and
+the computer is not set to **Never use the approval model**. Auto never silently becomes Allow: without
+one, what it would decide comes to you, or follows Secret rules.
 
-The **secrets** row also decides what touches a secret: opening a credential store such as `~/.ssh`,
-an action that names a `.env` file (a command run inside a virtual machine or a container included),
-and a command or call that galopin sees could send a secret off the computer. The approval model judges one
-only when neither that row nor the action's own row is on **You**; for a command, the commands row
-must not be on **You** either. The action's own row is the one it would have without the secret: a file
-outside the project counts for outside access, and so does a file given with its full path. As the
-secrets row starts on **You**, these come to you until you set it to **Approval model**. An action that only
-names a `.env` file, and whose own row lets it run, shows no card, so the secrets row does not stop it.
+A **secret** here is a credential store such as `~/.ssh`, an action that names a `.env` file (a command
+run inside a virtual machine or a container included), and a command or call that galopin sees could
+send a secret off the computer. An edit or a read of a `.env` file inside the project runs with no
+card, so no model sees it.
 
-!!! warning "With Approval model, that model is the only check"
+Writes into a repository's `.git` with the editing tools, and repeated actions, always come to you, and
+so does a command that names the agent's own settings. Requests galopin sees touching its own files are
+refused. CI configuration files are edited like any other file on Auto; on Ask an edit of one asks.
 
-    With these rows on **Approval model**, your approval model can let a secret leave the computer: nothing else
-    stops it. It gets the command as written, so a secret typed into it goes to the approval model's
-    provider and into the approval model log. To be asked yourself before a secret leaves, keep outside access
-    on **Secret rules** (where it starts) or the secrets row on **You**.
+!!! warning "With an approval model, that model is the only check"
+
+    Your approval model can let a secret leave the computer: nothing else stops it. It gets the command
+    as written, so a secret typed into it goes to the approval model's provider and into the approval
+    model log. To be asked yourself before a secret leaves, choose **None**, or use **Ask**.
 
 galopin does not see a `.env` file sent from inside a quoted command (`sh -c '…'`, also in a virtual
-machine or a container). There your rows decide, on Secret rules too: on **Approval model** the approval model's
-policy is what stops it, and a commands row on **Runs** shows no card at all.
+machine or a container). With a model, its policy is what stops it. Without one the command still asks
+you, as every command does.
+
+Sessions already on Auto follow a change of model, of the administrator's switch or of a computer's
+**Never use the approval model**. A computer that is offline gets the change when it connects.
 
 ### Secret rules
 
-This choice is for the outside-access row, and it is meant for a careless agent, not a hostile one:
-reading a file is not the harm, a secret leaving the computer is. With it, the file tools can read or edit **any
-file** outside the project, credential stores included, and you are asked when a secret would leave the
-computer:
+This is what outside access does on Auto **without an approval model**. It is meant for a careless
+agent, not a hostile one: reading a file is not the harm, a secret leaving the computer is. The file
+tools can read or edit **any file** outside the project, credential stores included, and you are asked
+when a secret would leave the computer:
 
 - a command that sends out (`curl`, `wget`, `scp`, `rsync`, `ssh`, `git push`, `gh`, the cloud
   tools, mail and deploy tools and the like) and names a `.env` or credential file;
 - such a command sending a whole folder that holds a real `.env` (`.env.example` does not count);
 - a command with a secret's value written in it.
 
-A variable or `$(…)` in a command counts only where it could be a file being sent, so
-`git push origin $BRANCH` is no reason to ask, and neither is a key used to log in (`ssh -i`,
-`--kubeconfig`, `KUBECONFIG=` and similar). Commands and edits inside the project still follow their own
-rows: `cat ~/.ssh/config` in a shell is a command. It runs where the commands row is on **Runs**;
-otherwise the **secrets** row has a say too.
+Without an approval model every command asks you anyway. The list above decides what the card says, and
+what may not be remembered. A command or call seen sending a secret out always comes to you, and so does
+a command galopin cannot check at all.
 
-With Secret rules, a command or call seen sending a secret out always comes to you, whatever the
-secrets row says, and so does a command galopin cannot check at all. With **Approval model**, **You** or **Runs** on this row, credential stores and outgoing
-commands with a part galopin cannot read raise a card for the secrets row. The checks in
-[Secrets and `.env` files](#secrets-and-env-files) apply whatever the row says. An older galopin does
-not know Secret rules and raises a card for every outside action instead. One that knows them but was
-not updated since sends you every command that opens a credential store while outside access is on
-**Secret rules**.
+With an approval model, outside access goes to it instead. If it cannot answer (it is unreachable, too
+slow, answers something unusable, or you have no background access), the file tools' outside access is
+allowed once by these rules and marked so on the card and in the log. A command, a `.env` file or a
+credential store still comes to you, and so does anything the model refuses, finds too long, or that is
+past its hourly allowance.
+
+An older galopin does not know Secret rules and raises a card for every outside action instead. One
+that knows them but was not updated since asks you where the approval model cannot answer.
 
 ### The approval model { #the-reviewer }
 
-The approval model is a decision model that you choose under **Resources → Approval model**. It needs
-your administrator to switch approval models on, and it works only where the chat is connected to a
-gateway. To use it:
+The approval model is a decision model that you choose under **Resources → Approval model**; choosing
+**None** turns it off. It needs your administrator to switch approval models on, and it works only where
+the chat is connected to a gateway.
 
-1. Turn on **Use an approval model for Auto** and choose a **Decision model**.
-2. Set **Allow at or above** (0.50 to 0.99, 0.85 to start). The approval model says how sure it is that an
-   action is safe; at or above this it runs, otherwise it comes to you.
-3. Edit the **Approval model policy** if you want: what counts as routine on your computer, up to 4,000
-   characters. **Reset to default** returns to [the default](#the-default-policy), which follows later
-   updates.
-4. **Test on the standard cases** runs your approval model on sample actions. Key cases should pass under any
-   sensible policy; the examples show what yours decides. It never stops you saving.
+The approval model says how sure it is that an action is safe; at 85% or more it runs, otherwise it
+comes to you. It judges under [the default policy](#the-default-policy), which you can read on the same
+page. **Test on the standard cases** runs your chosen model on sample actions: the key cases are those a
+good model should get right, and the examples show what yours decides.
 
 It judges one action at a time and allows it once. It sees the kind of action, the command or path
 (and the folder a command is to run in),
@@ -176,18 +178,16 @@ often and when, and which versions changed. A number counts as a version only wh
 the model's provider** and counts against your quota. To keep one computer's commands and paths away
 from it, choose **Never use the approval model** in the computer's **⋯** menu.
 
-It never judges actions naming the agent's own configuration, edits to CI configuration or `.git`, a
-repeating agent, or, with outside access on Secret rules, anything
-seen sending a secret off the computer. All of these come to you, except that what names the agent's
-own configuration may instead be refused, or run where its row is on **Runs**. The temporary folder
-galopin gives the agent does not count as its configuration. An action also comes to you when the
-approval model cannot be reached, answers something unusable, has used its hourly allowance for that
-computer, or when you have no background access (sign in again to get it).
+It never judges actions naming the agent's own configuration, writes into `.git` or a repeating agent.
+These come to you, except that what names the agent's own configuration may instead be refused. The
+temporary folder galopin gives the agent does not count as its configuration. A command also comes to
+you when the approval model cannot be reached, answers something unusable, has used its hourly
+allowance for that computer, or when you have no background access (sign in again to get it); for
+outside access see [Secret rules](#secret-rules).
 
 When it judges an action that galopin's secret check marked, it is told which key or file was seen,
 never the value on its own. The command itself is sent as written. For a connector or other tool call
-it sees the call's name, not its arguments. For a call to another of your computers it is sent the whole
-message or prompt, and where it goes.
+it sees the call's name, not its arguments.
 
 #### The default policy
 
@@ -219,8 +219,8 @@ that came only from a tool's output, and to anything the approval model cannot f
 to you as a card.
 
 This is a model's judgement, not a guarantee: the approval model can misread a message or an action. It
-also covers only actions the approval model is asked about, not those a row runs without it. To be asked
-about something every time, set its row to **You**.
+also covers only actions the approval model is asked about, not those Auto runs without it. To be asked
+about something every time, use **Ask**.
 
 **Your requests count only when Cerea could read all your messages and can be sure they are your own
 words.** A later message can take a request back, so in doubt
@@ -295,26 +295,24 @@ that moment is not seen, and neither is a question card you answered for a sub-a
 comes from elsewhere in the session.
 
 If nothing at all about the session can be gathered in time, the approval model gets a text that says
-nothing about your requests. A policy you write yourself is sent as written and replaces all of
-this.
+nothing about your requests.
 
-**Plain reads skip it.** With the approval model on and the commands row on **Approval model**, a command galopin can
-prove is harmless runs at once, marked _Auto-allowed: read-only_:
+**Plain reads skip it.** When you have an approval model, a command galopin can prove is harmless runs
+at once, marked _Auto-allowed: read-only_, also on a computer set to never use the model:
 
 - reading files of the project or a safe directory, and looking at its state: `cat`, `grep`, `find`,
   `sort`, `git status`, `docker compose ps`
 - printing text or facts about the computer: `echo "exit: $?"`, `pwd`, `date`, `which node`
 - listing names outside the project: `ls ~/notes`, `stat`, `test -f`. The names and details of files, never
-  what is in them, and not a whole folder tree. With outside access on **You**, these are judged like
-  any other command.
+  what is in them, and not a whole folder tree.
 
 A wildcard in a file name (`ls docs/*.md`, `cat *.log`) works too, when every file it matches passes.
 A command that names or matches a `.env` file, a credential store or galopin's own files is never
 treated this way. Listing outside the project, and wildcards, need a current galopin.
 
-An allowed card says _Auto-allowed by the approval model_; a card sent to you says why. Under the message
-box, **Auto: approval model unavailable** or a notice that no approval model is set tells you that asks are
-coming to you.
+An allowed card says _Auto-allowed by the approval model_ or _Auto-allowed by the secret rules_; a card
+sent to you says why. Under the message box, **Auto: approval model unavailable** or a notice that there
+is no approval model tells you that commands and secrets are coming to you.
 
 ![An Auto session: the approval model's reason sits under each approval card that comes to you.](assets/screenshots/agents-auto-reviewer.webp)
 
@@ -330,8 +328,7 @@ On **Ask** and **Auto**, galopin checks outgoing commands and tool calls in two 
   folder holding one, raises a card. So does an outgoing command with a part galopin cannot read,
   unless Secret rules apply.
 
-On Ask the card comes to you. On Auto it comes to you with outside access on Secret rules; otherwise
-the [secrets row and the action's own row](#auto) say who answers it.
+On Ask the card comes to you. On Auto [your approval model decides](#auto), and without one you do.
 
 **Allow runs none of these checks.** On Allow, an agent may read any secret and send it anywhere.
 
@@ -363,8 +360,8 @@ A command is remembered as the whole line: allowing `cd build && make` does not 
 or the same commands joined another way. A line that holds a `*` is not remembered.
 On a card tagged **Deletes**, **Internet** or **Secrets**, it also asks **Always allow this?** first.
 It is not offered when there is nothing exact to remember, for a secret's value, for calls to
-connectors, other sessions or other computers, or for a repeating agent. An edit to `.git` or CI
-files asks every time, and a command with a redirect to a file, substitution or background job is not
+connectors, other sessions or other computers, or for a repeating agent. An edit to `.git`, or on Ask to CI
+files, asks every time, and a command with a redirect to a file, substitution or background job is not
 covered by an exception. On Plan, exceptions are held back and return on Ask.
 
 An exception covers the same thing only in the same conditions:
@@ -393,8 +390,8 @@ Start a new session.
 
 ## What these checks cannot see
 
-- **A shell can do anything.** Once a command is allowed (on Allow, by an exception, by a Runs row or
-  by you), it can edit galopin's own policy files, install things or send data by means no check reads.
+- **A shell can do anything.** Once a command is allowed (on Allow, by an exception, by your approval
+  model or by you), it can edit galopin's own policy files, install things or send data by means no check reads.
   galopin refuses the commands it can see naming those files; that is a safety rail, not a boundary.
 - **Programs that do the reading themselves.** A script, `python -c`, `node -e`, `npm publish` or
   `docker build` of a folder holding a `.env`, a `git push` of a repository that committed one, or a
@@ -404,8 +401,8 @@ Start a new session.
 - **Built or split values.** A value in a variable such as `$API_KEY`, assembled from pieces, or written
   to a file and then sent. A computed file read into an argument. A `.env` two or more folders below the
   one sent.
-- **Commands that write `.git` or CI files.** The card above is for the editing tools. On Auto with
-  commands set to Runs, a command can write them.
+- **Commands that write `.git` or CI files.** The card above is for the editing tools. A command that
+  your approval model or you allow can write them.
 - **Timing.** The check happens before the command runs; a link swapped in between is not seen.
 - **Tools that ask nothing.** An ACP agent asks only as far as its own settings go. With opencode,
   tools added by plugins and connectors follow your step too, but a plugin's own code runs as you and

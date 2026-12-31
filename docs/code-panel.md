@@ -68,7 +68,7 @@ confirmation. A computer paired any other way waits until its owner confirms it.
 Two sides can each refuse: the computer's own settings (hidden files, terminal, slash-command shell, workspace
 folders, local deny of a kind of action), which are stored on the computer and can never be loosened from
 Cerea, and your switches above. There are no deployment-wide limits on what an agent may do: a session's
-permission step, the user's Auto rows and galopin's fixed rules decide ([Permissions](agent-permissions.md)).
+permission step, Auto's fixed policy and galopin's fixed rules decide ([Permissions](agent-permissions.md)).
 
 ## The 7-day sign-in
 
@@ -124,8 +124,8 @@ are recorded, never the content.
 ## Auto and the approval model { #auto-and-the-reviewer }
 
 An approval model is a gateway model of kind **decision** that answers some permission cards on Auto. Switch it on under
-**Administration → Agents** (**Let users use an approval model for Auto**). Each user then picks their own model,
-threshold, policy and which kinds of action go to it, in **Resources**, under **For your agents**.
+**Administration → Agents** (**Let users use an approval model for Auto**). Each user then picks their own model, or
+none, in **Resources**, under **For your agents** (**Approval model**).
 
 - **Who pays.** The approval model uses the user's own background sign-in and quota. Users who have none
   get the cards themselves. There is no approval model without a gateway.

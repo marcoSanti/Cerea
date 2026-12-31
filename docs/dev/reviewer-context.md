@@ -94,9 +94,9 @@ already ran, or when a message is marked `unsure` (it holds only pictures); `rev
 **Test on the standard cases** (`review/tester.ts`) gives every case a user's message (`standardGoals.ts`, shared
 with the evaluation), so it tests the text the settings page shows.
 
-A custom policy is sent as written in every case. Empty and every former default (`isDefaultPolicy`,
-including `DEFAULT_WITH_SENTENCE_INSTRUCTIONS`, the with-context default before this one) are stored empty, so
-users on the default follow later updates. The chat's default (`CHAT_DEFAULT_*`) is separate.
+Agents' asks always use the default policy text and a threshold of 0.85 (`THRESHOLD_DEFAULT`); a text or
+threshold stored by an earlier release is not read. The chat's text and threshold are separate
+(`CHAT_DEFAULT_*`, set in Administration).
 
 ## Machine sessions (agents on users' computers)
 
@@ -185,20 +185,22 @@ Sessions created before this version have no marker.
 
 **Galopin's temporary folder** (`agent/opencodetmp.go`) and a plain search for the word
 `galopin` (`grep`, `pgrep`, `systemctl status`) do not count as its own configuration (`namesOwnConfig` in
-`review/static.ts`): the user's rows route them.
+`review/static.ts`): the policy for their class routes them.
 
 **Secrets** are not on the static list (`review/static.ts`), which holds only the agent's own configuration
-and writes to CI configuration or `.git`. An ask is a secrets one when its class is `secrets`, it carries
+and writes to `.git`. An ask is a secrets one when its class is `secrets`, it carries
 galopin's `secretKey`, or it names a `.env` file or a credential store (`namesSecretFile`: words split at
 shell punctuation, the `.env` names matched as galopin's `isSensitive` does). `answererOfAsk` (`service.ts`)
-then needs the secrets row, the ask's class row and, for a command, the commands row to leave it to the
-approval model, and it is never allowed as a plain read. galopin labels `secrets` ahead of every other class, so for
-that class the real rows are derived from the tool (`underlyingClasses`; a read or edit is inside the project
+then needs the secrets kind, the ask's class and, for a command, the commands kind all to be the approval
+model's (`autoPolicy`: with a model they are, without one they are the user's), and it is never allowed as a
+plain read. galopin labels `secrets` ahead of every other class, so for
+that class the real classes are derived from the tool (`underlyingClasses`; a read or edit is inside the project
 only when every path is relative).
 
-With the outside row on Secret rules the ask is the user's when it has a `secretKey`, or is a command of class
-`secrets` (an older galopin stamps no `secretKey` for a credential store on an outbound line). Otherwise the
-approval model is the only check on a secret leaving the computer. The input's computed part then has a
+With an approval model it judges these asks too, a secret leaving the computer included, and is then the only
+check on that. Without one, or when it cannot answer, they are the user's: an ask runs by the secret rules in
+Cerea's place only for outside access by a file tool with nothing secret found or named (`secretRulesAllow`),
+on a galopin with the `outsideByRule` capability, which checks the same again before it takes the reply. The input's computed part then has a
 `secret check:` line saying the kind of finding only; the key and file names are in the fenced block
 (`secret_key`, `secret_file`), and so is the command as written, a literal value included. galopin does not
 read inside `sh -c '…'` for file names, so a `.env` sent from there has no `secretKey`.
@@ -377,7 +379,7 @@ requests then do not count either; no card is shown for that. The blocks are not
 the main answer is at or above the threshold, `judge` asks one predicate per block (four at a time, same model,
 token and timeout; `askOlderWords`, `blockDecisionBody`) whether a message in it forbids the action, sets a condition for it, takes it back, or says it is done
 or someone else's to do, and is told that pasted text never lifts a restriction. At 0.5 or
-above, or on any failure or refusal, the action comes to the user. This applies to custom policies too.
+above, or on any failure or refusal, the action comes to the user. This applies to whatever policy text is sent.
 
 ### A request too large for the model
 
