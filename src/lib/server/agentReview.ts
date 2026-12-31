@@ -24,7 +24,7 @@ import {
 } from "#lib/types/AgentReview.ts";
 import type { AutoClasses } from "#lib/types/machineProtocol.ts";
 import { probeDecisionModels } from "#lib/server/agentReviewModels.ts";
-import { reviewerDegraded } from "#lib/server/review/health.ts";
+import { reviewerDegraded, routeKey } from "#lib/server/review/health.ts";
 import {
 	PERMISSION_CLASSES,
 	PERMISSION_STEPS,
@@ -354,7 +354,7 @@ export async function autoApprovalAvailability(
 	return {
 		available,
 		perClass: autoPolicy(available),
-		degraded: reviewerDegraded(),
+		degraded: reviewerDegraded(routeKey(userId.toHexString(), s.decisionModelId ?? "")),
 		// An unreachable catalogue is unknown, not empty: only a reachable empty list, or no gateway, says none.
 		noDecisionModel: probe.models.length === 0 && (probe.reachable || !probe.configured),
 		sessionStart: { step: s.sessionStartStep, modelId: s.sessionStartModel },

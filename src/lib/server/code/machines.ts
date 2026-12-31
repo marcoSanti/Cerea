@@ -807,7 +807,7 @@ export class MachineLink {
 		from: CoordFrom;
 		relayId: string;
 	}): Promise<Record<string, never>> {
-		return this.call("coord.send", args);
+		return this.autoMapFirst(args.sessionId).then(() => this.call("coord.send", args));
 	}
 	coordSpawn(args: {
 		workspaceId: string;
@@ -843,7 +843,7 @@ export class MachineLink {
 		return this.call("workspace.archive", args);
 	}
 	sessionList(
-		args: { workspaceId?: string } = {}
+		args: { workspaceId?: string; includeArchived?: boolean } = {}
 	): Promise<{ sessions: Session[]; complete?: boolean; fromMemory?: boolean }> {
 		return this.call("session.list", args);
 	}
@@ -871,7 +871,7 @@ export class MachineLink {
 		clientMessageId?: string;
 		attachments?: Array<{ type: "file"; mime: string; filename: string; url: string }>;
 	}): Promise<Record<string, never>> {
-		return this.call("session.prompt", args);
+		return this.autoMapFirst(args.sessionId).then(() => this.call("session.prompt", args));
 	}
 	sessionCancel(args: { sessionId: string; background?: boolean }): Promise<Record<string, never>> {
 		return this.call("session.cancel", args);
@@ -912,12 +912,33 @@ export class MachineLink {
 		mode: "deny" | "ask" | "allow";
 		/** ADR 0109: with `ask`, the per-class map that makes the session Auto. */
 		autoClasses?: AutoClasses;
+		/** Change the map only on a session still on Auto (an older galopin ignores it). */
+		onlyIfAuto?: boolean;
 	}): Promise<Record<string, never>> {
 		const autoClasses = autoClassesForMachine(this.deviceId, args.autoClasses);
-		return this.call("session.setPermissionMode", {
+		const sent = this.call<Record<string, never>>("session.setPermissionMode", {
 			...args,
 			...(autoClasses ? { autoClasses } : {}),
 		});
+		if (!autoClasses || args.onlyIfAuto) return sent;
+		// The map was read before it went: a setting saved in between is applied now.
+		return sent.then(async (result) => {
+			const userId = registry.get(this.deviceId)?.principal.userId;
+			if (userId) {
+				const { settleAutoMap } = await import("#lib/server/review/resend.ts");
+				await settleAutoMap(userId, this, args.sessionId, autoClasses);
+			}
+			return result;
+		});
+	}
+
+	/** Before anything that starts a turn: a session on Auto gets the current map first, and the
+	 * turn does not start when it cannot (`ensureAutoMap`). */
+	private async autoMapFirst(sessionId: string): Promise<void> {
+		const userId = registry.get(this.deviceId)?.principal.userId;
+		if (!userId) return; // the op that follows says what is wrong
+		const { ensureAutoMap } = await import("#lib/server/review/resend.ts");
+		await ensureAutoMap(userId, this, sessionId);
 	}
 	permissionReply(args: {
 		sessionId: string;
@@ -1392,7 +1413,7 @@ export class MachineLink {
 		attachments?: Array<{ type: "file"; mime: string; filename: string; url: string }>;
 		templateHash?: string;
 	}): Promise<Record<string, never>> {
-		return this.call("session.command", args);
+		return this.autoMapFirst(args.sessionId).then(() => this.call("session.command", args));
 	}
 }
 

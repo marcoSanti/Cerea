@@ -10,10 +10,11 @@ import { _resetReviewState, reviewPermissionAsk, type ReviewDeps } from "./servi
 import { blockDecisionBody, decisionBody } from "./frame";
 import { holdAsk, isAskHeld, reviewNoteFor } from "./wording";
 import { printOf } from "./approvals";
-import { reviewerDegraded } from "./health";
+import { reviewerDegraded, routeKey } from "./health";
 import { _resetMachineContextCache, type ContextStore } from "./machineContext";
 
 const user = new ObjectId();
+const ROUTE = routeKey(user.toHexString(), "clef-flash");
 
 function ask(
 	over: Partial<{
@@ -690,7 +691,7 @@ describe("dedup, watchdog, rate cap, health", () => {
 		h.state.result = async () => ({ ok: false, kind: "unreachable", detail: "timed out" });
 		for (const id of ["a", "b", "c"]) await run(h, ask({ id }));
 		expect(h.call).toHaveBeenCalledTimes(3);
-		expect(reviewerDegraded()).toBe(true);
+		expect(reviewerDegraded(ROUTE)).toBe(true);
 		await run(h, ask({ id: "d" })); // the probe
 		expect(h.call).toHaveBeenCalledTimes(4);
 		await run(h, ask({ id: "e" })); // no call
@@ -700,7 +701,7 @@ describe("dedup, watchdog, rate cap, health", () => {
 		h.state.result = async () => ({ ok: true, probability: 0.97 });
 		h.state.now += 61_000;
 		await run(h, ask({ id: "f" }));
-		expect(reviewerDegraded()).toBe(false);
+		expect(reviewerDegraded(ROUTE)).toBe(false);
 		expect(h.reply).toHaveBeenCalledTimes(1);
 	});
 });
@@ -1145,7 +1146,7 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			h.callOlder.mockImplementation(async () => ({ ok: false, kind: "too-large", detail: "x" }));
 			for (const id of ["per_1", "per_2", "per_3", "per_4"]) await run(h, ask({ id }));
 			expect(h.callOlder).toHaveBeenCalled();
-			expect(reviewerDegraded()).toBe(false);
+			expect(reviewerDegraded(ROUTE)).toBe(false);
 		});
 
 		it("a refused block leaves the main call's answer counted as a success", async () => {
@@ -1161,7 +1162,7 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(h.callOlder).toHaveBeenCalled();
 			h.state.result = down;
 			for (const id of ["per_4", "per_5"]) await run(h, ask({ id }));
-			expect(reviewerDegraded()).toBe(false);
+			expect(reviewerDegraded(ROUTE)).toBe(false);
 		});
 
 		it("newer words are looked for when the blocks were checked but requests do not count", async () => {
@@ -1334,7 +1335,7 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 			expect(h.reply).not.toHaveBeenCalled();
 			expect(reviewNoteFor("per_1")?.text).toContain("couldn't be reached");
 			for (const id of ["per_2", "per_3", "per_4"]) await run(h, ask({ id }));
-			expect(reviewerDegraded()).toBe(false);
+			expect(reviewerDegraded(ROUTE)).toBe(false);
 		});
 
 		it("answered when narrower, it counts as no failure", async () => {
@@ -1346,7 +1347,7 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 				await run(h, ask({ id }));
 			}
 			expect(h.reply).toHaveBeenCalledTimes(3);
-			expect(reviewerDegraded()).toBe(false);
+			expect(reviewerDegraded(ROUTE)).toBe(false);
 		});
 	});
 
@@ -1361,10 +1362,10 @@ describe("the session's context for the reviewer (ADR 0156)", () => {
 		for (const id of ["per_1", "per_2"]) await run(h, ask({ id }));
 		h.state.result = answers("too-large");
 		await run(h, ask({ id: "per_3" }));
-		expect(reviewerDegraded()).toBe(false);
+		expect(reviewerDegraded(ROUTE)).toBe(false);
 		h.state.result = answers("unreachable");
 		await run(h, ask({ id: "per_4" }));
-		expect(reviewerDegraded()).toBe(true);
+		expect(reviewerDegraded(ROUTE)).toBe(true);
 	});
 
 	it.each([
@@ -1715,11 +1716,66 @@ describe("outside access without an answer: the secret rules, only where that is
 		);
 	}
 
+	it("asks the user, never the rule, when every slot for the model is taken", async () => {
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const answer = async () => {
+			await held;
+			return { ok: true as const, probability: 0.96 };
+		};
+		const read = (id: string) =>
+			ask({ id, cls: "outside", tool: "read", patterns: ["/srv/data/report.csv"] });
+		const h = set(() => undefined);
+		h.state.result = answer;
+		const running = ["a", "b", "c", "d"].map((id) => run(h, read(id)));
+		await vi.waitFor(() => expect(h.call).toHaveBeenCalledTimes(4));
+		// The user's share is used up: the fifth is theirs to answer.
+		await run(h, read("e"));
+		expect(h.call).toHaveBeenCalledTimes(4);
+		expect(h.reply).not.toHaveBeenCalled();
+		expect(h.push).toHaveBeenCalledTimes(1);
+		// Another user still has a slot, until all eight are taken.
+		const others = set(() => undefined);
+		others.state.result = answer;
+		const as = (id: string) =>
+			reviewPermissionAsk(new ObjectId(), "d2", read(id), others.push as never, others.deps);
+		const more = ["f", "g", "h", "i"].map(as);
+		await vi.waitFor(() => expect(others.call).toHaveBeenCalledTimes(4));
+		await as("j");
+		expect(others.call).toHaveBeenCalledTimes(4);
+		expect(others.reply).not.toHaveBeenCalled();
+		expect(others.push).toHaveBeenCalledTimes(1);
+		release();
+		await Promise.all([...running, ...more]);
+	});
+
+	it("one user's failing model sends nobody else's asks to the rule", async () => {
+		const failing = set(() => undefined);
+		failing.state.result = async () => ({ ok: false, kind: "unreachable", detail: "x" });
+		for (let i = 0; i < 12 && !reviewerDegraded(ROUTE); i++) {
+			await run(failing, ask({ id: `c${i}` }));
+		}
+		const healthy = set(() => undefined);
+		for (const id of ["x", "y"]) {
+			await reviewPermissionAsk(
+				new ObjectId(),
+				"d2",
+				ask({ id, cls: "outside", tool: "read", patterns: ["/srv/data/report.csv"] }),
+				healthy.push as never,
+				healthy.deps
+			);
+		}
+		expect(healthy.call).toHaveBeenCalledTimes(2);
+		expect(healthy.reply.mock.calls.map((c) => (c as never[])[0])).toMatchObject(
+			[0, 1].map(() => ({ actor: { kind: "review-model" } }))
+		);
+	});
+
 	it("runs by rule too while the model keeps failing and is not asked", async () => {
 		const h = set(() => undefined);
 		h.state.result = async () => ({ ok: false, kind: "unreachable", detail: "timed out" });
-		for (let i = 0; i < 12 && !reviewerDegraded(); i++) await run(h, ask({ id: `c${i}` }));
-		expect(reviewerDegraded()).toBe(true);
+		for (let i = 0; i < 12 && !reviewerDegraded(ROUTE); i++) await run(h, ask({ id: `c${i}` }));
+		expect(reviewerDegraded(ROUTE)).toBe(true);
 		// The probe of this minute goes to the model; what follows does not.
 		await run(h, ask({ id: "probe" }));
 		h.call.mockClear();

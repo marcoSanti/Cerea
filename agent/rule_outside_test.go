@@ -29,6 +29,7 @@ func TestRuleReplyToOutsideAccessFollowsSecretRules(t *testing.T) {
 		{name: "a .env file", auto: auto, tool: "read", pattern: "/srv/data/.env"},
 		{name: "a command", auto: auto, tool: "bash", pattern: "cat /srv/data/report.csv"},
 		{name: "a write into .git", auto: auto, tool: "edit", pattern: "/x/.git/config"},
+		{name: "a write into another repository's .git", auto: auto, tool: "edit", pattern: "/srv/data/.git/config"},
 		{name: "a file inside the project", auto: auto, tool: "read", pattern: "a.go"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

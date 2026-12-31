@@ -593,6 +593,9 @@ func (mc *machine) opWorkspaceArchive(ctx context.Context, args json.RawMessage)
 func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		WorkspaceID string `json:"workspaceId,omitempty"`
+		// IncludeArchived lists archived workspaces too: their sessions keep
+		// an Auto map that has to be brought up to date.
+		IncludeArchived bool `json:"includeArchived,omitempty"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -607,7 +610,7 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 		}
 		wsList = []workspaces.Workspace{w}
 	} else {
-		wsList = mc.workspaces.List(false)
+		wsList = mc.workspaces.List(a.IncludeArchived)
 	}
 	type listed struct {
 		s           backend.Session

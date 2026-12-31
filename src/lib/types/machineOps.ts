@@ -116,7 +116,8 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		res: empty,
 	},
 	"session.list": {
-		req: z.object({ workspaceId: str.optional() }),
+		// `includeArchived`: archived workspaces too (an Auto session there keeps its map).
+		req: z.object({ workspaceId: str.optional(), includeArchived: bool.optional() }),
 		// `complete: false`: a workspace's listing failed or was cut. `fromMemory`: the engine
 		// cannot list, so this is only what galopin has seen since it started.
 		res: sessionsResult.extend({ complete: bool.optional(), fromMemory: bool.optional() }),
@@ -163,6 +164,8 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 			sessionId: str,
 			mode: z.enum(["deny", "ask", "allow", "plan"]),
 			autoClasses: autoClassesSchema.optional(),
+			// With `autoClasses`: change the map only if the session is still on Auto.
+			onlyIfAuto: bool.optional(),
 		}),
 		res: empty,
 	},

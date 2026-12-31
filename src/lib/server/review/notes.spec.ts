@@ -9,7 +9,7 @@ import {
 	withReviewNote,
 } from "#lib/server/code/machineTimeline.ts";
 import type { PermissionRequest } from "#lib/types/machineProtocol.ts";
-import { _resetHealth, noteCallFailed, noteCallOk } from "./health";
+import { _resetHealth, noteCallFailed, noteCallOk, routeKey } from "./health";
 import {
 	allowedNote,
 	belowNote,
@@ -94,12 +94,17 @@ describe("availability: the reviewer keeps failing", () => {
 			decisionModelId: "m",
 		} as never);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(false);
-		noteCallFailed();
-		noteCallFailed();
+		const route = routeKey(uid.toHexString(), "m");
+		// Another user's failures, and another model's, are not this one's.
+		for (const other of [routeKey("someone-else", "m"), routeKey(uid.toHexString(), "n")]) {
+			for (let i = 0; i < 3; i++) noteCallFailed(other);
+		}
+		noteCallFailed(route);
+		noteCallFailed(route);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(false);
-		noteCallFailed();
+		noteCallFailed(route);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(true);
-		noteCallOk();
+		noteCallOk(route);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(false);
 	});
 });

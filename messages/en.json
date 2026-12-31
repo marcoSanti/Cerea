@@ -1535,7 +1535,7 @@
 	"workspace.agents.auto.judged": "The approval model decides",
 	"workspace.agents.auto.judged_text": "Commands, access outside the project and anything that touches a secret. It allows the routine ones and the others come to you. It is then the only check on a secret leaving the computer, and a file sent from inside a quoted command (sh -c '…') may not be noticed.",
 	"workspace.agents.auto.you": "Always comes to you",
-	"workspace.agents.auto.you_text": "Repeated actions, writes into .git and commands that name the agent's own settings. Requests to touch galopin's own files are refused.",
+	"workspace.agents.auto.you_text": "Repeated actions, writes into .git, commands that name the agent's own settings, reading or messaging a session in another workspace of the same computer, and messages sent by a subagent. Requests to touch galopin's own files are refused.",
 	"workspace.agents.auto.without": "Without an approval model",
 	"workspace.agents.auto.without_text": "Commands come to you. The file tools read and edit outside the project, password and key files included, and you are asked when a secret would leave the computer. When a chosen model cannot answer, commands and secrets come to you, and some computers also ask about other access outside the project.",
 	"workspace.agents.model_cost": "Every decision is a call to this model, billed to you. Its provider sees the command text, the paths and your recent messages.",

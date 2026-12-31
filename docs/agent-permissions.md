@@ -61,7 +61,7 @@ only when the computer [keeps Vibe's own providers](agent-engines.md#using-your-
 
 [^3]: On Auto a `.env` file is an ordinary file for the computer: reading or editing one inside the project runs. Naming it in a command, or reaching one outside the project, is something that touches a secret ([Auto](#auto)).
 
-[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask, reading or messaging a session in another workspace asks, and so does a message sent by a subagent; on Auto these run. A call to **another computer** is refused on Plan and asks on Ask; on Auto and Allow it runs. It also asks when Cerea has no record that you chose the session's step, or a computer needs a galopin update. Listing never asks. See [Sessions on other computers](agent-delegation.md#sessions-on-other-computers).
+[^4]: Listing sessions never asks, and reading a session this one started is allowed even on Plan. A session and the one it started can also message each other without a card on Ask. On Ask and Auto, reading or messaging a session in another workspace always asks, and so does a message sent by a subagent. A call to **another computer** is refused on Plan and asks on Ask; on Auto and Allow it runs. It also asks when Cerea has no record that you chose the session's step, or a computer needs a galopin update. Listing never asks. See [Sessions on other computers](agent-delegation.md#sessions-on-other-computers).
 
 [^5]: The file tools open a credential store without asking; a command that names one asks you.
 
@@ -119,7 +119,7 @@ run inside a virtual machine or a container included), and a command or call tha
 send a secret off the computer. An edit or a read of a `.env` file inside the project runs with no
 card, so no model sees it.
 
-Writes into a repository's `.git` with the editing tools, and repeated actions, always come to you, and
+Writes into any repository's `.git` with the editing tools, and repeated actions, always come to you, and
 so does a command that names the agent's own settings. Requests galopin sees touching its own files are
 refused. CI configuration files are edited like any other file on Auto; on Ask an edit of one asks.
 
@@ -134,7 +134,7 @@ machine or a container). With a model, its policy is what stops it. Without one 
 you, as every command does.
 
 Sessions already on Auto follow a change of model, of the administrator's switch or of a computer's
-**Never use the approval model**. A computer that is offline gets the change when it connects.
+**Never use the approval model**. A computer that is offline gets the change when it connects, and a session whose rules are out of date is brought up to date before a message is sent to it.
 
 ### Secret rules
 

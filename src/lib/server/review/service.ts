@@ -46,6 +46,7 @@ import {
 	noteCallFailed,
 	noteCallOk,
 	noteNarrow,
+	routeKey,
 } from "./health";
 import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
 import { blockDecisionBody, decisionBody, tooLong, type AskFields } from "./frame";
@@ -182,6 +183,9 @@ const HOUR = 3_600_000;
 const perMachine = new Map<string, number[]>();
 const inflight = new Set<string>();
 const MAX_PARALLEL = 8;
+/** One user's share of them, so one busy session does not leave the others with none. */
+const MAX_PARALLEL_PER_USER = 4;
+const activeByUser = new Map<string, number>();
 /** Blocks of older messages asked about at once. */
 const OLDER_PARALLEL = 4;
 /** At this probability a block is taken to forbid the action. */
@@ -195,6 +199,7 @@ export function _resetReviewState(): void {
 	inflight.clear();
 	lastCapPush.clear();
 	activeCalls = 0;
+	activeByUser.clear();
 	_resetHealth();
 }
 
@@ -537,16 +542,32 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 
 	const now = deps.now();
 	if (!underCap(deviceId, settings.maxPerHourPerMachine, now)) return esc(cappedNote());
-	if (!mayCall(now)) return { kind: "unanswered", escalate: esc(unavailableNote(), "error") };
-	if (activeCalls >= MAX_PARALLEL) {
+	const owner = ctx.userId.toHexString();
+	const route = routeKey(owner, settings.decisionModelId ?? "");
+	// No free slot is the user's to answer, never the rule's: asking a lot at once must not be a way
+	// past the model. Looked at before the probe below, which it would otherwise use up.
+	if (activeCalls >= MAX_PARALLEL || (activeByUser.get(owner) ?? 0) >= MAX_PARALLEL_PER_USER) {
+		return esc(unavailableNote(), "error");
+	}
+	if (!mayCall(route, now)) {
 		return { kind: "unanswered", escalate: esc(unavailableNote(), "error") };
 	}
+	// Taken before the first await, so that asks arriving together cannot all get in.
+	activeCalls += 1;
+	activeByUser.set(owner, (activeByUser.get(owner) ?? 0) + 1);
+	const release = () => {
+		activeCalls -= 1;
+		const left = (activeByUser.get(owner) ?? 1) - 1;
+		if (left > 0) activeByUser.set(owner, left);
+		else activeByUser.delete(owner);
+	};
 
 	let token: string;
 	try {
 		token = await deps.token(ctx.userId);
 	} catch (err) {
 		const why = err instanceof Error ? err.message : "no access";
+		release();
 		return {
 			kind: "unanswered",
 			escalate: {
@@ -560,7 +581,6 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	}
 
 	countReview(deviceId, now);
-	activeCalls += 1;
 	let result: DecisionResult;
 	let older: Older = { kind: "clear" };
 	// Set when the policy sent lets what the user asked for count: checked again before an allow.
@@ -631,19 +651,19 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 			older = await checkOlder(deps, { token, modelId, fields }, blocks);
 		}
 	} finally {
-		activeCalls -= 1;
+		release();
 	}
 	// A check of the older messages that did not answer counts as the review's own failure.
 	if (older.kind !== "clear" && older.kind !== "forbidden") result = older;
 	if (!result.ok) {
 		if (result.kind === "refusal") {
-			noteCallOk();
+			noteCallOk(route);
 			return esc(refusedNote(), "escalated");
 		}
 		// Too large is the request's fault, not the route's: not a failure, and when it was a block's,
 		// the main call did answer.
-		if (result.kind !== "too-large") noteCallFailed();
-		else if (older.kind === "too-large") noteCallOk();
+		if (result.kind !== "too-large") noteCallFailed(route);
+		else if (older.kind === "too-large") noteCallOk(route);
 		const escalate: Escalation = {
 			kind: "escalate",
 			note: unavailableNote(),
@@ -656,7 +676,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		if (result.kind === "too-large" || older.kind !== "clear") return escalate;
 		return { kind: "unanswered", escalate };
 	}
-	noteCallOk();
+	noteCallOk(route);
 	if (older.kind === "forbidden") return esc(olderLimitNote(), "escalated", result.probability);
 	if (result.probability >= THRESHOLD_DEFAULT)
 		return { kind: "allowed", probability: result.probability, ...(recheck ? { recheck } : {}) };

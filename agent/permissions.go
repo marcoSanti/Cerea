@@ -497,6 +497,8 @@ func (mc *machine) opSessionSetPermissionMode(ctx context.Context, args json.Raw
 		// AutoClasses present (even {}) makes the session Auto (mode ask);
 		// read as raw JSON so that a map of the wrong shape fails closed.
 		AutoClasses json.RawMessage `json:"autoClasses"`
+		// OnlyIfAuto with a map changes it only on a session still on Auto.
+		OnlyIfAuto bool `json:"onlyIfAuto"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
 		return nil, invalidArgs(err)
@@ -524,12 +526,24 @@ func (mc *machine) opSessionSetPermissionMode(ctx context.Context, args json.Raw
 	if auto && mode != permrules.Ask {
 		return nil, opErrf("invalid", "autoClasses goes with mode ask (Auto), got %q", a.Mode)
 	}
+	if a.OnlyIfAuto && !auto {
+		return nil, opErrf("invalid", "onlyIfAuto goes with autoClasses")
+	}
 	if auto {
 		ah, ok := mc.back.(backend.AutoHost)
 		if !ok {
 			return nil, opErrf("unsupported", "this backend has no Auto selector")
 		}
-		if err := ah.SetAuto(ctx, dir, a.SessionID, sanitizeAutoClasses(a.AutoClasses)); err != nil {
+		classes := sanitizeAutoClasses(a.AutoClasses)
+		if a.OnlyIfAuto {
+			applied, err := ah.RefreshAuto(ctx, dir, a.SessionID, classes)
+			if err != nil {
+				return nil, backendErr(err)
+			}
+			if !applied {
+				return map[string]any{}, nil
+			}
+		} else if err := ah.SetAuto(ctx, dir, a.SessionID, classes); err != nil {
 			return nil, backendErr(err)
 		}
 		mc.audit.permissionMode(a.SessionID, "auto")
@@ -573,8 +587,8 @@ func (mc *machine) rejectTreePending(dir, root string) {
 
 // opSessionGrantCoordination answers session.grantCoordination {sessionId,
 // keys}. DEPRECATED and a no-op: the per-session Coordination switches are
-// gone (coordination follows the session's word and, on Auto, the owner's
-// Agents row), so nothing is recorded and no decision reads a grant. It is
+// gone (coordination follows the session's word and, on Auto, its map's
+// agents class), so nothing is recorded and no decision reads a grant. It is
 // still accepted, with the same validation and errors as before, so a Cerea
 // from before the change that calls it (a schedule's run, an old sheet) is not
 // broken; the answer is `{keys}`, the normalised keys it was given. Audited

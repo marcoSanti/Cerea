@@ -54,8 +54,8 @@ session.
   that turn's final answer. Sessions on your other computers do not send answers back.
 
 Otherwise each call follows the session's step: Plan refuses, Ask shows a card (there is no "always"),
-and Auto and Allow run it. On Ask, reading or messaging a session in another workspace asks, and so does a
-message sent by a subagent; on Auto they run. See [Permissions](agent-permissions.md). A message
+and Auto and Allow run it. On Ask and Auto, reading or messaging a session in
+another workspace always asks, and so does a message sent by a subagent. See [Permissions](agent-permissions.md). A message
 that arrives while the target is working is folded into its turn; its transcript marks it as from another
 agent.
 

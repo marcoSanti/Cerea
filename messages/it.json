@@ -1554,7 +1554,7 @@
 	"workspace.agents.auto.judged": "Decide il modello di approvazione",
 	"workspace.agents.auto.judged_text": "I comandi, l'accesso fuori dal progetto e tutto ciò che tocca un segreto. Consente le azioni di routine; le altre arrivano a te. È allora l'unico controllo su un segreto che esce dal computer, e un file inviato dall'interno di un comando tra virgolette (sh -c '…') può non essere notato.",
 	"workspace.agents.auto.you": "Arriva sempre a te",
-	"workspace.agents.auto.you_text": "Le azioni ripetute, le scritture dentro .git e i comandi che nominano le impostazioni dell'agente stesso. Le richieste di toccare i file di galopin sono rifiutate.",
+	"workspace.agents.auto.you_text": "Le azioni ripetute, le scritture dentro .git, i comandi che nominano le impostazioni dell'agente stesso, la lettura o l'invio di messaggi a una sessione in un altro workspace dello stesso computer e i messaggi inviati da un sottoagente. Le richieste di toccare i file di galopin sono rifiutate.",
 	"workspace.agents.auto.without": "Senza modello di approvazione",
 	"workspace.agents.auto.without_text": "I comandi arrivano a te. Gli strumenti sui file leggono e modificano anche fuori dal progetto, file di password e chiavi compresi, e ti viene chiesto quando un segreto lascerebbe il computer. Se il modello scelto non risponde, i comandi e i segreti arrivano a te, e alcuni computer chiedono anche per il resto dell'accesso fuori dal progetto.",
 	"workspace.agents.model_cost": "Ogni decisione è una chiamata a questo modello, a tuo carico. Il suo provider vede il testo dei comandi, i percorsi e i tuoi messaggi recenti.",

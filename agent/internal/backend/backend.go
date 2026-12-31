@@ -534,4 +534,8 @@ type AutoHost interface {
 	// SetAuto puts a root session on Auto (mode ask) with the map, which is
 	// already sanitised. SetPermissionMode takes a session off Auto.
 	SetAuto(ctx context.Context, workspaceDir, sessionID string, classes map[string]string) error
+	// RefreshAuto is SetAuto for a root that is still on Auto, checked and
+	// written in one step; on any other word it changes nothing and applied is
+	// false (session.setPermissionMode with onlyIfAuto).
+	RefreshAuto(ctx context.Context, workspaceDir, sessionID string, classes map[string]string) (applied bool, err error)
 }

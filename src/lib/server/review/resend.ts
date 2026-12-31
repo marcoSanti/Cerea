@@ -24,7 +24,7 @@ import {
 	onAgentMachineReady,
 } from "#lib/server/code/machines.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
-import { PERMISSION_CLASSES, type AutoClasses } from "#lib/types/machineProtocol.ts";
+import { OpError, PERMISSION_CLASSES, type AutoClasses } from "#lib/types/machineProtocol.ts";
 
 export interface ResendDeps {
 	/** The user's paired coding-agent computers. */
@@ -32,8 +32,10 @@ export interface ResendDeps {
 	/** The connected coding-agent computers, of every user. */
 	connected: () => Array<{ deviceId: string; userId: ObjectId }>;
 	online: (deviceId: string) => boolean;
-	link: (deviceId: string) => Pick<MachineLink, "sessionList" | "sessionSetPermissionMode">;
+	link: (deviceId: string) => SessionLink & Pick<MachineLink, "sessionList">;
 }
+
+type SessionLink = Pick<MachineLink, "deviceId" | "sessionGet" | "sessionSetPermissionMode">;
 
 const realDeps: ResendDeps = {
 	devices: async (userId) =>
@@ -80,6 +82,69 @@ function sameMap(a: AutoClasses, b: AutoClasses): boolean {
 	return PERMISSION_CLASSES.every((c) => (a[c] ?? "ask") === (b[c] ?? "ask"));
 }
 
+/**
+ * Give one session the current map, if it is on Auto and carries another. The session is read just
+ * before the send, so that one the user moved to Plan or Ask is left there; `onlyIfAuto` has the
+ * machine check the same under its own lock, where its galopin knows it. A subagent follows its root.
+ */
+async function bringUp(userId: ObjectId, link: SessionLink, sessionId: string): Promise<boolean> {
+	let { session } = await link.sessionGet({ sessionId });
+	if (session.parentId) {
+		({ session } = await link.sessionGet({ sessionId: session.rootId || session.parentId }));
+	}
+	if (session.permissionMode !== "ask" || !session.autoClasses) return false;
+	const map = await autoClassesFor(userId, link.deviceId);
+	// "rules" (Secret rules) only reaches a galopin that reads it (autoClassesForMachine).
+	const deviceMap = autoClassesForMachine(link.deviceId, map) ?? map;
+	if (sameMap(session.autoClasses, deviceMap)) return false;
+	await link.sessionSetPermissionMode({
+		sessionId: session.id,
+		mode: "ask",
+		autoClasses: deviceMap,
+		onlyIfAuto: true,
+	});
+	return true;
+}
+
+const NOT_APPLIED =
+	"Auto's current rules could not be applied to this session, so nothing was sent. Try again, or switch the session to Ask.";
+
+/** Before a turn starts: the session's Auto map is the current one, or this throws and nothing is
+ * sent. This also covers what no visit reached, and an older galopin's archived workspaces. */
+export async function ensureAutoMap(
+	userId: ObjectId,
+	link: SessionLink,
+	sessionId: string
+): Promise<void> {
+	try {
+		await bringUp(userId, link, sessionId);
+	} catch (err) {
+		// Not connected, or no such session: the send would say the same, so say that.
+		if (err instanceof OpError && (err.details?.notConnected || err.code === "not_found"))
+			throw err;
+		logger.warn({ err: String(err), deviceId: link.deviceId }, "review: Auto's map not applied");
+		throw new OpError("unavailable", NOT_APPLIED);
+	}
+}
+
+/** After a map was sent: a setting saved while it was on its way is applied. Never throws; a visit
+ * with its retries takes over when this cannot. */
+export async function settleAutoMap(
+	userId: ObjectId,
+	link: SessionLink,
+	sessionId: string,
+	sent: AutoClasses
+): Promise<void> {
+	try {
+		const map = await autoClassesFor(userId, link.deviceId);
+		if (sameMap(sent, autoClassesForMachine(link.deviceId, map) ?? map)) return;
+		await bringUp(userId, link, sessionId);
+	} catch (err) {
+		logger.warn({ err: String(err), deviceId: link.deviceId }, "review: Auto's map not checked");
+		void resendAutoMapToDevice(userId, link.deviceId);
+	}
+}
+
 /** One computer's sessions on Auto. Never throws. `done` is false when another try is needed. */
 async function visit(
 	userId: ObjectId,
@@ -91,23 +156,16 @@ async function visit(
 	try {
 		if (!deps.online(deviceId)) return { updated, done };
 		const link = deps.link(deviceId);
-		const { sessions, complete } = await link.sessionList();
+		const { sessions, complete } = await link.sessionList({ includeArchived: true });
 		if (complete === false) done = false;
 		for (const s of sessions) {
 			// Roots only (a subagent follows its root); only sessions on Auto now.
 			if (s.parentId || s.permissionMode !== "ask" || !s.autoClasses) continue;
 			try {
-				// Read for each session: the settings may have changed again since the visit began.
+				// The listing decides which to look at; bringUp reads each again before it sends.
 				const map = await autoClassesFor(userId, deviceId);
-				// "rules" (Secret rules) only reaches a galopin that reads it (autoClassesForMachine).
-				const deviceMap = autoClassesForMachine(deviceId, map) ?? map;
-				if (sameMap(s.autoClasses, deviceMap)) continue;
-				await link.sessionSetPermissionMode({
-					sessionId: s.id,
-					mode: "ask",
-					autoClasses: deviceMap,
-				});
-				updated += 1;
+				if (sameMap(s.autoClasses, autoClassesForMachine(deviceId, map) ?? map)) continue;
+				if (await bringUp(userId, link, s.id)) updated += 1;
 			} catch (err) {
 				done = false;
 				logger.warn({ err: String(err), deviceId }, "review: could not give a session Auto's map");

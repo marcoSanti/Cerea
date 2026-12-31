@@ -31,7 +31,7 @@ import { askDecisionModel } from "./call";
 import { askFieldsFor, ARGS_SHOWN_MAX } from "./askFields";
 import { chatDecisionBody, tooLong } from "./frame";
 import { bodyBytes, trimChatContext } from "./narrow";
-import { mayCall, noteCallFailed, noteCallOk } from "./health";
+import { mayCall, noteCallFailed, noteCallOk, routeKey } from "./health";
 import { storedChatPolicy } from "./policyText";
 
 export function defaultChatToolAutoConfig(): ChatToolAutoConfig {
@@ -217,7 +217,8 @@ export function chatToolReviewer(
 			if (tooLong(fields) || (fields.command?.length ?? 0) > ARGS_SHOWN_MAX) {
 				return escalate("The call is too long for the approval model.");
 			}
-			if (!mayCall(now)) return escalate("The approval model is unavailable.", "error");
+			const route = routeKey(input.userId.toString(), cfg.decisionModelId ?? "");
+			if (!mayCall(route, now)) return escalate("The approval model is unavailable.", "error");
 			if (!underCap(input.userId.toString(), MAX_PER_HOUR_DEFAULT, now)) {
 				return escalate("The approval model has reached its hourly limit.");
 			}
@@ -244,11 +245,11 @@ export function chatToolReviewer(
 			}
 			if (!result.ok) {
 				// Too large is the request's fault: it says nothing about the route either way.
-				if (result.kind === "unreachable") noteCallFailed();
-				else if (result.kind !== "too-large") noteCallOk();
+				if (result.kind === "unreachable") noteCallFailed(route);
+				else if (result.kind !== "too-large") noteCallOk(route);
 				return escalate(`The approval model could not decide (${result.detail}).`, "error");
 			}
-			noteCallOk();
+			noteCallOk(route);
 			const pct = Math.round(result.probability * 100);
 			if (result.probability >= cfg.threshold) {
 				await logIt("allowed", `Judged safe by the approval model (${pct}%).`, result.probability);

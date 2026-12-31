@@ -21,6 +21,7 @@ const { autoClassMap, saveUserReviewSettings, setDeploymentReviewEnabled } =
 	await import("#lib/server/agentReview.ts");
 const { autoPolicy } = await import("#lib/types/AgentReview.ts");
 const { startAutoMapSync } = await import("./resend.ts");
+const { MachineLink } = await import("#lib/server/code/machines.ts");
 const { PUT } = await import("../../../routes/api/v2/admin/agent-review/+server.ts");
 const { twoUsers } = await import("#lib/server/api/v3/__tests__/apiHarness.ts");
 const { fakeComputers, fakeSession } =
@@ -79,5 +80,62 @@ describe("the Auto map follows", () => {
 		} as never);
 		// Without a model, outside access follows the secret rules on a computer that reads them.
 		await vi.waitFor(() => expect(sent[1]).toEqual(autoClassMap(autoPolicy(false))), 10_000);
+	});
+});
+
+describe("before a turn starts on a session on Auto", () => {
+	/** A computer whose session kept an old map after the visit on connecting. */
+	async function stale(mode: "ok" | "refuses", word: Record<string, unknown> = {}) {
+		const { owner } = await twoUsers();
+		const ops: Array<[string, unknown]> = [];
+		const c = await computers.machine(owner, { machine: { capabilities: { secretRules: true } } });
+		c.m.onOp("session.setPermissionMode", (args: unknown) => {
+			ops.push(["set", args]);
+			if (mode === "refuses") throw new Error("disk full");
+			Object.assign(c.m.model.sessions[0], args as object);
+			return {};
+		});
+		c.m.onOp("session.prompt", () => {
+			ops.push(["prompt", undefined]);
+			return {};
+		});
+		Object.assign(c.m.model.sessions[0], {
+			permissionMode: "ask",
+			autoClasses: OLD,
+			...word,
+		});
+		const link = new MachineLink(c.deviceId);
+		return { ops, link, sessionId: c.sessionId };
+	}
+
+	it("the current map goes first", async () => {
+		const { ops, link, sessionId } = await stale("ok");
+		await link.sessionPrompt({ sessionId, text: "go" });
+		expect(ops.map(([op]) => op)).toEqual(["set", "prompt"]);
+		expect(ops[0][1]).toMatchObject({ autoClasses: { command: "ask" }, onlyIfAuto: true });
+	});
+
+	it("nothing is sent when the map cannot be applied", async () => {
+		const { ops, link, sessionId } = await stale("refuses");
+		await expect(link.sessionPrompt({ sessionId, text: "go" })).rejects.toThrow(
+			/could not be applied to this session, so nothing was sent/
+		);
+		expect(ops.map(([op]) => op)).toEqual(["set"]);
+	});
+
+	it("a session on another word is only prompted", async () => {
+		const { ops, link, sessionId } = await stale("refuses", { autoClasses: undefined });
+		await link.sessionPrompt({ sessionId, text: "go" });
+		expect(ops.map(([op]) => op)).toEqual(["prompt"]);
+	});
+
+	it("a map read before a setting was saved is put right after it is sent", async () => {
+		const { ops, link, sessionId } = await stale("ok", { autoClasses: undefined });
+		await link.sessionSetPermissionMode({ sessionId, mode: "ask", autoClasses: OLD });
+		expect(ops.map(([, args]) => (args as { onlyIfAuto?: boolean }).onlyIfAuto)).toEqual([
+			undefined,
+			true,
+		]);
+		expect(ops[1][1]).toMatchObject({ autoClasses: { command: "ask" } });
 	});
 });

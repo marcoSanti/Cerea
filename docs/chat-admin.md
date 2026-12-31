@@ -307,23 +307,22 @@ box on a desktop, never on a phone. Environment default: `STARTER_SUGGESTIONS`.
 
 ## Agents
 
-**Let users use an approval model for Auto** is the one setting. Each user chooses their own model, threshold,
-policy and which actions run, in **Resources**, under **For your agents** ([Permissions](agent-permissions.md)).
+**Let users use an approval model for Auto** is the one setting. Each user chooses their own model, or none,
+in **Resources**, under **For your agents** ([Permissions](agent-permissions.md)). What Auto does with it is
+fixed: there is no threshold, policy text or per-action choice to set.
 
 ### Agent auto-approval
 
-- **Off:** nobody's approval model runs, and an Auto session's cards come to the user.
-- **On:** each user who turned their own approval model on has it answer for them.
+- **Off:** nobody's approval model runs, and Auto does what it does without one: commands come to the user, and
+  access outside the project follows the secret rules.
+- **On:** each user who chose an approval model has it decide commands, access outside the project and secrets.
 
-The approval model is called with the computer owner's background access and billed to them, so a user without it
-gets cards. They need a gateway. The provider sees command text and file paths from users' computers,
-a secret typed into a command included. The approval model never judges edits to CI configuration or `.git`,
-repeated actions or anything naming the agent's own configuration. A call to a user's other computer goes
-to it when the calling session is on Auto and the user's agents row is **Approval model**: it then reads the
-whole message or prompt being sent.
-Whether it judges what touches credential stores, `.env` files or a secret leaving a computer is each
-user's choice ([Permissions](agent-permissions.md#auto)). The **Approval model log** (90 days) is here for
-everyone and under **Settings → Approval model log** for each user.
+The approval model is called with the computer owner's background access and billed to them, so for a user without
+it the card comes to them. They need a gateway. The provider sees command text and file paths from users' computers,
+a secret typed into a command included. It never judges writes into `.git`, repeated actions, anything naming the
+agent's own configuration, or calls to a user's other computers. With a model chosen it is the only check on a
+secret leaving a computer ([Permissions](agent-permissions.md#auto)). The **Approval model log** (90 days) is here
+for everyone and under **Settings → Approval model log** for each user.
 
 `CHAT_AUTO_PERMISSIONS=false` turns the whole feature off. `AUTO_REVIEW_TIMEOUT_SECONDS` (default 20)
 bounds one call to the approval model, and `AUTO_REVIEW_WATCHDOG_SECONDS` (default 60) is how long a held notification

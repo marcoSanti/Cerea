@@ -5542,6 +5542,9 @@
 			"properties": {
 				"workspaceId": {
 					"type": "string"
+				},
+				"includeArchived": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -5786,6 +5789,9 @@
 							"rules"
 						]
 					}
+				},
+				"onlyIfAuto": {
+					"type": "boolean"
 				}
 			},
 			"required": [

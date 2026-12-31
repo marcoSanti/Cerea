@@ -220,24 +220,22 @@ var (
 )
 
 // GitHit reports whether a write request reaches inside a repository's git
-// directory, in any of its patterns, as written or through a link: a CI
-// configuration file that is a link into `.git` is a write to `.git`.
+// directory, wherever it is: a `.git` segment in any of its patterns, as
+// written or once links are resolved. A configuration file that is a link into
+// `.git` is a write to `.git`.
 func (pr Protected) GitHit(r Request) bool {
-	if r.Key != "edit" || r.Workspace == "" {
+	if r.Key != "edit" {
 		return false
 	}
-	ws, wsOK := resolve(r.Workspace)
 	return slices.ContainsFunc(r.Patterns, func(pat string) bool {
-		rel, err := filepath.Rel(pr.cmp(r.Workspace), pr.cmp(pr.abs(pat, r.Workspace)))
-		if err == nil && !strings.HasPrefix(rel, "..") && hasGitSegment(filepath.ToSlash(rel)) {
+		if strings.HasPrefix(pat, "mcp:") {
+			return false
+		}
+		if hasGitSegment(filepath.ToSlash(pat)) || hasGitSegment(filepath.ToSlash(pr.abs(pat, r.Workspace))) {
 			return true
 		}
 		real, ok := resolve(strings.TrimSuffix(pr.rawAbs(pat, r.Workspace), "/*"))
-		if !ok || !wsOK {
-			return false
-		}
-		rel, err = filepath.Rel(pr.cmp(ws), pr.cmp(real))
-		return err == nil && !strings.HasPrefix(rel, "..") && hasGitSegment(filepath.ToSlash(rel))
+		return ok && hasGitSegment(filepath.ToSlash(real))
 	})
 }
 

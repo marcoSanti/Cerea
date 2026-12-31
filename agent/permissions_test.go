@@ -106,6 +106,13 @@ func (r *ruleBackend) SetAuto(_ context.Context, _, sessionID string, classes ma
 	r.sel[sessionID] = sel
 	return nil
 }
+
+func (r *ruleBackend) RefreshAuto(ctx context.Context, dir, id string, classes map[string]string) (bool, error) {
+	if _, ok := r.AutoClasses(id); !ok {
+		return false, nil
+	}
+	return true, r.SetAuto(ctx, dir, id, classes)
+}
 func (r *ruleBackend) Exceptions(sessionID string) []permrules.Exception {
 	r.mu.Lock()
 	defer r.mu.Unlock()

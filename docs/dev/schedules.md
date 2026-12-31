@@ -82,7 +82,8 @@ caller's own, paired. Things that bite:
   are no schedule coordination options and the executor never calls
   `session.grantCoordination` (deprecated, a no-op in galopin). A run's
   `session_list`/`session_read`/`session_send`/`session_spawn` follow its word:
-  a schedule's Allow runs as Auto (ADR 0109), where coordination runs. A stored `canMessage`/`canSpawn` of an older schedule is read and
+  a schedule's Allow runs as Auto (ADR 0109), where
+  coordination inside one workspace runs (another workspace and a subagent's send still ask). A stored `canMessage`/`canSpawn` of an older schedule is read and
   dropped on the next normalisation; the agent tools' retired `coordination`
   argument is accepted and ignored;
 - **who wrote the prompt** (ADR 0156): `promptWrittenBy` (`person` | `chat` | `agent`) is stamped by the

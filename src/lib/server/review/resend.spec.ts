@@ -73,7 +73,11 @@ function deps(online: Record<string, boolean>, user = new ObjectId()) {
 		online: (id) => online[id],
 		link: (id) =>
 			({
+				deviceId: id,
 				sessionList: async () => ({ sessions: sessions as never }),
+				sessionGet: async ({ sessionId }: { sessionId: string }) => ({
+					session: sessions.find((s) => s.id === sessionId),
+				}),
 				sessionSetPermissionMode: async (args: Record<string, unknown>) => {
 					sent.push({ device: id, args });
 					return {};
@@ -89,7 +93,10 @@ describe("resendAutoMap", () => {
 		const { d, sent } = deps({ on: true, off: false }, user);
 		expect(await resendAutoMap(user, d)).toBe(1);
 		expect(sent).toEqual([
-			{ device: "on", args: { sessionId: "auto", mode: "ask", autoClasses: WITHOUT } },
+			{
+				device: "on",
+				args: { sessionId: "auto", mode: "ask", autoClasses: WITHOUT, onlyIfAuto: true },
+			},
 		]);
 	});
 
@@ -234,8 +241,12 @@ describe("resendAutoMap", () => {
 			online: () => true,
 			link: () =>
 				({
+					deviceId: "on",
 					sessionList: async () => ({
 						sessions: ["a", "b"].map((id) => ({ id, permissionMode: "ask", autoClasses: OLD })),
+					}),
+					sessionGet: async ({ sessionId }: { sessionId: string }) => ({
+						session: { id: sessionId, permissionMode: "ask", autoClasses: OLD },
 					}),
 					sessionSetPermissionMode: async (args: { autoClasses: { outside: string } }) => {
 						sent.push(args.autoClasses);
@@ -246,5 +257,33 @@ describe("resendAutoMap", () => {
 		};
 		await resendAutoMap(user, d);
 		expect(sent).toEqual([WITH, WITHOUT]);
+	});
+
+	it("leaves a session the user took off Auto after the listing", async () => {
+		const user = new ObjectId();
+		const { d, sent } = deps({ on: true }, user);
+		const link = d.link;
+		d.link = (id) =>
+			({
+				...link(id),
+				sessionGet: async () => ({ session: { id: "auto", permissionMode: "deny" } }),
+			}) as never;
+		expect(await resendAutoMap(user, d)).toBe(0);
+		expect(sent).toEqual([]);
+	});
+
+	it("asks for the sessions of archived workspaces too", async () => {
+		const user = new ObjectId();
+		const { d } = deps({ on: true }, user);
+		const asked: unknown[] = [];
+		d.link = () =>
+			({
+				sessionList: async (args: unknown) => {
+					asked.push(args);
+					return { sessions: [] };
+				},
+			}) as never;
+		await resendAutoMap(user, d);
+		expect(asked).toEqual([{ includeArchived: true }]);
 	});
 });
