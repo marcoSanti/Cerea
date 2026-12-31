@@ -1285,7 +1285,7 @@ func (mc *machine) opSessionDiff(ctx context.Context, args json.RawMessage) (any
 	// backend's own session diff misses files a shell command wrote. Only a
 	// workspace outside git falls back to the backend's notion of a diff.
 	if files, err := checkout.Diff(ctx, dir); err == nil {
-		return map[string]any{"files": orEmpty(files)}, nil
+		return map[string]any{"files": orEmpty(redactDiffs(files, mc.hideIn(ctx, dir)))}, nil
 	} else if !errors.Is(err, checkout.ErrNotARepo) {
 		return nil, backendErr(err)
 	}
@@ -1297,7 +1297,7 @@ func (mc *machine) opSessionDiff(ctx context.Context, args json.RawMessage) (any
 	if err != nil {
 		return nil, backendErr(err)
 	}
-	return map[string]any{"files": orEmpty(files)}, nil
+	return map[string]any{"files": orEmpty(redactDiffs(files, mc.hideIn(ctx, dir)))}, nil
 }
 
 func (mc *machine) opSessionChildren(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -1944,8 +1944,9 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 		return refuse("forbidden", "this command expands shell, and this computer denies command shell: pair it again to allow it")
 	}
 
-	// @path references go into the prompt at expansion time, so a denied
-	// file would land in the transcript and the gateway's logs with no ask.
+	// An @path reference in an ACP engine's command arguments can put the file in
+	// the prompt, so a denied one would reach the transcript and the gateway's
+	// logs with no ask (opencode 2.6.0 does not expand @file).
 	// The built-in secret list, the owner's and the .env files (a prompt is not a
 	// screen: what lands there reaches the model) — checked whether or not the
 	// shell policy allowed the run.

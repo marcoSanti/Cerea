@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function mount(running: boolean, transcriptionEnabled: boolean) {
-	const store = writable({ directPaste: false });
+	const store = writable({});
 	return renderWithApp(
 		AgentComposer,
 		{

@@ -1,8 +1,8 @@
 import type { ObjectId } from "mongodb";
-import { getScheduleAccessEndpoint, stopScheduleAccessEndpoint } from "#lib/api/v3/schedules.ts";
+import { getScheduleAccessEndpoint } from "#lib/api/v3/schedules.ts";
 import { ApiProblem } from "#lib/server/api/v3/problem.ts";
 import { apiMethodNotAllowed, apiRoute } from "#lib/server/api/v3/route.ts";
-import { backgroundAccess, stopBackgroundAccess } from "#lib/server/schedules/manage.ts";
+import { backgroundAccess } from "#lib/server/schedules/manage.ts";
 
 /** As on the web: signed in, whether or not scheduled actions are switched on. */
 function userOf(locals: App.Locals): ObjectId {
@@ -13,13 +13,5 @@ function userOf(locals: App.Locals): ObjectId {
 export const GET = apiRoute(getScheduleAccessEndpoint, ({ locals }) =>
 	backgroundAccess(userOf(locals))
 );
-
-export const DELETE = apiRoute(stopScheduleAccessEndpoint, async ({ locals }) => {
-	// It signs out every connected app, and an app may remove only itself.
-	if (locals.appSignIn) {
-		throw new ApiProblem("forbidden", "Only the web interface can stop background access.");
-	}
-	return { disabled: await stopBackgroundAccess(userOf(locals)) };
-});
 
 export const fallback = apiMethodNotAllowed;

@@ -12,7 +12,6 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { claimScheduleSlot, releaseScheduleSlot } from "./slots";
 import { collections } from "#lib/server/database.ts";
-import { logger } from "#lib/server/logger.ts";
 import { getExecutor } from "./executors";
 import { maxSchedulesPerUser } from "./limits";
 import { earliest, isValidTimezone, nextOccurrence, validateRecurrence } from "./recurrence";
@@ -388,12 +387,6 @@ export async function deleteSchedule(
 	});
 	if (!removed) throw new ScheduleError(404, "No such schedule.");
 	await releaseScheduleSlot(userId);
-	// Whatever the kind kept for it (chat: the grant, when it was the last) goes with it.
-	try {
-		await getExecutor(removed.kind)?.afterDelete?.(removed);
-	} catch (err) {
-		logger.warn({ err, scheduleId: id }, "schedule_after_delete_failed");
-	}
 }
 
 /** Newest first; `before` is the last run of the page already read. */

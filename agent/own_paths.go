@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"galopin/internal/decide"
 	"galopin/internal/filesconn"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,41 +80,30 @@ func (mc *machine) ownNow() []string {
 // sign-ins, and the files holding a secret it issued), also through a link. The user's
 // own file operations refuse these and nothing else of the kind (ADR 0180).
 func (mc *machine) ownFile(abs string) bool {
-	return ownMatcher(mc.ownNow())(abs)
+	return filesconn.Matcher(mc.ownNow(), filepath.Dir(abs))(abs)
 }
 
 // ownIn is ownFile for the workspace-relative paths of one file operation.
 func (mc *machine) ownIn(workspace string) func(rel string) bool {
-	own := ownMatcher(mc.ownNow())
+	own := filesconn.Matcher(mc.ownNow(), workspace)
 	return func(rel string) bool { return own(filepath.Join(workspace, filepath.FromSlash(rel))) }
 }
 
 // protectedFile is the wider test for what goes to a model or goes unasked: ownFile,
 // and every configuration an agent may not touch (decide.Protected).
 func (mc *machine) protectedFile(workspace, abs string) bool {
-	if mc.ownFile(abs) {
-		return true
-	}
+	return mc.ownFile(abs) || mc.protectedConfig(workspace, abs)
+}
+
+func (mc *machine) protectedConfig(workspace, abs string) bool {
 	_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
 	return hit
 }
 
 // protectedIn is protectedFile for the workspace-relative paths of one operation.
 func (mc *machine) protectedIn(workspace string) func(rel string) bool {
+	own := mc.ownIn(workspace)
 	return func(rel string) bool {
-		return mc.protectedFile(workspace, filepath.Join(workspace, filepath.FromSlash(rel)))
-	}
-}
-
-func ownMatcher(own []string) func(abs string) bool {
-	reaches := filesconn.Matcher(own)
-	return func(abs string) bool {
-		// A link to nothing has nothing to read; reaches would count it, unable to say where it leads.
-		if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
-				return false
-			}
-		}
-		return reaches(abs)
+		return own(rel) || mc.protectedConfig(workspace, filepath.Join(workspace, filepath.FromSlash(rel)))
 	}
 }

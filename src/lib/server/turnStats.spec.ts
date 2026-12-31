@@ -3,6 +3,9 @@ import type { TurnRedaction } from "#lib/types/TurnStats.ts";
 import {
 	TurnStatsCollector,
 	aggregateRedaction,
+	MAX_REDACTION_VALUES,
+	MAX_REDACTION_VALUES_BYTES,
+	MAX_REDACTION_VALUE_CHARS,
 	parseCost,
 	parseRedaction,
 	readCallReport,
@@ -148,6 +151,73 @@ describe("aggregateRedaction", () => {
 		expect(total.values).toHaveLength(2);
 	});
 
+	const call = (values: { type: string; original: string; placeholder?: string }[]) =>
+		parseRedaction({
+			applied: true,
+			entities: [{ type: "PERSON", count: values.length || 1 }],
+			values,
+		}) as TurnRedaction;
+
+	it("keeps each type and value once, in first-seen order, and leaves the counts", () => {
+		const anna = { type: "PERSON", original: "Anna", placeholder: "<PERSON_1>" };
+		const bo = { type: "PERSON", original: "Bo" };
+		const place = { type: "LOCATION", original: "Anna" };
+		const total = aggregateRedaction([call([anna]), call([anna, bo]), call([bo, place, anna])]);
+		expect(total?.values).toEqual([anna, bo, place]);
+		expect(total?.entities[0].count).toBe(6);
+	});
+
+	it("keeps at most MAX_REDACTION_VALUES values, the first ones", () => {
+		const many = Array.from({ length: MAX_REDACTION_VALUES + 5 }, (_, i) => ({
+			type: "PERSON",
+			original: `p${i}`,
+		}));
+		const total = aggregateRedaction([call(many.slice(0, 300)), call(many)]);
+		expect(total?.values).toEqual(many.slice(0, MAX_REDACTION_VALUES));
+	});
+
+	it("cuts a long value, after telling apart values that only differ past the cut", () => {
+		const long = "a".repeat(MAX_REDACTION_VALUE_CHARS);
+		const exact = { type: "PERSON", original: long };
+		const one = { type: "PERSON", original: `${long}1` };
+		const two = { type: "PERSON", original: `${long}2` };
+		const total = aggregateRedaction([call([exact, one, two]), call([one])]);
+		const cut = `${long.slice(1)}…`;
+		expect(total?.values?.map((v) => v.original)).toEqual([long, cut, cut]);
+	});
+
+	it("does not split a surrogate pair when cutting", () => {
+		const original = `${"a".repeat(MAX_REDACTION_VALUE_CHARS - 2)}😀tail`;
+		const total = aggregateRedaction([call([{ type: "PERSON", original }])]);
+		expect(total?.values?.[0].original).toBe(`${"a".repeat(MAX_REDACTION_VALUE_CHARS - 2)}…`);
+	});
+
+	it("keeps at most MAX_REDACTION_VALUES_BYTES of UTF-8, counting types and placeholders", () => {
+		// 4 (type) + 200 (100 two-byte characters) + 52 (placeholder) = 256 bytes each.
+		const many = Array.from({ length: 100 }, (_, i) => ({
+			type: "NAME",
+			original: `${"é".repeat(98)}${String(i).padStart(4, "0")}`,
+			placeholder: `<${"p".repeat(50)}>`,
+		}));
+		const total = aggregateRedaction([call(many)]);
+		expect(total?.values).toEqual(many.slice(0, MAX_REDACTION_VALUES_BYTES / 256));
+	});
+
+	it("leaves out values found in the hidden text, before they count against the cap", () => {
+		const calls = [
+			call([
+				{ type: "PERSON", original: "Ada Admin" },
+				{ type: "PERSON", original: "Ugo User" },
+			]),
+		];
+		const hidden = "Ask Ada Admin before answering.";
+		expect(aggregateRedaction(calls, hidden)?.values?.map((v) => v.original)).toEqual(["Ugo User"]);
+		expect(aggregateRedaction(calls)?.values).toHaveLength(2);
+		expect(
+			aggregateRedaction([call([{ type: "PERSON", original: "Ada" }])], hidden)
+		).not.toHaveProperty("values");
+	});
+
 	it("is undefined for no calls", () => {
 		expect(aggregateRedaction([])).toBeUndefined();
 	});
@@ -163,12 +233,8 @@ describe("sumCosts", () => {
 });
 
 describe("redactionRequestHeaders", () => {
-	it("always asks for the summary, and for the values only while the setting is on", () => {
-		expect(redactionRequestHeaders(undefined)).toEqual({ "x-pystino-redaction-summary": "1" });
-		expect(redactionRequestHeaders({ showRedactionValues: false })).toEqual({
-			"x-pystino-redaction-summary": "1",
-		});
-		expect(redactionRequestHeaders({ showRedactionValues: true })).toEqual({
+	it("always asks for the summary and the values", () => {
+		expect(redactionRequestHeaders()).toEqual({
 			"x-pystino-redaction-summary": "1",
 			"x-pystino-redaction-values": "1",
 		});

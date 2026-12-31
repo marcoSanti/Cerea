@@ -29,6 +29,11 @@ export function adminInstructionsVisible(): boolean {
 	return raw !== "false";
 }
 
+/** The text while users may not read it, for keeping pieces of it out of what they get. */
+export function hiddenAdminInstructions(): string | undefined {
+	return adminInstructionsVisible() ? undefined : adminInstructions() || undefined;
+}
+
 /**
  * What a non-admin's settings carry: the text only while it is visible and
  * set, and otherwise nothing at all, not even an empty field, so a hidden

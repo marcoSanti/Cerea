@@ -286,9 +286,10 @@ to following the browser. The assistant answers in whatever language you write i
 Accent colour, sidebar and pattern follow you to every device. Long messages of yours fold behind
 **Show more**.
 
-**Settings → Chats** has **How replies appear** (smooth or as they arrive), **Paste text directly**
-(see [attachments](attachments.md#attaching-files)), **Vibration**, **Use web search when available**,
-**Document reader** (for your attachments) and **Let code install extra Python packages**.
+On a phone or tablet, **Settings → Appearance** also has **Vibration**.
+
+**Settings → Chats** has **Use web search when available**, **Asking before acting**, **Document
+reader** (for your attachments) and **Let code install extra Python packages**.
 
 ## Finding a setting { #settings }
 
@@ -310,8 +311,9 @@ Your administrator may hide personal data from the model, or block messages that
 - The **i** under an answer turns **yellow** when values were hidden and **red** when the request was
   refused. The [turn details](chat-tools.md#turn-details) say what was hidden, by which rule, and
   whether each value was restored in the answer. **See all redactions** opens the console's page.
-- **Show hidden values in the turn details** (**Settings → Chats**, off by default) also lists
-  each hidden value. They are kept with the chat, and never go into a Markdown or data export.
+- The turn details also list each hidden value, up to 500 per answer, long ones shortened. Values
+  from administrator instructions that are hidden from users are left out. The rest are kept with
+  the chat, and never go into a Markdown or data export.
 
 Coding agent sessions have no turn details.
 

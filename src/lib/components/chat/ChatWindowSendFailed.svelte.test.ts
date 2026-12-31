@@ -93,7 +93,7 @@ async function mountWithFailedText(text: string | null, modelGoneMessage: string
 				data: {},
 			},
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false })],
+				["settings", writable({})],
 				[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 			]),
 		}
@@ -155,7 +155,7 @@ describe("a chat whose model was removed", () => {
 					data: {},
 				},
 				context: new Map<unknown, unknown>([
-					["settings", writable({ directPaste: false })],
+					["settings", writable({})],
 					[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 				]),
 			}
@@ -196,7 +196,7 @@ describe("the desktop chat header", () => {
 					data: {},
 				},
 				context: new Map<unknown, unknown>([
-					["settings", writable({ directPaste: false })],
+					["settings", writable({})],
 					[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 				]),
 			}

@@ -547,7 +547,6 @@
 	const onPaste = (e: ClipboardEvent) => {
 		const pasted = pastedAttachments(e.clipboardData, {
 			mimeTypes: activeMimeTypes,
-			directPaste: $settings.directPaste,
 		});
 		if (pasted.preventDefault) e.preventDefault();
 		if (pasted.longText) {

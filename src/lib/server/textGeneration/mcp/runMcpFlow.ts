@@ -60,6 +60,7 @@ import {
 	type CallReport,
 	redactionRequestHeaders,
 } from "#lib/server/turnStats.ts";
+import { hiddenAdminInstructions } from "#lib/server/adminInstructions.ts";
 import { rendererConfigured } from "#lib/server/fetching/index.ts";
 import { getCapabilities as getDocumentCapabilities } from "#lib/server/documents/client.ts";
 import { approvalStateFor, resolveToolApprovalPolicy } from "../toolApprovalPolicy";
@@ -742,9 +743,9 @@ async function* runMcpFlowInner({
 				// gateway bills the tool loop's completions like any other, so
 				// leaving this off would silently bill the default.
 				...billToHeader(locals?.billingOrganization),
-				// Asks the gateway for the redaction summary (and the values, when
-				// the user opted in), reported on each call's usage chunk.
-				...redactionRequestHeaders(locals),
+				// Asks the gateway for the redaction summary and the hidden values,
+				// reported on each call's usage chunk.
+				...redactionRequestHeaders(),
 				// Labels each call with the turn, so its cost can be read once the
 				// gateway has settled it (turnCost.ts).
 				...turnTagHeader(messageId, conv._id),
@@ -754,7 +755,10 @@ async function* runMcpFlowInner({
 			},
 		});
 		// Numbers for the answer's info dot, summed over every call of this turn.
-		const turnStats = new TurnStatsCollector({ model: model.displayName });
+		const turnStats = new TurnStatsCollector({
+			model: model.displayName,
+			hiddenText: hiddenAdminInstructions(),
+		});
 
 		const mmEnabled = forceMultimodal ?? model.multimodal;
 		logger.info(
@@ -962,10 +966,7 @@ async function* runMcpFlowInner({
 		const appSession = isAppSessionId(locals?.sessionId ?? "") ? locals?.sessionId : undefined;
 		const refreshAuth =
 			appConfig.USE_USER_TOKEN && locals?.token && locals.user?._id
-				? createRefreshAuth(locals.user._id, {
-						forSchedule: Boolean(locals.scheduledRun || locals.forSchedule),
-						...(appSession ? { appSession } : {}),
-					})
+				? createRefreshAuth(locals.user._id, appSession ? { appSession } : {})
 				: undefined;
 		const nestedAgentDeps = {
 			openai,

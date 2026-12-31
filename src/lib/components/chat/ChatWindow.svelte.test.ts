@@ -105,7 +105,7 @@ const mountConversation = async () => {
 			// ChatWindow reads the layout-owned settings and conversations
 			// stores from context; the harness only provides publicConfig.
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false })],
+				["settings", writable({})],
 				[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 			]),
 		}
@@ -132,7 +132,7 @@ describe("conversation Markdown export", () => {
 			{
 				page: { route: { id: "/" }, params: {}, data: {} },
 				context: new Map<unknown, unknown>([
-					["settings", writable({ directPaste: false })],
+					["settings", writable({})],
 					[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 				]),
 			}

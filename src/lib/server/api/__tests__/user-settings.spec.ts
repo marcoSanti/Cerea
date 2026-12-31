@@ -38,10 +38,10 @@ describe("POST /api/v2/user/settings", () => {
 
 	it("answers 400, not 500, for a body that fails validation", async () => {
 		const { locals } = await createTestUser();
-		const res = await POST(postEvent(locals, JSON.stringify({ directPaste: "yes" })));
+		const res = await POST(postEvent(locals, JSON.stringify({ hapticsEnabled: "yes" })));
 		expect(res.status).toBe(400);
 		const body = (await res.json()) as { issues: Array<{ path: string[] }> };
-		expect(body.issues[0].path).toEqual(["directPaste"]);
+		expect(body.issues[0].path).toEqual(["hapticsEnabled"]);
 	});
 
 	it("answers 400 for a body that is not a JSON object", async () => {
@@ -59,10 +59,10 @@ describe("POST /api/v2/user/settings", () => {
 		const plain = JSON.parse(JSON.stringify(got, (_k, v) => (v === undefined ? null : v)));
 		expect(Object.values(plain)).toContain(null);
 
-		const res = await POST(postEvent(locals, JSON.stringify({ ...plain, directPaste: true })));
+		const res = await POST(postEvent(locals, JSON.stringify({ ...plain, hapticsEnabled: false })));
 		expect(res.status).toBe(200);
 		const stored = await collections.settings.findOne(authCondition(locals));
-		expect(stored?.directPaste).toBe(true);
+		expect(stored?.hapticsEnabled).toBe(false);
 		// A null never lands in the store as a value.
 		expect(Object.entries(stored ?? {}).filter(([, v]) => v === null)).toEqual([]);
 	});

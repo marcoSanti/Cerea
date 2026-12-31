@@ -13,8 +13,6 @@ async function* fromArray(values: MessageUpdate[]): AsyncGenerator<MessageUpdate
 
 function context(): ConsumeContext {
 	return {
-		streamingMode: "raw",
-		maxUpdateTime: Number.POSITIVE_INFINITY,
 		isAborted: () => false,
 		onAbort: vi.fn(),
 		onStreamStart: vi.fn(),

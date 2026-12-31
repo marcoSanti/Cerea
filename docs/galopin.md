@@ -221,8 +221,9 @@ you choose the file yourself: shared folders, `@file` in a slash command and
 files an agent sends to be read or transcribed refuse them. This prevents
 accidents. It does not stop the agent, which can read files with a shell command.
 
-Cerea cannot save, delete or upload over galopin's own files (its settings and
-credentials), also when a workspace holds them.
+Every file operation from Cerea refuses galopin's own files (its settings,
+its credentials and the files holding a secret it issued), reading and
+downloading included, also when a workspace holds them.
 
 The `--deny` classes are `edit`, `command`, `web`, `outside`, `secrets`,
 `agents` and `tools`. A denied class is refused whatever the session's setting,

@@ -4,7 +4,7 @@ import {
 	MessageUpdateType,
 	type MessageUpdate,
 } from "#lib/types/MessageUpdate.ts";
-import { applyStreamingMode, resolveStreamingMode, smoothStreamUpdates } from "./messageUpdates";
+import { smoothStreamUpdates } from "./messageUpdates";
 
 async function* fromArray<T>(values: T[]): AsyncGenerator<T> {
 	for (const value of values) {
@@ -507,33 +507,5 @@ describe("smoothStreamUpdates timing", () => {
 		const firstAfterStall = emitted.find((e) => e.at >= 2000);
 		expect(firstAfterStall?.at).toBe(2000);
 		expect(emitted.length).toBe(10);
-	});
-});
-
-describe("applyStreamingMode", () => {
-	it("keeps stream unchanged for raw mode", async () => {
-		const source: MessageUpdate[] = [
-			{ type: MessageUpdateType.Stream, token: "Hello" },
-			{ type: MessageUpdateType.Status, status: MessageUpdateStatus.Finished },
-		];
-
-		const raw = await collect(applyStreamingMode(fromArray(source), "raw"));
-
-		expect(raw).toEqual(source);
-	});
-});
-
-describe("resolveStreamingMode", () => {
-	it("returns explicit streamingMode when set", () => {
-		expect(resolveStreamingMode({ streamingMode: "raw" })).toBe("raw");
-		expect(resolveStreamingMode({ streamingMode: "smooth" })).toBe("smooth");
-	});
-
-	it("defaults to smooth when unset", () => {
-		expect(resolveStreamingMode({})).toBe("smooth");
-	});
-
-	it("maps unsupported legacy values to smooth", () => {
-		expect(resolveStreamingMode({ streamingMode: "final" })).toBe("smooth");
 	});
 });

@@ -262,7 +262,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/settings/(nav)`                | POST PATCH     | save settings (the web's own: PATCH)      | 1                                                       |
 | `/api/v2/user/billing-orgs`      | GET            | accounts the user may bill                | 1                                                       |
 | `/api/v2/user/document-reader`   | GET PUT        | default reader for uploads                | 1                                                       |
-| `/api/v2/user/schedule-grant`    | GET DELETE     | background access for scheduled chats †   | 3                                                       |
+| `/api/v2/user/schedule-grant`    | GET            | background access for scheduled chats †   | 3                                                       |
 | `/api/v2/user/app-sign-ins`      | GET            | connected apps, for Settings              | outside: web session only                               |
 | `/api/v2/user/app-sign-ins/[id]` | DELETE         | remove a connected app                    | outside: web session only                               |
 | `/api/v2/public-config`          | GET            | deployment's public settings              | 1                                                       |
@@ -497,7 +497,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v3/schedules/run`            | POST                  | run now                                               | 3                |
 | `/api/v3/schedules/runs`           | GET                   | history                                               | 3                |
 | `/api/v3/schedules/preview`        | POST                  | next run times                                        | 3                |
-| `/api/v3/schedules/access`         | GET DELETE            | background access; an app reads it only               | 3                |
+| `/api/v3/schedules/access`         | GET                   | background access                                     | 3                |
 
 ### Projects, knowledge, memory and skills
 

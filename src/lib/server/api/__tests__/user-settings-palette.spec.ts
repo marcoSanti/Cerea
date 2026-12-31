@@ -55,12 +55,12 @@ describe.each([
 	it("accepts a background tone from an older client and stores nothing for it", async () => {
 		const { locals } = await createTestUser();
 		for (const neutral of ["neutral", "cool", "warm", "slate", 7]) {
-			const res = await save(locals, { accent: "teal", neutral, directPaste: true });
+			const res = await save(locals, { accent: "teal", neutral, hapticsEnabled: false });
 			expect(res.status).toBe(200);
 			const s = await stored(locals);
 			expect(s && "neutral" in s).toBe(false);
 			// The rest of the save still went through.
-			expect([s?.accent, s?.directPaste]).toEqual(["teal", true]);
+			expect([s?.accent, s?.hapticsEnabled]).toEqual(["teal", false]);
 		}
 	});
 
@@ -74,17 +74,17 @@ describe.each([
 	it("ignores an unknown value instead of failing the save or wiping the choice", async () => {
 		const { locals } = await createTestUser();
 		await save(locals, { accent: "teal" });
-		const res = await save(locals, { accent: "chartreuse", directPaste: true });
+		const res = await save(locals, { accent: "chartreuse", hapticsEnabled: false });
 		expect(res.status).toBe(200);
 		const s = await stored(locals);
 		expect(s?.accent).toBe("teal");
 		// The rest of the save still went through.
-		expect(s?.directPaste).toBe(true);
+		expect(s?.hapticsEnabled).toBe(false);
 	});
 
 	it("stores nothing for a first save that names no palette", async () => {
 		const { locals } = await createTestUser();
-		await save(locals, { directPaste: true });
+		await save(locals, { hapticsEnabled: false });
 		const s = await stored(locals);
 		expect(s).not.toBeNull();
 		expect(s && "accent" in s).toBe(false);
@@ -93,7 +93,7 @@ describe.each([
 	it("leaves a saved choice alone when a client omits the fields", async () => {
 		const { locals } = await createTestUser();
 		await save(locals, { accent: "violet" });
-		await save(locals, { directPaste: true });
+		await save(locals, { hapticsEnabled: false });
 		expect((await stored(locals))?.accent).toBe("violet");
 	});
 });
@@ -127,8 +127,6 @@ describe("GET /api/v2/user/settings palette", () => {
 				createdAt: new Date(),
 				updatedAt: new Date(),
 				activeModel: "m",
-				streamingMode: "smooth",
-				directPaste: false,
 				hapticsEnabled: true,
 			} as never);
 			expect(await read(locals)).not.toHaveProperty("neutral");
@@ -145,8 +143,6 @@ describe("GET /api/v2/user/settings palette", () => {
 			updatedAt: new Date(),
 			// Fields the type requires and this test does not care about.
 			activeModel: "m",
-			streamingMode: "smooth",
-			directPaste: false,
 			hapticsEnabled: true,
 		} as never);
 		const s = await read(locals);

@@ -16,6 +16,8 @@ import (
 	"testing"
 
 	"galopin/internal/decide"
+	"galopin/internal/files"
+	"galopin/internal/permrules"
 	"galopin/internal/policy"
 )
 
@@ -166,10 +168,61 @@ func TestGitOpsRefuseGalopinsOwnFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".config", "galopin", "credentials.json"), []byte("changed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for op, path := range map[string]string{"git.stage": ".config", "git.unstage": ".config"} {
-		if _, code := handleJSON(t, mc, op, map[string]any{"workspaceId": wsID, "paths": []string{path}}); code != "forbidden" {
-			t.Errorf("%s %s = %q, want forbidden", op, path, code)
+	if _, code := handleJSON(t, mc, "git.stage", map[string]any{"workspaceId": wsID, "paths": []string{".config"}}); code != "forbidden" {
+		t.Errorf("git.stage .config = %q, want forbidden", code)
+	}
+
+	// Status offers none of them for staging, so staging everything it lists works.
+	if err := os.WriteFile(filepath.Join(home, "notes.txt"), []byte("edited\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, code := handleJSON(t, mc, "git.status", map[string]any{"workspaceId": wsID})
+	if code != "" {
+		t.Fatalf("git.status = %q", code)
+	}
+	var st files.GitStatusResult
+	if err := json.Unmarshal([]byte(status), &st); err != nil {
+		t.Fatal(err)
+	}
+	// What the panel's "Stage all" names: the entries with work tree changes.
+	var listed []string
+	for _, e := range st.Entries {
+		if e.Y != "." {
+			listed = append(listed, e.Path)
 		}
+	}
+	if !slices.Contains(listed, "notes.txt") || slices.ContainsFunc(listed, func(p string) bool {
+		return strings.Contains(p, "credentials.json") || p == "link.json" || p == "alias"
+	}) {
+		t.Errorf("git.status lists %v", listed)
+	}
+	if _, code := handleJSON(t, mc, "git.stage", map[string]any{"workspaceId": wsID, "paths": listed}); code != "" {
+		t.Errorf("stage all = %q", code)
+	}
+
+	// One staged from a terminal is listed as staged, with nothing to stage, and
+	// can be taken out again.
+	after, code := handleJSON(t, mc, "git.status", map[string]any{"workspaceId": wsID})
+	if code != "" {
+		t.Fatalf("git.status = %q", code)
+	}
+	st = files.GitStatusResult{}
+	if err := json.Unmarshal([]byte(after), &st); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(st.Entries, func(e files.StatusEntry) bool { return e.Path == ".config/galopin/credentials.json" })
+	if i < 0 || st.Entries[i].X != "A" || st.Entries[i].Y != "." {
+		t.Errorf("staged own file listed as %+v", st.Entries)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config", "galopin", "credentials.json"), []byte(ownMarker+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := handleJSON(t, mc, "git.unstage", map[string]any{"workspaceId": wsID, "paths": []string{".config/galopin/credentials.json"}}); code != "" {
+		t.Errorf("unstage own file = %q", code)
+	}
+	out, err := exec.Command("git", "-C", home, "ls-files", "--cached", ".config/galopin/credentials.json").Output()
+	if err != nil || len(out) != 0 {
+		t.Errorf("still staged: %q %v", out, err)
 	}
 }
 
@@ -239,5 +292,40 @@ func TestFilesOpenTheUsersEngineConfigsAndNotGalopinsSecrets(t *testing.T) {
 	write(".config/goose/config.yaml", "Authorization: Bearer zz-local-secret\n")
 	if _, code := handleJSON(t, mc, "files.read", map[string]any{"workspaceId": wsID, "path": ".config/goose/config.yaml"}); code != "forbidden" {
 		t.Errorf("read goose config holding the secret = %q, want forbidden", code)
+	}
+}
+
+func TestShowChangesAndPushRefuseGalopinsOwnFiles(t *testing.T) {
+	r := newGwRig(t, permrules.Allow, nil)
+	own := filepath.Join(r.root, "state")
+	r.mc.ownPaths = []string{own}
+	writeSized(t, filepath.Join(own, "credentials.json"), 5)
+	if err := os.Symlink(filepath.Join(own, "credentials.json"), filepath.Join(r.root, "link.json")); err != nil {
+		t.Fatal(err)
+	}
+	r.refused("show_user", map[string]any{"path": "state/credentials.json"}, "cannot be shown")
+	r.refused("show_user", map[string]any{"path": "link.json"}, "cannot be shown")
+
+	f := newFakeTransferCerea(t)
+	mc, wsID, dir, _ := transferMachine(t, policy.Default(), f)
+	mc.ownPaths = []string{filepath.Join(dir, "state")}
+	writeSized(t, filepath.Join(dir, "state", "credentials.json"), 5)
+	if _, operr := mc.Handle(context.Background(), "files.push", pushArgs(wsID, "state/credentials.json", f.ticket, 0)); operr == nil || operr.Code != "forbidden" {
+		t.Errorf("push of galopin's own file = %+v, want forbidden", operr)
+	}
+
+	changes := newTestMachine(t, &fakeBackend{})
+	repo := gitWorkspaceSession(t, changes, "s1")
+	changes.ownPaths = []string{filepath.Join(repo, "cache")}
+	if err := os.MkdirAll(filepath.Join(repo, "cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "cache", "state.json"), []byte("own\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := changesFor(t, changes, `{"sessionId":"s1","messageId":"unseen"}`)
+	// An uncommitted folder may be listed as one entry, which is not read.
+	if file := fileNamed(res, "cache/state.json"); file != nil && file["after"] == "own\n" {
+		t.Errorf("change review read galopin's own file: %v", file)
 	}
 }

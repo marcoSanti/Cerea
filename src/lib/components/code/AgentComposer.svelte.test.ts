@@ -26,8 +26,8 @@ const onstop = vi.fn<() => Promise<boolean>>(async () => {
 	return true;
 });
 
-function settingsContext(directPaste = false) {
-	const store = writable({ directPaste });
+function settingsContext() {
+	const store = writable({});
 	return {
 		context: new Map<unknown, unknown>([["settings", { subscribe: store.subscribe }]]),
 	};

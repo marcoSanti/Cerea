@@ -127,8 +127,8 @@ A reviewer is a gateway model of kind **decision** that answers some permission 
 **Administration → Agents** (**Let users use a reviewer for Auto**). Each user then picks their own model,
 threshold, policy and which kinds of action go to it, in **Resources**, under **For your agents**.
 
-- **Who pays.** Reviews use the user's own background sign-in and quota. Users without it (or who turned
-  background access off) get the cards themselves. There is no reviewer without a gateway.
+- **Who pays.** Reviews use the user's own background sign-in and quota. Users who have none
+  get the cards themselves. There is no reviewer without a gateway.
 - **What it sees** includes commands, paths and the user's own requests: check the model's provider is
   acceptable. Users can exclude a computer.
 - **It never fails into an allow.** Unreachable, unsure or over its hourly allowance means the card goes to the

@@ -429,7 +429,10 @@ describe("mermaid diagrams", () => {
 		const root = mount();
 		const editor = await createMarkdownEditor(root, source, labels);
 		await expect.poll(() => root.querySelector(".preview svg"), { timeout: 20_000 }).not.toBeNull();
-		await typeAfter(root, "B[Finish", "ed");
+		// One character: undo groups keystrokes only while they are under 500 ms apart, so two of
+		// them are two steps on a slow runner.
+		await typeAfter(root, "B[Finish", "e");
+		expect(editor.getMarkdown()).toContain("B[Finishe]");
 		await userEvent.keyboard("{Control>}z{/Control}");
 		await expect.poll(() => editor.getMarkdown(), { timeout: 5000 }).toBe(source);
 		await editor.destroy();

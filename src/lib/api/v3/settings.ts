@@ -82,7 +82,6 @@ const settings = z
 		relayedCoordinationEnabled: z
 			.boolean()
 			.describe("Whether agents on one of the user's computers may reach another."),
-		showRedactionValues: z.boolean(),
 		locationMode: openEnum(LOCATION_MODES).describe(
 			"`place` shares `locationPlace`; `device` shares the coordinates an app sends with a message."
 		),
@@ -125,7 +124,6 @@ const patch = z.object({
 	toolApprovalPolicy: z.enum(APPROVAL_POLICIES).optional(),
 	memoryEnabled: z.boolean().optional(),
 	relayedCoordinationEnabled: z.boolean().optional(),
-	showRedactionValues: z.boolean().optional(),
 	locationMode: z.enum(LOCATION_MODES).optional(),
 	locationPlace: z.string().max(LOCATION_PLACE_MAX).nullable().optional(),
 	notifications: events(z.boolean().optional()).optional(),

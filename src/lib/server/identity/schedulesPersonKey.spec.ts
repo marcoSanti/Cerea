@@ -79,18 +79,14 @@ describe("background grants", () => {
 			_id: new ObjectId(),
 			userId,
 			refreshSealed: "not-a-sealed-token",
-			scheduleUse: true,
 		} as never);
 
-	it("is found, stopped and dropped under either key, never another user's", async () => {
+	it("is found and dropped under either key, never another user's", async () => {
 		await grant(a._id);
 		await grant(a.gatewayUserId);
 		await h.enableRekey();
 		expect(await grants.hasGrant(b._id)).toBe(false);
-		expect(await grants.stopScheduleUse(b._id)).toBe(false);
-		expect(await grants.scheduleGrantUsable(a._id)).toBe(true);
-		expect(await grants.stopScheduleUse(a._id)).toBe(true);
-		expect(await grants.scheduleGrantUsable(a._id)).toBe(false);
+		expect(await grants.hasGrant(a._id)).toBe(true);
 		expect(await grants.dropGrant(a._id)).toBe(true);
 		expect(await rowsOf("scheduleGrants").countDocuments()).toBe(0);
 	});
@@ -173,7 +169,7 @@ describe("erasure and merge", () => {
 });
 
 describe("a chat schedule made after the re-key finished", () => {
-	it("keeps the grant's schedule use when a sibling is deleted", async () => {
+	it("finds the grant under the new key, and keeps it when schedules are deleted", async () => {
 		await h.enableRekey();
 		await h.finishRekey();
 		const conversationId = new ObjectId();
@@ -187,7 +183,6 @@ describe("a chat schedule made after the re-key finished", () => {
 			_id: new ObjectId(),
 			userId: a.gatewayUserId,
 			refreshSealed: "not-a-sealed-token",
-			scheduleUse: true,
 		} as never);
 		const sibling = (await schedule(a.gatewayUserId)).insertedId;
 
@@ -203,9 +198,8 @@ describe("a chat schedule made after the re-key finished", () => {
 		expect(made.userId).toBe("gw-a");
 		await store.deleteSchedule(a._id, sibling.toString());
 
-		expect(await grants.scheduleGrantUsable(a._id)).toBe(true);
 		await store.deleteSchedule(a._id, made._id.toString());
-		expect(await grants.scheduleGrantUsable(a._id)).toBe(false);
+		expect(await grants.hasGrant(a._id)).toBe(true);
 		await dbm.collections.conversations.deleteMany({});
 	});
 });

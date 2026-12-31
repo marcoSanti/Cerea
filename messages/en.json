@@ -866,7 +866,7 @@
 	"code.schedules.runs": "Runs",
 	"code.schedules.subtitle": "Prompts sent to your sessions on a timetable.",
 	"code.schedules.subtitle_chat": "Prompts sent to your chats on a timetable.",
-	"code.schedules.tips.chat": "Chat schedules run on the background access your sign-in gives. If it stops working they stay on, but each run is skipped until you sign in again. Stopping it under Settings switches them off; you stay signed in.",
+	"code.schedules.tips.chat": "Chat schedules run on the background access your sign-in gives. If it stops working they stay on, but each run is skipped until you sign in again.",
 	"code.schedules.tips.failures": "Three failed runs in a row switch a schedule off.",
 	"code.schedules.tips.offline": "A run on an offline computer is recorded as missed and not made up. Each computer's runs are billed through its own credential.",
 	"code.schedules.tips.skipped": "If the previous run is still working, the next is skipped. After downtime, at most one late run is made up.",
@@ -2978,7 +2978,6 @@
 	"chat.uploaded.withheld_download_failed": "The download could not be started. Try again.",
 	"chat.uploaded.gone": "that file is no longer available",
 	"chat.uploaded.input_alt": "input from user",
-	"chat.uploaded.paste_hint": "If you would rather paste long text straight into the chat, you can turn this off in the {#link}settings page{/link}.",
 	"chat.uploaded.pasted": "Pasted text",
 	"chat.uploaded.reader_fallback": "Read with {name}: the chosen document reader was not available to you.",
 	"chat.uploaded.reader_used": "Read with {name}",
@@ -3800,32 +3799,6 @@
 	"projects.page.subtitle": "What it knows, what has been said, and who else can see it.",
 	"projects.page.tab.conversations": "Chats",
 	"projects.page.tab.settings": "Settings",
-	"settings.schedule_access.granted": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Scheduled chats can run while you are away. {count} chat schedule uses it.",
-				"countPlural=other": "Scheduled chats can run while you are away. {count} chat schedules use it."
-			}
-		}
-	],
-	"settings.schedule_access.not_granted": "Not available. It comes from signing in; if it is still missing after you sign in again, ask your administrator.",
-	"settings.schedule_access.stop": "Stop background access for schedules",
-	"settings.schedule_access.stop_hint": "Your chat schedules switch off and stop using it. It does not sign you out: your sign-in keeps working. Turning a chat schedule on again, or signing in again, gives it back. Connected apps ask you to sign in again.",
-	"settings.schedule_access.stopped": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Stopped. {count} chat schedule was switched off.",
-				"countPlural=other": "Stopped. {count} chat schedules were switched off."
-			}
-		}
-	],
-	"settings.schedule_access.stopped_state": "Stopped. Turning a chat schedule on again, or signing in again, gives scheduled chats the background access back.",
-	"settings.schedule_access.could_not_stop": "Could not stop the background access.",
-	"settings.schedule_access.title": "Background access for schedules",
 	"settings.title": "Settings",
 	"settings.sections_label": "Settings sections",
 	"settings.tabs.notifications": "Notifications",
@@ -3864,12 +3837,6 @@
 	"settings.application.language.description": "The language the app is shown in. Changing it reloads the page. By default it follows your browser.",
 	"settings.application.language.auto_option": "Use my browser's language",
 	"settings.application.language.pseudo_option": "{tag} (pseudo-locale, for testing)",
-	"settings.application.streaming.title": "How replies appear",
-	"settings.application.streaming.description": "Choose how the assistant's text appears as it writes.",
-	"settings.application.streaming.option.smooth": "Smooth",
-	"settings.application.streaming.option.raw": "As it arrives",
-	"settings.application.paste.title": "Paste text directly",
-	"settings.application.paste.description": "Paste long text straight into the chat instead of attaching it as a file.",
 	"settings.application.haptics.title": "Vibration",
 	"settings.application.haptics.description": "Vibrate when you tap, on devices that support it.",
 	"settings.application.web_search.title": "Use web search when available",
@@ -4704,8 +4671,6 @@
 	"settings.application.reader.title": "Document reader",
 	"settings.application.reader.description": "Reads the PDFs and Office files you attach. Knowledge bases choose their own. Defaults to your administrator's choice.",
 	"settings.application.reader.failed": "Could not save the document reader. Try again.",
-	"settings.application.redaction_values.title": "Show hidden values in the turn details",
-	"settings.application.redaction_values.description": "The values are fetched for that answer only and are kept with the chat, where the original text already is.",
 	"chat.turn_details.type.PERSON.one": "name",
 	"chat.turn_details.type.PERSON.other": "names",
 	"chat.turn_details.type.LOCATION.one": "place",
@@ -5408,7 +5373,6 @@
 	"settings.menu.language": "Language and location",
 	"settings.menu.chats": "Chats",
 	"settings.chats.new": "New chats",
-	"settings.chats.reading": "Writing and reading",
 	"skills.manager.use": "Use in my chats",
 	"skills.manager.use_admin": "On for everyone",
 	"code.schedules.next": "next {when}",

@@ -91,7 +91,6 @@ export async function backgroundToken(
 		// A bounded sign-in was made without a grant, where no user token is needed.
 		if (!isGatewayPreset() || signIn?.boundUntil) return { ok: true, token: undefined };
 		const access = await accessTokenFor(userId, {
-			forSchedule: true,
 			...(signIn ? { generation: { id: signIn.grantGeneration } } : {}),
 		});
 		return { ok: true, token: access.value };

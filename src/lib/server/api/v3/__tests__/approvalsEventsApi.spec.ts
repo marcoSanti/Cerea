@@ -23,7 +23,6 @@ const streams = await import("../streams.ts");
 const { eventSchemas } = await import("#lib/api/v3/events.ts");
 const { signIn } = await import("#lib/server/appSignIn/testSignIn.ts");
 const { endAppSignIn } = await import("#lib/server/appSignIn/store.ts");
-const { newGrantGeneration } = await import("#lib/server/schedules/grants.ts");
 const { submitElicitationAnswer, isServerResumed } = await import("#lib/server/mcp/elicitation.ts");
 const { backfillApprovalResumes } = await import("#lib/server/generation/roundJoin.ts");
 
@@ -691,7 +690,7 @@ describe("events", () => {
 
 		const lost = open((await appLocals()).locals, { grantCheckMs: 100 });
 		await expectEvent(lost, "snapshot");
-		await newGrantGeneration(owner.user._id);
+		await collections.scheduleGrants.updateMany({}, { $set: { generation: "anew" } });
 		expect(await lost.next()).toBe("closed");
 	}, 20_000);
 

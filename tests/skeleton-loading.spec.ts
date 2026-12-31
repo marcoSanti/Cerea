@@ -439,7 +439,7 @@ for (const vp of VIEWPORTS) {
 			await page.goto(`${E2E_APP_BASE}/settings/chats`, { waitUntil: "domcontentloaded" });
 			// Past the cap the pane shows, the other settings included.
 			await expect(page.getByTestId("delete-all-chats")).toBeVisible({ timeout: 10_000 });
-			await expect(page.getByText("How replies appear", { exact: true })).toBeVisible();
+			await expect(page.getByText("Use web search when available", { exact: true })).toBeVisible();
 			await expect(page.locator("[data-region=chats]")).toHaveCount(0);
 			await expect(page.getByTestId("document-reader-setting")).toHaveCount(0);
 		});

@@ -2,7 +2,7 @@ import { saveNote } from "#lib/settings/saveNote.svelte.ts";
 import { browser } from "$app/env";
 import { createSettingsSaver } from "#lib/utils/settingsSave.ts";
 import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
-import type { ReasoningEffort, StreamingMode } from "#lib/types/Settings.ts";
+import type { ReasoningEffort } from "#lib/types/Settings.ts";
 import type { LocationMode } from "#lib/utils/location.ts";
 import { getContext, setContext } from "svelte";
 import { type Writable, writable, get } from "svelte/store";
@@ -14,7 +14,6 @@ type SettingsStore = {
 	memoryEnabled?: boolean;
 	/** On unless false: agents may reach the user's other computers (ADR 0121). */
 	relayedCoordinationEnabled?: boolean;
-	showRedactionValues?: boolean;
 	locationMode?: LocationMode;
 	locationPlace?: string;
 	activeModel: string;
@@ -28,8 +27,6 @@ type SettingsStore = {
 	reasoningEffortOverrides: Record<string, ReasoningEffort>;
 	reasoningOverrides: Record<string, boolean>;
 	recentlySaved: boolean;
-	streamingMode: StreamingMode;
-	directPaste: boolean;
 	hapticsEnabled: boolean;
 	billingOrganization?: string;
 	accent?: Accent;

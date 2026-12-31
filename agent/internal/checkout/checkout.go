@@ -73,6 +73,15 @@ func Diff(ctx context.Context, dir string) ([]backend.FileDiff, error) {
 	return files, nil
 }
 
+// Top is the top folder of dir's git work tree, "" outside one.
+func Top(ctx context.Context, dir string) string {
+	out, err := git(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return ""
+	}
+	return filepath.FromSlash(strings.TrimRight(out, "\r\n"))
+}
+
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	var out bytes.Buffer

@@ -69,6 +69,9 @@ type Options struct {
 	// Own are galopin's own folders and files (credentials, configuration):
 	// no tool reaches them, whatever is shared. UndoDir is always among them.
 	Own []string
+	// OwnNow adds to Own what can change while the connector runs; it is asked
+	// at every call. Optional.
+	OwnNow func() []string
 }
 
 // Server is the connector.
@@ -272,7 +275,11 @@ func notFound(p string) error { return bad("not found: %s", p) }
 var errMissing = errors.New("folder not found")
 
 func (s *Server) guard() *guard {
-	return newGuard(append([]string{s.o.UndoDir}, s.o.Own...))
+	own := append([]string{s.o.UndoDir}, s.o.Own...)
+	if s.o.OwnNow != nil {
+		own = append(own, s.o.OwnNow()...)
+	}
+	return newGuard(own)
 }
 
 // resolve maps an absolute path to its root, applying every rule that is not

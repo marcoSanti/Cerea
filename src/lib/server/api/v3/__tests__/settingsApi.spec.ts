@@ -115,10 +115,27 @@ describe("GET /api/v3/settings", () => {
 			notifications: { permission: true, chatTurn: false },
 		});
 		expect(body.languages).toContain("en");
-		for (const web of ["accent", "streamingMode", "directPaste", "hidePromptExamples"]) {
+		for (const web of ["accent", "hidePromptExamples"]) {
 			expect(body).not.toHaveProperty(web);
 		}
 		expect(await rowOf(who)).toBeNull();
+	});
+
+	it("returns none of the settings that are gone, though a row still holds them", async () => {
+		const who = await testCaller();
+		await collections.settings.insertOne({
+			userId: who.user._id,
+			activeModel: BASE,
+			streamingMode: "raw",
+			directPaste: true,
+			showRedactionValues: false,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		} as never);
+		const body = await (await who.app(settings.GET, "/api/v3/settings")).json();
+		for (const gone of ["streamingMode", "directPaste", "showRedactionValues"]) {
+			expect(body).not.toHaveProperty(gone);
+		}
 	});
 
 	it("refuses a signed-out request", async () => {
@@ -130,6 +147,18 @@ describe("GET /api/v3/settings", () => {
 });
 
 describe("PATCH /api/v3/settings", () => {
+	it.each([
+		{ streamingMode: "raw", directPaste: true, showRedactionValues: false },
+		{ streamingMode: 7, directPaste: "yes", showRedactionValues: { on: 1 } },
+	])("ignores the settings that are gone, from an older client: %j", async (gone) => {
+		const who = await testCaller();
+		expect((await patch(who.app, { ...gone, memoryEnabled: true })).status).toBe(200);
+		expect((await patch(who.app, gone)).status).toBe(200);
+		const row = await rowOf(who);
+		expect(row?.memoryEnabled).toBe(true);
+		for (const field of Object.keys(gone)) expect(row).not.toHaveProperty(field);
+	});
+
 	it("changes only what is sent, and keeps what only the web uses", async () => {
 		const who = await testCaller();
 		await collections.settings.insertOne({

@@ -182,7 +182,7 @@ seen sending a secret off the computer. All of these come to you, except that wh
 own configuration may instead be refused, or run where its row is on **Runs**. The temporary folder
 galopin gives the agent does not count as its configuration. An action also comes to you when the
 reviewer cannot be reached, answers something unusable, has used its hourly allowance for that
-computer, or when you have turned off background access (sign in again to turn it on).
+computer, or when you have no background access (sign in again to get it).
 
 When it judges an action that galopin's secret check marked, it is told which key or file was seen,
 never the value on its own. The command itself is sent as written. For a connector or other tool call

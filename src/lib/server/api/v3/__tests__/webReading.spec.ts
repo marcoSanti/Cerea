@@ -1298,8 +1298,6 @@ async function consume(message: Message, updates: MessageUpdate[]) {
 		})(),
 		message,
 		{
-			streamingMode: "raw",
-			maxUpdateTime: 0,
 			isAborted: () => false,
 			onAbort: () => {},
 			onStreamStart: () => {},

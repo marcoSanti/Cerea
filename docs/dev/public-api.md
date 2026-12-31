@@ -78,7 +78,7 @@ it: an app has none, even when its user is an administrator.
   cookie session is not asked, as the web never did. Only some requests need it, so the entry
   lists `reauth_required` and the route calls `requireRecentSignIn`.
 - **Left out of the settings**, as only the web page uses them: `accent`, `sidebar`, `background`,
-  `streamingMode`, `directPaste`, `hapticsEnabled`, `hidePromptExamples` and
+  `hapticsEnabled`, `hidePromptExamples` and
   `pyodidePyPiInstallEnabled` (Python in the browser).
 - **`me.recentSignInUntil`** is when what asks for a recent sign-in stops answering; with
   `features.agents` it is what the web reads to draw the Agents panel or ask for a new sign-in

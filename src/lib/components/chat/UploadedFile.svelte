@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import Rich from "#lib/i18n/Rich.svelte";
 	import { page } from "$app/state";
 	import { onDestroy, untrack } from "svelte";
 	import type { MessageFile } from "#lib/types/Message.ts";
@@ -11,7 +10,6 @@
 	import Modal from "../Modal.svelte";
 	import IconMic from "~icons/lucide/mic";
 	import LucideLoaderCircle from "~icons/lucide/loader-circle";
-	import { base } from "#lib/utils/base.ts";
 	import Skeleton from "../skeleton/Skeleton.svelte";
 	import { getImageGroup } from "#lib/utils/imageGroup.svelte.ts";
 	import { isThumbnailable } from "#lib/utils/thumbnailable.ts";
@@ -542,9 +540,6 @@
 	</a>
 {/snippet}
 
-{#snippet link(text: string)}<a href={`${base}/settings/chats`} class="underline">{text}</a
-	>{/snippet}
-
 {#if showModal && isClickable}
 	<!-- show the image file full screen, click outside to exit -->
 	<Modal width="xl:max-w-[75dvw]" onclose={() => (showModal = false)}>
@@ -639,11 +634,6 @@
 					<h3 class="text-lg font-semibold">{file.name}</h3>
 					{@render downloadLink("ml-3 mr-8")}
 				</div>
-				{#if file.mime === "application/vnd.chatui.clipboard"}
-					<p class="text-sm text-ink-faint">
-						<Rich parts={m["chat.uploaded.paste_hint"].parts()} tags={{ link }} />
-					</p>
-				{/if}
 				<button
 					class="absolute top-4 right-4 text-xl text-ink-faint hover:text-ink"
 					onclick={() => (showModal = false)}

@@ -120,8 +120,7 @@ export const realDeps: ReviewDeps = {
 	optedOut: deviceOptedOut,
 	token: async (userId) => {
 		if (!isGatewayPreset()) throw new NoAccess("this deployment has no gateway sign-in");
-		// `forSchedule`: the person's switch that stops background use of their access also stops this.
-		return (await accessTokenFor(userId, { forSchedule: true })).value;
+		return (await accessTokenFor(userId)).value;
 	},
 	link: (deviceId) => new MachineLink(deviceId),
 	deviceName: async (userId, deviceId) => {

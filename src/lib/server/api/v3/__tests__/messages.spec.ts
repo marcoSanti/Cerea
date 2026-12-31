@@ -38,7 +38,7 @@ const { createTestUser, createTestConversation, cleanupTestData } =
 const { applyUpdateToMessage } = await import("#lib/server/generation/applyUpdate.ts");
 const { createGenerationWriter } = await import("#lib/server/generation/writer.ts");
 const { compressUpdatesForStorage } = await import("#lib/server/generation/compressUpdates.ts");
-const { saveGrant, newGrantGeneration } = await import("#lib/server/schedules/grants.ts");
+const { saveGrant } = await import("#lib/server/schedules/grants.ts");
 const { signIn } = await import("#lib/server/appSignIn/testSignIn.ts");
 const { endAppSignIn } = await import("#lib/server/appSignIn/store.ts");
 const { onAccessEnded, takeStreamSlot } = await import("../streams.ts");
@@ -893,7 +893,7 @@ describe("who may read", () => {
 		const off = onAccessEnded(app, lost, 20);
 		await new Promise((resolve) => setTimeout(resolve, 80));
 		expect(lost).not.toHaveBeenCalled();
-		await newGrantGeneration(c.user._id);
+		await collections.scheduleGrants.updateMany({}, { $set: { generation: "anew" } });
 		await vi.waitFor(() => expect(lost).toHaveBeenCalled());
 		off();
 	});

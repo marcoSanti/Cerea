@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { liveReply } from "#lib/utils/apiReply.ts";
 import { consumeMessageUpdates, type ConsumeContext } from "#lib/utils/consumeMessageUpdates.ts";
@@ -71,8 +71,6 @@ async function consume(
 		})(),
 		message,
 		{
-			streamingMode: "raw",
-			maxUpdateTime: 0,
 			isAborted: () => false,
 			onAbort: () => {},
 			onStreamStart: () => {},
@@ -143,9 +141,7 @@ describe("text replaced by a stream", () => {
 				seen.push(value);
 			},
 		} as Message;
-		await consume(message, [{ type: MessageUpdateType.Stream, token: "THREE", replaceFrom: 6 }], {
-			maxUpdateTime: 60_000,
-		});
+		await consume(message, [{ type: MessageUpdateType.Stream, token: "THREE", replaceFrom: 6 }]);
 		expect(seen).toEqual(["onetwoTHREE"]);
 	});
 
@@ -172,6 +168,10 @@ async function* from(updates: MessageUpdate[]) {
 }
 
 describe("the number to stop a reply at", () => {
+	// Every token draws at once, so that each step can be seen.
+	beforeEach(() => vi.stubGlobal("requestAnimationFrame", (draw: () => void) => draw()));
+	afterEach(() => vi.unstubAllGlobals());
+
 	const drawnBy = async (
 		updates: MessageUpdate[] | AsyncGenerator<MessageUpdate>,
 		eventNumber?: number
@@ -180,8 +180,6 @@ describe("the number to stop a reply at", () => {
 		const seen: Array<[string, number | undefined]> = [];
 		const all = Array.isArray(updates) ? from(updates) : updates;
 		await consumeMessageUpdates(all, message, {
-			streamingMode: "raw",
-			maxUpdateTime: -1,
 			isAborted: () => false,
 			onAbort: () => {},
 			onStreamStart: () => {},

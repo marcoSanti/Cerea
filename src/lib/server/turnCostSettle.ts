@@ -42,10 +42,10 @@ export async function currentUserToken(
 ): Promise<string | undefined> {
 	const held = locals?.token || undefined;
 	if (!held || !locals?.user?._id || !subAgentTime?.used) return held;
-	const refresh = createRefreshAuth(locals.user._id, {
-		forSchedule: Boolean(locals.scheduledRun || locals.forSchedule),
-		...(isAppSessionId(locals.sessionId ?? "") ? { appSession: locals.sessionId } : {}),
-	});
+	const refresh = createRefreshAuth(
+		locals.user._id,
+		isAppSessionId(locals.sessionId ?? "") ? { appSession: locals.sessionId } : {}
+	);
 	return tokenNow(held, freshTokenFrom(refresh));
 }
 

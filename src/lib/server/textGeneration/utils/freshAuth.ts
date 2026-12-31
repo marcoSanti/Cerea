@@ -27,7 +27,7 @@ export type RefreshAuth = (headers: Record<string, string>) => Promise<Record<st
 export function createRefreshAuth(
 	userId: ObjectId,
 	/** `appSession`: the `sessionId` of an app's run, held to that app's sign-in. */
-	options: { forSchedule?: boolean; appSession?: string } = {}
+	options: { appSession?: string } = {}
 ): RefreshAuth {
 	let current: { value: string; expiresAt: Date } | undefined;
 	let retryAt = 0;
@@ -53,7 +53,6 @@ export function createRefreshAuth(
 			current = await grants.accessTokenFor(userId, {
 				leewayMs: AUTH_LEEWAY_MS,
 				lockWaitMs: grants.SESSION_LOCK_WAIT_MS,
-				...(options.forSchedule ? { forSchedule: true } : {}),
 				...(generation ? { generation } : {}),
 			});
 		} catch (err) {

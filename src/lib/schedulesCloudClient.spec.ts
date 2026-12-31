@@ -20,7 +20,7 @@ import {
 	runScheduleNow,
 	updateSchedule,
 } from "#lib/codeApi.ts";
-import { getScheduleGrant, stopScheduleGrant } from "#lib/scheduleGrantApi.ts";
+import { getScheduleGrant } from "#lib/scheduleGrantApi.ts";
 import { codeReauth, resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
 
 afterEach(() => {
@@ -233,17 +233,12 @@ describe("schedules", () => {
 		await expect(preview()).rejects.toThrow("Scheduled actions are switched off here.");
 	});
 
-	it("reads and stops background access, with the page's own failure sentences", async () => {
-		const sent = api(() => Response.json({ disabled: 2 }));
-		await stopScheduleGrant();
+	it("reads background access, with the page's own failure sentence", async () => {
+		const sent = api(() => Response.json({ granted: true }));
 		await getScheduleGrant();
-		expect(sent.map((c) => `${c.method} ${c.url}`)).toEqual([
-			"DELETE /api/v3/schedules/access",
-			"GET /api/v3/schedules/access",
-		]);
+		expect(sent.map((c) => `${c.method} ${c.url}`)).toEqual(["GET /api/v3/schedules/access"]);
 		api(refusal(401, "unauthenticated", "x"));
 		await expect(getScheduleGrant()).rejects.toThrow("Could not read the background access.");
-		await expect(stopScheduleGrant()).rejects.toThrow("Could not stop the background access.");
 	});
 });
 
