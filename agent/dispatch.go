@@ -1564,6 +1564,12 @@ func (mc *machine) opPermissionReply(ctx context.Context, args json.RawMessage) 
 		// rules would have run.
 		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, outside access the secret rules would run, or a call to another computer this session's permissions allow")
 	}
+	// A write into a git directory is never the approval model's to allow, however the path
+	// reaches it: a link from outside the project can look like any other outside file.
+	if rh, ok := mc.ruleHost(); ok && actor.Kind == actorReviewModel && asked != nil &&
+		mc.decidePolicy(rh).Protected.GitHit(mc.askRequest(dir, *asked)) {
+		return nil, opErrf("invalid", "a write into a git directory is only the user's to allow")
+	}
 	tool := ""
 	if asked != nil {
 		tool = asked.Tool
