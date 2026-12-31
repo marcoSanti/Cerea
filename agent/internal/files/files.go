@@ -118,6 +118,11 @@ type StatusResult struct {
 type Service struct {
 	deny []string
 
+	// Own, when set, answers for one operation on root whether a workspace-relative
+	// path is one of galopin's own files, also through a link. Those are listed by
+	// name but refused by every operation that reads, changes or searches them.
+	Own func(root string) func(rel string) bool
+
 	mu          sync.Mutex
 	statusCache map[string]cachedStatus
 
@@ -134,6 +139,24 @@ type cachedStatus struct {
 // New builds a Service redacting entries that match deny (globs).
 func New(deny []string) *Service {
 	return &Service{deny: deny, statusCache: map[string]cachedStatus{}}
+}
+
+var errOwn = fmt.Errorf("%w: galopin's own files are refused in every file operation", ErrForbidden)
+
+// ownIn is Own for one operation on root.
+func (s *Service) ownIn(root string) func(string) bool {
+	if s.Own == nil {
+		return func(string) bool { return false }
+	}
+	return s.Own(root)
+}
+
+// refuseOwn refuses rel when it is one of galopin's own files.
+func (s *Service) refuseOwn(root, rel string) error {
+	if s.ownIn(root)(rel) {
+		return errOwn
+	}
+	return nil
 }
 
 // CleanRel validates a workspace-relative path: "/"-separated, no leading
@@ -292,6 +315,7 @@ func (s *Service) List(ctx context.Context, root, rel string, withIgnored bool) 
 		return ListResult{}, mapFSErr(err)
 	}
 	out := ListResult{Path: rel, Entries: []Entry{}}
+	own := s.ownIn(root)
 	for _, d := range dirents {
 		if foldname.IsGitDir(d.Name()) {
 			continue
@@ -302,7 +326,7 @@ func (s *Service) List(ctx context.Context, root, rel string, withIgnored bool) 
 			continue
 		}
 		e := s.entryFor(r, root, childRel, childInfo)
-		e.Redacted = e.Redacted || s.Redacted(path.Join(real, d.Name()))
+		e.Redacted = e.Redacted || s.Redacted(path.Join(real, d.Name())) || own(childRel)
 		out.Entries = append(out.Entries, e)
 	}
 	sort.SliceStable(out.Entries, func(i, j int) bool {
@@ -330,6 +354,9 @@ func (s *Service) Stat(root, rel string) (Entry, error) {
 	}
 	if isGitDir(rel) {
 		return Entry{}, fmt.Errorf("%w: .git is not shown", ErrForbidden)
+	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return Entry{}, err
 	}
 	r, err := openRoot(root)
 	if err != nil {
@@ -415,6 +442,9 @@ func (s *Service) Read(root, rel string, offset, length int64, as string) (ReadR
 	}
 	if s.Redacted(rel) {
 		return ReadResult{}, fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
+	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return ReadResult{}, err
 	}
 	if offset < 0 {
 		return ReadResult{}, fmt.Errorf("%w: offset must not be negative", ErrInvalid)

@@ -80,7 +80,7 @@ func uploadArgs(wsID, dir, path string) map[string]any {
 
 func TestFilesWriteRefusesGalopinsOwnFiles(t *testing.T) {
 	mc, wsID, dir, audit := ownWorkspace(t, newFakeTransferCerea(t))
-	base := revisionOf(t, mc, wsID, "state/policy.json")
+	base := ownRevision(t, dir, "state/policy.json")
 	for _, name := range ownSpellings(dir) {
 		wantForbidden(t, mc, "files.write", writeArgs(wsID, name+"/policy.json", "x", &base))
 		wantForbidden(t, mc, "files.write", writeArgs(wsID, name+"/new.json", "x", nil))
@@ -97,7 +97,7 @@ func TestFilesWriteRefusesGalopinsOwnFiles(t *testing.T) {
 
 func TestFilesDeleteRefusesGalopinsOwnFiles(t *testing.T) {
 	mc, wsID, dir, audit := ownWorkspace(t, newFakeTransferCerea(t))
-	base := revisionOf(t, mc, wsID, "state/policy.json")
+	base := ownRevision(t, dir, "state/policy.json")
 	for _, name := range ownSpellings(dir) {
 		wantForbidden(t, mc, "files.delete", deleteArgs(wsID, name+"/policy.json", &base))
 	}
