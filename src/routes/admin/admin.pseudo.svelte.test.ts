@@ -167,23 +167,23 @@ describe("Administration, in the pseudo-locale", () => {
 	it("renders Web: web search and fetching", async () => {
 		usePseudoLocale();
 		stub({
-			"/admin/web-search": {
-				available_backends: [],
-				backend: null,
-				stored_backend: "old-backend",
-				source: "stored",
-				stale: true,
-			},
+			"/admin/web-search": { state: "on", backend: "jina" },
 			"/admin/fetching": {
 				renderer: { configured: true, reachable: false, reason: "refused" },
 				retiredSetting: true,
 			},
 		});
 		await renderWithApp(Web, {});
-		await expect.element(page.getByText(en("admin.web_search.backend.label"))).toBeVisible();
+		await expect
+			.element(
+				page.getByText(
+					m["admin.web_search.group.backend"]({ backend: "jina" }, { locale: "en-XA" })
+				)
+			)
+			.toBeVisible();
 		await expect.element(page.getByText(en("admin.fetch.browser"))).toBeVisible();
 		expect(
-			unbracketedWords(["FETCH_BACKEND", "PLAYWRIGHT_WS_ENDPOINT", "refused", "old-backend"])
+			unbracketedWords(["FETCH_BACKEND", "PLAYWRIGHT_WS_ENDPOINT", "refused", "jina"])
 		).toEqual([]);
 	});
 

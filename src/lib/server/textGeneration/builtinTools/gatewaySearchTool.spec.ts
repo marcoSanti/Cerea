@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
 const gatewayPostMock: ReturnType<typeof vi.fn> = vi.fn();
 
@@ -23,12 +23,8 @@ vi.mock("#lib/server/config.ts", () => ({
 	config: { OPENAI_BASE_URL: "https://gateway.example/v1" },
 }));
 
-const {
-	createGatewaySearchBuiltins,
-	findSearchModelIds,
-	findSearchBackends,
-	WEB_SEARCH_TOOL_NAME,
-} = await import("./gatewaySearchTool");
+const { createGatewaySearchBuiltins, findSearchBackends, WEB_SEARCH_TOOL_NAME } =
+	await import("./gatewaySearchTool");
 type BuiltinTool = import("./types").BuiltinTool;
 
 const CTX = { uuid: "call-1" } as Parameters<BuiltinTool["execute"]>[1];
@@ -86,27 +82,6 @@ describe("createGatewaySearchBuiltins", () => {
 		const [tool] = builtins() as BuiltinTool[];
 		await tool.execute({ query: "x" }, { ...CTX, freshToken: async () => "fresh-token" });
 		expect(gatewayPostMock).toHaveBeenCalledWith("fresh-token", "search", expect.anything());
-	});
-
-	it("names the administrator's chosen backend to the gateway, and only then", async () => {
-		const [named] = createGatewaySearchBuiltins({
-			token: "bearer-token",
-			searchModelIds: ["exa", "linkup"],
-			backend: "linkup",
-		}) as BuiltinTool[];
-		await named.execute({ query: "x" }, CTX);
-		expect(gatewayPostMock).toHaveBeenLastCalledWith("bearer-token", "search", {
-			query: "x",
-			max_results: 5,
-			backend: "linkup",
-		});
-
-		const [policy] = builtins() as BuiltinTool[];
-		await policy.execute({ query: "x" }, CTX);
-		expect(gatewayPostMock).toHaveBeenLastCalledWith("bearer-token", "search", {
-			query: "x",
-			max_results: 5,
-		});
 	});
 
 	it("drops results without a usable URL and names untitled ones", async () => {
@@ -185,26 +160,27 @@ describe("unified search options", () => {
 		include_domains: ["europa.eu", " "],
 		exclude_domains: ["spam.example"],
 	};
-	const withCards = (backends: { id: string; options: string[] | null }[], backend?: string) =>
+	type Card = { id: string; options: string[] | null; isDefault?: boolean };
+	const withCards = (backends: Card[]) =>
 		createGatewaySearchBuiltins({
 			token: "bearer-token",
 			searchModelIds: backends.map((b) => b.id),
-			backend,
-			searchBackends: backends as never,
+			searchBackends: backends.map((b) => ({ ...b, isDefault: b.isDefault ?? null })) as never,
 		})[0] as BuiltinTool;
 	const props = (tool: BuiltinTool) =>
 		Object.keys(
 			(tool.definition.function.parameters as { properties: Record<string, unknown> }).properties
 		).sort();
 
-	it("offers and sends only the options the chosen backend's card lists", async () => {
-		const tool = withCards(
-			[
-				{ id: "exa", options: ["include_text", "freshness", "include_domains", "exclude_domains"] },
-				{ id: "linkup", options: [] },
-			],
-			"exa"
-		);
+	it("offers and sends the options of the default backend's card, naming no backend", async () => {
+		const tool = withCards([
+			{
+				id: "exa",
+				options: ["include_text", "freshness", "include_domains", "exclude_domains"],
+				isDefault: true,
+			},
+			{ id: "linkup", options: [], isDefault: false },
+		]);
 		expect(props(tool)).toEqual([
 			"exclude_domains",
 			"freshness",
@@ -217,7 +193,6 @@ describe("unified search options", () => {
 		expect(gatewayPostMock).toHaveBeenLastCalledWith("bearer-token", "search", {
 			query: "x",
 			max_results: 5,
-			backend: "exa",
 			include_text: true,
 			freshness: "week",
 			include_domains: ["europa.eu"],
@@ -227,29 +202,30 @@ describe("unified search options", () => {
 		expect(out.resultText).toContain("does not support language; not applied");
 	});
 
-	it("a card with empty options offers none and sends the basic request", async () => {
-		const tool = withCards([{ id: "jina", options: [] }], "jina");
+	it("a default card with empty options offers none and sends the basic request", async () => {
+		const tool = withCards([
+			{ id: "exa", options: ["freshness"], isDefault: false },
+			{ id: "jina", options: [], isDefault: true },
+		]);
 		expect(props(tool)).toEqual(["max_results", "query"]);
 		await tool.execute(asked, CTX);
 		expect(gatewayPostMock).toHaveBeenLastCalledWith("bearer-token", "search", {
 			query: "x",
 			max_results: 5,
-			backend: "jina",
 		});
 	});
 
 	it("an absent or null card (older gateway) sends the basic request only", async () => {
-		const tool = withCards([{ id: "exa", options: null }], "exa");
+		const tool = withCards([{ id: "exa", options: null }]);
 		expect(props(tool)).toEqual(["max_results", "query"]);
 		await tool.execute(asked, CTX);
 		expect(gatewayPostMock).toHaveBeenLastCalledWith("bearer-token", "search", {
 			query: "x",
 			max_results: 5,
-			backend: "exa",
 		});
 	});
 
-	it("with no chosen backend, offers only what every granted backend supports", async () => {
+	it("on an older gateway, offers only what every granted backend supports", async () => {
 		const both = withCards([
 			{ id: "exa", options: ["freshness", "include_text"] },
 			{ id: "linkup", options: ["freshness"] },
@@ -263,12 +239,11 @@ describe("unified search options", () => {
 	});
 
 	it("drops invalid values of an offered option", async () => {
-		const tool = withCards([{ id: "exa", options: ["freshness", "include_domains"] }], "exa");
+		const tool = withCards([{ id: "exa", options: ["freshness", "include_domains"] }]);
 		await tool.execute({ query: "x", freshness: "decade", include_domains: [] }, CTX);
 		expect(gatewayPostMock).toHaveBeenLastCalledWith("bearer-token", "search", {
 			query: "x",
 			max_results: 5,
-			backend: "exa",
 		});
 	});
 
@@ -277,7 +252,7 @@ describe("unified search options", () => {
 		gatewayPostMock.mockRejectedValue(
 			new GatewayCallFailed(400, "freshness: Extra inputs are not permitted", "invalid_request")
 		);
-		const tool = withCards([{ id: "exa", options: ["freshness"] }], "exa");
+		const tool = withCards([{ id: "exa", options: ["freshness"] }]);
 		expect(await tool.execute(asked, CTX)).toEqual({
 			error: "Search failed: freshness: Extra inputs are not permitted",
 		});
@@ -303,15 +278,12 @@ describe("unified search options", () => {
 			warnings: ["language is not supported by exa; ignored", null, 3],
 			vendor: null,
 		});
-		const tool = withCards(
-			[
-				{
-					id: "exa",
-					options: ["include_text", "freshness", "language", "include_domains", "exclude_domains"],
-				},
-			],
-			"exa"
-		);
+		const tool = withCards([
+			{
+				id: "exa",
+				options: ["include_text", "freshness", "language", "include_domains", "exclude_domains"],
+			},
+		]);
 		const out = (await tool.execute(asked, CTX)) as { resultText: string };
 		expect(out.resultText).toBe(
 			"1. Dated\nhttps://example.org/d\nPublished: 2026-11-02\nPage text:\nFull page.\n\n" +
@@ -360,29 +332,41 @@ describe("findSearchBackends cards", () => {
 						{
 							id: "exa",
 							kind: "search",
-							search: { unified: true, options: ["freshness", "bogus"] },
+							search: { unified: true, options: ["freshness", "bogus"], default: true },
 						},
 						{ id: "old", kind: "search" },
 						{ id: "nul", kind: "search", search: null },
-						{ id: "bare", kind: "search", search: { unified: true, options: null } },
+						{
+							id: "bare",
+							kind: "search",
+							search: { unified: true, options: null, default: false },
+						},
 						{ id: "gpt", kind: "chat", search: null },
 					],
 				}),
 			}))
 		);
 		expect(await findSearchBackends("bearer-token")).toEqual([
-			{ id: "exa", options: ["freshness"] },
-			{ id: "old", options: null },
-			{ id: "nul", options: null },
-			{ id: "bare", options: [] },
+			{ id: "exa", options: ["freshness"], isDefault: true },
+			{ id: "old", options: null, isDefault: null },
+			{ id: "nul", options: null, isDefault: null },
+			{ id: "bare", options: [], isDefault: false },
 		]);
 		vi.unstubAllGlobals();
 	});
 });
 
-describe("findSearchModelIds", () => {
+describe("findSearchBackends listing", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const answer = (response: () => Response) =>
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => response())
+		);
+
 	it("keeps only kind search backends", async () => {
-		const fetchMock = vi.fn(async () =>
+		answer(() =>
 			Response.json({
 				data: [
 					{ id: "exa", kind: "search" },
@@ -391,20 +375,22 @@ describe("findSearchModelIds", () => {
 				],
 			})
 		);
-		vi.stubGlobal("fetch", fetchMock);
-
-		expect(await findSearchModelIds("bearer-token")).toEqual(["exa"]);
-		vi.unstubAllGlobals();
+		expect((await findSearchBackends("bearer-token"))?.map((b) => b.id)).toEqual(["exa"]);
 	});
 
-	it("yields none when the gateway cannot be asked", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => {
-				throw new Error("down");
-			})
-		);
-		expect(await findSearchModelIds("bearer-token")).toEqual([]);
-		vi.unstubAllGlobals();
+	it("is empty for a listing with no search backend", async () => {
+		answer(() => Response.json({ data: [] }));
+		expect(await findSearchBackends("bearer-token")).toEqual([]);
+	});
+
+	it("is null when the list cannot be read", async () => {
+		answer(() => new Response("", { status: 502 }));
+		expect(await findSearchBackends("bearer-token")).toBeNull();
+		answer(() => Response.json({}));
+		expect(await findSearchBackends("bearer-token")).toBeNull();
+		answer(() => {
+			throw new Error("down");
+		});
+		expect(await findSearchBackends("bearer-token")).toBeNull();
 	});
 });

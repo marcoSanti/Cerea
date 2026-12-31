@@ -5,11 +5,11 @@ import type { Conversation } from "#lib/types/Conversation.ts";
 import type { TextGenerationContext } from "./types";
 import { findSettings } from "#lib/server/settingsStore.ts";
 
-/** Web search is on for the user and a backend is granted, but the model cannot call tools. */
+/** Web search is on for the user and works for them, but the model cannot call tools. */
 export const WEB_SEARCH_NEEDS_TOOLS_LINE =
 	"Web search is on, but this model cannot use tools, so it cannot search. Pick a model that supports tools.";
 
-/** A backend is granted, search is off for this user, and the model could use it if they switched it on. */
+/** Search works for this user but is off in their settings, and the model could use it if they switched it on. */
 export const WEB_SEARCH_OFF_LINE =
 	'Web search is turned off in this user\'s settings. If the user needs current information from the web, tell them they can turn on "Use web search when available" in Settings instead of saying you have no web access.';
 
@@ -20,12 +20,12 @@ export const WEB_SEARCH_OFF_LINE =
 export function webSearchNoticeLine(input: {
 	/** Whether search is on for this user (their setting, then the project default). */
 	enabled: boolean;
-	/** Whether the caller has at least one search backend granted. */
-	granted: boolean;
+	/** Whether web search can work for the caller (their billing group has a backend). */
+	available: boolean;
 	/** Whether the model calls tools this turn. */
 	toolsEnabled: boolean;
 }): string | undefined {
-	if (!input.granted) return undefined;
+	if (!input.available) return undefined;
 	if (input.enabled && !input.toolsEnabled) return WEB_SEARCH_NEEDS_TOOLS_LINE;
 	if (!input.enabled && input.toolsEnabled) return WEB_SEARCH_OFF_LINE;
 	return undefined;
@@ -42,8 +42,8 @@ export async function webSearchNoticeFor(
 	try {
 		if (ctx.locals?.scheduledRun) return undefined;
 		const toolsEnabled = Boolean(ctx.forceTools ?? ctx.model.supportsTools);
-		const { granted } = await resolveWebSearchFor(ctx.locals?.token);
-		if (granted.length === 0) return undefined;
+		const { available } = await resolveWebSearchFor(ctx.locals?.token);
+		if (!available) return undefined;
 		const user = ctx.locals?.user;
 		const sessionId = ctx.locals?.sessionId;
 		const settings = user
@@ -59,7 +59,7 @@ export async function webSearchNoticeFor(
 				typeof project?.defaultWebSearch === "boolean" ? project.defaultWebSearch : undefined,
 			settingsEnabled: settings?.webSearchEnabled,
 		});
-		return webSearchNoticeLine({ enabled, granted: true, toolsEnabled });
+		return webSearchNoticeLine({ enabled, available: true, toolsEnabled });
 	} catch {
 		return undefined;
 	}

@@ -37,8 +37,8 @@ import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const identity = await callerIdentity(locals);
-	// Whether web search can work for *this* caller: at least one search
-	// backend granted. Cached briefly per token; a gateway that cannot be asked
+	// Whether web search can work for *this* caller: their billing group has a
+	// search backend (an older gateway: any granted one). Cached briefly per token; a gateway that cannot be asked
 	// reads as unavailable, so the composer never offers a switch that does
 	// nothing. Not asked for visitors without a token.
 	const webSearchAvailable = locals.token

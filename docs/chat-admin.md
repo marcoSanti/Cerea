@@ -18,7 +18,7 @@ change is checked again on the server.
 | Screen                                  | Sets                                                                                                                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Knowledge](#knowledge)                 | embedding model, document reader, passages, reindexing                                                                                                                       |
-| [Web](#web)                             | search backend, how web pages are read                                                                                                                                       |
+| [Web](#web)                             | web search, how web pages are read                                                                                                                                           |
 | [Connectors](#connectors-for-everybody) | connectors for everyone                                                                                                                                                      |
 | [Skills](#skills)                       | skills for everyone                                                                                                                                                          |
 | [Assistant](#assistant)                 | one screen each: instructions, sub-agents, tool approvals, code mode, long chats, browser use, starter suggestions                                                           |
@@ -99,10 +99,11 @@ v2. Documents of any other wide model fail with a message naming the width: pick
 
 ### Web search
 
-**Search backend** picks which of the gateway's search backends the assistant uses. Add backends in the
-console (Providers). Each search is metered to the user. `WEB_SEARCH_MODEL` overrides the screen. With
-none chosen, or for users not granted the chosen one, the gateway applies their billing group's search
-policy; a group without one cannot search. Users without a usable backend see web search greyed out.
+Which search backend a chat uses is set for each billing group on the gateway console's **Web search**
+page, not in Cerea. The card shows what your own billing group uses and, where this server has the
+console, links to that page. Users in a
+group with web search off have no web search in chats, even with a personal grant to a backend, and see
+the setting greyed out. Each search is metered to the user.
 
 ### Fetching a URL
 

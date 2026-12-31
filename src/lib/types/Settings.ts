@@ -60,10 +60,10 @@ export interface Settings extends Timestamps {
 	 * ADR 0058's plan phase 2). The user's opt-out: on unless this is `false`
 	 * (absent on older settings documents counts as on), and there is no
 	 * per-chat or per-message switch. The tool itself is only offered when
-	 * the caller has at least one granted `kind: "search"` tier
-	 * (`searchModelIds.length > 0`) — this expresses intent, the tier is the
-	 * permission, so a missing Pystino search endpoint simply withholds the
-	 * tool instead of failing the turn.
+	 * web search can work for the caller: their billing group has a search
+	 * backend (`searchModelIds.length > 0`). This expresses intent, the group
+	 * is the permission, so a group with web search off simply has the tool
+	 * withheld instead of failing the turn.
 	 */
 	webSearchEnabled?: boolean;
 

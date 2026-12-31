@@ -245,11 +245,10 @@ Variables `CHAT_BLOB_STORE` and `CHAT_S3_*`: see [File storage](storage.md#setti
 
 ## Web fetch
 
-| Variable                             | Default        | What it does                                                                                                                   |
-| ------------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `CHAT_FETCH_ALLOW_INTERNAL_NETWORKS` | off            | `true` lets web fetch and "Attach from URL" reach internal hosts. See below.                                                   |
-| `WEB_SEARCH_MODEL`                   | Administration | The gateway search backend. Overrides the admin screen. Users without access to it get their billing group's search policy.    |
-| `PLAYWRIGHT_WS_ENDPOINT`             | empty          | A [headless browser](browser.md) for pages that plain fetching cannot read. **Never publish it.** `FETCH_BACKEND` is not read. |
+| Variable                             | Default | What it does                                                                                                                   |
+| ------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `CHAT_FETCH_ALLOW_INTERNAL_NETWORKS` | off     | `true` lets web fetch and "Attach from URL" reach internal hosts. See below.                                                   |
+| `PLAYWRIGHT_WS_ENDPOINT`             | empty   | A [headless browser](browser.md) for pages that plain fetching cannot read. **Never publish it.** `FETCH_BACKEND` is not read. |
 
 !!! warning "Internal networks"
 
