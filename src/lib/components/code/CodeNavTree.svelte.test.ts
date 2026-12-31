@@ -521,7 +521,7 @@ describe("CodeNavTree machine rows", () => {
 			const dialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
 			expect(dialog).toContain("schedules are switched off");
 			expect(dialog).toContain("Its connectors keep working");
-			expect(dialog).toContain("Resources > Connectors");
+			expect(dialog).toContain("Resources → Local connectors");
 			expect(apiMock.setAgentUse).not.toHaveBeenCalled();
 			apiMock.listDevices.mockResolvedValue({ devices: [] });
 			await screen.getByRole("button", { name: "Stop using for agents" }).click();

@@ -38,7 +38,7 @@ A Global Administrator does this once:
 
 ### Add it in Cerea
 
-Under **Administration → Connectors** for everyone, or **Resources → Connectors** for yourself:
+Under **Administration → Connectors** for everyone, or **Resources → Remote connectors** for yourself:
 
 1. Enter the URL `https://workiq.svc.cloud.microsoft/mcp`.
 2. Choose **Sign in with my own app details (advanced)** and enter the client ID and the secret. On an administrator's connector, these are under **Add app details** once it is added.
@@ -49,7 +49,7 @@ Under **Administration → Connectors** for everyone, or **Resources → Connect
    api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask
    ```
 
-4. Save. Each user then chooses **Sign in** under **Resources → Connectors** and uses their work account.
+4. Save. Each user then chooses **Sign in** under **Resources → Remote connectors** and uses their work account.
 
 If something fails:
 
@@ -188,7 +188,7 @@ It signs in with the identity of a Microsoft Office app, by device code. Many or
 
 ## Microsoft Learn documentation
 
-Microsoft's documentation server, `https://learn.microsoft.com/api/mcp`, works without signing in. Add it under **Resources → Connectors** (or **Administration → Connectors** for everyone); Cerea finds that it needs no authentication.
+Microsoft's documentation server, `https://learn.microsoft.com/api/mcp`, works without signing in. Add it under **Resources → Remote connectors** (or **Administration → Connectors** for everyone); Cerea finds that it needs no authentication.
 
 ## Credits
 

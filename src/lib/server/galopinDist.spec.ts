@@ -357,7 +357,7 @@ esac
 		const ready = renderInstallScript("https://stack.example.org/chat", { enrollReady: true });
 		expect(ready).toContain("galopin enroll --cerea %s%s\\n");
 		expect(ready).toContain("galopin enroll --connectors-only --cerea %s\\n");
-		expect(ready).toContain("Resources, Connectors, On your computers");
+		expect(ready).toContain("Resources, Local connectors");
 		const none = renderInstallScript("https://stack.example.org/chat");
 		expect(none).not.toContain("galopin enroll --");
 		expect(none).toContain('follow "Pair a computer"');

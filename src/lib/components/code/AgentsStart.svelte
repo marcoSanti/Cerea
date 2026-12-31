@@ -6,8 +6,8 @@
 
 	It reads what the sidebar fills (the device list and the tree cache) and, as on a phone no
 	sidebar list may be mounted, asks for the trees through the same shared reads and the same
-	shared poll: no endpoint and no loop of its own. The ⋯ menus of a computer and of a workspace
-	are the Computers tree's.
+	shared poll: no endpoint and no loop of its own. The ⋯ menus of a computer, of a workspace
+	and of a session are the Computers tree's.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
@@ -20,6 +20,7 @@
 	import { topLevelSessions } from "#lib/utils/sessionMark.ts";
 	import { formatCompactAge } from "#lib/utils/relativeTime.ts";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
+	import { longPress } from "#lib/utils/longPress.ts";
 	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
 	import { DEVICE_DOT, deviceState } from "#lib/utils/deviceState.ts";
 	import type { CodeDeviceView } from "#lib/codeApi.ts";
@@ -47,6 +48,8 @@
 	import DeviceDialogs, { type DeviceRequest } from "./DeviceDialogs.svelte";
 	import WorkspaceMenuItems from "./WorkspaceMenuItems.svelte";
 	import WorkspaceDialogs, { type WorkspaceRequest } from "./WorkspaceDialogs.svelte";
+	import SessionMenuItems from "./SessionMenuItems.svelte";
+	import SessionDialogs, { type SessionRequest } from "./SessionDialogs.svelte";
 	import CloudCards from "./CloudCards.svelte";
 	import CloudCreateButton from "./CloudCreateButton.svelte";
 	import CloudEnvironmentStatus from "./CloudEnvironmentStatus.svelte";
@@ -58,6 +61,7 @@
 	import LucideGitBranch from "~icons/lucide/git-branch";
 	import LucideCloud from "~icons/lucide/cloud";
 	import LucideCodeXml from "~icons/lucide/code-xml";
+	import LucideSquareTerminal from "~icons/lucide/square-terminal";
 
 	interface Props {
 		/** Opens the drawer with the Agents panel: its workspaces, terminals and files. */
@@ -181,20 +185,43 @@
 	let pairing = $state(false);
 	let workspaceRequest = $state<WorkspaceRequest | null>(null);
 	let deviceRequest = $state<DeviceRequest | null>(null);
-	/** The row whose ⋯ menu is open: a computer's id, or `computer:workspace`. */
+	let sessionRequest = $state<SessionRequest | null>(null);
+	/** The row whose ⋯ menu is open: a computer's id, `computer:workspace`, or a session's
+	 * `sessionMenuId`. */
 	let menuOpenId = $state<string | null>(null);
 	function setMenuOpen(id: string, open: boolean) {
 		if (open) menuOpenId = id;
 		else if (menuOpenId === id) menuOpenId = null;
 	}
+	/** A session that waits is on the page twice, and each row has a menu of its own. */
+	const sessionMenuId = (list: "waiting" | "workspace", deviceId: string, sessionId: string) =>
+		`${list}:${deviceId}:${sessionId}`;
 	/** The cloud environment whose rename or delete form is open under its name. */
 	let cloudPanel = $state<{ id: string; kind: "rename" | "delete" } | null>(null);
 
 	const ICON =
 		"flex size-7 shrink-0 items-center justify-center rounded-md text-ink-faint hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden data-[state=open]:bg-sunken max-sm:size-11";
 	const SESSION_ROW =
-		"flex min-h-8 min-w-0 items-center gap-3 rounded-md pr-2 pl-8 text-sm text-ink-muted no-underline hover:bg-hover hover:text-ink focus-visible:shadow-focus focus-visible:outline-hidden max-sm:min-h-11";
+		"flex min-h-8 min-w-0 items-center gap-2 rounded-md pr-2 text-sm text-ink-muted hover:bg-hover hover:text-ink max-sm:min-h-11";
+	const SESSION_LINK =
+		"flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md pl-8 no-underline focus-visible:shadow-focus focus-visible:outline-hidden";
 </script>
+
+{#snippet sessionMenu(id: string, device: CodeDeviceView, session: CodeAgentSession)}
+	<RowMenu
+		open={menuOpenId === id}
+		onOpenChange={(open) => setMenuOpen(id, open)}
+		label={m["code.nav.session_actions"]()}
+		triggerClass={ICON}
+		iconClass="size-4"
+	>
+		<SessionMenuItems
+			{device}
+			agent={session}
+			onrequest={(request) => (sessionRequest = request)}
+		/>
+	</RowMenu>
+{/snippet}
 
 <div
 	class="pointer-events-auto scrollbar-custom min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-8 sm:py-8"
@@ -214,7 +241,7 @@
 					disabled={noneOnline}
 					onclick={() => (newOpen = true)}
 				>
-					<LucidePlus class="size-4" />
+					<LucideSquareTerminal class="size-4" />
 					{m["code.nav.new_session"]()}
 				</button>
 			</div>
@@ -236,10 +263,15 @@
 				<h2 class="mb-1.5 text-sm font-medium text-ink">{m["code.start.waiting"]()}</h2>
 				<ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
 					{#each waiting as row (`${row.machine.id}:${row.session.id}`)}
-						<li class="min-w-0">
+						{@const device = paired.find((d) => d.id === row.machine.id)}
+						{@const menuId = sessionMenuId("waiting", row.machine.id, row.session.id)}
+						<li
+							class="flex min-w-0 items-center pr-4 hover:bg-hover"
+							use:longPress={() => (menuOpenId = menuId)}
+						>
 							<a
 								href={sessionHref(row.machine.id, row.session)}
-								class="flex min-w-0 items-center gap-3 px-4 py-2.5 no-underline hover:bg-hover"
+								class="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-2 pl-4 no-underline"
 								data-testid="agents-start-row"
 							>
 								<span class="min-w-0 flex-1">
@@ -254,6 +286,9 @@
 								</span>
 								<SessionMark mark="needs-you" />
 							</a>
+							{#if device}
+								{@render sessionMenu(menuId, device, row.session)}
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -372,7 +407,7 @@
 											title={m["code.start.new_session_in"]({ name: label })}
 											onclick={() => (workspaceRequest = { kind: "session", device, workspace })}
 										>
-											<LucidePlus class="size-4" />
+											<LucideSquareTerminal class="size-4" />
 										</button>
 										<RowMenu
 											open={menuOpenId === wsMenu}
@@ -392,21 +427,26 @@
 								{#each sessions.slice(0, SHOWN) as session (session.id)}
 									{@const mark = markOfSession(device.id, session.id)}
 									{@const age = formatCompactAge(session.updatedAt, now)}
-									<a
-										href={sessionHref(device.id, session)}
-										class={SESSION_ROW}
-										data-testid="computer-session"
-									>
-										<span class="min-w-0 flex-1 truncate">{titleOf(session, workspace)}</span>
-										{#if mark}
-											<SessionMark {mark} />
-										{:else if age}
-											<time
-												class="shrink-0 text-xs text-ink-faint tabular-nums"
-												datetime={new Date(session.updatedAt).toISOString()}>{age}</time
-											>
-										{/if}
-									</a>
+									{@const menuId = sessionMenuId("workspace", device.id, session.id)}
+									<!-- The menu's button is beside the link, not inside it. -->
+									<div class={SESSION_ROW} use:longPress={() => (menuOpenId = menuId)}>
+										<a
+											href={sessionHref(device.id, session)}
+											class={SESSION_LINK}
+											data-testid="computer-session"
+										>
+											<span class="min-w-0 flex-1 truncate">{titleOf(session, workspace)}</span>
+											{#if mark}
+												<SessionMark {mark} />
+											{:else if age}
+												<time
+													class="shrink-0 text-xs text-ink-faint tabular-nums"
+													datetime={new Date(session.updatedAt).toISOString()}>{age}</time
+												>
+											{/if}
+										</a>
+										{@render sessionMenu(menuId, device, session)}
+									</div>
 								{/each}
 								{#if sessions.length > SHOWN}
 									<a
@@ -461,4 +501,5 @@
 {#if workspaceRequest}
 	<WorkspaceDialogs request={workspaceRequest} onclose={() => (workspaceRequest = null)} />
 {/if}
+<SessionDialogs request={sessionRequest} onclose={() => (sessionRequest = null)} />
 <DeviceDialogs request={deviceRequest} onclose={() => (deviceRequest = null)} />

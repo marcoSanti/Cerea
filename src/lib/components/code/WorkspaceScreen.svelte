@@ -19,7 +19,7 @@
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import LucidePlus from "~icons/lucide/plus";
+	import LucideSquareTerminal from "~icons/lucide/square-terminal";
 	import AgentHeaderRow, { type PaneId, type PaneItem } from "./AgentHeaderRow.svelte";
 	import AgentDialog from "./AgentDialog.svelte";
 	import CodeFiles from "./CodeFiles.svelte";
@@ -207,7 +207,7 @@
 							disabled={!workspace || offline}
 							onclick={() => (dialogOpen = true)}
 						>
-							<LucidePlus class="size-4" />
+							<LucideSquareTerminal class="size-4" />
 							{m["code.nav.new_session"]()}
 						</button>
 					</div>

@@ -17,7 +17,6 @@ Generated from `src/lib/server/env/schema.ts` and the frozen pre-refactor invent
 | `HIDDEN_MODELS` | string / helper | empty | string | config | empty | hiddenModels.ts |
 | `LLM_SUMMARIZATION` | `!==true` `===true` | `true` | boolean, on only if exactly "true" | config | off | textGeneration/title.ts, routes/api/v2/feature-flags/+server.ts |
 | `REASONING_SUMMARY` | string / helper | commented | boolean, on only if exactly "true" | config | off | textGeneration/generate.ts |
-| `WEB_SEARCH_MODEL` | string / helper | empty | string | config | empty (the screen's choice, then the group's search policy) | webSearch/config.ts |
 | `CHAT_IMAGE_MODEL` | string / helper | empty | string | config | empty (none) | imageGeneration.ts |
 | `CHAT_TRANSCRIPTION_MODEL` | string / helper | empty | string | config | empty (none) | transcription.ts |
 | `CHAT_SPEECH_MODEL` | string / helper | absent | string | config | empty (the first speech model) |  |

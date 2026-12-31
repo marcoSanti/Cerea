@@ -137,17 +137,14 @@ describe("LocalConnectors", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("says the administrator has not enabled it, instead of the how-to, without the capability", async () => {
+	it("says how a sign-in that came back here went", async () => {
 		stubApi(() => []);
-		const screen = await mount({ localConnectorsDenied: "not_granted" });
-
+		const screen = await renderWithApp(LocalConnectors, {} as never, {
+			page: { url: "http://localhost:3000/resources?tab=local&mcp=failed&mcpDetail=offline" },
+		});
 		await expect
-			.element(
-				screen.getByText("Your administrator has not enabled local connectors for your groups.")
-			)
+			.element(screen.getByText(/went offline before the sign-in finished/))
 			.toBeInTheDocument();
-		expect(screen.baseElement.querySelector('[data-testid="local-howto"]')).toBeNull();
-		expect(text(screen)).not.toContain("Connect a computer");
 	});
 
 	const byId = (screen: Awaited<ReturnType<typeof mount>>, id: string) =>
@@ -215,22 +212,6 @@ describe("LocalConnectors", () => {
 		await expect.element(screen.getByText("Browser: not responding")).toBeInTheDocument();
 		// Only the machine with neither server nor browser says it lists none.
 		expect(text(screen).match(/It offers no connectors yet/g)?.length).toBe(1);
-	});
-
-	it("hides the browser card without local-connectors access", async () => {
-		stubApi(() => []);
-		const screen = await mount({ browserUseEnabled: true, localConnectorsDenied: "not_granted" });
-		await expect.element(screen.getByText(/has not enabled local connectors/)).toBeInTheDocument();
-		expect(screen.baseElement.querySelector('[data-testid="local-browser-card"]')).toBeNull();
-	});
-
-	it("says local connectors are not available yet when it reports neither capability", async () => {
-		stubApi(() => []);
-		const screen = await mount({ localConnectorsDenied: "not_configured" });
-		await expect
-			.element(screen.getByText(/Local connectors are not available here yet/))
-			.toBeInTheDocument();
-		expect(screen.baseElement.querySelector('[data-testid="local-howto"]')).toBeNull();
 	});
 
 	it("folds the how-to behind Set up a computer, then shows it with this deployment's address", async () => {

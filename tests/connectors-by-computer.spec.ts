@@ -1,5 +1,5 @@
 /**
- * Resources > Connectors: connectors that run on the user's computers are listed once, under their
+ * Resources > Local connectors: connectors that run on the user's computers are listed once, under their
  * computer, and Remove computer is in that computer's section. Real app, fake computers.
  */
 import { randomUUID } from "node:crypto";
@@ -44,7 +44,7 @@ test("each computer is a section with its connectors and its Remove button", asy
 	]);
 	const dev = await connect("Dev box", undefined, [{ name: "build-tools" }]);
 	try {
-		await page.goto(`${E2E_APP_BASE}/resources?tab=mcp`);
+		await page.goto(`${E2E_APP_BASE}/resources?tab=local`);
 		const json = { "content-type": "application/json" };
 		// A connectors-only computer pairs itself at its first hello; the agent computer waits.
 		expect(studio.hello.status).toBe("paired");

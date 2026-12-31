@@ -415,10 +415,23 @@ describe("agent sessions in the event feed", () => {
 		status(m, s, "busy");
 		expect(await take(ageing, 1)).toEqual([agent(c, s, "running")]);
 		expect(await take(ageing, 1)).toEqual([["reauth_required", { code: "reauth_required" }]]);
-		asked(m, s, "p1");
-		releaseAsk("p1");
-		await quiet(ageing);
-		await quiet(old);
+		const control = open(recent(owner));
+		await snapshotOf(control);
+		// The clock set back a little: what the stream was told still holds.
+		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() - 100 });
+		try {
+			asked(m, s, "p1");
+			releaseAsk("p1");
+			// One pass serves every stream, so once this one has them the others were passed over.
+			expect(await take(control, 2)).toEqual([
+				approval(c, s, "p1", "open"),
+				agent(c, s, "waiting_approval"),
+			]);
+			await quiet(ageing);
+			await quiet(old);
+		} finally {
+			vi.useRealTimers();
+		}
 	}, 30_000);
 
 	it("ends the stream when the app's sign-in is removed", async () => {

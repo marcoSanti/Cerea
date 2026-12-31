@@ -55,10 +55,10 @@ registerExecutor({
 });
 ```
 
-Optional hooks `precondition(userId)` (a reason the person cannot have a schedule of the kind
-running yet, checked on create-enabled and on switch-on) and `afterDelete(schedule)` let a kind
-that runs with no signed-in session depend on something of the person's (chat: the background
-grant); the agent executor sets none.
+The optional hook `precondition(userId)` (a reason the person cannot have a schedule of the kind
+running yet, checked on create-enabled and on switch-on) lets a kind that runs with no signed-in
+session depend on something of the person's (chat: the background grant); the agent executor sets
+none.
 
 `target` is opaque to the core. `run` returns what happened (`sent`,
 `skipped-still-running` after looking at `previousRun`'s output, `missed-offline`,

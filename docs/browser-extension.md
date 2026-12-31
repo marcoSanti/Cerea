@@ -13,7 +13,7 @@ use a browser](browser-use.md); the differences are listed below.
 
 The extension is not in a browser store. You load it from a folder.
 
-1. In Cerea, open **Resources**, **Connectors**, and choose **Download the extension**. Unzip the
+1. In Cerea, open **Resources → Local connectors**, and choose **Download the extension**. Unzip the
    file into a folder of its own and keep it: the browser reads the extension from there. **How to
    install**, beside the button, shows these steps and the address to sign in with.
 2. In Chrome open `chrome://extensions`, in Edge `edge://extensions`, and turn on **Developer mode**.
@@ -35,7 +35,7 @@ the tab that opens. The sign-in page may ask
 you to approve this browser. The panel shows a code: if the page asks for one, enter it, and if the
 page shows one, check that they match. For a Cerea on the same computer, type `localhost` or
 `127.0.0.1`: `[::1]` is not accepted. The browser then
-appears in Cerea under **Resources**, **Connectors**, by its name, for example **Chrome on Windows**.
+appears in Cerea under **Resources → Local connectors**, by its name, for example **Chrome on Windows**.
 There is nothing to approve in Cerea.
 
 It is on from the start: the assistant can use its Cerea tab group in any of your chats. To stop that,
@@ -96,7 +96,7 @@ developer tools. The extension cannot work there. Ask whoever manages the browse
 
 ## Remove it
 
-- In Cerea, open **Resources**, **Connectors**, and choose **Remove** on the browser. It leaves your
+- In Cerea, open **Resources → Local connectors**, and choose **Remove** on the browser. It leaves your
   chats at once.
 - In the browser, open the extensions page and remove **Cerea**. Then you can delete the folder.
 

@@ -18,6 +18,7 @@ import type {
 	TurnRedaction,
 	TurnStats,
 } from "#lib/types/TurnStats.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 export const REDACTION_SUMMARY_HEADER = "x-pystino-redaction-summary";
 export const REDACTION_VALUES_HEADER = "x-pystino-redaction-values";
@@ -27,6 +28,10 @@ export const REDACTION_VALUES_HEADER = "x-pystino-redaction-values";
  * which has a 16 MB limit.
  */
 export const MAX_REDACTION_VALUES = 500;
+/** The most UTF-8 bytes those values (originals, types and placeholders) take in all. */
+export const MAX_REDACTION_VALUES_BYTES = 16 * 1024;
+/** A hidden value longer than this is cut, and ends with "…". */
+export const MAX_REDACTION_VALUE_CHARS = 200;
 
 /** The headers a chat completion to the gateway carries. */
 export function redactionRequestHeaders(): Record<string, string> {
@@ -126,13 +131,20 @@ export function parseCost(raw: unknown): string | undefined {
  * One turn, many calls (the tool loop): add the counts, keep each rule's
  * name, and block the turn if any call was blocked. Entities merge on
  * type + rule + mode; sources union. Each hidden value is kept once, by
- * type and original, in the order first seen, up to `MAX_REDACTION_VALUES`:
- * every call re-sends the history, so the same values come back each time.
+ * type and original, in the order first seen (every call re-sends the history,
+ * so the same values come back each time). The first that would pass
+ * `MAX_REDACTION_VALUES` or `MAX_REDACTION_VALUES_BYTES` ends the list.
+ * A value found in `hiddenText` (instructions users may not read) is left out.
  */
-export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | undefined {
+export function aggregateRedaction(
+	calls: TurnRedaction[],
+	hiddenText?: string
+): TurnRedaction | undefined {
 	if (calls.length === 0) return undefined;
 	const merged = new Map<string, RedactionEntity>();
 	const values = new Map<string, RedactionValue>();
+	let bytes = 0;
+	let full = false;
 	let applied = false;
 	let blocked = false;
 	for (const call of calls) {
@@ -154,8 +166,13 @@ export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | unde
 			for (const s of e.sources) if (!have.sources.includes(s)) have.sources.push(s);
 		}
 		for (const v of call.values ?? []) {
+			// The key is the whole original: two that differ only past the cut stay two.
 			const key = `${v.type}\u0000${v.original}`;
-			if (values.size < MAX_REDACTION_VALUES && !values.has(key)) values.set(key, v);
+			if (full || values.has(key) || hiddenText?.includes(v.original)) continue;
+			const kept = shortened(v);
+			bytes += Buffer.byteLength(kept.type + kept.original + (kept.placeholder ?? ""));
+			full = values.size >= MAX_REDACTION_VALUES || bytes > MAX_REDACTION_VALUES_BYTES;
+			if (!full) values.set(key, kept);
 		}
 	}
 	return {
@@ -165,6 +182,11 @@ export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | unde
 		...(values.size > 0 ? { values: [...values.values()] } : {}),
 	};
 }
+
+const shortened = (v: RedactionValue): RedactionValue =>
+	v.original.length > MAX_REDACTION_VALUE_CHARS
+		? { ...v, original: `${safeSlice(v.original, 0, MAX_REDACTION_VALUE_CHARS - 1)}…` }
+		: v;
 
 /** What one model call reported, read from a usage chunk or a response body. */
 export type CallReport = {
@@ -278,7 +300,14 @@ export class TurnStatsCollector {
 	/** What the sub-agents' model calls reported (browse, delegates): a bucket of their own. */
 	private readonly subAgentReports: CallReport[] = [];
 	private readonly startedAt: number;
-	constructor(private readonly opts: { model?: string; now?: () => number } = {}) {
+	constructor(
+		private readonly opts: {
+			model?: string;
+			now?: () => number;
+			/** Text users may not read (`hiddenAdminInstructions()`): hidden values from it are dropped. */
+			hiddenText?: string;
+		} = {}
+	) {
 		this.startedAt = this.now();
 	}
 	private now = (): number => (this.opts.now ?? Date.now)();
@@ -353,7 +382,8 @@ export class TurnStatsCollector {
 				? Math.round((genTokens / (genMs / 1000)) * 10) / 10
 				: undefined;
 		const redaction = aggregateRedaction(
-			this.calls.map((c) => c.report.redaction).filter((r): r is TurnRedaction => r !== undefined)
+			this.calls.map((c) => c.report.redaction).filter((r): r is TurnRedaction => r !== undefined),
+			this.opts.hiddenText
 		);
 		const sub = this.subAgentReports;
 		// The in-stream cost is provisional: the gateway's settled total for the turn tag

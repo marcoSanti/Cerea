@@ -16,15 +16,15 @@ The [desktop app](agent-machines.md) sets this up for you. Without it, follow th
 ## Who may use it
 
 With the Pystino gateway, your administrator grants local connectors per group (`local_connectors`, on
-by default for new groups, separate from coding agents). Without it, **Resources**, **Connectors**
-says "Your administrator has not enabled local connectors for your groups", and the computer is
-disconnected until a group grants it. If the section says the gateway is not configured for the chat,
-tell your administrator.
+by default for new groups, separate from coding agents). Without it, Resources has no **Local
+connectors** page, and the computer is disconnected until a group grants it. If your group has the
+grant and the page is still missing, tell your administrator: the gateway may not be configured for
+the chat.
 
 ## Enroll a connectors-only computer
 
 Such a computer needs no coding agent and no billing group. Sign in to Cerea in your web browser once
-first, or `galopin run` is refused. Install galopin as shown under **On your computers**, then:
+first, or `galopin run` is refused. Install galopin as shown under **Resources → Local connectors**, then:
 
 ```sh
 galopin enroll --connectors-only --cerea "$CEREA_BASE_URL"
@@ -35,7 +35,7 @@ galopin run
 refresh credential in `<config-dir>/galopin/credentials.json`. An older galopin may also need
 `--issuer` and `--client-id`; the card shows that form under **Using an older galopin?**.
 
-The computer appears under **On your computers** as soon as `galopin run` connects. There is nothing
+The computer appears under **Resources → Local connectors** as soon as `galopin run` connects. There is nothing
 to approve. A computer enrolled from the command line starts with its shared folders
 **off** in the chat: switch them on in Resources when you want them.
 
@@ -51,14 +51,14 @@ Where you may use local connectors, a computer that also runs coding agents can 
 **Computers** in the sidebar, open the computer's menu and choose **Stop using for agents**. Running sessions and terminals stop, or, if the computer is
 offline, stop when it next connects. Its schedules are switched off, and the computer shows as
 **Connectors only**. Its sessions are not deleted. To turn agents on again, press **Use for agents**
-on its card in **Resources → Connectors**; schedules stay off until you switch them on.
+on its card in **Resources → Local connectors**; schedules stay off until you switch them on.
 
 A computer enrolled with `--connectors-only` has no such button: enroll it again without that flag to
 add coding agents.
 
 ## Remove a computer
 
-In **Resources → Connectors**, **Remove computer** on the computer's card removes it from Cerea: its
+In **Resources → Local connectors**, **Remove computer** on the computer's card removes it from Cerea: its
 connectors leave your chats, and it must be enrolled again to come back. On a computer that also runs
 coding agents, removing it ends those agents too. The question before it says what stops working, and
 says so when the computer is the Cerea desktop app's: that one shows as offline when the app is not running,

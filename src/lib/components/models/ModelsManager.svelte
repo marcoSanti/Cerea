@@ -32,7 +32,6 @@
 	import LucideBoxes from "~icons/lucide/boxes";
 	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 	import ItemRow, { ROWS } from "#lib/components/settings/ItemRow.svelte";
-	import LearnMore from "#lib/components/settings/LearnMore.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 
 	interface ModelCard {
@@ -296,11 +295,6 @@
 						</ul>
 					</div>
 				{/if}
-
-				<LearnMore>
-					<p><Rich parts={m["models.manager.tips.custom"].parts({})} tags={{ strong }} /></p>
-					<p>{m["models.manager.tips.router"]()}</p>
-				</LearnMore>
 			</div>
 		{:else if current}
 			{@const model = current}

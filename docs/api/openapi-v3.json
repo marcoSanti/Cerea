@@ -30666,7 +30666,7 @@
 										},
 										"active": {
 											"type": "boolean",
-											"description": "Scheduled chats are using it now."
+											"description": "Same as `granted`; kept for older clients."
 										},
 										"chatSchedules": {
 											"type": "integer",

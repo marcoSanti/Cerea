@@ -5,29 +5,13 @@
 	import { allMcpServers, refreshMcpServers, healthCheckServer } from "#lib/stores/mcpServers.ts";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import * as s from "#lib/components/overlay/styles.ts";
-	import { onDestroy, untrack } from "svelte";
-	import { offerItem } from "#lib/settings/topicItem.svelte.ts";
-	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
+	import { offerOpenConnector, openConnector } from "#lib/settings/openConnector.svelte.ts";
 
 	const publicConfig = usePublicConfig();
 
 	let isRefreshing = $state(false);
 
-	offerItem(() =>
-		openConnector.current
-			? {
-					key: openConnector.current.local ? "local-connector" : "connector",
-					title: openConnector.current.name,
-					close: openConnector.close,
-					dirty: openConnector.dirty,
-				}
-			: null
-	);
-	// One that is gone stays closed, also if a later list has it again.
-	$effect(() => {
-		if (!openConnector.current) untrack(openConnector.close);
-	});
-	onDestroy(openConnector.close);
+	offerOpenConnector();
 
 	async function handleRefresh() {
 		if (isRefreshing) return;
@@ -43,7 +27,7 @@
 	}
 </script>
 
-<!-- The workspace tab's card, where the overlay shell used to be. -->
+<!-- Resources > Remote connectors. -->
 <div class={s.EMBEDDED}>
 	<div class={s.PANEL}>
 		{#if !openConnector.current}

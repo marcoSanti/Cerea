@@ -37,9 +37,9 @@ describe("the old /workspace address (the page is now /resources)", () => {
 		expect(res).toEqual({ status: 308, location: "/resources/deep/path?tab=agents" });
 	});
 
-	it("sends an old ?tab=local bookmark to its section in one hop", async () => {
+	it("keeps an old ?tab=local bookmark on Local connectors", async () => {
 		const url = new URL("http://x/workspace?tab=local");
 		const res = await followed(() => bare({ url, params: {} } as Parameters<typeof bare>[0]));
-		expect(res).toEqual({ status: 308, location: "/resources?tab=mcp#on-your-machines" });
+		expect(res).toEqual({ status: 308, location: "/resources?tab=local" });
 	});
 });

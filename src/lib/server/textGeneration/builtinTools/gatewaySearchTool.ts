@@ -5,36 +5,33 @@ import type { BuiltinTool } from "./types";
 import { tokenNow } from "../utils/freshAuth";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { safeSlice } from "#lib/utils/cutText.ts";
+import { cardDefault } from "#lib/server/webSearch/availability.ts";
 
 /**
  * The gateway's unified search, as a builtin (`POST /v1/search`).
  *
- * One shape in, one shape out: the gateway picks the backend — the one the
- * administrator chose on Administration → Web when the caller is granted it,
- * otherwise the caller's billing-group policy — and translates both ways, always at the
- * vendor's default depth. The per-vendor adapters this file used to carry —
- * Linkup's `q`/`depth`, Exa's `query`/`type` — are deleted, not moved: a
- * caller that speaks the dialect chooses the backend, and choosing backends
- * is exactly what the group policy takes away from it.
+ * One shape in, one shape out: the gateway picks the backend, the one set for
+ * the caller's billing group, and translates both ways, always at the vendor's
+ * default depth. The request never names a backend.
  *
- * **Gated on a search grant** (`/v1/models ?include=search`): a tool that is
- * offered and always fails costs the model a turn to discover that. The grant is the feature
- * switch and the permission in one. A group with no search policy answers
- * the unified route with a 404 naming the missing configuration, which
- * arrives here as a model-readable error, not an exception.
+ * **Offered only where it can work** (`webSearch/availability.ts`): a tool that
+ * is offered and always fails costs the model a turn to discover that. A group
+ * with no backend set answers the unified route with a 404 naming the missing
+ * configuration, which arrives here as a model-readable error, not an
+ * exception.
  */
 
 export const WEB_SEARCH_TOOL_NAME = "web_search";
 
 /**
- * The search backends this caller may use, or none.
+ * The search backends this caller may use; null when the list could not be read.
  *
  * Read from `/v1/models?include=search` with the caller's token: search
  * backends are absent from the default list (ADR 0071) — an
  * OpenAI-compatible client reading /v1/models would present one as a chat
  * model — and asking for them by name is the opt-in. The caller's grants
  * bound what comes back, so this is per-caller by construction. A gateway
- * that cannot be asked yields none — the turn loses the tool and keeps the
+ * that cannot be asked yields null — the turn loses the tool and keeps the
  * answer, the same direction every degradation in this pipeline takes.
  */
 export type SearchBackend = {
@@ -45,31 +42,36 @@ export type SearchBackend = {
 	 * `search` object; send the basic request only.
 	 */
 	options: UnifiedOption[] | null;
+	/** The backend the caller's billing group searches with; null on an older gateway. */
+	isDefault: boolean | null;
 };
 
-export async function findSearchBackends(bearer: string): Promise<SearchBackend[]> {
+export async function findSearchBackends(bearer: string): Promise<SearchBackend[] | null> {
 	const base = appConfig.OPENAI_BASE_URL?.replace(/\/$/, "");
-	if (!base) return [];
+	if (!base) return null;
 	try {
 		const response = await gatewayFetch(`${base}/models?include=search`, {
 			headers: { Authorization: `Bearer ${bearer}` },
 			signal: AbortSignal.timeout(5_000),
 		});
-		if (!response.ok) return [];
+		if (!response.ok) return null;
 		const json = (await response.json()) as {
-			data?: { id?: unknown; kind?: unknown; search?: unknown }[] | null;
+			data?: ({ id?: unknown; kind?: unknown; search?: unknown } | null)[] | null;
 		};
-		return (json.data ?? []).flatMap((entry) => {
+		if (!Array.isArray(json.data)) return null;
+		return json.data.flatMap((entry) => {
 			if (!entry || typeof entry.id !== "string" || entry.kind !== "search") return [];
-			return [{ id: entry.id, options: cardOptions(entry.search) }];
+			return [
+				{
+					id: entry.id,
+					options: cardOptions(entry.search),
+					isDefault: cardDefault(entry.search),
+				},
+			];
 		});
 	} catch {
-		return [];
+		return null;
 	}
-}
-
-export async function findSearchModelIds(bearer: string): Promise<string[]> {
-	return (await findSearchBackends(bearer)).map((backend) => backend.id);
 }
 
 /**
@@ -79,7 +81,7 @@ export async function findSearchModelIds(bearer: string): Promise<string[]> {
  * `search: {unified, options}`: the unified options that backend acts on. The
  * field is absent on an older gateway, which answers 400 to unknown fields, so
  * an absent or null `search` means the basic request only (`query`,
- * `max_results`, `backend`) and none of these options are offered to the model.
+ * `max_results`) and none of these options are offered to the model.
  * Never probe by refusal: the card decides, up front.
  */
 const UNIFIED_OPTIONS = [
@@ -101,12 +103,13 @@ function cardOptions(search: unknown): UnifiedOption[] | null {
 }
 
 /**
- * The options safe to offer for this caller's search. With a named backend,
- * that card's; without one the group policy picks the backend, so only what
- * every granted backend supports (and none if any is an older card).
+ * The options safe to offer for this caller's search: those of the group's
+ * default backend. An older gateway does not say which one runs, so there only
+ * what every granted backend supports (and none if any is an older card).
  */
-export function offeredSearchOptions(backends: SearchBackend[], chosen?: string): UnifiedOption[] {
-	const pool = chosen ? backends.filter((backend) => backend.id === chosen) : backends;
+export function offeredSearchOptions(backends: SearchBackend[]): UnifiedOption[] {
+	const known = backends.some((backend) => backend.isDefault !== null);
+	const pool = known ? backends.filter((backend) => backend.isDefault) : backends;
 	if (pool.length === 0 || pool.some((backend) => backend.options === null)) return [];
 	return UNIFIED_OPTIONS.filter((option) =>
 		pool.every((backend) => backend.options?.includes(option))
@@ -213,14 +216,8 @@ const optionSchemas: Record<UnifiedOption, Record<string, unknown>> = {
 
 export function createGatewaySearchBuiltins(params: {
 	token?: string;
-	/** The search backends this caller is granted, by name. */
+	/** The search backends this caller can search with; empty when web search is off for them. */
 	searchModelIds: string[];
-	/**
-	 * The backend the administrator chose (Administration → Web), named in the
-	 * request. The gateway accepts it only among this caller's grants; absent,
-	 * the billing-group policy decides.
-	 */
-	backend?: string;
 	/**
 	 * The caller's granted backends with their unified-option cards
 	 * (`findSearchBackends`). Absent or without cards: the basic request only.
@@ -232,7 +229,7 @@ export function createGatewaySearchBuiltins(params: {
 	rememberAddresses?: (addresses: string[]) => Promise<void>;
 }): BuiltinTool[] {
 	if (params.searchModelIds.length === 0) return [];
-	const offered = offeredSearchOptions(params.searchBackends ?? [], params.backend);
+	const offered = offeredSearchOptions(params.searchBackends ?? []);
 	return [
 		{
 			name: WEB_SEARCH_TOOL_NAME,
@@ -294,7 +291,6 @@ export function createGatewaySearchBuiltins(params: {
 					const answer = await gateway.post<Answer>(token, "search", {
 						query,
 						max_results: max,
-						...(params.backend ? { backend: params.backend } : {}),
 						...asked,
 					});
 					const results = Array.isArray(answer.results)
@@ -354,8 +350,8 @@ export function createGatewaySearchBuiltins(params: {
 						resultText: `${rendered}\n\n(${results.length} results via ${backend})${noteText}`,
 					};
 				} catch (err) {
-					// Model-readable failure: a refused ceiling, a group with no
-					// search policy, or a degraded backend is information the
+					// Model-readable failure: a refused ceiling, a group with web
+					// search off, or a degraded backend is information the
 					// model can act on ("say you could not search"), not an
 					// exception to end the turn on. A gateway with unified
 					// search names the backend's refusal by code; an older one

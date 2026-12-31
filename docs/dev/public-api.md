@@ -144,7 +144,7 @@ it: an app has none, even when its user is an administrator.
 
 ## Computers
 
-`/api/v3/computers` is one list of what the Agents panel and Resources > Connectors show
+`/api/v3/computers` is one list of what the Agents panel and Resources > Local connectors show
 (`code/computers.ts`). Each right has its web list's gate, and a user acts only on a computer they
 see:
 
@@ -196,7 +196,7 @@ enroll --cerea … --loopback`, with `GALOPIN_NO_BROWSER=1` to be handed the add
   session also gets `agents.detail.web` (the shared folders, how galopin runs and is upgraded).
   Its first page names the computers the user removed (`removedIds`): one that is only missing from
   `items` was not.
-- **The web interface** draws Resources > Connectors from this list (`localConnectorsApi.ts`):
+- **The web interface** draws Resources > Local connectors from this list (`localConnectorsApi.ts`):
   the computers with `connectors.offered`, newest `updatedAt` first. Both its screens change a
   computer here. The Agents panel lists from `?include=agents` (`code/deviceRow.ts`); only a cloud
   environment's computer is still removed at `/api/v2/code/devices`.

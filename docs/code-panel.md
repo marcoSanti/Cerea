@@ -91,7 +91,7 @@ tick **Remember me** get silent re-sign-in after an ordinary expiry.
   there too. A provider without a revocation endpoint is not asked. Cerea keeps the computer's last token
   for this, encrypted with `CHAT_SECRET_KEY`; without that key it asks only for a computer that is online
   at removal. If the identity provider does not answer, Cerea retries for up to 30 days.
-  **Remove computer** is under **Computers** in the sidebar, on the Computers page and on the computer's card in Resources → Connectors; a
+  **Remove computer** is under **Computers** in the sidebar, on the Computers page and on the computer's card in Resources → Local connectors; a
   cloud environment is deleted from the sidebar or the Computers page only.
 - **Stop using for agents**, in the same menu in the sidebar and on the Computers page, keeps the computer for its [connectors](local-connectors.md)
   only. Running sessions and terminals stop, or, if the computer is offline, stop when it next connects. Cerea treats

@@ -7,17 +7,19 @@ import type { SettingsMenuGroup, SettingsTopic } from "#lib/settings/menu.ts";
 import { agentSettings } from "#lib/settings/agentSettings.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { base } from "#lib/utils/base.ts";
+import { ON_YOUR_MACHINES_ID } from "#lib/utils/workspaceTabs.ts";
 import IconMCP from "#lib/components/icons/IconMCP.svelte";
 import LucideBoxes from "~icons/lucide/boxes";
 import LucideBrain from "~icons/lucide/brain";
 import LucideFileText from "~icons/lucide/file-text";
+import LucideLaptop from "~icons/lucide/laptop";
 import LucideLibrary from "~icons/lucide/library";
 import LucideMonitorSmartphone from "~icons/lucide/monitor-smartphone";
 import LucidePlug from "~icons/lucide/plug";
 import LucideScale from "~icons/lucide/scale";
 import LucideSquareTerminal from "~icons/lucide/square-terminal";
 
-const TABS = ["models", "memory", "kb", "skills", "mcp"] as const;
+const TABS = ["models", "memory", "kb", "skills", "mcp", "local"] as const;
 export type ResourceTab = (typeof TABS)[number];
 export const AGENT_TOPICS = ["sessions", "reviewer", "computers", "connectors"] as const;
 export type AgentTopic = (typeof AGENT_TOPICS)[number];
@@ -33,6 +35,8 @@ export interface ResourcesAvailable {
 	knowledge: boolean;
 	memory: boolean;
 	agents: boolean;
+	/** Connectors on the user's own computers. */
+	local: boolean;
 }
 
 /** What an address under `/resources` opens. */
@@ -44,8 +48,8 @@ type Address = { hash: string; searchParams: Pick<URLSearchParams, "get" | "has"
 
 /**
  * Reads the address. A bare one is the list; a mistyped screen, or one this deployment does not
- * have, is Models, and Agents without a topic (or with one of the pages the approval model's page
- * took in) is the approval model.
+ * have, is Models (Remote connectors for Local connectors), and Agents without a topic (or with one
+ * of the pages the approval model's page took in) is the approval model.
  */
 export function resourceScreen(url: Address, available: ResourcesAvailable): ResourceScreen {
 	const tab = url.searchParams.get("tab");
@@ -59,6 +63,7 @@ export function resourceScreen(url: Address, available: ResourcesAvailable): Res
 	const opensAnItem = url.searchParams.has("id") || url.searchParams.has("custom");
 	if (!tab && !opensAnItem) return { kind: "list" };
 	const found = TABS.find((key) => key === tab);
+	if (found === "local" && !available.local) return { kind: "tab", tab: "mcp" };
 	const missing =
 		!found || (found === "kb" && !available.knowledge) || (found === "memory" && !available.memory);
 	return { kind: "tab", tab: missing ? "models" : found };
@@ -69,6 +74,15 @@ export function agentAnchorAddress(url: Address): string | null {
 	if (url.searchParams.get("tab") !== "agents" || url.searchParams.has("topic")) return null;
 	const topic = AGENT_ANCHORS[url.hash.slice(1)];
 	return topic ? agentAddress(topic) : null;
+}
+
+/**
+ * Where `?tab=mcp#on-your-machines`, the address Local connectors had as a section, goes now, or
+ * null. The anchor never reaches the server.
+ */
+export function localAnchorAddress(url: Address, available: ResourcesAvailable): string | null {
+	const old = url.searchParams.get("tab") === "mcp" && url.hash === `#${ON_YOUR_MACHINES_ID}`;
+	return old && available.local ? resourceAddress("local") : null;
 }
 
 export const resourceAddress = (tab: ResourceTab) => `${base}/resources?tab=${tab}`;
@@ -119,6 +133,7 @@ export function resourcesMenu(
 				...(available.knowledge ? [tab("kb", m["workspace.tab.kb"](), LucideLibrary)] : []),
 				tab("skills", m["workspace.tab.skills"](), LucideFileText),
 				tab("mcp", m["workspace.tab.mcp"](), IconMCP),
+				...(available.local ? [tab("local", m["workspace.tab.local"](), LucideLaptop)] : []),
 			],
 		},
 		...(available.agents

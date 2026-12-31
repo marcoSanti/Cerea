@@ -1414,7 +1414,7 @@ test("browser extension", async ({ db, mockOpenAI, request }) => {
 
 		const resources = await context.newPage();
 		await resources.setViewportSize({ width: 1280, height: 930 });
-		await resources.goto(`${app.url}/resources?tab=mcp`);
+		await resources.goto(`${app.url}/resources?tab=local`);
 		const machine = resources.getByTestId("local-machine");
 		await expect(machine).toContainText("Connected");
 		const use = machine.getByTestId("local-connector").getByRole("switch");

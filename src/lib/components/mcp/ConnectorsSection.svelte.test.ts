@@ -800,7 +800,7 @@ describe("ConnectorsSection: what each action sends", () => {
 		);
 		await press(screen.baseElement, "Sign in");
 		expect(await sent(calls)).toEqual(
-			post("sign-in", { id: "connector:o", next: "/chat/resources" })
+			post("sign-in", { id: "connector:o", next: "/chat/resources?tab=mcp" })
 		);
 	});
 
