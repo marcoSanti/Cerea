@@ -410,6 +410,10 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		opts.agentUnavailable = warning
 		cancelAgents()
 		agents.stop()
+		if paired != "" && !discover {
+			agents.fail(paired)
+			opts.agents = agents
+		}
 		return runConnectorsOnly(ctx, opts, creds, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
 	}
 

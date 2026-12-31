@@ -169,3 +169,39 @@ func TestNoConfigWithoutModels(t *testing.T) {
 		t.Errorf("opencode: %v", err)
 	}
 }
+
+// A computer with one agent only (a container, an explicit flag) that does not
+// start says so in agents.list, in the same shape as one with several.
+func TestTheOnlyAgentThatDoesNotStartIsListedAsFailed(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
+	idp := fakeEnrollServer(t)
+	state := filepath.Join(root, "state")
+	credsPath := filepath.Join(state, "credentials.json")
+	if err := runEnroll(enrollArgs(idp.URL, credsPath)); err != nil {
+		t.Fatal(err)
+	}
+	cerea := &itCerea{t: t}
+	srv := httptest.NewServer(cerea)
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- runAgent(ctx, &runOptions{cerea: srv.URL, credsPath: credsPath, stateDir: state, noRefreshModels: true,
+			backendKind: "opencode", opencodeBin: filepath.Join(root, "no-such-opencode")})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	cerea.wait("a hello", time.Minute, func(f map[string]any) bool { return f["type"] == "hello" })
+	list, _ := cerea.must("agents.list", map[string]any{})["agents"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("agents = %v", list)
+	}
+	a := list[0].(map[string]any)
+	if a["engine"] != engineOpencode || a["state"] != agentFailed || a["detail"] == "" {
+		t.Errorf("agent = %v", a)
+	}
+}

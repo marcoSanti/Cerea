@@ -160,6 +160,14 @@ func (h *agentHost) adopt(engine string, b runningBackend) {
 	h.status[engine] = &agentStatus{state: agentReady, version: b.Version(), back: b, skill: h.hasSkill(engine, b)}
 }
 
+// fail records that the one agent of a run that looks for no other did not start,
+// so that agents.list says so.
+func (h *agentHost) fail(engine string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.status[engine] = &agentStatus{state: agentFailed, detail: agentName(engine) + " did not start. The galopin log on that computer says why."}
+}
+
 func (h *agentHost) hasSkill(engine string, b runningBackend) bool {
 	return h.skill != nil && h.skill(engine, b)
 }
