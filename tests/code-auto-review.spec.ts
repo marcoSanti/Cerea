@@ -170,7 +170,6 @@ test.describe("Auto with a reviewer", () => {
 			accessSealed: seal(OWNER_TOKEN),
 			accessExpiresAt: new Date(Date.now() + 3_600_000),
 			accessLifetimeMs: 3_600_000,
-			scheduleUse: true,
 			issuedAt: now,
 			createdAt: now,
 			updatedAt: now,

@@ -962,10 +962,7 @@ async function* runMcpFlowInner({
 		const appSession = isAppSessionId(locals?.sessionId ?? "") ? locals?.sessionId : undefined;
 		const refreshAuth =
 			appConfig.USE_USER_TOKEN && locals?.token && locals.user?._id
-				? createRefreshAuth(locals.user._id, {
-						forSchedule: Boolean(locals.scheduledRun || locals.forSchedule),
-						...(appSession ? { appSession } : {}),
-					})
+				? createRefreshAuth(locals.user._id, appSession ? { appSession } : {})
 				: undefined;
 		const nestedAgentDeps = {
 			openai,

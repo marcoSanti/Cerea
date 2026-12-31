@@ -2454,7 +2454,7 @@ describe("runMcpFlow and sub-agents", () => {
 			locals: { token: "person-token", user, forSchedule: true },
 		} as unknown as Partial<Parameters<typeof runMcpFlow>[0]>);
 
-		expect(createRefreshAuth).toHaveBeenLastCalledWith(user._id, { forSchedule: true });
+		expect(createRefreshAuth).toHaveBeenLastCalledWith(user._id, {});
 	});
 
 	it("keeps a sub-agent from running an MCP tool the person has not approved", async () => {

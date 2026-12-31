@@ -32,11 +32,10 @@
  *   `nextRunAt`.
  * - `result` is the link the history shows from the run (agent: the session).
  *
- * **Preconditions and cleanup (optional).** A kind whose runs need something of the person
+ * **Preconditions (optional).** A kind whose runs need something of the person
  * that only they can give (chat: a background grant, because a run has no signed-in session)
  * sets `precondition(userId)`: the store calls it before a schedule is created enabled or
- * switched on, and a message back refuses that with those words. `afterDelete(schedule)` runs
- * once a schedule has been deleted (chat: drop the grant when it was the person's last).
+ * switched on, and a message back refuses that with those words.
  *
  * The core never imports an executor. A new kind is **one new file that calls
  * `registerExecutor` plus its import in `hooks/init.ts`**: a "chat" runner
@@ -104,8 +103,6 @@ export interface ScheduleExecutor {
 	 * goes by itself the moment the person fixes it. The schedule stays enabled and its runs are skipped.
 	 */
 	accessIssue?(userId: ObjectId): Promise<string | null>;
-	/** Called after a schedule of this kind was deleted. Never throws into the caller. */
-	afterDelete?(schedule: Schedule): Promise<void>;
 }
 
 const executors = new Map<ScheduleKind, ScheduleExecutor>();

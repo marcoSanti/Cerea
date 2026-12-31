@@ -50,9 +50,8 @@ Stop closes every ask of the turn that was not applied yet, answered or not.
 The server carries a reply on (`rebuildIdentity` in `generation/parkedSweeper.ts`) with:
 
 - for an app's sign-in, the background grant it was allowed over, never a web token. A sign-in that
-  has ended, or a grant that was withdrawn or replaced, fails the reply.
-- for the web, the newest web token while it lasts, else the grant. A user with no live web session
-  who stopped background access is asked to sign in again.
+  has ended, or a grant that was dropped or replaced, fails the reply.
+- for the web, the newest web token while it lasts, else the grant.
 
 Without a grant the reply fails and asks the user to sign in again; while the identity provider does
 not answer, the resume waits, about ten minutes at most.

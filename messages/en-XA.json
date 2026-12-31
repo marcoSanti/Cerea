@@ -913,7 +913,7 @@
 	"code.schedules.runs": "[Ŕúńś]",
 	"code.schedules.subtitle": "[Þŕóḿþťś śéńť ťó ýóúŕ śéśśíóńś óń á ťíḿéťáƀľé.]",
 	"code.schedules.subtitle_chat": "[Þŕóḿþťś śéńť ťó ýóúŕ ćȟáťś óń á ťíḿéťáƀľé.]",
-	"code.schedules.tips.chat": "[Ćȟáť śćȟéďúľéś ŕúń óń ťȟé ƀáćķǧŕóúńď áććéśś ýóúŕ śíǧń-íń ǧíǚéś. Íƒ íť śťóþś ŵóŕķíńǧ ťȟéý śťáý óń, ƀúť éáćȟ ŕúń íś śķíþþéď úńťíľ ýóú śíǧń íń áǧáíń. Śťóþþíńǧ íť úńďéŕ Śéťťíńǧś śŵíťćȟéś ťȟéḿ óƒƒ; ýóú śťáý śíǧńéď íń.]",
+	"code.schedules.tips.chat": "[Ćȟáť śćȟéďúľéś ŕúń óń ťȟé ƀáćķǧŕóúńď áććéśś ýóúŕ śíǧń-íń ǧíǚéś. Íƒ íť śťóþś ŵóŕķíńǧ ťȟéý śťáý óń, ƀúť éáćȟ ŕúń íś śķíþþéď úńťíľ ýóú śíǧń íń áǧáíń.]",
 	"code.schedules.tips.failures": "[Ťȟŕéé ƒáíľéď ŕúńś íń á ŕóŵ śŵíťćȟ á śćȟéďúľé óƒƒ.]",
 	"code.schedules.tips.offline": "[Á ŕúń óń áń óƒƒľíńé ćóḿþúťéŕ íś ŕéćóŕďéď áś ḿíśśéď áńď ńóť ḿáďé úþ. Éáćȟ ćóḿþúťéŕ'ś ŕúńś áŕé ƀíľľéď ťȟŕóúǧȟ íťś óŵń ćŕéďéńťíáľ.]",
 	"code.schedules.tips.skipped": "[Íƒ ťȟé þŕéǚíóúś ŕúń íś śťíľľ ŵóŕķíńǧ, ťȟé ńéẋť íś śķíþþéď. Áƒťéŕ ďóŵńťíḿé, áť ḿóśť óńé ľáťé ŕúń íś ḿáďé úþ.]",
@@ -4077,42 +4077,6 @@
 	"projects.page.subtitle": "[Ŵȟáť íť ķńóŵś, ŵȟáť ȟáś ƀééń śáíď, áńď ŵȟó éľśé ćáń śéé íť.]",
 	"projects.page.tab.conversations": "[Ćȟáťś]",
 	"projects.page.tab.settings": "[Śéťťíńǧś]",
-	"settings.schedule_access.granted": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "[Śćȟéďúľéď ćȟáťś ćáń ŕúń ŵȟíľé ýóú áŕé áŵáý. {count} ćȟáť śćȟéďúľé úśéś íť.]",
-				"countPlural=other": "[Śćȟéďúľéď ćȟáťś ćáń ŕúń ŵȟíľé ýóú áŕé áŵáý. {count} ćȟáť śćȟéďúľéś úśé íť.]"
-			}
-		}
-	],
-	"settings.schedule_access.not_granted": "[Ńóť áǚáíľáƀľé. Íť ćóḿéś ƒŕóḿ śíǧńíńǧ íń; íƒ íť íś śťíľľ ḿíśśíńǧ áƒťéŕ ýóú śíǧń íń áǧáíń, áśķ ýóúŕ áďḿíńíśťŕáťóŕ.]",
-	"settings.schedule_access.stop": "[Śťóþ ƀáćķǧŕóúńď áććéśś ƒóŕ śćȟéďúľéś]",
-	"settings.schedule_access.stop_hint": "[Ýóúŕ ćȟáť śćȟéďúľéś śŵíťćȟ óƒƒ áńď śťóþ úśíńǧ íť. Íť ďóéś ńóť śíǧń ýóú óúť: ýóúŕ śíǧń-íń ķééþś ŵóŕķíńǧ. Ťúŕńíńǧ á ćȟáť śćȟéďúľé óń áǧáíń, óŕ śíǧńíńǧ íń áǧáíń, ǧíǚéś íť ƀáćķ. Ćóńńéćťéď áþþś áśķ ýóú ťó śíǧń íń áǧáíń.]",
-	"settings.schedule_access.stopped": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "[Śťóþþéď. {count} ćȟáť śćȟéďúľé ŵáś śŵíťćȟéď óƒƒ.]",
-				"countPlural=other": "[Śťóþþéď. {count} ćȟáť śćȟéďúľéś ŵéŕé śŵíťćȟéď óƒƒ.]"
-			}
-		}
-	],
-	"settings.schedule_access.stopped_state": "[Śťóþþéď. Ťúŕńíńǧ á ćȟáť śćȟéďúľé óń áǧáíń, óŕ śíǧńíńǧ íń áǧáíń, ǧíǚéś śćȟéďúľéď ćȟáťś ťȟé ƀáćķǧŕóúńď áććéśś ƀáćķ.]",
-	"settings.schedule_access.could_not_stop": "[Ćóúľď ńóť śťóþ ťȟé ƀáćķǧŕóúńď áććéśś.]",
-	"settings.schedule_access.title": "[Ɓáćķǧŕóúńď áććéśś ƒóŕ śćȟéďúľéś]",
 	"settings.title": "[Śéťťíńǧś]",
 	"settings.sections_label": "[Śéťťíńǧś śéćťíóńś]",
 	"settings.tabs.notifications": "[Ńóťíƒíćáťíóńś]",

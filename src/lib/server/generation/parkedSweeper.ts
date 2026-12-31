@@ -316,15 +316,14 @@ async function inOwnersLocale(park: ParkedCall, text: () => string): Promise<str
  * resume can only ever act as the user who parked it.
  *
  * Where each user calls the gateway with their own token, the newest web session's is used while it
- * lasts, and the background grant's after that, unless the user has no live web session and stopped
- * background access. An app's turn uses the grant its sign-in was allowed over, and nothing else:
+ * lasts, and the background grant's after that. An app's turn uses the grant its sign-in was allowed over, and nothing else:
  * no web session's token, and no turn once the sign-in is gone. `unavailable` says why there is no token: `sign_in`, the grant is missing or refused, or `later`,
  * the identity provider cannot give one now.
  *
  * Elsewhere an expired token is not a reason to drop the turn: the model is told, in the
  * tool result, so it can say so rather than failing opaquely on the first call.
  */
-export async function rebuildIdentity(park: ParkedCall, options: { forSchedule?: boolean } = {}) {
+export async function rebuildIdentity(park: ParkedCall) {
 	// The row holds the owner's key; everything below acts as the account behind it.
 	const accountId = park.userId ? await userIdOfOwner(park.userId) : null;
 	const account = accountId ? await collections.users.findOne({ _id: accountId }) : null;
@@ -343,7 +342,6 @@ export async function rebuildIdentity(park: ParkedCall, options: { forSchedule?:
 		park.userId && park.sessionId && !appSession
 			? await collections.sessions.findOne({ sessionId: park.sessionId, userId: owner })
 			: null;
-	const live = Boolean(newest?.expiresAt && newest.expiresAt.getTime() > Date.now());
 
 	let token: string | undefined;
 	let left = 0;
@@ -372,9 +370,6 @@ export async function rebuildIdentity(park: ParkedCall, options: { forSchedule?:
 				await accessTokenFor(accountId, {
 					unlockedRead: true,
 					lockWaitMs: SESSION_LOCK_WAIT_MS,
-					// A scheduled turn stays under the user's switch for background runs, and so does
-					// one with no web session left to speak for the user.
-					...(options.forSchedule || (!signIn && !live) ? { forSchedule: true } : {}),
 					...(signIn ? { generation: { id: signIn.grantGeneration } } : {}),
 				})
 			).value;
@@ -487,7 +482,7 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	);
 	if (ended) return abandon(park, "the turn already ended");
 
-	const identity = await rebuildIdentity(park, { forSchedule: Boolean(message.scheduledTurn) });
+	const identity = await rebuildIdentity(park);
 	const { accountId, locals, settings, tokenExpired, unavailable } = identity;
 	// Before anything runs: an approved call must not run for a turn that cannot go on.
 	if (unavailable === "later" && (park.tokenWaits ?? 0) < MAX_TOKEN_WAITS) {

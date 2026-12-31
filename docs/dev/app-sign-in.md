@@ -108,8 +108,7 @@ and the new code replaces that sign-in's tokens.
 A sign-in that is not bounded works only with the background grant the user had when they allowed
 it. `scheduleGrants.generation` is a random id minted when the grant row is made (and when a row
 could no longer be opened): refreshes and later logins keep it, a grant dropped (refused, subject
-changed, merged) and made again has a new one, and "Stop background access" in Settings replaces
-it. The consent click copies it to the code, the exchange to the sign-in. A bearer request with
+changed, merged) and made again has a new one. The consent click copies it to the code, the exchange to the sign-in. A bearer request with
 another grant, or none, is `reauth_required` with `max_age="0"`, as is a grant the provider
 refuses; a refresh over another grant, or none, is `invalid_grant`. The sign-in is not
 ended: the user signs in again and the app renews it. Rows from before the id have none, and match

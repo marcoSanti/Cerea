@@ -95,7 +95,7 @@ You can write while helpers work. Your message sends all of them to the
 [background](#background-tasks), with what they have done so far, and the assistant answers you at once.
 Their results come to the chat when they finish. A helper that is using a connector finishes that step
 first. Your message waits for the helpers, and their cards say so, when moving them would pass
-the limit on running background tasks, or when they could not go on without you (background access is off).
+the limit on running background tasks, or when they could not go on without you (you have no background access).
 A helper that waits for your approval needs your answer first.
 It also waits where your administrator has turned background tasks off.
 

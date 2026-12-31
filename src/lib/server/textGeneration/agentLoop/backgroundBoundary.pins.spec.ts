@@ -376,7 +376,7 @@ describe("the token of a background run", () => {
 		};
 		startRun(baseTask({ userId: "person-key" }), "run-1", env());
 		await settle();
-		expect(createRefreshAuth).toHaveBeenCalledExactlyOnceWith(USER_ID, { forSchedule: true });
+		expect(createRefreshAuth).toHaveBeenCalledExactlyOnceWith(USER_ID, {});
 		expect(given?.refreshAuth).toBe(refresh.made);
 		expect(given?.requestHeaders.Authorization).toBe("Bearer background-token");
 	});

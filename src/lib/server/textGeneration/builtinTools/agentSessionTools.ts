@@ -41,7 +41,7 @@ import { userSignInFresh } from "#lib/server/code/stepUp.ts";
 import { isAppSessionId } from "#lib/server/appSignIn/sessionId.ts";
 import { forgetSession, oweEnd, rememberChat, wakesAvailable } from "#lib/server/code/chatWake.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
-import { scheduleGrantUsable } from "#lib/server/schedules/grants.ts";
+import { hasGrant } from "#lib/server/schedules/grants.ts";
 import { MessageUpdateType, type MessageAgentSessionUpdate } from "#lib/types/MessageUpdate.ts";
 import {
 	OpError,
@@ -335,7 +335,7 @@ async function remember(
 async function needsWakeAccess(userId: ObjectId, ctx: AgentToolContext): Promise<boolean> {
 	if (!ctx.conversationId || !wakesAvailable() || !isGatewayPreset()) return false;
 	try {
-		if (await scheduleGrantUsable(userId)) return false;
+		if (await hasGrant(userId)) return false;
 		const asked = await collections.conversations.countDocuments(
 			{
 				_id: ctx.conversationId,

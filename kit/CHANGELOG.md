@@ -7,6 +7,11 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Fewer settings under Settings → Chats.** **How replies appear**, **Paste text directly** and **Show hidden values in the turn details** are gone. Replies always appear smoothly, and a long paste is always attached as a file, also for users who had chosen otherwise. **Vibration** is now under **Settings → Appearance**.
+- **Hidden values are now kept with each answer, for every user.** Where redaction hides values from the model, the turn details list them, and they are stored with the chat (up to 500 per answer). They are still left out of Markdown and data exports. Administrators should know that this data is now stored for all users, not only those who had turned it on.
+- **Users can no longer stop background access for schedules.** **Background access for schedules** is gone from Settings, and scheduled chats run without any switch. Users who had stopped it have the access back. Their schedules that were switched off then stay off until they turn them on. No action needed, and no database step.
+- **API revision 9.** `showRedactionValues` left the settings, and `DELETE /api/v3/schedules/access` is removed (so is `DELETE /api/v2/user/schedule-grant`). Older clients that still send the removed settings are ignored.
+
 ## v0.107.0 — 2026-12-30
 
 Pins: Cerea `0.107.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.52.0`, other images unchanged.

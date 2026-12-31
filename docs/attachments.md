@@ -9,8 +9,7 @@
 Use the **+** in the message box, drag files onto the window, or paste. **+** also offers **Take
 photo**, **Add from a web address** (`https://`, not on a private network) and, where available,
 **Add audio**.
-A paste of about 4,000 characters or more becomes a file chip, unless you turned on **Paste text
-directly** in Settings. Waiting files sit above the message box.
+A paste of about 4,000 characters or more becomes a file chip. Waiting files sit above the message box.
 
 **Limits:**
 

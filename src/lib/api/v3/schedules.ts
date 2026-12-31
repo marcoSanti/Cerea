@@ -386,20 +386,6 @@ export const getScheduleAccessEndpoint = defineEndpoint({
 	}),
 });
 
-export const stopScheduleAccessEndpoint = defineEndpoint({
-	...common,
-	recentSignIn: false,
-	name: "stopScheduleAccess",
-	method: "DELETE",
-	path: "/api/v3/schedules/access",
-	summary:
-		"Stop background access: every chat schedule switches off. For the web interface only: it signs out every connected app, so an app is answered `forbidden`.",
-	errors: ["forbidden", "forbidden_origin"],
-	response: z.object({
-		disabled: z.number().int().describe("Schedules switched off."),
-	}),
-});
-
 export const scheduleEndpoints: readonly Endpoint[] = [
 	listSchedulesEndpoint,
 	getScheduleEndpoint,
@@ -410,5 +396,4 @@ export const scheduleEndpoints: readonly Endpoint[] = [
 	listScheduleRunsEndpoint,
 	previewScheduleEndpoint,
 	getScheduleAccessEndpoint,
-	stopScheduleAccessEndpoint,
 ];

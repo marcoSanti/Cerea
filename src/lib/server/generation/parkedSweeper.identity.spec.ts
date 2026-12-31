@@ -85,7 +85,6 @@ const { collections } = database;
 const { sweepParkedCalls, MAX_TOKEN_WAITS } = await import("./parkedSweeper.ts");
 const { seal } = await import("#lib/server/mcp/secretBox.ts");
 const { appSessionId } = await import("#lib/server/appSignIn/sessionId.ts");
-const { newGrantGeneration } = await import("#lib/server/schedules/grants.ts");
 const { createScheduleFromChat } =
 	await import("#lib/server/textGeneration/builtinTools/scheduleTool.ts");
 const { sweepExpiredToolApprovals } = await import("./toolApprovalSweeper.ts");
@@ -351,18 +350,9 @@ describe("a resumed turn's token", () => {
 	it.each([
 		["has no web session left", async () => {}],
 		["has a web session that ran out", () => webSession(-HOUR, new Date(), "old")],
-	])("asks to sign in again when the user stopped background access and %s", async (_, session) => {
+	])("uses a grant a past Stop had marked, when the user %s", async (_, session) => {
 		await session();
 		await collections.sessions.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1) } });
-		await grant({ scheduleUse: false });
-		await park();
-		await sweepParkedCalls();
-		expect(seen.approvals).toEqual([]);
-		expect((await state())?.error).toContain("Sign in again");
-	});
-
-	it("still refreshes a live web session's token after background access was stopped", async () => {
-		await webSession(-HOUR);
 		await grant({ scheduleUse: false });
 		await park();
 		await sweepParkedCalls();
@@ -429,10 +419,10 @@ describe("a turn an app answered", () => {
 
 	it.each([
 		[
-			"the user stopped background access",
+			"the grant was made anew since",
 			async () => {
 				await signIn();
-				await newGrantGeneration(userId);
+				await collections.scheduleGrants.updateMany({}, { $set: { generation: "g2" } });
 			},
 		],
 		["the app was removed", async () => {}],

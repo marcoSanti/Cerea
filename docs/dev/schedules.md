@@ -145,10 +145,10 @@ this schedule]`, a blank line (then the previous run's note and another, if the 
   `/logout` (with `/healthcheck` and `/.well-known/`) are served with no user and everything else answers
   503, a page load with a link to `/login`, cookie and session kept; a copy of a token stops being used a
   minute before its end, or half of the time left when received if less (`tokenUseEnd`);
-  logout keeps it; erase and merge drop it (IdP revocation best effort); the settings "Stop"
-  (`/api/v2/user/schedule-grant`) and deleting the last chat schedule only clear `scheduleUse`, because the
-  grant is the sessions' refresh credential (dropping it would sign everyone out within the hour);
-  a login or turning a chat schedule on sets it back. No refresh token
+  logout keeps it; erase and merge drop it (IdP revocation best effort). Nothing else ends it: it is
+  also the sessions' refresh credential, so users cannot switch it off for schedules, and deleting
+  schedules leaves it. `/api/v2/user/schedule-grant` and `/api/v3/schedules/access` only say
+  whether there is one. No refresh token
   or no `CHAT_SECRET_KEY` leaves the session path exactly as before. `grants.ts` loads `auth.ts`
   lazily (and `auth.ts` loads it lazily): they reach each other through the identity code.
 - **Asking for `offline_access`** (`auth.ts` `loginScopes`, `OfflineMode`): Authelia cannot remember a consent

@@ -201,11 +201,9 @@ describe("a task an app started", () => {
 		expect(row).toMatchObject({ state: "done", appSession });
 		expect(sent).toEqual(["Bearer grant-token"]);
 		expect(mocks.accessToken).toHaveBeenCalledWith(person.user._id, {
-			forSchedule: true,
 			generation: { id: grant?.generation },
 		});
 		expect(mocks.refresh).toHaveBeenCalledWith(person.user._id, {
-			forSchedule: true,
 			appSession,
 		});
 	});
@@ -252,7 +250,6 @@ describe("a task an app started", () => {
 		await settled(row._id.toString(), 2);
 
 		expect(mocks.refresh).toHaveBeenCalledWith(person.user._id, {
-			forSchedule: true,
 			appSession,
 		});
 	});
@@ -322,7 +319,7 @@ describe("a web task an app's reply sends a message to", () => {
 		await toolsFor(appSession).send.execute(message(row._id), ctx());
 
 		expect(await settled(row._id.toString(), 2)).toMatchObject({ appSession });
-		expect(mocks.refresh).toHaveBeenCalledWith(person.user._id, { forSchedule: true, appSession });
+		expect(mocks.refresh).toHaveBeenCalledWith(person.user._id, { appSession });
 	});
 
 	it("is held to it when the message is resumed after the run it arrived in", async () => {
@@ -339,7 +336,6 @@ describe("a web task an app's reply sends a message to", () => {
 		expect(row).toMatchObject({ appSession });
 		expect(row).not.toHaveProperty("pendingAppSession");
 		expect(mocks.refresh).toHaveBeenLastCalledWith(person.user._id, {
-			forSchedule: true,
 			appSession,
 		});
 	});
@@ -404,7 +400,7 @@ describe("a web task the web prompts after an app", () => {
 		const after = await settled(row._id.toString(), 3);
 		expect(after).toMatchObject({ state: "done" });
 		expect(after).not.toHaveProperty("appSession");
-		expect(mocks.refresh).toHaveBeenLastCalledWith(person.user._id, { forSchedule: true });
+		expect(mocks.refresh).toHaveBeenLastCalledWith(person.user._id, {});
 	});
 
 	it("goes to whichever app prompts it next", async () => {
@@ -504,8 +500,8 @@ describe("a task started on the web", () => {
 		await wake();
 
 		expect(row.appSession).toBeUndefined();
-		expect(mocks.accessToken).toHaveBeenCalledWith(person.user._id, { forSchedule: true });
-		expect(mocks.refresh).toHaveBeenCalledWith(person.user._id, { forSchedule: true });
+		expect(mocks.accessToken).toHaveBeenCalledWith(person.user._id, {});
+		expect(mocks.refresh).toHaveBeenCalledWith(person.user._id, {});
 		expect(turnSession()).toBe(`wake:${conversationId.toString()}`);
 	});
 });

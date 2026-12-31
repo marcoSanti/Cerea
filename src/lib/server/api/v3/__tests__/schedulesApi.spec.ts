@@ -68,8 +68,6 @@ const { signIn } = await import("#lib/server/appSignIn/testSignIn.ts");
 const { acceptMachineConnection } = await import("#lib/server/code/machines.ts");
 await import("#lib/server/code/scheduleAgentExecutor.ts");
 await import("#lib/server/schedules/chatScheduleExecutor.ts");
-const { hasGrant, saveGrant, scheduleGrantUsable } =
-	await import("#lib/server/schedules/grants.ts");
 const { testRequest } = await import("#lib/server/__tests__/testRequest.ts");
 const { call, conversationOf, twoUsers } = await import("./apiHarness.ts");
 const { FakeMachine } = await import("../../../../../../tests/fake-machine");
@@ -82,7 +80,7 @@ const access = await import("../../../../../routes/api/v3/schedules/access/+serv
 const old = await import("../../../../../routes/api/v2/code/schedules/+server.ts");
 const oldOne = await import("../../../../../routes/api/v2/code/schedules/[id]/+server.ts");
 const oldRun = await import("../../../../../routes/api/v2/code/schedules/[id]/run/+server.ts");
-const oldGrant = await import("../../../../../routes/api/v2/user/schedule-grant/+server.ts");
+const oldGrantRoute = await import("../../../../../routes/api/v2/user/schedule-grant/+server.ts");
 const devices = await import("../../../../../routes/api/v2/code/devices/+server.ts");
 
 type User = Awaited<ReturnType<typeof twoUsers>>["owner"];
@@ -256,7 +254,6 @@ const calls = (id: string) => [
 		options: { body: { recurrence: daily, timezone: "UTC" } },
 	},
 	{ name: "access", handler: access.GET, options: {}, open: true },
-	{ name: "stop access", handler: access.DELETE, options: {}, open: true },
 ];
 
 describe("who may call it", () => {
@@ -279,7 +276,6 @@ describe("who may call it", () => {
 			}
 			expect((await call(access.GET, as)).status).toBe(200);
 		}
-		expect((await call(access.DELETE, web())).status).toBe(200);
 		expect(await db().schedules.countDocuments({ name: "News" })).toBe(1);
 		expect(await db().scheduleRuns.countDocuments({})).toBe(0);
 	});
@@ -381,7 +377,7 @@ describe("an app", () => {
 		expect(ran.body.result.agent.agentId).toBeTruthy();
 	});
 
-	it("may read background access but not stop it", async () => {
+	it("may read background access, and nobody can switch it off", async () => {
 		await create();
 		const app = await token(owner);
 		expect((await call(access.GET, app)).body).toEqual({
@@ -390,10 +386,8 @@ describe("an app", () => {
 			active: false,
 			chatSchedules: 1,
 		});
-		const refused = await call(access.DELETE, app);
-		expect([refused.status, refused.body.code]).toEqual([403, "forbidden"]);
-		// Its own sign-in still works, and the schedule is still on.
-		expect((await call(root.GET, app)).body.items[0].enabled).toBe(true);
+		expect(access).not.toHaveProperty("DELETE");
+		expect(oldGrantRoute).not.toHaveProperty("DELETE");
 	});
 });
 
@@ -606,37 +600,5 @@ describe("the old routes and these", () => {
 		// Neither route leaves an audit row of its own: the two are each run's record of the step the
 		// user chose for the schedule.
 		expect(await audit()).toEqual([...before, "permission.mode", "permission.mode"]);
-	});
-
-	it("stop background access alike", async () => {
-		flags.gateway = true;
-		const outcome = async (stop: () => Promise<unknown>) => {
-			await db().schedules.deleteMany({});
-			await db().scheduleGrants.deleteMany({});
-			await saveGrant(owner.user._id, {
-				refresh_token: "rt",
-				access_token: "at",
-				expires_at: Math.floor(Date.now() / 1000) + 3600,
-			} as never);
-			const { id } = await create();
-			const generation = (await db().scheduleGrants.findOne({}))?.generation;
-			await stop();
-			const now = (await db().scheduleGrants.findOne({}))?.generation;
-			return {
-				schedule: await stored(id),
-				granted: await hasGrant(owner.user._id),
-				active: await scheduleGrantUsable(owner.user._id),
-				newGeneration: generation !== now,
-				audit: await audit(),
-			};
-		};
-		const theirs = await outcome(() =>
-			viaOld(oldGrant.DELETE, "DELETE", "/api/v2/user/schedule-grant")
-		);
-		const mine = await outcome(async () => {
-			expect((await call(access.DELETE, web())).body).toEqual({ disabled: 1 });
-		});
-		expect(mine).toEqual(theirs);
-		expect(theirs).toMatchObject({ schedule: { enabled: false }, active: false });
 	});
 });
