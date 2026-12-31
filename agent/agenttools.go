@@ -107,7 +107,8 @@ type agentTools struct {
 
 // installAgentTools wires the tools when a backend has them.
 func (mc *machine) installAgentTools() {
-	if !mc.pol.AgentToolsAllowed() || !slices.ContainsFunc(mc.backs(), hasAgentTools) {
+	discovering := mc.agents != nil && mc.agents.discovering
+	if mc.agentTools != nil || !mc.pol.AgentToolsAllowed() || !discovering && !slices.ContainsFunc(mc.backs(), hasAgentTools) {
 		return
 	}
 	at := newAgentTools(mc, toolHosts{mc})

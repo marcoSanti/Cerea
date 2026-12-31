@@ -30,6 +30,21 @@ func enginesOf(backs ...backend.Backend) *engineSet {
 	return e
 }
 
+// add puts a backend that became ready into the set.
+func (e *engineSet) add(b backend.Backend, rank func(backend.Backend) int) {
+	e.mu.Lock()
+	e.list = append(e.list, b)
+	e.mu.Unlock()
+	e.arrange(rank)
+}
+
+// arrange orders the set by rank, so that the default stays first.
+func (e *engineSet) arrange(rank func(backend.Backend) int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	slices.SortStableFunc(e.list, func(a, b backend.Backend) int { return rank(a) - rank(b) })
+}
+
 // backs is every running backend, the default first.
 func (mc *machine) backs() []backend.Backend {
 	if mc.engines == nil {

@@ -37,7 +37,8 @@ var mcpCallSeq atomic.Uint64
 // startMCP starts the MCP server when an agent is handed its MCP servers
 // (backend.MCPHost) and the machine's tools are on; nil otherwise.
 func (mc *machine) startMCP() (*mcpGate, error) {
-	if mc.agentTools == nil || !slices.ContainsFunc(mc.backs(), func(b backend.Backend) bool {
+	discovering := mc.agents != nil && mc.agents.discovering
+	if mc.agentTools == nil || !discovering && !slices.ContainsFunc(mc.backs(), func(b backend.Backend) bool {
 		_, ok := mcpHostOf(b)
 		return ok
 	}) {

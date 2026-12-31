@@ -339,5 +339,5 @@ func gooseVersionOf(bin string) string {
 
 // startGooseBackend starts the ACP backend over `goose acp` (see startEngineBackend).
 func startGooseBackend(ctx context.Context, opts *runOptions, credsPath, stateDir string, pol policy.Policy, protect func(string, string) bool, logf func(string, ...any)) (runningBackend, error) {
-	return startEngineBackend(ctx, gooseManifest, credsPath, pol, protect, logf)
+	return startEngineBackend(ctx, gooseManifest, nil, credsPath, pol, protect, logf)
 }

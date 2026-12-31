@@ -49,9 +49,9 @@ type machine struct {
 	credsPath  string
 	workspaces *workspaces.Registry
 	// engines is the agents this galopin runs; a session's ops go to its own (backFor).
-	engines    *engineSet
-	mat        *sessions.Materializer
-	pol        policy.Policy
+	engines *engineSet
+	mat     *sessions.Materializer
+	pol     policy.Policy
 	// live is the permission part of the policy as it stands now (it can only
 	// tighten while the agent runs); the materializer reads the same one.
 	live *policy.Live
@@ -118,6 +118,12 @@ type machine struct {
 	// gateway with the machine's own credential (agenttools_gateway.go); nil in
 	// tests that have none.
 	gateway gatewayCaller
+	// agents is the state of the computer's agents, nil in tests that build a
+	// machine around one backend.
+	agents    *agentHost
+	attaching sync.Mutex
+	mcpSrv    *mcpGate
+	wireUsage func(backend.Backend)
 }
 
 func newMachine(reg *workspaces.Registry, back backend.Backend, mat *sessions.Materializer, pol policy.Policy) *machine {
@@ -366,6 +372,11 @@ func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) 
 		return mc.opWorkspaceRename(args)
 	case "workspace.archive":
 		return mc.opWorkspaceArchive(ctx, args)
+
+	case "agents.list":
+		return mc.opAgentsList()
+	case "agents.setDefault":
+		return mc.opAgentsSetDefault(args)
 
 	case "session.list":
 		return mc.opSessionList(ctx, args)
@@ -678,7 +689,9 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 func (mc *machine) listSessions(ctx context.Context, dir string) ([]backend.Session, bool, error) {
 	var all []backend.Session
 	var firstErr error
-	whole, answered := true, false
+	var whole bool
+	answered := false
+	whole = mc.agents == nil || !mc.agents.missing()
 	for _, b := range mc.backs() {
 		sessions, complete, err := listOf(ctx, b, dir)
 		for _, s := range sessions {
@@ -770,6 +783,7 @@ func (mc *machine) opSessionCreate(ctx context.Context, args json.RawMessage) (a
 		Title       string `json:"title,omitempty"`
 		ModeID      string `json:"modeId,omitempty"`
 		ModelID     string `json:"modelId,omitempty"`
+		Backend     string `json:"backend,omitempty"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
 		return nil, invalidArgs(err)
@@ -778,7 +792,10 @@ func (mc *machine) opSessionCreate(ctx context.Context, args json.RawMessage) (a
 	if !ok {
 		return nil, notFound("workspace")
 	}
-	back := mc.defaultBack()
+	back, operr := mc.backendArg(a.Backend)
+	if operr != nil {
+		return nil, operr
+	}
 	if a.ModelID != "" && !mc.modelAllowed(ctx, back, w.Path, a.ModelID) {
 		return nil, opErrf("forbidden", "model %q is not a gateway model, and this machine allows only the gateway's models", a.ModelID)
 	}
@@ -1811,6 +1828,7 @@ func (mc *machine) opPermissionsPending(ctx context.Context) (any, *link.OpError
 func (mc *machine) opBackendModes(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		WorkspaceID string `json:"workspaceId,omitempty"`
+		Backend     string `json:"backend,omitempty"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -1823,7 +1841,11 @@ func (mc *machine) opBackendModes(ctx context.Context, args json.RawMessage) (an
 	if w, ok := mc.workspaces.Get(a.WorkspaceID); a.WorkspaceID != "" && ok {
 		dir = w.Path
 	}
-	modes, err := mc.defaultBack().Modes(ctx, dir)
+	back, operr := mc.backendArg(a.Backend)
+	if operr != nil {
+		return nil, operr
+	}
+	modes, err := back.Modes(ctx, dir)
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -1833,6 +1855,7 @@ func (mc *machine) opBackendModes(ctx context.Context, args json.RawMessage) (an
 func (mc *machine) opBackendModels(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		WorkspaceID string `json:"workspaceId,omitempty"`
+		Backend     string `json:"backend,omitempty"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -1845,7 +1868,11 @@ func (mc *machine) opBackendModels(ctx context.Context, args json.RawMessage) (a
 	if w, ok := mc.workspaces.Get(a.WorkspaceID); a.WorkspaceID != "" && ok {
 		dir = w.Path
 	}
-	models, hidden, err := mc.offeredModels(ctx, mc.defaultBack(), dir)
+	back, operr := mc.backendArg(a.Backend)
+	if operr != nil {
+		return nil, operr
+	}
+	models, hidden, err := mc.offeredModels(ctx, back, dir)
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -1863,6 +1890,7 @@ func (mc *machine) opBackendCommands(ctx context.Context, args json.RawMessage) 
 	var a struct {
 		WorkspaceID string `json:"workspaceId,omitempty"`
 		SessionID   string `json:"sessionId,omitempty"`
+		Backend     string `json:"backend,omitempty"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -1885,15 +1913,22 @@ func (mc *machine) opBackendCommands(ctx context.Context, args json.RawMessage) 
 	} else {
 		return nil, opErrf("invalid", "workspaceId or sessionId is required")
 	}
-	back := mc.defaultBack()
-	if a.SessionID != "" {
-		back = mc.backFor(a.SessionID)
+	back, operr := mc.backendArg(a.Backend)
+	if operr != nil {
+		return nil, operr
+	}
+	sessionID := a.SessionID
+	switch {
+	case sessionID != "" && a.Backend == "":
+		back = mc.backFor(sessionID)
+	case sessionID != "" && back != mc.backFor(sessionID):
+		sessionID = "" // another agent's: only the folder is asked about
 	}
 	commander, ok := commanderOf(back)
 	if !ok {
 		return nil, opErrf("unsupported", "backend %s cannot list commands", back.ID())
 	}
-	commands, err := commander.ListCommands(ctx, dir, a.SessionID)
+	commands, err := commander.ListCommands(ctx, dir, sessionID)
 	if err != nil {
 		return nil, backendErr(err)
 	}

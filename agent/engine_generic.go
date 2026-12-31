@@ -55,13 +55,15 @@ func (m *engineManifest) wiringEnv(base []string, creds *credentials) ([]string,
 }
 
 // startEngineBackend starts the ACP backend for manifest m.
-func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string, pol policy.Policy, protect func(string, string) bool, logf func(string, ...any)) (runningBackend, error) {
+func startEngineBackend(ctx context.Context, m *engineManifest, cmd []string, credsPath string, pol policy.Policy, protect func(string, string) bool, logf func(string, ...any)) (runningBackend, error) {
 	if err := engineRefusal(m.ID); err != nil {
 		return nil, err
 	}
-	cmd, err := m.command()
-	if err != nil {
-		return nil, err
+	if cmd == nil {
+		var err error
+		if cmd, err = m.command(); err != nil {
+			return nil, err
+		}
 	}
 	if w := m.overrideWarning(); w != "" {
 		logf("%s", w)
@@ -110,6 +112,7 @@ func startEngineBackend(ctx context.Context, m *engineManifest, credsPath string
 	}
 	acpBackend := backendacp.New(cfg)
 	if err := acpBackend.Start(ctx); err != nil {
+		_ = acpBackend.Stop() // it goes on retrying otherwise
 		return nil, fmt.Errorf("starting %s: %w", m.DisplayName, err)
 	}
 	return acpBackend, nil

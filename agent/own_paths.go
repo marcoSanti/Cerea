@@ -16,7 +16,7 @@ import (
 func ownPaths(stateDir, credsPath, mcpPath string) []string {
 	out := []string{stateDir, mcpPath, appPairingDir()}
 	if credsPath != "" {
-		out = append(out, credsPath, gooseRootFor(credsPath), vibeHomeFor(credsPath))
+		out = append(out, credsPath, gooseRootFor(credsPath), vibeHomeFor(credsPath), agentOpencodeConfigFor(credsPath))
 		// A desktop app's other profile: <app data>/profiles/<id>/galopin.
 		dir := filepath.Dir(credsPath)
 		if profiles := filepath.Dir(filepath.Dir(dir)); filepath.Base(dir) == "galopin" && filepath.Base(profiles) == "profiles" {
