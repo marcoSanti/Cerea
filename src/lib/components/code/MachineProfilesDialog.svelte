@@ -287,7 +287,11 @@
 					<span class={choosesAgent ? "max-sm:hidden" : ""}>{m["code.profiles.col_model"]()}</span>
 					<span></span>
 				</div>
-				<ul class="space-y-2" data-testid="profile-rows">
+				<!-- Stacked rows of three need more room between profiles than inside one. -->
+				<ul
+					class={choosesAgent ? "space-y-5 sm:space-y-2" : "space-y-2"}
+					data-testid="profile-rows"
+				>
 					{#each rows as row, i (row.key)}
 						<li class="grid items-center gap-2 {columns}">
 							<input
