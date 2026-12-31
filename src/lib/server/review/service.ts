@@ -572,7 +572,7 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 			: {}),
 	};
 	// Cut off, a long command could hide what matters in the part the model never saw.
-	if (tooLong(fields)) return esc(ruleNote("it is too long to review"));
+	if (tooLong(fields)) return esc(ruleNote("it is too long for the approval model"));
 
 	const now = deps.now();
 	if (!underCap(deviceId, settings.maxPerHourPerMachine, now)) return esc(cappedNote());
@@ -724,7 +724,7 @@ async function leftAuto(ctx: Ctx, probability: number | null, send: (note?: stri
 	await record(ctx, {
 		outcome: "escalated",
 		probability,
-		reason: "the session left Auto while the reviewer judged: left to you",
+		reason: "the session left Auto while the approval model judged: left to you",
 		applied: false,
 	});
 	send();

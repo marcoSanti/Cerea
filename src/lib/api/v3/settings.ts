@@ -76,7 +76,7 @@ const settings = z
 		languages: z.array(z.string()).describe("The language tags that can be chosen. Read only."),
 		webSearchEnabled: z.boolean(),
 		toolApprovalPolicy: openEnum(APPROVAL_POLICIES).describe(
-			"`manual` asks before a tool acts. `always-allow` does not, or lets a reviewer decide where `me` says `toolApprovalAuto`."
+			"`manual` asks before a tool acts. `always-allow` does not, or lets an approval model decide where `me` says `toolApprovalAuto`."
 		),
 		memoryEnabled: z.boolean(),
 		relayedCoordinationEnabled: z

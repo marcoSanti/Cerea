@@ -110,9 +110,9 @@ Made in Tools → Schedules, from a chat's menu (Schedule…), or by asking.
 **Coding agents on the user's computers.** **Computers** in the sidebar lists the
 computers where coding agents run under `galopin`, with their sessions; a chat
 can also start and steer an agent session. The composer offers Plan, Ask and
-Auto: in Auto, each kind of action runs, goes to a reviewer model the user set
+Auto: in Auto, each kind of action runs, goes to the approval model the user set
 up, or reaches the user's Needs-you inbox, as the user sets in Resources → What Auto may do
-(administrators only switch reviewers on for the deployment); Allow is hands off,
+(administrators only switch approval models on for the deployment); Allow is hands off,
 and the rest reach the user's Needs-you inbox, where "Always allow"
 covers a pattern for the session. The files stay on the computer, but what the agent reads goes to the model. Example: "On
 my laptop, run the tests in the shop-api project and fix what fails."
@@ -147,7 +147,7 @@ who is not an administrator will not see them. Administrators decide:
   (web search, and the status of the browser used for fetching), Connectors offered to everybody, Skills
   (deployment-wide, with the bundled ones switchable by name), Assistant
   (instructions for every chat, sub-agents, voice, images), Agents
-  (auto-approval of coding-agent requests, and its review log), Services (whether
+  (auto-approval of coding-agent requests, and the approval model log), Services (whether
   each part is working), and Storage (how long generated files are kept).
 - **Operators** set file storage (GridFS or S3), the document service,
   notifications and the headless browser in the deployment's configuration.
@@ -199,7 +199,7 @@ Administrators and operators:
 - https://paoloviviani.github.io/Cerea/docs/storage/
 - https://paoloviviani.github.io/Cerea/docs/browser/
 
-In the app: Settings (usage and billing, notifications, review log), Resources
+In the app: Settings (usage and billing, notifications, approval model log), Resources
 (Skills, Connectors, Local connectors, Memory), and Admin for administrators.
 
 ## Shaping the answer

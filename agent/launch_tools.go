@@ -252,7 +252,7 @@ func launchGoose(ctx context.Context, opts launchOptions) error {
 		// `-- --resume` means `session --resume`
 		args = append([]string{"session"}, args...)
 	}
-	ls.logf("local goose (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", model, billingLabel(ls.creds))
+	ls.logf("local goose (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no approval model log)", model, billingLabel(ls.creds))
 	ls.logf("goose asks before each tool call (approve mode), in this terminal; your own goose config and extensions are not loaded; galopin's own-state protections need galopin to answer and do not apply")
 	return runLaunched(ctx, "goose", bin, args, env)
 }
@@ -455,9 +455,9 @@ func launchVibe(ctx context.Context, opts launchOptions) error {
 		return err
 	}
 	if ownModel != "" {
-		ls.logf("local Mistral Vibe on your own %s, not billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", ownModel, billingLabel(ls.creds))
+		ls.logf("local Mistral Vibe on your own %s, not billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no approval model log)", ownModel, billingLabel(ls.creds))
 	} else {
-		ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", vm[0].ID, billingLabel(ls.creds))
+		ls.logf("local Mistral Vibe (%s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no approval model log)", vm[0].ID, billingLabel(ls.creds))
 	}
 	if signIn.ok {
 		what := "models marked (your Mistral account)"
@@ -649,7 +649,7 @@ func launchClaude(ctx context.Context, opts launchOptions) error {
 	}
 	args = append(args, opts.args...)
 	env := append(claudeEnv(launchBaseEnv(opts), set), "TMPDIR="+filepath.Join(dir, "tmp"))
-	ls.logf("local Claude Code (%s, small model %s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", model, small, billingLabel(ls.creds))
+	ls.logf("local Claude Code (%s, small model %s), billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no approval model log)", model, small, billingLabel(ls.creds))
 	ls.logf("Claude Code asks per its own permission settings, in this terminal; your ~/.claude settings still apply except what galopin overrides (endpoint, token, models); galopin's own-state protections need galopin to answer and do not apply")
 	return runLaunched(ctx, "claude", bin, args, env)
 }

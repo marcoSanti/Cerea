@@ -134,7 +134,7 @@ describe("Resources -> Agents -> What Auto may do (ADR 0109)", () => {
 	it("with no decision model, Reviewer is disabled with the reason; a saved Reviewer stays shown and says it asks", async () => {
 		stub(view({ decisionModels: [] }));
 		await renderScreen(AutoRules);
-		const reason = "Auto has no reviewer model set, so it asks you instead, like Ask.";
+		const reason = "Auto has no approval model set, so it asks you instead, like Ask.";
 		await expect.element(page.getByTestId("agents-reviewer-disabled")).toMatchTextContent(reason);
 		await expect.element(page.getByTestId("agents-row-edit-reviewer")).toBeDisabled();
 		await expect.element(page.getByTestId("agents-row-edit-run")).toBeEnabled();

@@ -259,7 +259,7 @@ describe("the allow path", () => {
 			})
 		);
 		expect(reviewNoteFor("per_1")).toEqual({
-			text: "Auto-allowed by reviewer model",
+			text: "Auto-allowed by the approval model",
 			allowed: true,
 		});
 	});
@@ -286,7 +286,9 @@ describe("the allow path", () => {
 		const h = harness();
 		h.reply.mockRejectedValueOnce(new Error("This machine is not connected."));
 		await run(h);
-		expect(h.push).toHaveBeenCalledWith("The reviewer couldn't be reached, so this comes to you");
+		expect(h.push).toHaveBeenCalledWith(
+			"The approval model couldn't be reached, so this comes to you"
+		);
 		expect(h.log).toHaveBeenCalledWith(
 			expect.objectContaining({ outcome: "error", applied: false })
 		);
@@ -298,7 +300,7 @@ describe("the escalate paths", () => {
 		const h = harness();
 		h.state.result = async () => ({ ok: true, probability: 0.51 });
 		await run(h);
-		const note = "The reviewer wasn't sure enough (51%; it allows at 90%)";
+		const note = "The approval model wasn't sure enough (51%; it allows at 90%)";
 		expect(h.push).toHaveBeenCalledWith(note);
 		expect(h.reply).not.toHaveBeenCalled();
 		expect(h.log).toHaveBeenCalledWith(
@@ -550,7 +552,7 @@ describe("the escalate paths", () => {
 		const h = harness();
 		await run(h, ask({ patterns: ["echo " + "x".repeat(5000)] }));
 		expect(h.call).not.toHaveBeenCalled();
-		expect(h.push.mock.calls[0][0]).toMatch(/too long to review/);
+		expect(h.push.mock.calls[0][0]).toMatch(/too long for the approval model/);
 	});
 });
 
@@ -603,7 +605,9 @@ describe("fail closed: every error kind comes to the user, never an allow", () =
 		};
 		await run(h);
 		expect(h.reply).not.toHaveBeenCalled();
-		expect(h.push).toHaveBeenCalledWith("The reviewer couldn't be reached, so this comes to you");
+		expect(h.push).toHaveBeenCalledWith(
+			"The approval model couldn't be reached, so this comes to you"
+		);
 	});
 
 	it("no background grant: escalates, says why in the log, never calls the gateway", async () => {
@@ -686,7 +690,7 @@ describe("dedup, watchdog, rate cap, health", () => {
 		expect(h.reply).not.toHaveBeenCalled();
 	});
 
-	it("an allow is not sent when the session left Auto while the reviewer judged (read again before the reply)", async () => {
+	it("an allow is not sent when the session left Auto while the approval model judged (read again before the reply)", async () => {
 		const h = harness();
 		let release: (r: DecisionResult) => void = () => undefined;
 		h.state.result = () => new Promise((r) => (release = r));

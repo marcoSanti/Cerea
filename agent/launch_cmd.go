@@ -55,8 +55,8 @@ stops it when opencode exits.
 
 Not supervised: opencode's own permission prompts reach you in its TUI (every
 tool call asks), but nothing answers for galopin, so galopin's protections for
-its own state, the Plan/Ask/Auto modes and the review log do not apply. Provider
-API keys in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) are removed
+its own state, the Plan/Ask/Auto modes and the approval model log do not
+apply. Provider API keys in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) are removed
 from opencode's environment so nothing is billed outside the gateway.
 
 Connectors, always on: the launched tool gets one extra MCP server, "Cerea
@@ -70,7 +70,7 @@ Cerea offers none). Cerea's connectors travel over the machine link, which only 
 running 'galopin run' (or the service) holds, so launch forwards to it; without one
 only this computer's connectors are offered. One stderr line says what is available.
 Calls follow the tool's OWN approval rules: convenience, not enforcement. galopin's
-Plan/Ask/Allow and review log do not apply.
+Plan/Ask/Allow and approval model log do not apply.
 
 'galopin setup TOOL' installs a TOOL-galopin command, a shorter way to type this.
 
@@ -96,7 +96,7 @@ temporary directory is removed at exit; your session store is linked, so
 before each tool call, in the terminal), keyring and telemetry off. Binary:
 --goose, then the copy galopin installed, then goose on PATH; a version other
 than the tested one only warns. galopin's protected paths, Plan/Ask/Auto and the
-review log do not apply.
+approval model log do not apply.
 
 vibe: 'galopin launch vibe [--vibe PATH] [--model ID] [--creds PATH]
 [--state-dir PATH] [--port PORT] [-- vibe arguments…]'. Runs Mistral Vibe with a
@@ -117,7 +117,7 @@ sessions use, in the system keyring or, on a Linux computer without one, in ~/.v
 offered too, with their models. --model names a model of the gateway, or one of your
 own by its id (own-account-..., PROVIDER/MODEL). Binary:
 --vibe, then vibe on PATH, then the copy galopin installed. galopin's protected
-paths, Plan/Ask/Auto and the review log do not apply.
+paths, Plan/Ask/Auto and the approval model log do not apply.
 
 claude: 'galopin launch claude [--claude PATH] [--model ID] [--small-model ID]
 [--creds PATH] [--state-dir PATH] [--port PORT] [-- claude arguments…]'. Runs
@@ -134,7 +134,8 @@ modified, and the rest of your Claude Code configuration (permissions, hooks,
 MCP servers, memory) applies as usual. No Claude Code version is pinned: its
 version is printed, nothing is checked. Anthropic-hosted server tools (such as
 web search) may not work through the gateway.
-galopin's protected paths, Plan/Ask/Auto and the review log do not apply.
+galopin's protected paths, Plan/Ask/Auto and the approval model log do not
+apply.
 `
 
 // launchOptions is what 'galopin launch opencode' needs; split from the flag
@@ -446,7 +447,7 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 		}
 	}
 
-	logf("local opencode, billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no review log)", billingLabel(creds))
+	logf("local opencode, billed to %s; not supervised by Cerea (no Plan/Ask/Auto, no approval model log)", billingLabel(creds))
 	logf("opencode asks before each tool call, in this terminal; galopin's own-state protections need galopin to answer and do not apply")
 	return runLaunched(ctx, "opencode", bin, backendopencode.LaunchArgs(cfg, opts.args), env)
 }

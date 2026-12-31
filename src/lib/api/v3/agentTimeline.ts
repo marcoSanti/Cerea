@@ -28,14 +28,14 @@ export const agentApprovalRefSchema = z
 		id: z.string().describe("Its id in `GET /agents/approvals`."),
 		state: openEnum(
 			["checking", "open", "closed"],
-			"`checking`: the reviewer is looking at it, nothing to answer yet. `open`: show it and answer it."
+			"`checking`: the approval model is looking at it, nothing to answer yet. `open`: show it and answer it."
 		),
 		agentId: z
 			.string()
 			.optional()
 			.describe("The session that asks: a sub-agent's id when it is not this one."),
 		action: openEnum(["accept", "decline"], "Of a closed one, when known.").optional(),
-		note: z.string().optional().describe("What the reviewer said about it."),
+		note: z.string().optional().describe("What the approval model said about it."),
 	})
 	.meta({ id: "AgentApprovalRef" });
 

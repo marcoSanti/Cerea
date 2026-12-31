@@ -1051,7 +1051,7 @@ describe("CodeNavTree session Permissions menu", () => {
 		await expect.element(screen.getByText("Box d1")).toBeVisible();
 		await screen.getByRole("button", { name: "Computer settings" }).first().click();
 		const item = screen.getByRole("menuitemcheckbox", {
-			name: "Never auto review requests",
+			name: "Never use the approval model",
 		});
 		await expect.element(item).toHaveAttribute("aria-checked", "false");
 		await item.click();
@@ -1066,7 +1066,7 @@ describe("CodeNavTree session Permissions menu", () => {
 		await expect
 			.element(
 				screen.getByRole("menuitemcheckbox", {
-					name: "Never auto review requests",
+					name: "Never use the approval model",
 				})
 			)
 			.toHaveAttribute("aria-checked", "true");
