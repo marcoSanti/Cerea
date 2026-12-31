@@ -371,3 +371,30 @@ func TestAgentOpencodeConfigPinsTheGatewayAndIsProtected(t *testing.T) {
 		t.Errorf("%s is not among galopin's own paths", path)
 	}
 }
+
+// The delegation skill goes into galopin's own home of each agent, and out of it
+// when the agent has not got the tools.
+func TestDelegationSkillPerAgent(t *testing.T) {
+	credsPath := filepath.Join(t.TempDir(), "credentials.json")
+	for engine, path := range map[string]string{
+		engineVibe:  filepath.Join(vibeHomeFor(credsPath), "skills", "delegation", "SKILL.md"),
+		engineGoose: filepath.Join(gooseRootFor(credsPath), "config", "skills", "delegation", "SKILL.md"),
+	} {
+		if !delegationSkillFor(engine, credsPath, true) {
+			t.Errorf("%s: not installed", engine)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil || !strings.HasPrefix(string(body), "---\nname: delegation\ndescription: ") {
+			t.Errorf("%s: %s: %v", engine, path, err)
+		}
+		if delegationSkillFor(engine, credsPath, false) {
+			t.Errorf("%s: reported with the tools off", engine)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s: the skill stays with the tools off (%v)", engine, err)
+		}
+	}
+	if !delegationSkillFor(engineOpencode, credsPath, true) || delegationSkillFor(engineOpencode, credsPath, false) {
+		t.Error("opencode's skill follows its tools")
+	}
+}

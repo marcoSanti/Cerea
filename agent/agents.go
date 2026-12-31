@@ -39,6 +39,7 @@ type agentsFile struct {
 
 type agentStatus struct {
 	state, detail, version string
+	skill                  bool
 	back                   runningBackend
 	tried                  time.Time
 }
@@ -52,6 +53,9 @@ type agentHost struct {
 	// start runs one agent. detail is a sentence for the user (a newer version),
 	// and with an error it says why it did not start.
 	start func(ctx context.Context, f agentFound) (back runningBackend, version, detail string, err error)
+	// skill puts the delegation skill in place for a running agent and says
+	// whether it is there; nil in tests that do not care.
+	skill func(engine string, b runningBackend) bool
 	// attach wires an agent that became ready after the machine was built.
 	attach func(ctx context.Context, b backend.Backend)
 	logf   func(string, ...any)
@@ -126,7 +130,11 @@ func (h *agentHost) engineOf(b backend.Backend) string {
 func (h *agentHost) adopt(engine string, b runningBackend) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.status[engine] = &agentStatus{state: agentReady, version: b.Version(), back: b}
+	h.status[engine] = &agentStatus{state: agentReady, version: b.Version(), back: b, skill: h.hasSkill(engine, b)}
+}
+
+func (h *agentHost) hasSkill(engine string, b runningBackend) bool {
+	return h.skill != nil && h.skill(engine, b)
 }
 
 // candidates is the engines to run now: those found, plus the pairing's (which is
@@ -174,6 +182,7 @@ func (h *agentHost) run(ctx context.Context, f agentFound) runningBackend {
 	} else {
 		back, version, detail, err = h.start(ctx, f)
 	}
+	skill := err == nil && h.hasSkill(f.engine, back)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := h.status[f.engine]
@@ -187,7 +196,7 @@ func (h *agentHost) run(ctx context.Context, f agentFound) runningBackend {
 		h.logf("warning: %s is not offered: %v", agentName(f.engine), err)
 		return nil
 	}
-	s.state, s.detail, s.back = agentReady, detail, back
+	s.state, s.detail, s.back, s.skill = agentReady, detail, back, skill
 	h.logf("%s started (backend %s %s)", agentName(f.engine), back.ID(), back.Version())
 	if !slices.Contains(h.file.Ran, f.engine) {
 		h.file.Ran = append(h.file.Ran, f.engine)
@@ -328,7 +337,7 @@ func (h *agentHost) list(def string) []agentInfo {
 		if s == nil {
 			continue
 		}
-		info := agentInfo{Engine: engine, Name: agentName(engine), Version: s.version, State: s.state, Detail: s.detail, Default: engine == def}
+		info := agentInfo{Engine: engine, Name: agentName(engine), Version: s.version, State: s.state, Detail: s.detail, Default: engine == def, Skill: s.skill}
 		if s.back != nil {
 			info.Backend = s.back.ID()
 		}

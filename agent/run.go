@@ -357,6 +357,9 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	defer cancelAgents()
 	agents := newAgentHost(stateDir, paired)
 	agents.discovering = discover
+	agents.skill = func(engine string, b runningBackend) bool {
+		return delegationSkillFor(engine, credsPath, pol.AgentToolsAllowed() && b.Capabilities().AgentTools)
+	}
 	var back runningBackend
 	if discover {
 		starter := &agentStarter{opts: *opts, creds: *creds, credsPath: credsPath, stateDir: stateDir, pol: pol, live: live, sh: sh, paired: paired}

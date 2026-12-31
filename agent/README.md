@@ -567,9 +567,11 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   name, never the prompt. See [PROTOCOL.md](PROTOCOL.md) §5 "Machine calls"
   and §6 "Schedule tools".
 - **The delegation skill** (written with the agent tools, never without
-  them): `skills/delegation/SKILL.md` in the opencode config directory galopin
-  owns (`internal/backend/opencode/skill.go`). It tells the model when to use
-  `task`, the session tools and the schedule tools, what to do when its prompt
+  them): `skills/delegation/SKILL.md`, the same text for every agent
+  (`internal/delegation`), in a directory galopin owns: opencode's config
+  directory, Vibe's `VIBE_HOME/skills`, goose's `GOOSE_PATH_ROOT/config/skills`.
+  It tells the model when to use the session tools and the schedule tools, in
+  opencode `task`, what to do when its prompt
   starts with Cerea's `[Scheduled run …]` header, and how to schedule work.
   It must describe only what the tools do today: change it with them.
   If a `task` subagent reports its tools refused on its first turn (an
