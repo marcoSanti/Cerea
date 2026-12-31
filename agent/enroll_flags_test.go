@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -138,9 +137,7 @@ func defaultWord(e enrollFlagEntry) string {
 // other flag may be marked exposed, and none of those may be left out.
 func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 	want := []string{
-		"allow-opencode-provider", "allow-project-config", "default-group", "engine", "file-deny",
-		"max-terminals", "no-agent-tools", "no-background-subagents", "no-command-shell",
-		"no-default-file-deny", "no-terminal", "no-vibe-search",
+		"allow-opencode-provider", "default-group", "engine", "file-deny", "group",
 		"workspace-root",
 	}
 	var got []string
@@ -153,7 +150,7 @@ func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("exposed flags = %v, want %v", got, want)
 	}
-	plumbing := []string{"cerea", "client-id", "creds", "device", "discover", "gateway", "group", "issuer", "loopback", "output", "shim-port", "yes"}
+	plumbing := []string{"cerea", "client-id", "creds", "device", "discover", "gateway", "issuer", "loopback", "output", "shim-port", "yes"}
 	listed := map[string]enrollFlagEntry{}
 	for _, e := range loadEnrollFlags(t).Flags {
 		listed[e.Flag] = e
@@ -172,15 +169,5 @@ func TestEnrollFlagsExposedSetIsTheDialogsControlList(t *testing.T) {
 	d := loadEnrollFlags(t).DialogOnly
 	if len(d) != 1 || d[0].Control != "install-opencode" || !d[0].Exposed {
 		t.Errorf("dialogOnly = %+v, want the install-opencode control", d)
-	}
-}
-
-func TestProjectConfigAndOpencodeProvidersAreRefusedTogether(t *testing.T) {
-	_, err := enrollPolicy(&enrollOptions{allowProjectConfig: true, allowOpencodeProviders: true})
-	if err == nil || !strings.Contains(err.Error(), "--allow-opencode-provider") {
-		t.Fatalf("err = %v, want the combination refused with its reason", err)
-	}
-	if _, err := enrollPolicy(&enrollOptions{allowProjectConfig: true}); err != nil {
-		t.Errorf("project config alone: %v", err)
 	}
 }

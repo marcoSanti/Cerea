@@ -14,6 +14,7 @@ import (
 
 	"galopin/internal/backend"
 	backendopencode "galopin/internal/backend/opencode"
+	"galopin/internal/files"
 	"galopin/internal/link"
 	"galopin/internal/policy"
 	"galopin/internal/sessions"
@@ -474,11 +475,13 @@ func TestCommandsIntegration(t *testing.T) {
 		// applies first: a permission ask means @ expansion honours the read
 		// permission; .env's content in the prompt means it does not.
 		machine.pol.CommandShell = policy.TerminalAllowed
-		machine.pol.NoDefaultFileDeny = true
-		machine.pol.FileDeny = nil
+		modelFiles := machine.modelFiles
+		machine.modelFiles = files.New(nil)
+		secretDeny := policy.PromptSecretDeny
+		policy.PromptSecretDeny = nil
 		defer func() {
 			machine.pol.CommandShell = policy.TerminalDenied
-			machine.pol.NoDefaultFileDeny = false
+			machine.modelFiles, policy.PromptSecretDeny = modelFiles, secretDeny
 		}()
 		if _, err := http.Post(mockOrigin+"/__control/reset-requests", "application/json", nil); err != nil {
 			t.Fatal(err)

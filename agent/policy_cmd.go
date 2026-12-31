@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -23,7 +24,8 @@ shell, agent tools or Vibe's web search off, lower maxTerminals, or add to the f
 never writable over the link (PROTOCOL.md §4); the local CLI keeps that
 same one-way shape, so loosening anything back — terminal or
 command shell back on, a higher maxTerminals, dropping a deny entry —
-refuses and names the 'enroll' re-run that does it instead.
+refuses: pairing the computer again turns terminals (at most 8), the command
+shell, agent tools and background subagents back on.
 
   --no-files, --no-file-write, --allow-file-write
                       Do nothing (accepted so that old commands still run): you
@@ -40,8 +42,6 @@ refuses and names the 'enroll' re-run that does it instead.
                       computers to list, read, message or start sessions here
                       (relayed coordination, through Cerea; takes effect at
                       the next 'run').
-   --no-project-config  Stop loading a repo's own opencode config (the default
-                       on a fresh enroll; takes effect at the next 'run').
    --no-remote-upgrade  Stop Cerea's Upgrade button from upgrading galopin here
                        (allowed on a fresh enroll; takes effect at the next 'run').
                        'enroll --allow-remote-upgrade' turns it back on.
@@ -143,7 +143,7 @@ func runPolicyShow(args []string) error {
 	fmt.Println(commandShellPolicySummary(pol))
 	fmt.Println(agentToolsPolicySummary(pol))
 	fmt.Println(relayedCoordinationPolicySummary(pol))
-	fmt.Println(projectConfigPolicySummary(pol, false))
+	fmt.Println(projectConfigPolicySummary(pol))
 	fmt.Println(backgroundSubagentsPolicySummary(pol))
 	fmt.Println(remoteUpgradePolicySummary(pol))
 	fmt.Println(permissionPolicySummary(pol))
@@ -189,6 +189,10 @@ func runPolicySet(args []string) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("policy set: unexpected arguments: %v", fs.Args())
 	}
+	if *noProjectConfig {
+		return errors.New("policy set: --no-project-config was removed: a project's own opencode setup is always loaded, " +
+			"and nothing was changed (on a computer that keeps opencode's own providers, it loads once the computer is paired again)")
+	}
 
 	dir, err := policyStateDir(credsPath, stateDir)
 	if err != nil {
@@ -229,10 +233,6 @@ func runPolicySet(args []string) error {
 	}
 	if *noRelayed {
 		pol.RelayedCoordination = policy.TerminalDenied
-		changed = true
-	}
-	if *noProjectConfig {
-		pol.ProjectConfig = policy.TerminalDenied
 		changed = true
 	}
 	if *noBackground {
@@ -304,7 +304,7 @@ func runPolicySet(args []string) error {
 	if *maxTerminals != 0 {
 		current := pol.EffectiveMaxTerminals()
 		if *maxTerminals >= current {
-			return fmt.Errorf("--max-terminals %d does not tighten the current cap of %d: re-run enroll with --max-terminals %d to raise it", *maxTerminals, current, *maxTerminals)
+			return fmt.Errorf("--max-terminals %d does not tighten the current cap of %d: pairing the computer again sets the cap back to %d", *maxTerminals, current, policy.DefaultMaxTerminals)
 		}
 		pol.MaxTerminals = *maxTerminals
 		changed = true
@@ -330,7 +330,7 @@ func runPolicySet(args []string) error {
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))
-	fmt.Fprintln(os.Stderr, projectConfigPolicySummary(pol, false))
+	fmt.Fprintln(os.Stderr, projectConfigPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, backgroundSubagentsPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, remoteUpgradePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, permissionPolicySummary(pol))

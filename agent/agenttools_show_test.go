@@ -121,8 +121,15 @@ func TestShowUserNoCardOnAnyMode(t *testing.T) {
 	}
 }
 
+// hidingKeys is a computer whose owner hides private keys (--file-deny).
+func hidingKeys() policy.Policy {
+	p := policy.Default()
+	p.FileDeny = []string{"*.pem", "id_rsa"}
+	return p
+}
+
 func TestShowUserRefusals(t *testing.T) {
-	at, tc, root := showRig(t, permrules.Ask, policy.Default())
+	at, tc, root := showRig(t, permrules.Ask, hidingKeys())
 	outside := t.TempDir()
 	writeSized(t, filepath.Join(outside, "secret.html"), 5)
 	writeSized(t, filepath.Join(root, "server.pem"), 5)

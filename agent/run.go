@@ -561,7 +561,8 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 			TmpDir:   opencodeTmpDir(stateDir),
 			StateDir: stateDir,
 			// A repo's own opencode config is off unless the machine opted in.
-			ProjectConfig: pol.ProjectConfigAllowed(),
+			ProjectConfig:   pol.ProjectConfigAllowed(),
+			UnpinnedProject: pol.UnpinnedProject,
 			// Background subagents need the experimental env flag, only when
 			// the machine allows background subagents (enroll's default; --no-background-subagents turns it off).
 			BackgroundSubagents: pol.BackgroundSubagentsAllowed(),

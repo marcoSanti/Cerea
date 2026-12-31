@@ -30,7 +30,7 @@ Usage:
                 [--device | --loopback] [--device-endpoint URL]
                 [--group NAME | --default-group] [--output PATH]
                 [--creds PATH] [--shim-port PORT] [--no-discover]
-                [--allow-opencode-provider] [--no-vibe-search] [--connectors-only]
+                [--allow-opencode-provider] [--connectors-only]
                 [--engine opencode|goose|vibe] [--group-choice-cmd ARG ...] [--yes]
 
   --engine     The coding engine this machine runs: opencode (default), goose
@@ -43,8 +43,7 @@ Usage:
                you re-enroll without the flag. With goose, enroll writes
                galopin's own goose config (never ~/.config/goose) instead of
                opencode.json; --allow-opencode-provider (which also applies to
-               vibe, below), --allow-project-config and
-               --no-background-subagents are opencode's and do nothing.
+               vibe, below) is opencode's and does nothing.
 
   --connectors-only  This machine only offers its local MCP servers (mcp.json)
                to the chat, with no coding agent. It signs in the same way but
@@ -109,31 +108,11 @@ Usage:
                a re-enroll without it turns this off. With it, Vibe's web
                search is on for every model and spends on your Mistral account;
                a search follows the "Fetch or search the web" rule (it asks,
-               or runs on Allow or Auto). --no-vibe-search turns it off.
-  --no-vibe-search  Do not let Vibe search the web with your Mistral account.
-               Matters only with --engine vibe and --allow-opencode-provider.
-               A re-enroll keeps it; --no-vibe-search=false lifts it.
-   --allow-project-config  Load a repo's own opencode config (default: ignored).
-                By default opencode starts with OPENCODE_DISABLE_PROJECT_CONFIG=1:
-                a workspace's opencode.json, .opencode/ (plugins, tools,
-                commands, agents, MCP servers) and AGENTS.md/CLAUDE.md are
-                not loaded, because a cloned repo can point the gateway at
-                another endpoint and its plugins run as you. Opting in pins
-                the gateway provider and default models over the repo's, and
-                audits any attempt to change them; plugins still run as you.
-                With --allow-opencode-provider the provider allowlist cannot
-                be pinned (known: no guarantee).
+               or runs on Allow or Auto).
    --no-remote-upgrade  Do not let Cerea's Upgrade button upgrade galopin on this
                 computer (default: allowed, where galopin runs as its systemd
                 user unit). The curl command still upgrades it by hand.
                 --allow-remote-upgrade turns it back on in a re-enroll.
-   --no-background-subagents  Remove the subagent tool (default: allowed).
-                opencode 2 runs every subagent in the background: the call
-                returns the child's session at once and the child keeps working
-                after its parent turn ends, reporting back in a message the
-                panel marks as automatic. While off, the subagent tool is
-                denied outright (there is no foreground form to fall back to).
-                --allow-background-subagents restates the default.
   --allow-auto-accept  Does nothing, and is accepted for one more release so
                existing scripts keep working. Auto-accept is gone: a session
                now has a Plan / Ask / Allow selector in the /code composer
@@ -168,34 +147,19 @@ Usage:
                (repeatable; default unrestricted). Every occurrence is
                recorded; 'run' refuses a workspace outside all of them.
   Files        You can always browse and edit this computer's workspaces from
-               Cerea (confined to each workspace; private keys and credentials
-               files are hidden and never written).
-  --file-deny GLOB  Also redact files matching GLOB (repeatable; a name like
-               "*.secret", or a path tail like "config/prod.yml").
-  --no-default-file-deny  Drop the built-in secret deny list, keeping only
-               --file-deny's. The list prevents accidental exposure; it is
-               not a boundary against the agent, which can read any file.
-  --no-terminal  Keep the /code panel from opening a real shell on this
-               machine (default: terminals ALLOWED, which means anyone who
-               controls your Cerea session can run commands as you here —
-               there is no model and no permission rule in the way once a
-               terminal is open). --allow-terminal restates the default.
-   --max-terminals N  Cap concurrently open terminals (default 8).
-   --no-command-shell  Refuse slash commands whose template runs shell
-                snippets, and commands whose shell cannot be checked (MCP
-                prompts). Default: allowed. A command's expansion runs inside
-                opencode before any permission rule is asked, so the snippets
-                are code from the repo. Plain slash commands work either way.
-                --allow-command-shell restates the default.
-   --no-agent-tools  Install none of galopin's agent-coordination tools
-                (session_list/session_read/session_spawn/session_send, and
-                schedule_list/schedule_create/schedule_update/schedule_delete/schedule_again, and
-                show_user) into opencode, and
-                leave OPENCODE_CONFIG_DIR alone (default: installed; a read needs
-                a person's approval each time unless a rule for session_read says
-                allow or the session was granted it; a spawn or a send asks unless
-                a rule says allow, the session was granted it, or its own word is
-                Allow with the ceiling leaving the tool alone).
+               Cerea. Private keys and credentials files never go to a model
+               by themselves: not through a shared folder, a slash command's
+               @file, or a file the agent sends to be read or transcribed.
+  --file-deny GLOB  Hide files matching GLOB everywhere, from you too
+               (repeatable; a name like "*.secret", or a path tail like
+               "config/prod.yml").
+  Pairing      Every pairing of a coding-agent computer turns on: terminals
+               (at most 8), shell in slash commands, galopin's agent tools and
+               background subagents. A project's own opencode setup (its
+               opencode.json, .opencode/ and AGENTS.md) is always loaded, and
+               runs as you. To turn something off on this computer afterwards,
+               use 'galopin policy set'. The options that used to turn one of
+               these off at pairing are refused.
    --group-choice-cmd ARG
                 For a program that signs in on the user's behalf (a desktop app).
                 Repeat it to build a command line (first ARG is the program).
@@ -425,6 +389,14 @@ func runEnroll(args []string) error {
 		set["cerea"] = true
 	}
 	opts.set = set
+	// Refused before anything is done: ignoring one of these would open what its author
+	// wanted closed.
+	if err := refusedEnrollFlags(&opts); err != nil {
+		return err
+	}
+	for _, n := range ignoredEnrollFlags(set) {
+		fmt.Fprintln(os.Stderr, "note: "+n)
+	}
 	// Here and not in enrollPolicy, which runs twice.
 	if set["allow-free-models"] {
 		fmt.Fprintln(os.Stderr, "note: --allow-free-models was removed and does nothing"+keepOwnProvidersHint(opts.engine))
@@ -482,15 +454,6 @@ func runEnroll(args []string) error {
 	defer unlockInstance()
 	if applyRecordedDefaults(&opts, set) {
 		fmt.Fprintf(os.Stderr, "note: re-enrolling: using the settings recorded in %s where you gave no flag.\n", opts.creds)
-	}
-	// Said before the sign-in; enrollPolicy applies the same rule to what is written.
-	if opts.allowOpencodeProviders && !opts.connectorsOnly {
-		if kept, err := policy.Load(policyPathFor(opts.creds)); err == nil {
-			kept.AllowEngineProviders = &opts.allowOpencodeProviders
-			if !goesTogether(opts.engine, kept) {
-				return errKeptProjectConfig
-			}
-		}
 	}
 	var confirm func(string) bool
 	if opts.yes {
@@ -1051,7 +1014,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	}
 
 	if pol.Terminal == policy.TerminalAllowed {
-		fmt.Fprintln(os.Stderr, "warning: terminals are on: the /code panel can open a remote shell here, outside every permission rule (--no-terminal turns them off).")
+		fmt.Fprintln(os.Stderr, "warning: terminals are on: the /code panel can open a remote shell here, outside every permission rule ('galopin policy set --no-terminal' turns them off).")
 	}
 	savePolicy := policy.Save
 	if opts.appPairing {
@@ -1070,12 +1033,20 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))
-	fmt.Fprintln(os.Stderr, projectConfigPolicySummary(pol, opts.allowOpencodeProviders))
+	if !connectors {
+		applyProjectRules(&pol, opts.engine)
+	}
+	fmt.Fprintln(os.Stderr, projectConfigPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, backgroundSubagentsPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, remoteUpgradePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, permissionPolicySummary(pol))
 	if opts.base != nil {
 		fmt.Fprintln(os.Stderr, "note: re-enrolled: the settings already on this machine were kept except the options you passed ('galopin reset' returns the policy to the defaults).")
+	}
+	if opts.base != nil && !connectors {
+		for _, line := range turnedOnByPairing(*opts.base, pol, opts.engine) {
+			fmt.Fprintln(os.Stderr, "note: "+line)
+		}
 	}
 	if opts.base != nil && opts.base.OutsideModelsAllowed() && !pol.OutsideModelsAllowed() {
 		fmt.Fprintln(os.Stderr, "note: models outside the gateway were allowed on this machine and no longer are"+keepOwnProvidersHint(opts.engine))
@@ -1125,9 +1096,9 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 		fmt.Fprintf(os.Stderr, "wrote galopin's Mistral Vibe config under %s (provider galopin via local proxy %s; never ~/.vibe) and credentials %s\n", vibeHomeFor(opts.creds), shimAddr, opts.creds)
 		fmt.Fprintf(os.Stderr, "engine: Mistral Vibe %s. %s\n", packaging.VibeVersion(), vibeInstalledNote())
 		if pol.OwnProviders() {
-			search := "Vibe's web search is on. A search follows the \"Fetch or search the web\" rule: it asks, or runs on Allow or Auto (--no-vibe-search turns it off)."
+			search := "Vibe's web search is on. A search follows the \"Fetch or search the web\" rule: it asks, or runs on Allow or Auto ('galopin policy set --no-vibe-search' turns it off)."
 			if pol.NoVibeSearch {
-				search = "Vibe's web search is off (--no-vibe-search)."
+				search = "Vibe's web search is off on this computer."
 			}
 			fmt.Fprintln(os.Stderr, search)
 			fmt.Fprintln(os.Stderr, "Vibe's own providers: kept. Vibe's built-in Mistral models are listed next to the gateway's once you have signed in to Mistral; usage is billed to your own Mistral account, not to this deployment (personal use under Mistral's terms: do not share the account).")
@@ -1423,21 +1394,14 @@ func confirmOverwrite(output, creds string, yes bool) error {
 // filesPolicySummary says, in plain words, that the workspaces can be browsed
 // and edited from Cerea, and what stays hidden.
 func filesPolicySummary(pol policy.Policy) string {
-	hidden := "the default secret list (private keys, credentials files)"
-	switch {
-	case pol.NoDefaultFileDeny && len(pol.FileDeny) == 0:
-		hidden = "nothing"
-	case pol.NoDefaultFileDeny:
+	hidden := "nothing"
+	if len(pol.FileDeny) > 0 {
 		hidden = strings.Join(pol.FileDeny, ", ")
-	case len(pol.FileDeny) > 0:
-		hidden += " and " + strings.Join(pol.FileDeny, ", ")
 	}
-	return "Files: you can browse and edit this computer's workspaces from Cerea; hidden: " + hidden + "."
+	return "Files: you can browse and edit this computer's workspaces from Cerea; hidden from you too: " + hidden +
+		". Private keys and credentials files never go to a model by themselves."
 }
 
-// terminalPolicySummary says, in plain words, whether a terminal is allowed
-// (PROTOCOL.md §9.3, ADR 0090 §6 "step-up" step): the warning users need to
-// actually read before turning this on.
 func terminalPolicySummary(pol policy.Policy) string {
 	if !pol.TerminalAllowed() {
 		return "Terminals: DENIED — the /code panel cannot open a shell on this machine."
@@ -1471,19 +1435,17 @@ func relayedCoordinationPolicySummary(pol policy.Policy) string {
 
 // projectConfigPolicySummary says, in plain words, what a workspace's own
 // opencode config may do on this machine.
-func projectConfigPolicySummary(pol policy.Policy, allowOpencodeProviders bool) string {
+func projectConfigPolicySummary(pol policy.Policy) string {
 	if !pol.ProjectConfigAllowed() {
-		return "Project config: IGNORED — a repo's opencode.json, .opencode/ (plugins, tools, commands, agents, MCP servers) and AGENTS.md/CLAUDE.md are not loaded, so a cloned repo cannot redirect your prompts or run code as you."
+		return "Project config: IGNORED — a repo's opencode.json, .opencode/ and AGENTS.md/CLAUDE.md are not loaded on this computer."
 	}
-	s := "Project config: LOADED — a repo's opencode.json, .opencode/ plugins, tools, commands, agents and MCP servers run as you, and its AGENTS.md is read. The gateway provider and default models are pinned, and an attempt to change them is written to the audit log."
-	if allowOpencodeProviders {
-		s += " With --allow-opencode-provider the provider allowlist cannot be pinned: a repo can enable other providers (known: no guarantee)."
+	s := "Project config: LOADED — a repo's opencode.json, .opencode/ plugins, tools, commands, agents and MCP servers run as you, and its AGENTS.md is read."
+	if pol.OwnProviders() {
+		return s + " This computer keeps the engine's own providers, so a repo can send your prompts to another server."
 	}
-	return s
+	return s + " The gateway provider and default models are pinned, and an attempt to change them is written to the audit log."
 }
 
-// commandShellPolicySummary says, in plain words, whether a slash command's
-// template may expand shell on this machine.
 func commandShellPolicySummary(pol policy.Policy) string {
 	if !pol.CommandShellAllowed() {
 		return "Command shell: DENIED — slash commands whose template runs shell (or whose shell is unknown) are refused."
@@ -1530,6 +1492,7 @@ func freshEnrollPolicy() policy.Policy {
 	pol.CommandShell = policy.TerminalAllowed
 	pol.BackgroundSubagents = policy.TerminalAllowed
 	pol.MaxTerminals = policy.DefaultMaxTerminals
+	pol.PairingRules = policy.CurrentPairingRules
 	return pol
 }
 
@@ -1582,47 +1545,8 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 	// (enabled_providers) from it: a re-enroll without --allow-opencode-provider turns it off.
 	kept := opts.allowOpencodeProviders
 	pol.AllowEngineProviders = &kept
-	if given("no-vibe-search") {
-		pol.NoVibeSearch = opts.noVibeSearch
-	}
 	if given("file-deny") && (opts.set == nil || len(opts.fileDeny) > 0) {
 		pol.FileDeny = opts.fileDeny
-	}
-	if given("no-default-file-deny") && opts.noDefaultFileDeny {
-		pol.NoDefaultFileDeny = true
-	}
-	if opts.set == nil {
-		if opts.allowTerminal && !opts.noTerminal {
-			pol.Terminal = policy.TerminalAllowed
-		}
-		if opts.allowCommandShell && !opts.noCommandShell {
-			pol.CommandShell = policy.TerminalAllowed
-		}
-		if opts.allowBackground && !opts.noBackground {
-			pol.BackgroundSubagents = policy.TerminalAllowed
-		}
-	} else {
-		if opts.set["allow-terminal"] {
-			pol.Terminal = policy.TerminalAllowed
-		}
-		if opts.noTerminal {
-			pol.Terminal = policy.TerminalDenied
-		}
-		if opts.set["allow-command-shell"] {
-			pol.CommandShell = policy.TerminalAllowed
-		}
-		if opts.noCommandShell {
-			pol.CommandShell = policy.TerminalDenied
-		}
-		if opts.set["allow-background-subagents"] {
-			pol.BackgroundSubagents = policy.TerminalAllowed
-		}
-		if opts.noBackground {
-			pol.BackgroundSubagents = policy.TerminalDenied
-		}
-	}
-	if opts.noAgentTools {
-		pol.AgentTools = policy.TerminalDenied
 	}
 	switch {
 	case opts.noRemoteUpgrade:
@@ -1631,25 +1555,111 @@ func enrollPolicy(opts *enrollOptions) (policy.Policy, error) {
 		pol.RemoteUpgrade = policy.TerminalAllowed
 	case opts.set == nil && opts.allowRemoteUpgrade:
 		pol.RemoteUpgrade = policy.TerminalAllowed
+	case opts.base != nil && !opts.base.RemoteUpgradeAllowed():
+		// Off only because the terminal and the command shell were: it stays off when
+		// pairing turns those back on.
+		pol.RemoteUpgrade = policy.TerminalDenied
 	}
-	if opts.allowProjectConfig {
-		if opts.allowOpencodeProviders {
-			// On opencode 2 a repo's own enabled_providers is a deny-by-default policy that drops the
-			// gateway from the list, so with no allowlist of our own to pin a repo can reroute every
-			// prompt. The two options together are refused, not merely warned about.
-			return policy.Policy{}, errors.New("--allow-project-config cannot be combined with --allow-opencode-provider: " +
-				"without galopin's provider allowlist a repo's own opencode.json can send your prompts to its own provider. " +
-				"Pick one (project config with the gateway only, or opencode's own providers with project config ignored)")
-		}
-		pol.ProjectConfig = policy.TerminalAllowed
-	}
-	if given("max-terminals") {
-		pol.MaxTerminals = opts.maxTerminals
-	}
-	if !opts.connectorsOnly && !goesTogether(opts.engine, pol) {
-		return policy.Policy{}, errKeptProjectConfig
+	if !opts.connectorsOnly {
+		// ADR 0180: every pairing of a coding-agent computer gives these.
+		pol.Terminal = policy.TerminalAllowed
+		pol.MaxTerminals = policy.DefaultMaxTerminals
+		pol.CommandShell = policy.TerminalAllowed
+		pol.AgentTools = policy.TerminalAllowed
+		pol.BackgroundSubagents = policy.TerminalAllowed
+		pol.NoVibeSearch = false
+		pol.PairingRules = policy.CurrentPairingRules
+		pol.ProjectConfigOff = false
 	}
 	return pol, nil
+}
+
+// turnedOnByPairing says, a line each, what a pairing turned on that was off on this
+// computer before.
+func turnedOnByPairing(base, pol policy.Policy, engine string) []string {
+	var out []string
+	if !base.TerminalAllowed() && pol.TerminalAllowed() {
+		out = append(out, fmt.Sprintf("terminals were off on this computer and are now on (at most %d).", pol.EffectiveMaxTerminals()))
+	} else if was, now := base.EffectiveMaxTerminals(), pol.EffectiveMaxTerminals(); was != now {
+		out = append(out, fmt.Sprintf("the number of terminals open at once was %d and is now %d.", was, now))
+	}
+	if !base.CommandShellAllowed() && pol.CommandShellAllowed() {
+		out = append(out, "shell in slash commands was off on this computer and is now on.")
+	}
+	if !base.AgentToolsAllowed() && pol.AgentToolsAllowed() {
+		line := "agent tools were off on this computer and are now on."
+		if pol.RelayedCoordinationAllowed() {
+			line = "agent tools were off on this computer and are now on, with requests from your other computers."
+		}
+		out = append(out, line)
+	}
+	if !base.BackgroundSubagentsAllowed() && pol.BackgroundSubagentsAllowed() {
+		out = append(out, "background subagents were off on this computer and are now on.")
+	}
+	if base.NoVibeSearch && pol.VibeSearchAllowed() && engine == engineVibe {
+		out = append(out, "Vibe's web search was off on this computer and is now on (it follows the web rule).")
+	}
+	if (engine == "" || engine == engineOpencode) && base.ProjectConfigOff && pol.ProjectConfigAllowed() {
+		out = append(out, "a project's own opencode setup was not loaded on this computer and now is, beside opencode's own providers.")
+	}
+	return out
+}
+
+// refusedEnrollFlags refuses the options that turned something off at pairing: pairing
+// turns it on now, so ignoring one would open what its author wanted closed.
+func refusedEnrollFlags(opts *enrollOptions) error {
+	given := func(name string) bool { return opts.set[name] }
+	off := func(flagName, set string) error {
+		msg := fmt.Sprintf("%s is no longer an option of enroll: pairing always turns this on.", flagName)
+		if set != "" {
+			msg += fmt.Sprintf(" Nothing was done. Run the command without it, then turn it off on this computer with 'galopin policy set %s'.", set)
+		} else {
+			msg += " Nothing was done. Run the command without it; there is no way to turn it off."
+		}
+		return errors.New(msg)
+	}
+	switch {
+	case opts.noTerminal || (given("allow-terminal") && !opts.allowTerminal):
+		return off("--no-terminal", "--no-terminal")
+	case opts.noCommandShell || (given("allow-command-shell") && !opts.allowCommandShell):
+		return off("--no-command-shell", "--no-command-shell")
+	case opts.noAgentTools:
+		return off("--no-agent-tools", "--no-agent-tools")
+	case opts.noBackground || (given("allow-background-subagents") && !opts.allowBackground):
+		return off("--no-background-subagents", "--no-background-subagents")
+	case opts.noVibeSearch:
+		return off("--no-vibe-search", "--no-vibe-search")
+	case given("allow-project-config") && !opts.allowProjectConfig:
+		return off("--allow-project-config=false", "")
+	case given("max-terminals") && opts.maxTerminals < policy.DefaultMaxTerminals:
+		set := "--no-terminal"
+		if opts.maxTerminals > 0 {
+			set = fmt.Sprintf("--max-terminals %d", opts.maxTerminals)
+		}
+		return off(fmt.Sprintf("--max-terminals %d", opts.maxTerminals), set)
+	}
+	return nil
+}
+
+// ignoredEnrollFlags is one note per option that only restated a default or opened
+// something, and now does nothing. Call it after refusedEnrollFlags.
+func ignoredEnrollFlags(set map[string]bool) []string {
+	var out []string
+	for _, name := range []string{
+		"allow-terminal", "allow-command-shell", "allow-background-subagents", "allow-project-config",
+		"no-default-file-deny", "max-terminals", "no-terminal", "no-command-shell", "no-agent-tools",
+		"no-background-subagents", "no-vibe-search",
+	} {
+		if !set[name] {
+			continue
+		}
+		why := "pairing sets this by itself."
+		if name == "no-default-file-deny" {
+			why = "secret files are no longer hidden from you, and never go to a model by themselves."
+		}
+		out = append(out, fmt.Sprintf("--%s does nothing any more: %s", name, why))
+	}
+	return out
 }
 
 func fileExists(path string) bool {

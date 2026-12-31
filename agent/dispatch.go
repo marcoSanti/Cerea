@@ -59,6 +59,9 @@ type machine struct {
 	// file op changes.
 	ownPaths []string
 	files    *files.Service
+	// modelFiles is the same confinement with the built-in secret list too, for the
+	// paths where a file reaches a model the user did not choose it for.
+	modelFiles *files.Service
 	// xfer is the client of Cerea's ticketed transfer endpoint (files_transfer.go); nil until
 	// AttachTransfer.
 	xfer      *transfer.Client
@@ -123,6 +126,7 @@ func newMachine(reg *workspaces.Registry, back backend.Backend, mat *sessions.Ma
 		pol:                pol,
 		live:               mat.Live(),
 		files:              files.New(pol.EffectiveFileDeny()),
+		modelFiles:         files.New(pol.ModelFileDeny()),
 		terminals:          terminal.NewManager(nil),
 		sessionWorkspaceID: map[string]string{},
 		channelTerminal:    map[string]string{},
@@ -1936,16 +1940,16 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 		if command.Shell == nil {
 			return refuse("forbidden", "this command's shell expansion is unknown, and this machine denies command shell")
 		}
-		return refuse("forbidden", "this command expands shell, and this machine denies command shell: re-enroll without --no-command-shell to allow it")
+		return refuse("forbidden", "this command expands shell, and this computer denies command shell: pair it again to allow it")
 	}
 
 	// @path references go into the prompt at expansion time, so a denied
 	// file would land in the transcript and the gateway's logs with no ask.
-	// The explorer's deny list plus the .env files it shows (a prompt is not a
+	// The built-in secret list, the owner's and the .env files (a prompt is not a
 	// screen: what lands there reaches the model) — checked whether or not the
 	// shell policy allowed the run.
 	for _, ref := range gateRefs {
-		if files.MatchDeny(mc.pol.EffectivePromptFileDeny(), ref) {
+		if files.MatchDeny(policy.PromptSecretDeny, ref) || mc.modelFiles.Redacted(ref) {
 			return refuse("forbidden", "this command reads %q, which this machine's file deny list refuses", ref)
 		}
 	}

@@ -212,7 +212,7 @@ func TestFilesPushResumesAfterAConnectionDrop(t *testing.T) {
 
 func TestFilesPushRefusals(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, auditPath := transferMachine(t, policy.Default(), f)
+	mc, wsID, dir, auditPath := transferMachine(t, hidingIDRSA(), f)
 	ctx := context.Background()
 	for _, name := range []string{".env", ".env.local", ".envrc", "id_rsa"} {
 		_ = os.WriteFile(filepath.Join(dir, name), []byte("SECRET=1"), 0o600)
@@ -365,7 +365,7 @@ func TestFilesPullResumesWithRange(t *testing.T) {
 
 func TestFilesPullRefusals(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, _ := transferMachine(t, policy.Default(), f)
+	mc, wsID, dir, _ := transferMachine(t, hidingIDRSA(), f)
 	ctx := context.Background()
 	f.blob = []byte("data")
 	sum := sumHex(f.blob)
@@ -433,7 +433,7 @@ func TestFilesTransferWithoutOrigin(t *testing.T) {
 // revision) as much as a write that landed.
 func TestFilesPullEveryAttemptIsOneAuditLine(t *testing.T) {
 	f := newFakeTransferCerea(t)
-	mc, wsID, dir, auditPath := transferMachine(t, policy.Default(), f)
+	mc, wsID, dir, auditPath := transferMachine(t, hidingIDRSA(), f)
 	ctx := context.Background()
 	f.blob = []byte("data")
 	sum := sumHex(f.blob)

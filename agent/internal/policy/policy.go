@@ -43,11 +43,22 @@ type Policy struct {
 	// NoVibeSearch (`--no-vibe-search`) keeps Vibe's web search off although its own
 	// providers are kept. It has no effect on anything else.
 	NoVibeSearch bool `json:"noVibeSearch,omitempty"`
-	// FileDeny adds globs to the default secret deny list (`--file-deny`).
+	// FileDeny is the owner's own list of files to hide (`--file-deny`): hidden
+	// everywhere. The built-in secret list (DefaultFileDeny) is not part of it: see
+	// ModelFileDeny. A policy.json written before ADR 0180 may carry
+	// `noDefaultFileDeny`, which is ignored and dropped at the next write.
 	FileDeny []string `json:"fileDeny,omitempty"`
-	// NoDefaultFileDeny drops the default deny list (`--no-default-file-deny`),
-	// leaving only FileDeny.
-	NoDefaultFileDeny bool `json:"noDefaultFileDeny,omitempty"`
+	// PairingRules records which enroll rules this computer was last paired under.
+	// Absent (an older pairing) reads 0. From CurrentPairingRules on, a project's own
+	// setup loads also beside opencode's own providers (ADR 0180).
+	PairingRules int `json:"pairingRules,omitempty"`
+	// ProjectConfigOff turns a project's own setup off for this run. Never stored:
+	// it is derived (Load, and `run` for what Load cannot know).
+	ProjectConfigOff bool `json:"-"`
+	// UnpinnedProject lets a project's own setup load above a config with no provider
+	// allowlist, because the computer keeps opencode's own providers and was paired
+	// under the current rules. Never stored; `run` derives it.
+	UnpinnedProject bool `json:"-"`
 	// Terminal gates every terminal.* op: "allowed" or "denied" (the
 	// default; `enroll --allow-terminal` opens it). ADR 0090: a terminal is
 	// a remote shell with no model and no permission rules in the way, so
@@ -82,15 +93,6 @@ type Policy struct {
 	// `agentTools: denied` implies denied. `policy set --no-relayed-coordination`
 	// can only turn it off.
 	RelayedCoordination string `json:"relayedCoordination,omitempty"`
-	// ProjectConfig gates the opencode configuration a workspace's own repo
-	// carries (opencode.json, .opencode/ plugins, tools, commands, agents
-	// and MCP servers, AGENTS.md/CLAUDE.md): "allowed" or "denied" (the
-	// default; `enroll --allow-project-config` opens it). A cloned repo is
-	// untrusted input: its config can point the gateway provider at another
-	// endpoint, and its plugins are code that runs as the user. While denied
-	// galopin starts opencode with OPENCODE_DISABLE_PROJECT_CONFIG=1. A
-	// local `galopin policy set` can only turn it off.
-	ProjectConfig string `json:"projectConfig,omitempty"`
 	// BackgroundSubagents gates opencode's subagent tool: "allowed" or "denied". A
 	// policy.json without the field reads denied (`enroll` writes allowed unless
 	// --no-background-subagents). opencode 2 runs every subagent in the background and has
@@ -294,7 +296,7 @@ func (p Permission) Validate() error {
 // Older versions had two settings, "files" ("read"/"off") and "fileWrite"
 // ("allowed"/"denied"). The computer's user can now always browse and edit its
 // workspaces from Cerea: Load ignores them and the next write drops them.
-var retiredKeys = []string{"files", "fileWrite"}
+var retiredKeys = []string{"files", "fileWrite", "noDefaultFileDeny", "projectConfig"}
 
 // FileSwitchesIgnoredNotice is what loading a policy.json that still turns the
 // file browser or saving off owes the owner.
@@ -305,6 +307,9 @@ const (
 	TerminalAllowed = "allowed"
 	TerminalDenied  = "denied"
 )
+
+// CurrentPairingRules is what enroll records in Policy.PairingRules.
+const CurrentPairingRules = 2
 
 // DefaultMaxTerminals is Policy.MaxTerminals's value when unset (PROTOCOL.md §4/§9.3).
 const DefaultMaxTerminals = 8
@@ -346,9 +351,9 @@ func (p Policy) RelayedCoordinationAllowed() bool {
 	return p.AgentToolsAllowed() && p.RelayedCoordination != TerminalDenied
 }
 
-// ProjectConfigAllowed reports whether opencode loads a workspace's own
-// config. Default denied: an owner opts in with `enroll --allow-project-config`.
-func (p Policy) ProjectConfigAllowed() bool { return p.ProjectConfig == TerminalAllowed }
+// ProjectConfigAllowed reports whether opencode loads a workspace's own config. It
+// always does (ADR 0180), except where ProjectConfigOff was set for this run.
+func (p Policy) ProjectConfigAllowed() bool { return !p.ProjectConfigOff }
 
 // BackgroundSubagentsAllowed reports whether opencode may run background
 // subagents (task background:true). Default denied: an owner opts in with
@@ -381,33 +386,25 @@ func (p Policy) EffectiveMaxTerminals() int {
 }
 
 // PromptSecretDeny is what a command's @file reference may never pull into a
-// prompt, on top of the explorer's list: the .env files the explorer shows. A
+// prompt, on top of ModelFileDeny: the .env files the explorer shows. A
 // reference lands in the transcript and the gateway's logs with no ask, the
-// exact path the agent's own ask before reading a *.env file guards. Like the
-// explorer's defaults it is part of the built-in secret list, so
-// --no-default-file-deny drops it too (as it did when .env was on one list).
+// exact path the agent's own ask before reading a *.env file guards.
 var PromptSecretDeny = []string{
 	".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template", ".envrc",
 }
 
-// EffectivePromptFileDeny is the deny list for a command's @file references:
-// the .env patterns (unless the built-in list is dropped), then the explorer's
-// list in force.
-func (p Policy) EffectivePromptFileDeny() []string {
-	if p.NoDefaultFileDeny {
-		return p.EffectiveFileDeny()
-	}
-	return append(append([]string{}, PromptSecretDeny...), p.EffectiveFileDeny()...)
+// EffectiveFileDeny is what is hidden where the user looks (file browser, search,
+// git, downloads, change review, shown files): the owner's own list only.
+func (p Policy) EffectiveFileDeny() []string {
+	return append([]string(nil), p.FileDeny...)
 }
 
-// EffectiveFileDeny is the deny list in force: the defaults (unless
-// dropped), then the owner's own additions.
-func (p Policy) EffectiveFileDeny() []string {
-	var out []string
-	if !p.NoDefaultFileDeny {
-		out = append(out, DefaultFileDeny...)
-	}
-	return append(out, p.FileDeny...)
+// ModelFileDeny is what never goes to a model without the user choosing the file
+// (shared folders, @file in a slash command, files sent to be read or
+// transcribed): the owner's list and the built-in secret list, with no switch.
+// The built-in list comes last, so a "!" entry of the owner's cannot lift it.
+func (p Policy) ModelFileDeny() []string {
+	return append(p.EffectiveFileDeny(), DefaultFileDeny...)
 }
 
 // GatewayProviderID is the provider id `enroll` writes into opencode.json
@@ -433,7 +430,6 @@ func Default() Policy {
 		Terminal:            TerminalDenied,
 		CommandShell:        TerminalDenied,
 		AgentTools:          TerminalAllowed,
-		ProjectConfig:       TerminalDenied,
 		BackgroundSubagents: TerminalDenied,
 	}
 }
@@ -474,9 +470,9 @@ func Load(path string) (Policy, error) {
 	if p.AgentTools == "" {
 		p.AgentTools = TerminalAllowed
 	}
-	if p.ProjectConfig == "" {
-		p.ProjectConfig = TerminalDenied
-	}
+	// An older pairing that keeps the engine's own providers: nothing limits which
+	// server a project's setup names, so it stays ignored until paired again.
+	p.ProjectConfigOff = p.OwnProviders() && p.PairingRules < CurrentPairingRules
 	if p.BackgroundSubagents == "" {
 		p.BackgroundSubagents = TerminalDenied
 	}

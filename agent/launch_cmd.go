@@ -421,6 +421,7 @@ func launchOpencode(ctx context.Context, opts launchOptions) error {
 		TmpDir:              tmp,
 		StateDir:            launchDir,
 		ProjectConfig:       pol.ProjectConfigAllowed(),
+		UnpinnedProject:     pol.UnpinnedProject,
 		BackgroundSubagents: pol.BackgroundSubagentsAllowed(),
 		// Non-nil so the "everything asks" permission floor is part of the
 		// environment; opencode then prompts in its own TUI.
