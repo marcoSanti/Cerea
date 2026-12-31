@@ -2,8 +2,8 @@
  * Whether web search is on for a turn.
  *
  * There is no per-chat or per-message switch: web search is on whenever the
- * administrator has enabled it (the turn still withholds the tool when no
- * search backend is granted). Two things can turn it off:
+ * administrator has enabled it (the turn still withholds the tool when the
+ * user's billing group has no search backend). Two things can turn it off:
  *
  * - the user's own opt-out (`Settings.webSearchEnabled === false`), which wins;
  * - a project that explicitly sets its default to off (`Project.defaultWebSearch === false`).

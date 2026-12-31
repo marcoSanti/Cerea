@@ -163,11 +163,6 @@ export const ENV_KEYS = {
 		"Ask models for a reasoning summary (read by name, not listed in the shipped defaults).",
 		{ defaultText: "off" }
 	),
-	WEB_SEARCH_MODEL: str(
-		MODELS,
-		"The gateway search backend web search uses; overrides the administration screen.",
-		{ defaultText: "empty (the screen's choice, then the group's search policy)" }
-	),
 	CHAT_IMAGE_MODEL: str(MODELS, "The gateway image model.", { defaultText: "empty (none)" }),
 	CHAT_TRANSCRIPTION_MODEL: str(MODELS, "The gateway transcription model.", {
 		defaultText: "empty (none)",

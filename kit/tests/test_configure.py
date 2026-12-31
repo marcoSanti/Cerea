@@ -950,6 +950,15 @@ class TestCommands(Deploy):
         self.assertTrue(any("FETCH_BACKEND" in w and "PLAYWRIGHT_WS_ENDPOINT" in w
                             for w in report.warnings))
 
+    def test_check_flags_the_retired_web_search_model(self):
+        self.configure()
+        values = self.env()
+        values.update(WEB_SEARCH_MODEL="exa")
+        report = cfg.Report()
+        cfg.check_values(values, report)
+        self.assertTrue(any("WEB_SEARCH_MODEL" in w and "Web search page" in w
+                            for w in report.warnings))
+
     def test_check_wants_providers_dir(self):
         self.configure("--tls", "internal")
         shutil.rmtree(self.dir / "providers.d")

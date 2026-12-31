@@ -16,15 +16,15 @@ describe("webSearchUnavailableReason", () => {
 		expect(webSearchUnavailableReason({ modelSupportsTools: true })).toBeNull();
 		expect(
 			webSearchUnavailableReason({ webSearchAvailable: false, modelSupportsTools: false })
-		).toBe("Web search isn't set up here yet.");
+		).toBe("Web search isn't available for your account.");
 	});
 
-	it("says it is not set up, and tells only admins where to fix it", () => {
+	it("says it is unavailable, and tells only admins where to fix it", () => {
 		expect(webSearchUnavailableReason({ webSearchAvailable: false })).toBe(
-			"Web search isn't set up here yet."
+			"Web search isn't available for your account."
 		);
 		expect(
 			webSearchUnavailableReason({ webSearchAvailable: false, gatewayIsAdmin: true })
-		).toContain("Administration → Web");
+		).toContain("gateway console");
 	});
 });

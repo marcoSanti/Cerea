@@ -282,7 +282,7 @@ vi.mock("#lib/server/files/extractGate.ts", () => ({ docExtractGate: async () =>
 vi.mock("#lib/server/urlSafety.ts", () => ({ isValidUrl: () => true }));
 vi.mock("#lib/server/visibleModels.ts", () => ({ visibleModels: async () => [] }));
 vi.mock("#lib/server/webSearch/config.ts", () => ({
-	resolveWebSearchFor: async () => ({ granted: [], model: null }),
+	resolveWebSearchFor: async () => ({ backends: [], defaultBackend: null, available: false }),
 }));
 vi.mock("#lib/server/documents/client.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#lib/server/documents/client.ts")>()),

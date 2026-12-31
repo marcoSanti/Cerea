@@ -15,8 +15,8 @@
 # repository, such as `main`: then the images are built locally with kit/dev/build.sh (slow).
 # FROM must be a release tag; the oldest supported one is kit/README.md "Upgrading".
 #
-# The stack lives in its own compose project, `upgchk-<pid>`, on ports 38080 / 38443 / 38000
-# (UPGCHK_HTTP_PORT, UPGCHK_HTTPS_PORT, UPGCHK_GATEWAY_PORT), clear of the live stack and of
+# The stack lives in its own compose project, `upgchk-<pid>`, on ports from 38080 / 38443 / 38000
+# upward, the first free ones (or UPGCHK_HTTP_PORT, UPGCHK_HTTPS_PORT, UPGCHK_GATEWAY_PORT as given), clear of the live stack and of
 # release.sh's fresh-kit test. Teardown removes only that project and its volumes, and the images
 # FROM pulled that TO does not use (docker refuses to remove one a container uses; KEEP_IMAGES=1
 # keeps them). KEEP=1 leaves the stack and the scratch directory for inspection.
@@ -31,10 +31,19 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/cerea-upgrade-check.XXXXXX")
 PROJECT=upgchk-$$ # never `cerea`: teardown only ever targets this project
 case $PROJECT in upgchk-[0-9]*) ;; *) echo "bad project name $PROJECT" >&2; exit 1 ;; esac
-HTTP_PORT=${UPGCHK_HTTP_PORT:-38080}
-HTTPS_PORT=${UPGCHK_HTTPS_PORT:-38443}
-GATEWAY_PORT=${UPGCHK_GATEWAY_PORT:-38000}
-STUB_PORT=${UPGCHK_STUB_PORT:-38900}
+# A port the caller names is used as given (and refused below when it is in use). A port left to
+# the script is the first free one from its usual number upward, so another test stack on the
+# same host, started a moment earlier, does not stop the check ("address already in use").
+free_port() {
+	local port=$1 taken=${2:-}
+	while ss -ltnH "sport = :$port" | grep -q . || [[ " $taken " == *" $port "* ]]; do port=$((port + 1)); done
+	echo "$port"
+}
+named="${UPGCHK_HTTP_PORT:-} ${UPGCHK_HTTPS_PORT:-} ${UPGCHK_GATEWAY_PORT:-} ${UPGCHK_STUB_PORT:-}"
+HTTP_PORT=${UPGCHK_HTTP_PORT:-$(free_port 38080 "$named")}
+HTTPS_PORT=${UPGCHK_HTTPS_PORT:-$(free_port 38443 "$named $HTTP_PORT")}
+GATEWAY_PORT=${UPGCHK_GATEWAY_PORT:-$(free_port 38000 "$named $HTTP_PORT $HTTPS_PORT")}
+STUB_PORT=${UPGCHK_STUB_PORT:-$(free_port 38900 "$named $HTTP_PORT $HTTPS_PORT $GATEWAY_PORT")}
 KIT=$SCRATCH/checkout/kit
 STUB_PID=
 FROM_IMAGES=

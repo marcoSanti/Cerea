@@ -8,15 +8,15 @@
 
 ![A chat answered with web search, showing the cited source.](assets/screenshots/chat-web-search.webp)
 
-The assistant searches the web whenever it needs to, as long as your administrator has set up a search
-service. There is no search button in the message box. To stop it, turn off **Use web search when available** in **Settings → Chats** (on by default; applies to all your chats). A
+The assistant searches the web whenever it needs to, as long as your administrator has turned web search
+on for your billing group. There is no search button in the message box. To stop it, turn off **Use web search when available** in **Settings → Chats** (on by default; applies to all your chats). A
 [project](knowledge.md) can also switch it off for its chats, while your own setting wins when it is
 off.
 
 - Searches are charged to you.
 - A model that cannot use tools cannot search.
 - Where the search service supports it, the assistant can narrow results by date, language or site.
-- If your account has no search service, the setting is greyed out and says so.
+- If web search is off for your account, the setting is greyed out and says so.
 
 The assistant can also **open a page** you pasted or a search found, and read it. Pages on private and
 internal network addresses are refused. Some sites stay empty without JavaScript; whether Cerea has a

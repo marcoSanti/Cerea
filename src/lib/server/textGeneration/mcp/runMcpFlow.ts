@@ -468,9 +468,9 @@ async function* runMcpFlowInner({
 		).askUserQuestionEnabled(),
 		namespace: locals?.user?.username,
 		token: turnToken,
-		searchModelIds: webSearch.granted,
+		// None where the user's group has web search off, though other backends may be granted.
+		searchModelIds: webSearch.available ? webSearch.backends.map((backend) => backend.id) : [],
 		searchBackends: webSearch.backends,
-		searchBackend: webSearch.model ?? undefined,
 		webSearchEnabled: resolveWebSearchEnabled({
 			projectDefault: projectWebSearchDefault,
 			settingsEnabled: serverSettings?.webSearchEnabled,
