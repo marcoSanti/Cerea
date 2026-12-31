@@ -512,7 +512,7 @@ describe("ScheduleEditor agent of a computer with several", () => {
 	it("saves the chosen agent, and reads that agent's models", async () => {
 		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		const select = screen.getByLabelText("Agent", { exact: true });
-		await expect.element(select).toMatchTextContent("Default (opencode)");
+		await expect.element(select).toHaveValue("opencode");
 		await select.selectOptions("acp:goose");
 		await vi.waitFor(() =>
 			expect(api.listProviderModels).toHaveBeenLastCalledWith("d1", "acp:goose")
@@ -522,6 +522,98 @@ describe("ScheduleEditor agent of a computer with several", () => {
 		await screen.getByRole("button", { name: "Create schedule" }).click();
 		await vi.waitFor(() => expect(api.createSchedule).toHaveBeenCalled());
 		expect(api.createSchedule.mock.calls[0][0].target).toMatchObject({ backend: "acp:goose" });
+	});
+
+	it("preselects the computer's default and stores it", async () => {
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		await expect.element(screen.getByLabelText("Agent", { exact: true })).toHaveValue("opencode");
+		await screen.getByLabelText("Name").fill("Nightly");
+		await screen.getByLabelText("Prompt").fill("run the suite");
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(api.createSchedule.mock.calls[0][0].target).toMatchObject({ backend: "opencode" });
+	});
+
+	it("drops the model of the previous agent when the agent changes", async () => {
+		api.listProviderModels.mockImplementation(async (_device: string, agent: string) => ({
+			models: [{ id: `${agent}-model`, label: `${agent} model`, efforts: [] }],
+		}));
+		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const model = screen.getByLabelText("Model");
+		await expect.element(model).toMatchTextContent("opencode model");
+		await model.selectOptions("opencode-model");
+		const agent = screen.getByLabelText("Agent", { exact: true });
+		await agent.selectOptions("acp:goose");
+		await expect.element(model).toMatchTextContent("acp:goose model");
+		await expect.element(model).toHaveValue("");
+		await screen.getByLabelText("Name").fill("Nightly");
+		await screen.getByLabelText("Prompt").fill("run the suite");
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(api.createSchedule.mock.calls[0][0].target).not.toHaveProperty("modelId");
+	});
+
+	it("shows an agent that is not running as such, with no other agent's models", async () => {
+		api.updateSchedule.mockResolvedValue({ schedule: { id: "sch1" } });
+		const { screen } = await mount({
+			editing: {
+				id: "sch1",
+				name: "Vibe nightly",
+				prompt: "p",
+				enabled: true,
+				timezone: "UTC",
+				recurrence: { type: "daily", at: "09:00" },
+				target: {
+					deviceId: "d1",
+					workspaceId: "w1",
+					sessionMode: "new",
+					backend: "acp:vibe",
+					modelId: "vibe-model",
+					permissionMode: "ask",
+				},
+			},
+		});
+		const agent = screen.getByLabelText("Agent", { exact: true });
+		await expect.element(agent).toHaveValue("acp:vibe");
+		await expect.element(screen.getByLabelText("Model")).toHaveValue("vibe-model");
+		expect(api.listProviderModels).not.toHaveBeenCalled();
+	});
+
+	it("judges a moved schedule by its fixed session's own agent, not the default", async () => {
+		codeDeviceList.devices = [
+			{
+				...codeDeviceList.devices[0],
+				backends: ["opencode", "acp:goose"].map((id) => ({ id, version: "1", capabilities: {} })),
+			},
+		] as never;
+		api.listWorkspaceAgents.mockResolvedValue({
+			agents: [{ ...session("s1", "Fix flaky test"), provider: "acp:goose" }],
+		});
+		const { screen } = await mount({
+			editing: {
+				id: "sch1",
+				name: "Pinned",
+				prompt: "p",
+				enabled: true,
+				timezone: "UTC",
+				recurrence: { type: "daily", at: "09:00" },
+				target: {
+					deviceId: "d1",
+					workspaceId: "w1",
+					sessionMode: "existing",
+					sessionId: "s1",
+					permissionMode: "ask",
+				},
+			},
+		});
+		await vi.waitFor(() =>
+			expect(api.listProviderModels).toHaveBeenLastCalledWith("d1", "acp:goose")
+		);
+		await screen.getByLabelText("Session").selectOptions("__new__");
+		await screen.getByLabelText("Agent", { exact: true }).selectOptions("acp:goose");
+		await expect
+			.element(screen.getByRole("radio", { name: "Ask" }))
+			.toHaveAttribute("aria-checked", "true");
 	});
 
 	it("offers no choice for a fixed session, which keeps its own agent", async () => {
