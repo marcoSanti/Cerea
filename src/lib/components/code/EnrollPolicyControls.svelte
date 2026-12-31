@@ -43,7 +43,8 @@
 		choices.engine !== "opencode" ? choices.engine : installOpencode ? "opencode" : "none"
 	);
 	function chooseInstall(value: string) {
-		choices.engine = value === "goose" || value === "vibe" ? value : "opencode";
+		choices.engine =
+			value === "auto" || value === "goose" || value === "vibe" ? value : "opencode";
 		installOpencode = value === "opencode";
 	}
 
@@ -129,12 +130,17 @@
 				value={install}
 				onchange={(event) => chooseInstall(event.currentTarget.value)}
 			>
+				<option value="auto">{m["code.enroll.engine_auto"]()}</option>
 				<option value="opencode">{m["code.enroll.engine_opencode"]()}</option>
 				<option value="vibe">{m["code.enroll.engine_vibe"]()}</option>
 				<option value="goose">{m["code.enroll.engine_goose"]()}</option>
 				<option value="none">{m["code.enroll.install_none"]()}</option>
 			</select>
-			<span>{m["code.enroll.install_text"]()}</span>
+			<span>
+				{install === "auto"
+					? m["code.enroll.install_auto_text"]()
+					: m["code.enroll.install_text"]()}
+			</span>
 		</label>
 	{/if}
 

@@ -21,8 +21,9 @@
  */
 import { ENROLL_FLAGS } from "#lib/enrollFlags.ts";
 
-/** The coding engines a machine can run (ADR 0110); opencode is `enroll`'s default. */
-export type EnrollEngine = "opencode" | "goose" | "vibe";
+/** The coding engines a machine can run (ADR 0110); opencode is `enroll`'s default. `auto` is
+ * whichever are on the computer, opencode installed if none is. */
+export type EnrollEngine = "auto" | "opencode" | "goose" | "vibe";
 
 /** A group this person can bill, as `GET /api/v3/billing-accounts` lists them. */
 export interface BillingGroup {
@@ -54,7 +55,7 @@ export interface EnrollPolicyChoices {
 
 export function defaultPolicyChoices(): EnrollPolicyChoices {
 	return {
-		engine: "opencode",
+		engine: "auto",
 		allowOpencodeProvider: false,
 		workspaceRoots: [],
 		fileDeny: [],
