@@ -14,7 +14,7 @@ import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { acceptMachineConnection } from "#lib/server/code/machines.ts";
 import type { MachinePrincipal } from "#lib/server/code/machineAuth.ts";
 import { PATCH as devicesPATCH } from "../../../routes/api/v2/code/devices/+server";
-import { FakeMachine } from "../../../../tests/fake-machine";
+import { AGENT_IDS, FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
 import { createSchedule, getSchedule } from "#lib/server/schedules/store.ts";
 import type { CallResFrame, Session } from "#lib/types/machineProtocol.ts";
 import {
@@ -61,8 +61,8 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => httpServer.close(() => resolve()));
 });
 
-async function connect(pair = true): Promise<FakeMachine> {
-	const m = new FakeMachine(`ws://127.0.0.1:${port}/api/v2/code/machine`, {});
+async function connect(pair = true, options: FakeMachineOptions = {}): Promise<FakeMachine> {
+	const m = new FakeMachine(`ws://127.0.0.1:${port}/api/v2/code/machine`, {}, options);
 	machines.push(m);
 	const { deviceId: id } = await m.hello();
 	if (pair) {
@@ -338,6 +338,17 @@ describe("schedule.create", () => {
 		expect((await listed()).agentMode).toBe("plan");
 		await engine("vibe");
 		expect(await listed()).not.toHaveProperty("agentMode");
+	});
+
+	it("keeps a new-session schedule on the caller's agent where the computer has several", async () => {
+		principal = { ...principal, machineId: randomUUID() };
+		machine = await connect(true, {
+			agents: [{ engine: "opencode", default: true }, { engine: "goose" }],
+		});
+		deviceId = machine.deviceId as string;
+		session = addSession(machine, { backend: AGENT_IDS.goose });
+		const made = await createViaCall();
+		expect((await getSchedule(person.user._id, made.id)).target.backend).toBe(AGENT_IDS.goose);
 	});
 
 	type Listed = { id: string; agentMode?: string; permissionMode: string };
