@@ -5120,7 +5120,7 @@
 	"workspace.agents.start_title": "New coding sessions",
 	"workspace.agents.start_lede": "Used for every new session, from Computers or a chat. In a chat, a computer's default profile comes before this model. You can change them per session.",
 	"workspace.agents.reviewer_title": "Approval model",
-	"workspace.agents.reviewer_lede": "What an Auto session does without asking you. Choose an approval model to have it decide commands, outside access and secrets for you; with None, there is none. It is billed to you.",
+	"workspace.agents.reviewer_lede": "On Auto, an approval model decides commands, outside access and secrets for you. Choosing one is optional, and its calls are billed to you.",
 	"workspace.agents.how_title": "How the approval model decides",
 	"workspace.agents.relay.lede": "Whether agents on one computer may reach another.",
 	"workspace.agents.local.lede": "Which connectors your agents may use. None is on by default.",
