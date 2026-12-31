@@ -53,6 +53,9 @@ export const MOCK_BYOK_MODEL = {
 	supported_features: ["tools"],
 };
 
+/** That user's own document reader, in `?include=` catalogues for their token only. */
+export const MOCK_BYOK_READER = { id: "my/e2e-ocr", kind: "ocr", byok: true };
+
 /** A real 1x1 PNG: what the mock image model draws, whatever the prompt. */
 export const MOCK_IMAGE_PNG_BASE64 =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -527,9 +530,14 @@ export async function startMockOpenAI(port: number = MOCK_OPENAI_PORT): Promise<
 						? { ...card, supported_features: ["realtime_transcription"] }
 						: card
 				);
+				const own = req.headers.authorization === `Bearer ${MOCK_BYOK_TOKEN}`;
 				json(res, 200, {
 					...KNOWLEDGE_MODELS_FIXTURE,
-					data: image.enabled ? [...data, MOCK_IMAGE_MODEL] : data,
+					data: [
+						...data,
+						...(image.enabled ? [MOCK_IMAGE_MODEL] : []),
+						...(own ? [MOCK_BYOK_READER] : []),
+					],
 				});
 				return;
 			}
