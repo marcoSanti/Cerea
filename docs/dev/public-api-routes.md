@@ -549,6 +549,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v2/admin/connector-modes`    | PUT       | how connectors are offered       | outside: administration    |
 | `/api/v2/admin/delegation`         | GET PATCH | sub-agents switch                | outside: administration    |
 | `/api/v2/admin/dictation`          | GET PATCH | dictation mode                   | outside: administration    |
+| `/api/v2/admin/document-reader`    | GET PUT   | default document reader          | outside: administration    |
 | `/api/v2/admin/fetching`           | GET       | URL fetching status              | outside: administration    |
 | `/api/v2/admin/hidden-models`      | GET PUT   | models hidden from pickers       | outside: administration    |
 | `/api/v2/admin/images`             | GET PUT   | image model                      | outside: administration    |
