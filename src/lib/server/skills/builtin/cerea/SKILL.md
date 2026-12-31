@@ -36,7 +36,7 @@ contract clause in plain language." Tip: ask for the form you want (a table, a
 short summary, steps). Settings → Usage shows the user's own spend.
 
 **Web search and fetch.** The assistant searches the web on its own when
-the administrator has set up search; a user can turn that off in Settings
+the user's billing group has a search backend; a user can turn that off in Settings
 ("Use web search when available"). The assistant can also read a pasted link. Example:
 "Search for the latest guidance on X and cite the sources." Tip: if a page
 comes back empty, the deployment may lack the headless browser.
@@ -144,11 +144,12 @@ who is not an administrator will not see them. Administrators decide:
 
 - **Models, prices, quotas, redaction, users and groups:** in the Pystino
   console, not in the chat.
-- **Admin in the chat:** Knowledge (embedding and document-reading models), Web
-  (web search, and the status of the browser used for fetching), Connectors offered to everybody, Skills
+- **Admin in the chat:** Knowledge (embedding model), Default reader (which reads attached documents), Web
+  (the status of the browser used for fetching; the search backend is chosen per billing group in the
+  console), Connectors offered to everybody, Skills
   (deployment-wide, with the bundled ones switchable by name), Assistant
   (instructions for every chat, sub-agents, voice, images), Agents
-  (auto-approval of coding-agent requests, and the approval model log), Services (whether
+  (whether users may use an approval model for Auto, and the approval model log), Services (whether
   each part is working), and Storage (how long generated files are kept).
 - **Operators** set file storage (GridFS or S3), the document service,
   notifications and the headless browser in the deployment's configuration.
@@ -201,7 +202,7 @@ Administrators and operators:
 - https://paoloviviani.github.io/Cerea/docs/browser/
 
 In the app: Settings (usage and billing, notifications, approval model log), Resources
-(Skills, Connectors, Local connectors, Memory), and Admin for administrators.
+(Skills, Remote connectors, Local connectors, Memory, Approval model), and Admin for administrators.
 
 ## Shaping the answer
 
