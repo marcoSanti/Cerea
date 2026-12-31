@@ -3734,6 +3734,66 @@ describe("the clicked point is the one the browser clicks", () => {
 		expect(read(link("0,0,800,50", block, "display:inline"))).toMatchObject({ submits: true });
 	});
 
+	// jsdom lays out no text either: a text run's box is its parent's `data-text`.
+	const TEXT = `
+		Range.prototype.getClientRects = function () {
+			const r = this.startContainer.parentNode.getAttribute?.("data-text");
+			if (!r) return [];
+			const [left, top, width, height] = r.split(",").map(Number);
+			return [{ left, top, width, height, right: left + width, bottom: top + height }];
+		};`;
+	const inline = (rect: string, inner: string, text: string) =>
+		`<a id="x" href="${AWAY}" style="display:inline" data-rect="${rect}" data-text="${text}">${inner}</a>`;
+	const small = (rect: string) =>
+		`<button form="f" style="display:inline-block" data-rect="${rect}">Go</button>`;
+
+	it("takes the first of an inline link's contents: a button before text", () => {
+		const html = inline("0,0,200,20", `${small("0,0,60,20")} Product name`, "60,0,140,20");
+		expect(read(html, TEXT)).toMatchObject({ submits: true });
+	});
+
+	it("takes the first of an inline link's contents: text before a button", () => {
+		const html = inline("0,0,240,20", `Name ${small("40,0,200,20")}`, "0,0,40,20");
+		expect(read(html, TEXT)).toMatchObject({ submits: false });
+	});
+
+	it("takes a block's box inside a component's shadow root", () => {
+		const html = inline(
+			"0,0,800,40",
+			'<span id="h" style="display:inline" data-rect="0,0,800,40"></span>',
+			""
+		);
+		const facts = factsOf(
+			html,
+			"#x",
+			FORMS,
+			false,
+			`${LAYOUT}
+			ShadowRoot.prototype.elementFromPoint = Document.prototype.elementFromPoint;
+			document.querySelector("#h").attachShadow({ mode: "open" }).innerHTML =
+				'<form method="post" action="/save" style="display:block" data-rect="0,0,200,40">' +
+				'<button style="display:inline-block" data-rect="0,0,200,40">Go</button></form>';`
+		);
+		expect(facts).toMatchObject({ submits: true });
+	});
+
+	it("takes the contents' boxes of a display:contents element", () => {
+		const html = `<a id="x" href="${AWAY}" style="display:contents">${small("0,0,200,40")} tail</a>`;
+		expect(read(html, TEXT)).toMatchObject({ submits: true });
+	});
+
+	it("gives an inline element a box of its own only when it holds nothing", () => {
+		const block = `<div style="display:block" data-rect="0,20,200,40">${small("0,20,200,40")}</div>`;
+		const padded = (inner: string) =>
+			link(
+				"0,0,800,60",
+				`<span style="display:inline" data-rect="0,0,16,17">${inner}</span>${block}`,
+				"display:inline"
+			);
+		expect(read(padded('<span style="display:none"></span>'))).toMatchObject({ submits: true });
+		expect(read(padded(""))).toMatchObject({ submits: false });
+	});
+
 	it("takes the middle of what the window shows of a tall element", () => {
 		expect(read(link("0,0,400,3000", button("100,360,200,60")))).toMatchObject({ submits: true });
 	});

@@ -99,8 +99,9 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   node's own prototype chain. A page that patches its own prototypes can lie to them; the machine's
   `allowedTools` is the only runtime-side limit.
 - **What a click lands on.** The facts follow the point Playwright clicks: the element is scrolled into
-  view, its boxes are cut to the window, and the middle of the first with any area is taken (for an
-  inline element split by a block, the block's own box). The
+  view, its boxes are cut to the window, and the middle of the first with any area is taken. An
+  inline element's boxes are those of its contents, one by one (text runs, blocks, a shadow root's or a
+  slot's children), and its own box only when it holds nothing. The
   submit control is looked for from what is drawn there, else from the innermost link, control or
   label inside whose box holds that point. When the target has no `href` of its own, the nearest `a`
   between that point and the target gives the address, its host, `download` and nothing else. A

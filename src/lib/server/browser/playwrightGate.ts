@@ -490,23 +490,31 @@ export const FACTS_FUNCTION = `(el) => {
   // window and take the middle of the first with any area. The element drawn there, else (something
   // else drawn there) the innermost link, control or label inside whose box holds that point.
   const boxes = (n) => { const f = prop(n, 'getClientRects'); return f ? list(f.call(n)) : []; };
-  // An inline element split by a block: there the browser's click boxes are the blocks' own, while
-  // getClientRects gives the whole width of the line around them.
+  // The click boxes of an inline element are those of its contents, one by one (text runs, blocks,
+  // a shadow root's or a slot's children), not the line boxes getClientRects gives for it.
   const shown = (n) => typeof getComputedStyle === 'function' ? getComputedStyle(n) : null;
-  const blocksIn = (n) => list(prop(n, 'children') || []).flatMap((c) => {
-    const s = shown(c);
-    const d = s ? s.display : '';
-    if (d === 'inline' || d === 'contents') return blocksIn(c);
-    const flows = s && s.position !== 'absolute' && s.position !== 'fixed' && (s.float || 'none') === 'none';
-    return flows && ['block', 'flex', 'grid', 'table', 'list-item', 'flow-root'].includes(d) ? [c] : [];
+  const flat = (n) => {
+    const slotted = tagOf(n) === 'slot' ? list(call(n, 'assignedNodes')) : [];
+    return slotted.length ? slotted : list(prop(prop(n, 'shadowRoot') || n, 'childNodes') || []);
+  };
+  const partsOf = (n) => flat(n).flatMap((c) => {
+    if (kind(c) === 3) {
+      if (!prop(document, 'createRange')) return [];
+      const range = call(document, 'createRange');
+      call(range, 'selectNodeContents', c);
+      return prop(range, 'getClientRects') ? list(call(range, 'getClientRects')) : [];
+    }
+    const s = isElement(c) ? shown(c) : null;
+    if (!s || s.display === 'none') return [];
+    if (s.display === 'contents') return partsOf(c);
+    if (s.display !== 'inline') return boxes(c);
+    // Only an inline element with nothing at all in it has a click box of its own.
+    return flat(c).length ? partsOf(c) : boxes(c);
   });
   const clickBoxes = (n) => {
     const s = shown(n);
-    const blocks = s && s.display === 'inline' ? blocksIn(n).flatMap(boxes) : [];
-    return boxes(n).flatMap((r) => {
-      const own = r.height > 0 ? blocks.filter((b) => b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5) : [];
-      return own.length ? own : [r];
-    });
+    const parts = s && (s.display === 'inline' || s.display === 'contents') ? partsOf(n) : [];
+    return parts.length ? parts : boxes(n);
   };
   const landsOn = () => {
     const view = () => {
