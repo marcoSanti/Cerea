@@ -19,6 +19,7 @@ import (
 
 // agentFake is one running agent: its id, the sessions it holds, its models.
 type agentFake struct {
+	unstable bool
 	fakeBackend
 	id      string
 	listing []backend.Session
@@ -28,7 +29,8 @@ type agentFake struct {
 	stopped bool
 }
 
-func (f *agentFake) ID() string { return f.id }
+func (f *agentFake) Unstable() bool { return f.unstable }
+func (f *agentFake) ID() string     { return f.id }
 func (f *agentFake) Stop() error {
 	f.stopped = true
 	return nil

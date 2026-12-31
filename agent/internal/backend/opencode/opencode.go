@@ -130,7 +130,8 @@ const (
 // Backend is internal/backend.Backend over one supervised opencode
 // process.
 type Backend struct {
-	cfg Config
+	cfg   Config
+	flaps backend.Flaps
 
 	// att holds the images tool calls produced (attachments.go).
 	att *attach.Store
@@ -483,6 +484,9 @@ func fileExecutable(path string) bool {
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
+// Unstable says opencode keeps dying.
+func (b *Backend) Unstable() bool { return b.flaps.Unstable(time.Now()) }
+
 // superviseLoop keeps opencode running: launch, wait for it to exit, and —
 // unless Stop was called — relaunch after a backoff.
 func (b *Backend) superviseLoop(ctx context.Context) {
@@ -498,6 +502,7 @@ func (b *Backend) superviseLoop(ctx context.Context) {
 		default:
 		}
 		startedAt := time.Now()
+		b.flaps.Started(startedAt)
 		err := b.runOnce(ctx)
 		select {
 		case <-ctx.Done():
@@ -506,6 +511,7 @@ func (b *Backend) superviseLoop(ctx context.Context) {
 			return
 		default:
 		}
+		b.flaps.Exited(time.Now())
 		b.mu.Lock()
 		tail, secrets := b.lastStderr, b.lastSecrets
 		b.mu.Unlock()

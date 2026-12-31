@@ -343,6 +343,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	if !discover {
 		// A copy: the shim's refresh loop owns creds from here on.
 		refreshAtStart(ctx, paired, opts, *creds, credsPath, pol, sh)
+		keepVibeOwnModels(ctx, paired, opts, *creds, credsPath, pol, sh)
 	}
 
 	if opts.backendKind == backendNone {
@@ -522,11 +523,11 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	eventsDone := startForwarding(forwardCtx, func(c context.Context) { forwardEvents(c, mat, lnk, mc.observeEvent) })
 
 	var others *sync.WaitGroup
+	agents.changed = func() { mc.agentsChanged(agentCtx) }
+	go agents.watch(agentCtx)
 	if discover {
 		agents.attach = mc.attach
-		agents.changed = func() { mc.agentsChanged(agentCtx) }
 		others = agents.startRest(agentCtx)
-		go agents.watch(agentCtx)
 	}
 	if mc.agentTools != nil {
 		go func() {

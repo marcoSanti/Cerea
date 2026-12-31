@@ -6,10 +6,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"galopin/internal/policy"
 )
@@ -46,7 +48,12 @@ type agentStarter struct {
 	paired              string
 	// configured is startConfigured, replaced by tests.
 	configured func(context.Context, agentFound) (runningBackend, error)
+	vibeLoop   sync.Once
 }
+
+// errNoModels is a first config that cannot be written: there are no models to
+// put in it.
+var errNoModels = errors.New("no models to configure it with")
 
 func (s *agentStarter) start(ctx context.Context, f agentFound) (runningBackend, string, string, error) {
 	version, detail := "", ""
@@ -69,8 +76,14 @@ func (s *agentStarter) start(ctx context.Context, f agentFound) (runningBackend,
 		run = s.configured
 	}
 	back, err := run(ctx, f)
+	if errors.Is(err, errNoModels) {
+		return nil, version, agentName(f.engine) + " could not be set up: the gateway's models could not be listed. galopin tries again.", err
+	}
 	if err != nil {
 		return nil, version, "", err
+	}
+	if f.engine == engineVibe {
+		s.vibeLoop.Do(func() { keepVibeOwnModels(ctx, f.engine, &s.opts, s.creds, s.credsPath, s.pol, s.sh) })
 	}
 	if version == "" {
 		version = back.Version()
@@ -139,42 +152,54 @@ func refreshAtStart(ctx context.Context, engine string, opts *runOptions, creds 
 		refreshGooseAtStart(ctx, &creds, credsPath, sh.Token)
 	case engineVibe:
 		refreshVibeAtStart(ctx, &creds, credsPath, sh.Token)
-		if pol.OwnProviders() {
-			go refreshVibeOwnModelsLoop(ctx, vibeHomeFor(credsPath), vibeOwnModelsEvery, func(ctx context.Context) error {
-				_, err := refreshVibeConfig(ctx, &creds, credsPath, sh.Token)
-				return err
-			})
-		}
 	}
 }
 
-// writeEngineConfig writes the config of an ACP engine that is not the pairing's:
-// from the gateway's models, else (discovery failing, and nothing written
-// before) with none, so that the next refresh fills it in.
+// keepVibeOwnModels refreshes the user's own Mistral models while Vibe runs.
+// Once per run of galopin, not once per try at starting Vibe.
+func keepVibeOwnModels(ctx context.Context, engine string, opts *runOptions, creds credentials, credsPath string, pol policy.Policy, sh *shim) {
+	if engine != engineVibe || opts.noRefreshModels || opts.noShim || !pol.OwnProviders() {
+		return
+	}
+	go refreshVibeOwnModelsLoop(ctx, vibeHomeFor(credsPath), vibeOwnModelsEvery, func(ctx context.Context) error {
+		_, err := refreshVibeConfig(ctx, &creds, credsPath, sh.Token)
+		return err
+	})
+}
+
+// writeEngineConfig writes the config of an ACP engine that is not the pairing's,
+// from the gateway's models. One written before stays when they cannot be
+// listed; without one the engine is not started.
 func (s *agentStarter) writeEngineConfig(ctx context.Context, engine string) error {
 	refreshAtStart(ctx, engine, &s.opts, s.creds, s.credsPath, s.pol, s.sh)
 	if _, err := os.Stat(agentConfigFor(engine, s.credsPath)); err == nil {
 		return nil
 	}
 	creds := s.creds
-	if engine == engineGoose {
-		return writeGooseEngineConfig(gooseRootFor(s.credsPath), &creds, nil)
+	models, err := discoverModels(ctx, &creds, s.sh.Token)
+	if err != nil {
+		return fmt.Errorf("%w: %v", errNoModels, err)
 	}
-	return writeVibeEngineConfigWith(vibeHomeFor(s.credsPath), &creds, nil, vibeOwnList{}, false)
+	if engine == engineGoose {
+		return writeGooseEngineConfig(gooseRootFor(s.credsPath), &creds, models)
+	}
+	return writeVibeEngineConfigWith(vibeHomeFor(s.credsPath), &creds, models, vibeOwnList{}, false)
 }
 
 // writeOpencodeConfig writes the config of an opencode that is not the pairing's,
-// as enroll would have.
+// as enroll would have, on the same terms as writeEngineConfig.
 func (s *agentStarter) writeOpencodeConfig(ctx context.Context, path string) error {
-	if _, err := os.Stat(path); err == nil && (s.opts.noRefreshModels || s.opts.noShim) {
+	_, statErr := os.Stat(path)
+	if statErr == nil && (s.opts.noRefreshModels || s.opts.noShim) {
 		return nil
 	}
 	models, err := discoverModels(ctx, &s.creds, s.sh.Token)
 	if err != nil {
-		if _, statErr := os.Stat(path); statErr == nil {
+		if statErr == nil {
 			logf("warning: model refresh skipped: %v", err)
 			return nil
 		}
+		return fmt.Errorf("%w: %v", errNoModels, err)
 	}
 	return writeAgentOpencodeConfig(path, &s.creds, models, s.pol)
 }

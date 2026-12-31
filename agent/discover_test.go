@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -120,5 +123,49 @@ func TestOpencodeDatabase(t *testing.T) {
 	writeFile(t, path, "")
 	if got := opencodeDB(state, false); got != path {
 		t.Errorf("after it has one: %q, want %q", got, path)
+	}
+}
+
+// An agent that keeps dying leaves what is offered, and comes back once it stays up.
+func TestAnAgentThatKeepsDyingIsNotOffered(t *testing.T) {
+	h, backs := fakeHost(t, engineOpencode, []string{engineOpencode, engineVibe}, nil)
+	h.boot(context.Background())
+	h.startRest(context.Background()).Wait()
+	changes := 0
+	h.changed = func() { changes++ }
+	vibe := backs[engineVibe]
+	vibe.unstable = true
+	h.checkHealth()
+	list := h.list(engineOpencode)
+	if list[1].State != agentFailed || list[1].Detail == "" || h.offered(vibe) || !h.missing() || h.rank(vibe) <= h.rank(backs[engineOpencode]) {
+		t.Errorf("dying: %+v", list[1])
+	}
+	vibe.unstable = false
+	h.checkHealth()
+	if !h.offered(vibe) || h.missing() || changes != 2 {
+		t.Errorf("recovered: offered=%v missing=%v changes=%d", h.offered(vibe), h.missing(), changes)
+	}
+}
+
+// No first config without models: the agent is failed and tried again.
+func TestNoConfigWithoutModels(t *testing.T) {
+	gateway := httptest.NewServer(http.NotFoundHandler())
+	defer gateway.Close()
+	creds := credentials{Gateway: gateway.URL + "/v1", ShimPort: 1, ShimSecret: "s", AccessToken: "t", RefreshToken: "r", ExpiresIn: 3600, ObtainedAt: time.Now().Unix()}
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	if err := saveCredentials(path, &creds); err != nil {
+		t.Fatal(err)
+	}
+	s := &agentStarter{creds: creds, credsPath: path, sh: newShim(&creds, path, statusPathFor(path), 1), paired: engineOpencode}
+	for _, engine := range []string{engineVibe, engineGoose} {
+		if err := s.writeEngineConfig(context.Background(), engine); !errors.Is(err, errNoModels) {
+			t.Errorf("%s: %v", engine, err)
+		}
+		if _, err := os.Stat(agentConfigFor(engine, path)); err == nil {
+			t.Errorf("%s: a config was written", engine)
+		}
+	}
+	if err := s.writeOpencodeConfig(context.Background(), agentOpencodeConfigFor(path)); !errors.Is(err, errNoModels) {
+		t.Errorf("opencode: %v", err)
 	}
 }

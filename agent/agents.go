@@ -112,8 +112,12 @@ func (h *agentHost) preferred() string {
 	return h.paired
 }
 
-// rank orders the running backends: the chosen default first, then agentOrder.
+// rank orders the running backends: the chosen default first, then agentOrder,
+// and last those not offered just now.
 func (h *agentHost) rank(b backend.Backend) int {
+	if h.isDown(b) {
+		return 2 + len(agentOrder)
+	}
 	engine := h.engineOf(b)
 	switch i := slices.Index(agentOrder, engine); {
 	case engine != "" && engine == h.preferred():
@@ -122,6 +126,18 @@ func (h *agentHost) rank(b backend.Backend) int {
 		return 1 + i
 	}
 	return 1 + len(agentOrder)
+}
+
+// isDown says an agent that was running is not ready now.
+func (h *agentHost) isDown(b backend.Backend) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, s := range h.status {
+		if s.back != nil && backend.Backend(s.back) == b {
+			return s.state == agentFailed
+		}
+	}
+	return false
 }
 
 // engineOf is the engine a backend runs, "" for none galopin knows.
@@ -350,8 +366,33 @@ func (h *agentHost) startRest(ctx context.Context) *sync.WaitGroup {
 	return batch
 }
 
-// watch looks again for agents every minute: a new install is started, a failed
-// one is tried again.
+// checkHealth takes an agent that keeps dying out of what is offered, and puts
+// it back once it stays up. Its own supervisor goes on retrying it meanwhile.
+func (h *agentHost) checkHealth() {
+	h.mu.Lock()
+	changed := false
+	for engine, s := range h.status {
+		u, ok := s.back.(interface{ Unstable() bool })
+		if !ok {
+			continue
+		}
+		switch unstable := u.Unstable(); {
+		case unstable && s.state == agentReady:
+			s.state, s.detail, changed = agentFailed, agentName(engine)+" keeps stopping. The galopin log on that computer says why.", true
+			h.logf("warning: %s keeps stopping: not offered until it stays up", agentName(engine))
+		case !unstable && s.state == agentFailed:
+			s.state, s.detail, changed = agentReady, "", true
+			h.logf("%s stays up again", agentName(engine))
+		}
+	}
+	h.mu.Unlock()
+	if changed && h.changed != nil {
+		h.changed()
+	}
+}
+
+// watch looks every minute: a new install is started, a failed one is tried
+// again, and one that keeps dying is noticed.
 func (h *agentHost) watch(ctx context.Context) {
 	t := time.NewTicker(agentsLookEvery)
 	defer t.Stop()
@@ -360,7 +401,10 @@ func (h *agentHost) watch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			h.startRest(ctx)
+			h.checkHealth()
+			if h.discovering {
+				h.startRest(ctx)
+			}
 		}
 	}
 }
