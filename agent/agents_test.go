@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,6 +56,7 @@ func fakeHost(t *testing.T, paired string, found []string, fail map[string]error
 	h := newAgentHost(t.TempDir(), paired)
 	h.logf = t.Logf
 	backs := map[string]*agentFake{}
+	var mu sync.Mutex // agents after the default start in parallel
 	h.find = func(engine string) (agentFound, bool) {
 		return agentFound{engine: engine, cmd: []string{engine}}, slices.Contains(found, engine)
 	}
@@ -62,6 +64,8 @@ func fakeHost(t *testing.T, paired string, found []string, fail map[string]error
 		if err := fail[f.engine]; err != nil {
 			return nil, "", "", err
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		backs[f.engine] = fakeAgent(f.engine)
 		return backs[f.engine], "1.0.0", "", nil
 	}
