@@ -55,7 +55,7 @@ turn has tool calling on (`toolsEnabled`).
     a background run's, and the turn's own after a sub-agent worked ask the background grant
     for a current one (`utils/freshAuth.ts`, asked again only near expiry). The same goes for
     what holds that token and may be reached then: `web_search`, `web_fetch`'s document
-    extraction, `search_knowledge`, past-chat search and the tool reviewer
+    extraction, `search_knowledge`, past-chat search and the tool approval model
     (`BuiltinToolContext.freshToken`, `ToolReviewAsk.freshToken`), and the turn's cost read.
     No grant, a refused one or any failure keeps the token there is. These keep the turn's
     first token: the other builtins that call the gateway (document reading and the document
@@ -124,7 +124,7 @@ The approval card works by parking the turn and resuming it (`toolApproval.ts`,
 cannot simply wait: it **pauses**, writing its whole loop to the database first. Never give a
 sub-agent a way to open an approval prompt without persisting its loop.
 
-**Auto** (ADR 0147, `review/chatTools.ts`). With `deps.toolApproval.reviewer` (the policy is `manual`; `runMcpFlow` sets both when the administrator offers Auto and the user chose the second option), each round's calls that `subAgentCallAsk` says need approval go to the reviewer first, all at once. A call it allows runs through the open gate (`SubAgentRound.reviewed`); a call it sends on goes on as under Ask: the pause below with a relay, the refusal without one. The main loop does the same in `executeToolCalls` for the turn's own calls. A reviewer that throws is a card, never an allow. The reviewer is also given the run's context (ADR 0156, [the reviewer's context](reviewer-context.md)): a sub-agent's call carries `ask.context` built by `reviewContextForCall` in `agentLoop/subAgentPolicy.ts` from `deps.reviewUserMessages` (the parent turn's user messages), the helper's own thread, the other calls of the round as "same round", and the brief the parent model wrote as a model-written prompt. In a scheduled run (`toolApproval.unattended`) the refusal reads `unattendedRefusalText`: the run is unattended, the call cannot be used.
+**Auto** (ADR 0147, `review/chatTools.ts`). With `deps.toolApproval.reviewer` (the policy is `manual`; `runMcpFlow` sets both when the administrator offers Auto and the user chose the second option), each round's calls that `subAgentCallAsk` says need approval go to the approval model first, all at once. A call it allows runs through the open gate (`SubAgentRound.reviewed`); a call it sends on goes on as under Ask: the pause below with a relay, the refusal without one. The main loop does the same in `executeToolCalls` for the turn's own calls. An approval model that throws is a card, never an allow. The approval model is also given the run's context (ADR 0156, [the approval model's context](reviewer-context.md)): a sub-agent's call carries `ask.context` built by `reviewContextForCall` in `agentLoop/subAgentPolicy.ts` from `deps.reviewUserMessages` (the parent turn's user messages), the helper's own thread, the other calls of the round as "same round", and the brief the parent model wrote as a model-written prompt. In a scheduled run (`toolApproval.unattended`) the refusal reads `unattendedRefusalText`: the run is unattended, the call cannot be used.
 
 **Pause** (`runNestedAgent`, `subAgentApprovals.ts`). With `deps.toolApproval.relay` (set by
 `runMcpFlow` for a Ask-mode turn that is not a scheduled run) and a `spec.relay` (set by
@@ -185,8 +185,8 @@ The per-turn count of sub-agents started is not charged again for a resumed run.
 `stopped` card update for each next to the turn state, and the open card is cancelled with the
 other approvals.
 
-**Auto (C313).** A reviewer decision slots in at `callAsk`: a call the reviewer allows is not
-asked about, one it escalates pauses as above. The reviewer is not built.
+**Auto (C313).** An approval model decision slots in at `callAsk`: a call the approval model allows is not
+asked about, one it escalates pauses as above. The approval model is not built.
 
 `subAgentRuns` is erased with the conversation (`userKeyedCollections.ts`) and expires after
 seven days.

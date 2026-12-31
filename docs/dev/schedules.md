@@ -83,7 +83,7 @@ caller's own, paired. Things that bite:
   `session.grantCoordination` (deprecated, a no-op in galopin). A run's
   `session_list`/`session_read`/`session_send`/`session_spawn` follow its word:
   a schedule's Allow runs as Auto (ADR 0109), so the Resources -> Agents
-  `agents` row decides (Runs runs, anything else is a card for the reviewer or
+  `agents` row decides (Runs runs, anything else is a card for the approval model or
   the owner). A stored `canMessage`/`canSpawn` of an older schedule is read and
   dropped on the next normalisation; the agent tools' retired `coordination`
   argument is accepted and ignored;
@@ -169,7 +169,7 @@ this schedule]`, a blank line (then the previous run's note and another, if the 
   the first byte on an alias with several targets. Such a run, or one refused by `USAGE_LIMITS`, is `failed`
   and counts towards the three in a row that switch a schedule off; a skipped one does not.
 - **The `schedule` tool** (`builtinTools/scheduleTool.ts`) is gated by `toolInvocation` like any
-  acting tool: Ask a card, Allow runs, Auto the reviewer. A grant never covers it
+  acting tool: Ask a card, Allow runs, Auto the approval model. A grant never covers it
   (`noStandingGrant`), a turn nobody started (`startedByNobody`, from `locals.forSchedule`) always
   asks (`alwaysConfirm`), and a proposal `parseScheduleToolArgs` refuses opens no card. The mode in
   the args is clamped to the gate's policy, and that clamped copy is what is made. A card's click

@@ -1046,7 +1046,7 @@ nothing to back up.
   yes or no to a question about a text, served from a community INT8 (W8A8)
   build because the BF16 model does not leave room for Voxtral. About 9 GB. It is
   the *decision model* behind Pystino's `/v1/decisions` route, for instance as the
-  reviewer of a coding agent's tool calls.
+  approval model of a coding agent's tool calls.
 
 Both are pinned (vLLM `v0.35.0`, the INT8 build to a commit), reachable only on
 the stack's network (no host port, no API key), capped in CPU and memory and run
@@ -1624,10 +1624,10 @@ command that is not in that file. Set the variable to anything else to turn the
 feature off: connectors machines are then refused and the tab is hidden. See
 [Local connectors](https://paoloviviani.github.io/Cerea/docs/local-connectors/).
 
-**Auto in the composer** can have a decision-model reviewer behind it: an
+**Auto in the composer** can have an approval model (a decision model) behind it: an
 administrator chooses one under Administration → Auto-approval, and it stays off
 until then. `CHAT_AUTO_PERMISSIONS='false'` is the kill switch (on otherwise); then the
-third step reads Allow and no reviewer runs.
+third step reads Allow and no approval model runs.
 
 **Scheduled actions** come with `--agents`: users can have a prompt sent to a
 session on one of their machines on a timetable, and agents can make schedules

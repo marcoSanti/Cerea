@@ -33,7 +33,7 @@ existing install, then `docker compose up -d`.
 | `CODE_FILES_ENABLED`                                | The file explorer. On; `false` turns it off for everyone                             |
 | `CODE_FILE_WRITE_ENABLED`                           | Saving, uploading and reverting files. On; `false` makes files read-only             |
 | `CODE_RELAYED_COORDINATION_ENABLED`                 | Agents reaching a user's other computers. On; `false` turns it off for everyone      |
-| `CHAT_AUTO_PERMISSIONS`                             | On; `false` is the kill switch for the reviewer on Auto                              |
+| `CHAT_AUTO_PERMISSIONS`                             | On; `false` is the kill switch for the approval model on Auto                        |
 | `CHAT_SCHEDULES_ENABLED`                            | On; `false` stops scheduled actions and background tasks ([Schedules](schedules.md)) |
 | `CHAT_SCHEDULES_MAX_PER_USER`                       | Schedules per user. Default `20`                                                     |
 | `CHAT_VAPID_PUBLIC_KEY`, `_PRIVATE_KEY`, `_SUBJECT` | Push notification keys; the kit creates them ([Notifications](notifications.md))     |
@@ -104,11 +104,11 @@ tick **Remember me** get silent re-sign-in after an ordinary expiry.
 
 ## What is stored where
 
-| Where        | What                                                                                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The computer | Workspaces, sessions, transcripts, code, tool images, delegate profiles, its policy and local audit log                                                                         |
-| Cerea        | Pairing records (name, id, capabilities), files attached to agent messages, copies of files a user opened from an agent, review marks, the review log, schedules, audit entries |
-| Gateway      | Model, transcription and document calls, metered to the user and subject to your privacy rules                                                                                  |
+| Where        | What                                                                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The computer | Workspaces, sessions, transcripts, code, tool images, delegate profiles, its policy and local audit log                                                                                 |
+| Cerea        | Pairing records (name, id, capabilities), files attached to agent messages, copies of files a user opened from an agent, review marks, the approval model log, schedules, audit entries |
+| Gateway      | Model, transcription and document calls, metered to the user and subject to your privacy rules                                                                                          |
 
 Audit entries record actions such as permission changes, saves, uploads and connector calls, never file
 contents, prompts or tool arguments. Copies of agent files are stored like chat files, up to 200 and 250 MiB
@@ -121,22 +121,22 @@ session can run commands there**, with no model and no permission check. It also
 the computer's own policy. Turn `CODE_TERMINAL_ENABLED` on only where that is acceptable. Opening and closing
 are recorded, never the content.
 
-## Auto and the reviewer
+## Auto and the approval model { #auto-and-the-reviewer }
 
-A reviewer is a gateway model of kind **decision** that answers some permission cards on Auto. Switch it on under
-**Administration → Agents** (**Let users use a reviewer for Auto**). Each user then picks their own model,
+An approval model is a gateway model of kind **decision** that answers some permission cards on Auto. Switch it on under
+**Administration → Agents** (**Let users use an approval model for Auto**). Each user then picks their own model,
 threshold, policy and which kinds of action go to it, in **Resources**, under **For your agents**.
 
-- **Who pays.** Reviews use the user's own background sign-in and quota. Users who have none
-  get the cards themselves. There is no reviewer without a gateway.
+- **Who pays.** The approval model uses the user's own background sign-in and quota. Users who have none
+  get the cards themselves. There is no approval model without a gateway.
 - **What it sees** includes commands, paths and the user's own requests: check the model's provider is
   acceptable. Users can exclude a computer.
 - **It never fails into an allow.** Unreachable, unsure or over its hourly allowance means the card goes to the
-  user. A review is given up after a minute (`AUTO_REVIEW_WATCHDOG_SECONDS`).
-- **Review log.** Administrators see every user's under **Administration → Agents → Review log**; rows are
+  user. A call to the approval model is given up after a minute (`AUTO_REVIEW_WATCHDOG_SECONDS`).
+- **Approval model log.** Administrators see every user's under **Administration → Agents → Approval model log**; rows are
   kept 90 days.
 
-`CHAT_AUTO_PERMISSIONS=false` stops all reviewers; Auto's cards then come to users.
+`CHAT_AUTO_PERMISSIONS=false` stops all approval models; Auto's cards then come to users.
 
 ## Notifications
 

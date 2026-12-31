@@ -44,10 +44,10 @@ User docs: `docs/browser.md`. Code: `src/lib/server/fetching/`, `textGeneration/
 - That clears a picture only, read with one plain request (`directOnly`: no browser, no second spelling).
   Anything else the address gives is withheld (`pictureOnly`), the address leaves the set and the stored
   page (`notPictures`), and it asks while the page is kept, with a card that says it is not a picture. A
-  sub-agent is refused it, unless the reviewer allows it (Auto). A redirect is followed like any fetch's;
+  sub-agent is refused it, unless the approval model allows it (Auto). A redirect is followed like any fetch's;
   its target is not cleared for a fetch of its own.
-- A sub-agent's page reads follow the chat's rule. On Auto its loop puts to the reviewer what the chat's
-  gate would (`BuiltinTool.needsReview`), and refuses what the reviewer does not allow: no card.
+- A sub-agent's page reads follow the chat's rule. On Auto its loop puts to the approval model what the chat's
+  gate would (`BuiltinTool.needsReview`), and refuses what the approval model does not allow: no card.
 - Also read without asking: addresses the user wrote, with or without `https://` (`webAddress.ts`; a bare
   name that looks like a file, such as `notes.md`, is not one), results of this chat's searches, and pages
   it was already allowed to read, so reading on in a long page never asks again. The last two are kept on

@@ -1,4 +1,4 @@
-# The reviewer's context (ADR 0156)
+# The approval model's context (ADR 0156)
 
 What the decision model reads besides the action, and where each part comes from. The rule: the server
 labels each part by its origin from its own records; text it cannot vouch for is left out or goes inside the
@@ -26,7 +26,7 @@ because the shell drops those characters before it connects: `curl 'https://good
 normalised with `new URL()` (punycode, percent-decoding, IPv6); one it cannot parse is listed as an
 "unparsed target" with its raw text cut to a safe alphabet. "none found" is only printed when no `scheme://` was
 seen; a local-only or empty address says so. The lines read "in the user's messages" / "not in the user's
-messages": the reviewer is the reader. Paths and command words are not checked, on purpose (they come from tool output in
+messages": the approval model is the reader. Paths and command words are not checked, on purpose (they come from tool output in
 ordinary work). A host matches only as a whole host: `example.com` is not found in `notexample.com`,
 `sub.example.com` or `example.com.other.net` (`www.` is ignored). It can be avoided: a script the agent wrote
 first, a computed host, an encoding, or a target the user did name; and it checks the target, not the payload.
@@ -48,7 +48,7 @@ have none and are left out of part 1.
   `chatToolReviewer` and adds the context to every ask that has none, from the branch's stored messages
   (`userMessagesOf` on `reviewMessages`, the messages before `preprocessMessages`, which puts clipboard pastes
   ahead of the typed text; a long message keeps its head and its tail) and the rounds finished so far
-  (`recordRound`, called from the turn's policy, `agentLoop/turnPolicy.ts`, only when a reviewer is active; each stored result keeps its first and last 64 KB,
+  (`recordRound`, called from the turn's policy, `agentLoop/turnPolicy.ts`, only when an approval model is active; each stored result keeps its first and last 64 KB,
   also in `callsOfThread`). After a parked call is answered, the run's earlier rounds are not
   rebuilt: the history of the resumed run starts empty.
 - **Sub-agents and background tasks** (`agentLoop/subAgentPolicy.ts`): `reviewContextForCall`. The user's words
@@ -109,7 +109,7 @@ absent when 0 and on rows older than the field, and `pasted`), before the send, 
 mints an id), the schedule executor (`scheduleAgentExecutor.ts`) and the chat's `agent_start`/`agent_send`
 (`sendPrompt` in `code/agentSessions.ts`, which takes a `PromptSender`; a new site must pass one). Origins:
 
-| Origin           | Written by                                                                                                     | In the reviewer's input                                                   |
+| Origin           | Written by                                                                                                     | In the approval model's input                                             |
 | ---------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `typed`          | composer, fork or handoff prompt                                                                               | part 1                                                                    |
 | `command`        | a slash command the user ran                                                                                   | part 1, only with the machine's `command` marker (then `/name arguments`) |
@@ -192,13 +192,13 @@ and writes to CI configuration or `.git`. An ask is a secrets one when its class
 galopin's `secretKey`, or it names a `.env` file or a credential store (`namesSecretFile`: words split at
 shell punctuation, the `.env` names matched as galopin's `isSensitive` does). `answererOfAsk` (`service.ts`)
 then needs the secrets row, the ask's class row and, for a command, the commands row to leave it to the
-reviewer, and it is never allowed as a plain read. galopin labels `secrets` ahead of every other class, so for
+approval model, and it is never allowed as a plain read. galopin labels `secrets` ahead of every other class, so for
 that class the real rows are derived from the tool (`underlyingClasses`; a read or edit is inside the project
 only when every path is relative).
 
 With the outside row on Secret rules the ask is the user's when it has a `secretKey`, or is a command of class
 `secrets` (an older galopin stamps no `secretKey` for a credential store on an outbound line). Otherwise the
-reviewer is the only check on a secret leaving the computer. The input's computed part then has a
+approval model is the only check on a secret leaving the computer. The input's computed part then has a
 `secret check:` line saying the kind of finding only; the key and file names are in the fenced block
 (`secret_key`, `secret_file`), and so is the command as written, a literal value included. galopin does not
 read inside `sh -c '…'` for file names, so a `.env` sent from there has no `secretKey`.
@@ -246,7 +246,7 @@ rules, the length, cap, health and grant checks, `judge` calls (a relayed ask is
   waiting for approval among them) is not counted. Requests do not count when the count may be short: more than
   5,000 distinct commands or 20,000 runs, or a kept message that held an unfinished command and was not read again. The same command still running in another
   call, and an ask that runs a command it does not name, have the same effect.
-  The chat's reviewer is not given this line. Of the
+  The chat's approval model is not given this line. Of the
   earlier calls listed (10), up to 5 whose command starts with the same two words are chosen first, then the most
   recent; they are printed in order with their true numbers.
 - A sub-agent's ask (`ctx.session.rootId`, else `envelope.rootSessionId`, differing from the session): the
@@ -290,7 +290,7 @@ rules, the length, cap, health and grant checks, `judge` calls (a relayed ask is
 - any note above, or no user message at all;
 - a message left out of part 1 or shortened in it (16,000 characters a message, 32,000 in all), or one holding
   pasted text, that the blocks cannot take, or a typed one they take only in parts (see [Older messages](#older-messages-blocks)), or one cut to the 16,000 characters that
-  are kept (the chat's own reviewer has 2,500 a message and 8,000 in all);
+  are kept (the chat's own approval model has 2,500 a message and 8,000 in all);
 - a message of pictures and no words;
 - the same command already ran;
 - a message sent by another session;
@@ -334,7 +334,7 @@ working directory and the asking session's workspace id (the pending row's when 
 read; without one there is no record and no line), `shape` the same with every version replaced by a placeholder (`printOf`,
 `review/approvals.ts`, shared by writer and reader). Only `replyPermission` (`code/panel/approvals.ts`) writes
 it, after the machine accepted a `once` or `always`: not a reject, an already answered ask, a relay ask, or the
-reviewer's or a rule's reply. The command is read from the computer's own pending list just before the reply is
+approval model's or a rule's reply. The command is read from the computer's own pending list just before the reply is
 forwarded (matched on session and request id), never from the client. `rootId` is that row's, else (when it
 is empty or names the asking session itself) the session the card was answered on. That read and the write are each bounded (500 ms) and never fail the answer. Only
 commands of at most 4,000 characters, and nothing for an ask with a `secretKey`, of class `secrets`, or naming
@@ -347,7 +347,7 @@ and erased with the account. Deleting a session, or a new session taking its id,
 `review/approvals.ts` turns the records of the asking session (and a sub-agent's root) into one trusted line,
 printed after the "already ran" one. Both fingerprints include the workspace id and the working directory
 (`workingDir`: galopin's `workdir` or `cwd`, under `acp` for an ACP engine), so none matches from another
-workspace or folder, and no folder is its own value. The reviewer is also shown the folder, as `cwd` in the
+workspace or folder, and no folder is its own value. The approval model is also shown the folder, as `cwd` in the
 fenced action. Similar means the same command, ends trimmed and nothing else normalised, or the same once
 every version is replaced. A version is two or three dotted numbers (the first of at most three digits, so no
 dates) with an optional `alpha`, `beta`, `rc`, `dev` or `preview` suffix, and only where it reads as one: a
@@ -382,12 +382,12 @@ above, or on any failure or refusal, the action comes to the user. This applies 
 ### A request too large for the model
 
 `call.ts` answers `too-large` for HTTP 413, or a 400 or 422 that says the input is too long (`tooLarge.ts`).
-The agents' reviewer then builds the same read again (`BuildRead.narrow`, `narrow.ts`): the whole JSON body at
+The agents' approval model then builds the same read again (`BuildRead.narrow`, `narrow.ts`): the whole JSON body at
 most 10,000 bytes, part 2 at most 1,200 characters, part 1 what is left (at least 1,500, half of it a message),
 and what does not fit in blocks whose own requests fit too. It asks once more; refused again, it is a card, and
-a size refusal never counts against the reviewer's health (the main request or a block); when the main request
+a size refusal never counts against the approval model's health (the main request or a block); when the main request
 was answered and only a block was refused, it counts as an answer. The model gets the
-narrow form first for an hour. The chat's reviewer retries once with only the run cut (to 1,200 characters,
+narrow form first for an hour. The chat's approval model retries once with only the run cut (to 1,200 characters,
 model prompts to 400); the user's words are never cut, and when that does not fit there is no second call.
 
 ## Evaluation

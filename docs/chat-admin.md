@@ -23,7 +23,7 @@ change is checked again on the server.
 | [Skills](#skills)                       | skills for everyone                                                                                                                                                          |
 | [Assistant](#assistant)                 | one screen each: instructions, sub-agents, tool approvals, code mode, long chats, browser use, starter suggestions                                                           |
 | Models and media                        | one screen each: [model for titles](#model-for-titles), [hidden models](#hiding-a-model-from-the-chat-picker), [voice & audio](#voice), [images](#images), [slides](#slides) |
-| [Agents](#agent-auto-approval)          | reviewers for coding agents                                                                                                                                                  |
+| [Agents](#agent-auto-approval)          | approval models for coding agents                                                                                                                                            |
 | [Storage](#storage)                     | how long produced files are kept, versions per artifact                                                                                                                      |
 | [Shared links](#shared-links)           | every shared artifact link, sharing on or off                                                                                                                                |
 | [Services](#services)                   | whether each part is working                                                                                                                                                 |
@@ -189,26 +189,25 @@ Users have **Ask** and one more choice. Ask asks before anything that writes or 
 connectors marked read-only always goes ahead. You choose **the chat's second option**:
 
 - **Allow** (default): calls run without a card, except the ones that always confirm (below).
-- **Auto:** a decision model reviews each call that would open a card. It runs the call if it is sure
+- **Auto:** a decision model, the approval model, checks each call that would open a card. It runs the call if it is sure
   enough; otherwise the user gets the card. It never refuses on its own.
 
 For Auto set, for everyone, the **Decision model**, **Allow at or above** (0.50 to 0.99, default 0.85)
 and the **Policy** (with **Use the default policy**). Anything that is not a clear answer (no sign-in,
-used-up quota, timeout, three failures in a row, 300 reviews an hour) sends the call to the user. A
+used-up quota, timeout, three failures in a row, 300 checks an hour) sends the call to the user. A
 saved policy of your own does not follow later changes to the default.
 
-- Reviews are billed to the user and use up to about 5,000 input tokens each.
-- **What the reviewer's provider receives:** the call and its arguments, the chat's title, what the
+- The approval model's calls are billed to the user and use up to about 5,000 input tokens each.
+- **What the approval model's provider receives:** the call and its arguments, the chat's title, what the
   user typed, where each web address in the call came from, and the recent calls. Tool results are not
   sent. A request the model finds too large is sent once more with less of the calls, never of what the
   user typed; if that is still too large, the call comes to the user as a card.
 - Cards that always confirm (images when you require it, browser actions that pay, send or the like,
-  and a schedule proposed in a scheduled reply that goes on after its card is answered) are never reviewed. Creating a schedule is
-  otherwise reviewed like any other action, but an "allow for this chat" never covers it.
+  and a schedule proposed in a scheduled reply that goes on after its card is answered) never go to the approval model. Creating a schedule otherwise does, like any other action, but an "allow for this chat" never covers it.
 - In [helpers and background tasks](chat-tools.md#helpers) and [scheduled chats](schedules.md), a call
   it sends on goes to the user's card, except in a schedule, where it is not run.
 
-`CHAT_AUTO_PERMISSIONS=false` turns every reviewer off; cards then go to users.
+`CHAT_AUTO_PERMISSIONS=false` turns every approval model off; cards then go to users.
 
 An approval card left unanswered is denied after one hour (`MCP_ELICITATION_TIMEOUT_MS`).
 
@@ -303,26 +302,26 @@ box on a desktop, never on a phone. Environment default: `STARTER_SUGGESTIONS`.
 
 ## Agents
 
-**Let users use a reviewer for Auto** is the one setting. Each user chooses their own model, threshold,
+**Let users use an approval model for Auto** is the one setting. Each user chooses their own model, threshold,
 policy and which actions run, in **Resources**, under **For your agents** ([Permissions](agent-permissions.md)).
 
 ### Agent auto-approval
 
-- **Off:** nobody's reviewer runs, and an Auto session's cards come to the user.
-- **On:** each user who turned their own reviewer on has it answer for them.
+- **Off:** nobody's approval model runs, and an Auto session's cards come to the user.
+- **On:** each user who turned their own approval model on has it answer for them.
 
-Reviews are made with the computer owner's background access and billed to them, so a user without it
+The approval model is called with the computer owner's background access and billed to them, so a user without it
 gets cards. They need a gateway. The provider sees command text and file paths from users' computers,
-a secret typed into a command included. The reviewer never judges edits to CI configuration or `.git`,
+a secret typed into a command included. The approval model never judges edits to CI configuration or `.git`,
 repeated actions or anything naming the agent's own configuration. A call to a user's other computer goes
-to it when the calling session is on Auto and the user's agents row is **Reviewer**: it then reads the
+to it when the calling session is on Auto and the user's agents row is **Approval model**: it then reads the
 whole message or prompt being sent.
 Whether it judges what touches credential stores, `.env` files or a secret leaving a computer is each
-user's choice ([Permissions](agent-permissions.md#auto)). The **Review log** (90 days) is here for
-everyone and under **Settings → Review log** for each user.
+user's choice ([Permissions](agent-permissions.md#auto)). The **Approval model log** (90 days) is here for
+everyone and under **Settings → Approval model log** for each user.
 
 `CHAT_AUTO_PERMISSIONS=false` turns the whole feature off. `AUTO_REVIEW_TIMEOUT_SECONDS` (default 20)
-bounds one review, and `AUTO_REVIEW_WATCHDOG_SECONDS` (default 60) is how long a held notification
+bounds one call to the approval model, and `AUTO_REVIEW_WATCHDOG_SECONDS` (default 60) is how long a held notification
 waits.
 
 ## Storage

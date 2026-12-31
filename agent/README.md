@@ -280,11 +280,11 @@ gateway by accident. Your own opencode configuration (`~/.config/opencode`,
 
 **Not supervised.** galopin prints, on stderr:
 `galopin: local opencode, billed to <group>; not supervised by Cerea (no
-Plan/Ask/Auto, no review log)`. opencode is given the "everything asks"
+Plan/Ask/Auto, no approval model log)`. opencode is given the "everything asks"
 permission floor, so every tool call asks you, in the terminal. What cannot
 apply is anything that needs galopin to answer for you: the refusal of
 galopin's own state and credentials, the Plan/Ask/Auto selector, the delegated
-permissions and the review log. Treat it as opencode with the gateway wired in.
+permissions and the approval model log. Treat it as opencode with the gateway wired in.
 `launch` also takes `goose`, `vibe` and `claude`, wired the same way (temporary
 config, your own left untouched; see `galopin launch --help` and
 [the galopin page](../docs/galopin.md#galopin-launch)).
@@ -478,7 +478,7 @@ Two more things `/code` can do on an enrolled machine:
   `--deny` are refused), and Auto runs the classes of action the user chose to run (Cerea
   sends the per-class map `autoClasses {class: "run"|"ask"}` with the word,
   see [PROTOCOL.md](PROTOCOL.md) §6) and raises a card for the others, which
-  Cerea routes to the reviewer or to the user. The classes are labels for that
+  Cerea routes to the approval model or to the user. The classes are labels for that
   routing and for audit: `edit`, `command`, `web`, `outside`, `secrets`,
   `agents`, `tools`, `loop`. The floor is in code and not configurable:
   galopin's **own state and configuration** (the state directory,
@@ -516,7 +516,7 @@ PATH` may only remove from it.
   find, **read** (the other session's user and assistant text only, never its
   tool output, truncated at 4 KB a message and 32 KB an answer), message and
   start other sessions on this machine. The final message of the turn that
-  takes a `session_send` comes back to the sender by itself. What happens is the **agents** class (above): on Plan every call is refused, on Ask each is a card, on Allow they run, and on Auto they follow the owner's **Agents** row (Resources, Agents: Runs runs, Reviewer or You is a card); `session_list` never asks, a spawner and the session it spawned talk freely, and with `--deny agents` none works. A target in another workspace, a send past the hop limit and a send from a task subagent raise their card on Ask and Auto; on Allow they run without a card (Allow never asks), because a card there would answer itself and a deny would end an unattended run. A spawned session
+  takes a `session_send` comes back to the sender by itself. What happens is the **agents** class (above): on Plan every call is refused, on Ask each is a card, on Allow they run, and on Auto they follow the owner's **Agents** row (Resources, Agents: Runs runs, Approval model or You is a card); `session_list` never asks, a spawner and the session it spawned talk freely, and with `--deny agents` none works. A target in another workspace, a send past the hop limit and a send from a task subagent raise their card on Ask and Auto; on Allow they run without a card (Allow never asks), because a card there would answer itself and a deny would end an unattended run. A spawned session
   inherits its spawner's exceptions, and its word only as Allow (an
   Allow spawner starts an Allow child, any other starts on Ask), never more. There is no
   per-session coordination grant any more: `session.grantCoordination` is a
