@@ -99,10 +99,11 @@ Key: ✓ built in · ~ partial, add-on or paid tier · — not offered · ? not 
 | Licence                                             | custom, not OSI + EE |    MIT    | custom, not OSI | MIT + EE | source-available + EE | MIT + EE | Apache-2.0 + EE | AGPL + EE | **Apache-2.0, no EE** |
 
 ¹ Users can add their own MCP servers only through the Tether desktop app, which is free for personal,
-non-commercial use and needs a paid licence for use in an organisation.
+non-commercial use and needs a paid Enterprise licence for commercial use or production use in an
+organisation.
 
 ² Users can add their own remote MCP servers on the web and in the desktop app. Servers that run on
-their own computer need the desktop app.
+the user's own computer need the desktop app.
 
 Corrections welcome: please open an issue.
 
