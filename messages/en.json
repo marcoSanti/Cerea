@@ -591,7 +591,7 @@
 	"code.pair.older_galopin": "Using an older galopin?",
 	"code.pair.older_galopin_note": "An older galopin cannot ask this Cerea for its sign-in settings. Use this longer command, which spells them out.",
 	"code.pair.explain": "{#code}enroll{/code} signs the computer into your account with this deployment's identity provider; {#code}run{/code} starts the agent, which dials out here. A computer that needs confirming appears below.",
-	"code.pair.again_note": "Pairing this computer again turns all of these on again and keeps the other settings.",
+	"code.pair.again_note": "Pairing this computer again turns all of these on again and uses the agent and models chosen here. It keeps the other settings.",
 	"code.pair.again_reset": "To return its permissions and features to the defaults, run {#code}galopin reset{/code} first.",
 	"code.pair.allows": "Pairing lets this computer run terminals, slash commands that run shell, agent tools and background subagents. Turn one off on the computer with {#code}galopin policy set{/code}.",
 	"code.pair.allows_project": "Each project's own opencode setup is always loaded.",
