@@ -129,7 +129,7 @@ describe("Administration, in the pseudo-locale", () => {
 				},
 				configurable: false,
 			},
-			"/admin/knowledge": {
+			"/admin/document-reader": {
 				extractor_model: "scan-1",
 				extractor_source: "stored",
 				available_extractor_models: [{ id: "scan-1", local: false }],

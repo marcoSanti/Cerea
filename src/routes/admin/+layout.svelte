@@ -32,7 +32,7 @@
 	const groups = $derived(adminMenu({ knowledge }));
 
 	onMount(() => {
-		if (data.identity?.isAdmin) loadAdminMenu({ knowledge });
+		if (data.identity?.isAdmin) loadAdminMenu();
 	});
 </script>
 

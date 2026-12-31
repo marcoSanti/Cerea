@@ -26,7 +26,15 @@
  * 4. **The first reader in the catalogue**, for a gateway with no local
  *    extractor and no candidate flagged `local`.
  * 5. **None** — nothing to read with, spelled out rather than a silent gap.
+ *
+ * A model of a user's own provider (`my/…`) works for that user only, so one is
+ * never picked here, stored or listed. An env value is the operator's own.
  */
+import { isOwnModelId } from "#lib/utils/ownModel.ts";
+
+/** Why an administrator cannot make a model of their own provider a default. */
+export const OWN_DEFAULT_REFUSED =
+	"That model comes from your own provider and works only for you. Choose one that every user can use.";
 
 export interface ExtractorCandidate {
 	id: string;
@@ -47,9 +55,10 @@ export function resolveExtractor(options: {
 	storedModel: string | null;
 	candidates: ExtractorCandidate[];
 }): ExtractorResolution {
-	const { envModel, storedModel, candidates } = options;
+	const { envModel, storedModel } = options;
 	if (envModel) return { model: envModel, source: "env" };
-	if (storedModel) return { model: storedModel, source: "stored" };
+	if (storedModel && !isOwnModelId(storedModel)) return { model: storedModel, source: "stored" };
+	const candidates = options.candidates.filter((candidate) => !isOwnModelId(candidate.id));
 	const local = candidates.find((candidate) => candidate.local);
 	if (local) return { model: local.id, source: "local-default" };
 	const first = candidates[0];

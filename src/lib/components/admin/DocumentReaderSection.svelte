@@ -1,7 +1,7 @@
 <!--
 	The reader for the PDFs and images of every user who has none of their own
-	(`/admin/assistant/document-reader`). The value and its environment override are the knowledge
-	pipeline's (`extractor_model`, `CHAT_OCR_MODEL`), only set from here.
+	(`/admin/assistant/document-reader`). The value (`extractor_model`) is stored with the knowledge
+	pipeline's settings and `CHAT_OCR_MODEL` fixes it; the screen works with knowledge off too.
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
@@ -12,7 +12,7 @@
 	import SettingRow from "#lib/components/settings/SettingRow.svelte";
 	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
 
-	const setting = adminSettings().knowledge;
+	const setting = adminSettings().reader;
 </script>
 
 {#snippet code(text: string)}<code class="text-xs">{text}</code>{/snippet}

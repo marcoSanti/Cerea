@@ -24,6 +24,8 @@ import { requireAdmin } from "#lib/server/admin.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { logger } from "#lib/server/logger.ts";
 import { validatePrefix } from "#lib/embeddingPrefix.ts";
+import { OWN_DEFAULT_REFUSED } from "#lib/server/knowledge/extractorResolution.ts";
+import { isOwnModelId } from "#lib/utils/ownModel.ts";
 import type { KnowledgeConfig } from "#lib/types/VectorStore.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -68,6 +70,10 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		if (body[key] === undefined) continue;
 		const problem = validatePrefix(body[key]);
 		if (problem) error(400, `${key}: ${problem}`);
+	}
+	const extractor = body.clear_extractor ? null : body.extractor_model;
+	for (const model of [body.embedding_model, extractor]) {
+		if (typeof model === "string" && isOwnModelId(model)) error(400, OWN_DEFAULT_REFUSED);
 	}
 	// The bounds above are the form's own, so a value the screen offers can
 	// never be refused here; the service caps the overlap at a third of the

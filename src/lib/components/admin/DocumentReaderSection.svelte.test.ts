@@ -3,7 +3,7 @@ import DocumentReaderSection from "./DocumentReaderSection.svelte";
 import Knowledge from "../../../routes/admin/knowledge/+page.svelte";
 import { renderScreen } from "#lib/components/__tests__/settingsScreen.ts";
 import { unmountRendered } from "#lib/components/__tests__/renderWithApp.ts";
-import { adminMenu } from "#lib/settings/adminMenu.ts";
+import { adminMenu, loadAdminMenu } from "#lib/settings/adminMenu.ts";
 import { adminSettings, resetAdminSettings } from "#lib/settings/adminSettings.svelte.ts";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 
 describe("the default reader", () => {
-	it("is chosen on its own screen and saved to the knowledge setting", async () => {
+	it("is chosen on its own screen and saved to its own route", async () => {
 		stub();
 		await renderScreen(DocumentReaderSection);
 		const select = page.getByTestId("knowledge-reader");
@@ -62,7 +62,7 @@ describe("the default reader", () => {
 		await select.selectOptions("markitdown");
 		await vi.waitFor(() => expect(calls.some((c) => c.init?.method === "PUT")).toBe(true));
 		const put = calls.find((c) => c.init?.method === "PUT");
-		expect(put?.url).toContain("/api/v2/admin/knowledge");
+		expect(put?.url).toContain("/api/v2/admin/document-reader");
 		expect(JSON.parse(String(put?.init?.body))).toEqual({ extractor_model: "markitdown" });
 		expect(document.body.textContent).toContain("Choose a reader that handles scans");
 	});
@@ -74,15 +74,22 @@ describe("the default reader", () => {
 		expect(document.querySelector("select")).toBeNull();
 	});
 
-	it("is a row under Models with its value, and is gone with the knowledge pipeline off", async () => {
+	it("is a row under Models with its value, with the knowledge pipeline on or off", async () => {
 		stub();
-		await adminSettings().knowledge.load();
+		// The menu reads the reader alone, not the whole knowledge status.
+		loadAdminMenu();
+		await vi.waitFor(() =>
+			expect(calls.some((c) => c.url.includes("/admin/document-reader"))).toBe(true)
+		);
+		expect(calls.some((c) => c.url.includes("/admin/knowledge"))).toBe(false);
+		resetAdminSettings();
+		await adminSettings().reader.load();
 		const rows = (knowledge: boolean) => adminMenu({ knowledge }).flatMap((group) => group.topics);
 		expect(rows(true).find((row) => row.key === "document-reader")).toMatchObject({
 			href: "/admin/assistant/document-reader",
 			value: "scan-reader",
 		});
-		expect(rows(false).some((row) => row.key === "document-reader")).toBe(false);
+		expect(rows(false).some((row) => row.key === "document-reader")).toBe(true);
 	});
 
 	it("is a link, not a control, on the Knowledge screen", async () => {

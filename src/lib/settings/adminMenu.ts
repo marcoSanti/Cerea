@@ -134,7 +134,7 @@ function valueOf(topic: AssistantTopic): string | null {
 			return hidden ? String(hidden) : m["settings.value.none"]();
 		}
 		case "document-reader": {
-			const { data } = settings.knowledge;
+			const { data } = settings.reader;
 			return (
 				data && (data.extractor_model ? short(data.extractor_model) : m["settings.value.none"]())
 			);
@@ -203,12 +203,7 @@ export function adminMenu(options: { knowledge: boolean }): SettingsMenuGroup[] 
 		},
 		{
 			label: m["admin.menu.models"](),
-			topics: [
-				assistant("titles"),
-				assistant("hidden-models"),
-				// The reader is part of the knowledge pipeline's settings, which are off with it.
-				...(options.knowledge ? [assistant("document-reader")] : []),
-			],
+			topics: [assistant("titles"), assistant("hidden-models"), assistant("document-reader")],
 		},
 		{
 			label: m["admin.menu.media"](),
@@ -244,7 +239,7 @@ export function adminMenu(options: { knowledge: boolean }): SettingsMenuGroup[] 
 }
 
 /** Reads what the rows show. A row whose value cannot be read has none; its screen says why. */
-export function loadAdminMenu(options: { knowledge: boolean }): void {
+export function loadAdminMenu(): void {
 	const s = adminSettings();
 	for (const setting of [
 		s.instructions,
@@ -256,7 +251,7 @@ export function loadAdminMenu(options: { knowledge: boolean }): void {
 		s.starters,
 		s.titleModel,
 		s.hiddenModels,
-		...(options.knowledge ? [s.knowledge] : []),
+		s.reader,
 		s.dictation,
 		s.images,
 		s.slides,

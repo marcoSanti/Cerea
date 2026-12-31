@@ -58,13 +58,13 @@ describe("Administration's list", () => {
 			.toHaveAttribute("aria-current", "page");
 	});
 
-	it("drops Knowledge and its default reader when the pipeline is off", async () => {
+	it("drops Knowledge, but not the default reader, when the pipeline is off", async () => {
 		await renderWithApp(Layout, { data: admin, children: (() => {}) as never } as never, {
 			page: { url: "http://localhost:3000/admin/web", data: { knowledgeEnabled: false } },
 		});
 		await expect.element(page.getByRole("link", { name: "Web" })).toBeVisible();
-		expect(rows()).toHaveLength(19);
-		expect(rows()).not.toContain("assistant/document-reader");
+		expect(rows()).toHaveLength(20);
+		expect(rows()).toContain("assistant/document-reader");
 		expect(rows()).not.toContain("knowledge");
 	});
 
