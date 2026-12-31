@@ -474,11 +474,11 @@ func TestCommandsIntegration(t *testing.T) {
 		// applies first: a permission ask means @ expansion honours the read
 		// permission; .env's content in the prompt means it does not.
 		machine.pol.CommandShell = policy.TerminalAllowed
-		machine.pol.NoDefaultFileDeny = true
-		machine.pol.FileDeny = nil
+		gate := refusedRef
+		refusedRef = refuseNoRef
 		defer func() {
 			machine.pol.CommandShell = policy.TerminalDenied
-			machine.pol.NoDefaultFileDeny = false
+			refusedRef = gate
 		}()
 		if _, err := http.Post(mockOrigin+"/__control/reset-requests", "application/json", nil); err != nil {
 			t.Fatal(err)
@@ -968,3 +968,6 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// refuseNoRef sets the @file gate aside.
+func refuseNoRef(*machine, string, string) bool { return false }

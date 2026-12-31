@@ -259,6 +259,9 @@ func (s *Service) GitDiff(ctx context.Context, root, rel string, staged bool) (G
 	if err != nil {
 		return GitDiffResult{}, err
 	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return GitDiffResult{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout*2)
 	defer cancel()
 	if err := gitTop(ctx, root); err != nil {
@@ -340,9 +343,13 @@ func (s *Service) gitPaths(paths []string) ([]string, error) {
 // checkListed refuses a stage or unstage that would act on a hidden file:
 // changed is what git would act on under rels. git is then given rels as they
 // are, so sparse checkouts, submodules and renames behave as in a terminal.
-func (s *Service) checkListed(rels, changed []string) error {
+func (s *Service) checkListed(root string, rels, changed []string) error {
 	memo := map[string]bool{}
+	own := s.ownIn(root)
 	for _, p := range changed {
+		if own(p) {
+			return errOwn
+		}
 		if !s.deniedPath(p, memo) {
 			continue
 		}
@@ -397,7 +404,7 @@ func (s *Service) GitStage(ctx context.Context, root string, paths []string) err
 	if err != nil {
 		return err
 	}
-	if err := s.checkListed(rels, changed); err != nil {
+	if err := s.checkListed(root, rels, changed); err != nil {
 		return err
 	}
 	_, errs, err := gitRun(ctx, root, true, "", append([]string{"add", "-A", "--"}, rels...)...)
@@ -422,7 +429,7 @@ func (s *Service) GitUnstage(ctx context.Context, root string, paths []string) e
 	if err != nil {
 		return err
 	}
-	if err := s.checkListed(rels, changed); err != nil {
+	if err := s.checkListed(root, rels, changed); err != nil {
 		return err
 	}
 	args := []string{"reset", "-q", "HEAD"}

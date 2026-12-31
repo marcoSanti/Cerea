@@ -30,6 +30,9 @@ func (s *Service) ReadBytes(root, rel string, offset, length int64) (ReadResult,
 	if s.Redacted(rel) {
 		return ReadResult{}, fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
 	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return ReadResult{}, err
+	}
 	if offset < 0 {
 		return ReadResult{}, fmt.Errorf("%w: offset must not be negative", ErrInvalid)
 	}

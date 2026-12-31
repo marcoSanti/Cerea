@@ -26,6 +26,9 @@ func (s *Service) Delete(root, rel string, baseRevision *string) error {
 	if s.Redacted(rel) {
 		return fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
 	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return err
+	}
 	if baseRevision == nil {
 		return fmt.Errorf("%w: baseRevision is required", ErrInvalid)
 	}

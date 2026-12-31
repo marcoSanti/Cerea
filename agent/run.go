@@ -377,7 +377,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
 	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
-	mc.ownPaths = ownPaths(stateDir, credsPath, mcpPath)
+	mc.ownPaths = append(ownPaths(stateDir, credsPath, mcpPath), issuedSecretFiles(creds)...)
 	auditLog, err := newAuditLogger(stateDir)
 	if err != nil {
 		return err

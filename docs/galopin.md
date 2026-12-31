@@ -207,7 +207,8 @@ hooks); `--connectors-only` does.
 !!! warning
 
     `--no-default-file-deny` lets the file browser show private keys and
-    credential files, and lets a slash command's `@file` read `.env` files.
+    credential files. A slash command's `@file` still refuses `.env` and
+    credential files.
     The file browser shows `.env` files by default: to hide them, add
     `--file-deny '.env' --file-deny '.env.*'`.
     The hidden list prevents accidents. It does not stop the agent, which can

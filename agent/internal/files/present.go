@@ -33,6 +33,9 @@ func (s *Service) Present(root, rel string) (Presentation, error) {
 	if s.Redacted(rel) {
 		return Presentation{}, fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
 	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return Presentation{}, err
+	}
 	r, err := openRoot(root)
 	if err != nil {
 		return Presentation{}, err

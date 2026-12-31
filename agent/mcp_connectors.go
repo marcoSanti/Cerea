@@ -70,7 +70,7 @@ func resolveMcpConfig(flagValue string, getenv func(string) string, stateDir str
 // sends, so it may be built before the link exists.
 func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 	hub := mcpconn.New(mcpconn.Config{
-		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir, ownPaths(stateDir, mc.credsPath, mcpPath))},
+		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir, append(ownPaths(stateDir, mc.credsPath, mcpPath), mc.ownNow()...))},
 		Path:     mcpPath,
 		StateDir: stateDir,
 		Lookup:   os.LookupEnv,

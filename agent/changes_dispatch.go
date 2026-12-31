@@ -69,7 +69,8 @@ func (mc *machine) opSessionChanges(ctx context.Context, args json.RawMessage) (
 		return nil, operr
 	}
 	hide := func(rel string) bool {
-		return mc.files.Redacted(rel) || diffProtect(mc.protected)(dir, filepath.Join(dir, filepath.FromSlash(rel)))
+		return mc.files.Redacted(rel) || diffProtect(mc.protected)(dir, filepath.Join(dir, filepath.FromSlash(rel))) ||
+			mc.ownFile(filepath.Join(dir, filepath.FromSlash(rel)))
 	}
 	res, err := mc.turns().Changes(ctx, a.SessionID, dir, a.MessageID, hide)
 	switch {
