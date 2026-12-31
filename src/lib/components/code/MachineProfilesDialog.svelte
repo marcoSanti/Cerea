@@ -74,7 +74,6 @@
 	const backends = device.backends ?? [];
 	const agents = device.machine?.capabilities?.agents ? backends : [];
 	const choosesAgent = agents.length > 1;
-	// svelte-ignore state_referenced_locally
 	const defaultAgent = engineLabel(backends[0]?.id) ?? "opencode";
 	/** By backend id. */
 	let offered = $state<Record<string, CodeProviderModel[]>>({});

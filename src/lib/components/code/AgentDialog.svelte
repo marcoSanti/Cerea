@@ -296,7 +296,6 @@
 							</optgroup>
 						{/if}
 					</select>
-
 				{/if}
 			{/if}
 

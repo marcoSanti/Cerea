@@ -43,8 +43,7 @@
 		choices.engine !== "opencode" ? choices.engine : installOpencode ? "opencode" : "none"
 	);
 	function chooseInstall(value: string) {
-		choices.engine =
-			value === "auto" || value === "goose" || value === "vibe" ? value : "opencode";
+		choices.engine = value === "auto" || value === "goose" || value === "vibe" ? value : "opencode";
 		installOpencode = value === "opencode";
 	}
 

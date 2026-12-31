@@ -222,9 +222,7 @@
 		sessionChoice === NEW ? backend : (sessions.find((x) => x.id === sessionChoice)?.provider ?? "")
 	);
 	/** The agent this schedule would run, whose modes and models are offered. */
-	const provider = $derived(
-		agents.find((id) => id === sessionAgent) ?? agents[0] ?? "opencode"
-	);
+	const provider = $derived(agents.find((id) => id === sessionAgent) ?? agents[0] ?? "opencode");
 	const engine = $derived(backendOf(device, sessionAgent || agents[0])?.id);
 	const ownModes = $derived(modes.filter((x) => !isStepMode(x.id)));
 	const showMode = $derived(

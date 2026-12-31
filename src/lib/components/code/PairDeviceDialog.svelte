@@ -106,7 +106,10 @@
 		mode = value === "docker" ? "docker" : "native";
 		// The image has no goose or Vibe: such a choice made on this computer must not
 		// leak into the container's command (or come back unseen).
-		if (mode === "docker" && (policyChoices.engine === "goose" || policyChoices.engine === "vibe")) {
+		if (
+			mode === "docker" &&
+			(policyChoices.engine === "goose" || policyChoices.engine === "vibe")
+		) {
 			policyChoices.engine = "auto";
 			installOpencode = true;
 		}

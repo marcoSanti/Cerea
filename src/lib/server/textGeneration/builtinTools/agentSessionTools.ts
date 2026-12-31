@@ -52,7 +52,7 @@ import {
 	type Session,
 } from "#lib/types/machineProtocol.ts";
 import { autoClassesFor, sessionStartDefaultsFor } from "#lib/server/agentReview.ts";
-import type { CodeBackend, CodeDevice } from "#lib/types/CodeAgent.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import { backendForEngine, engineOf } from "#lib/utils/computerAgents.ts";
 import { engineLabel } from "#lib/utils/engineLabel.ts";
 import {
@@ -538,7 +538,12 @@ function pickAgent(
 	device: CodeDevice,
 	named: string | undefined,
 	profile: DelegateProfile | null
-): { backend: CodeBackend | undefined; profile: DelegateProfile | null } | { error: string } {
+):
+	| {
+			backend: NonNullable<CodeDevice["backends"]>[number] | undefined;
+			profile: DelegateProfile | null;
+	  }
+	| { error: string } {
 	const backends = device.backends ?? [];
 	const profileAgent = profile ? backendForEngine(device, profile.engine) : undefined;
 	if (named) {
