@@ -257,8 +257,7 @@
 										"maxLength": 120
 									},
 									"engineId": {
-										"default": "opencode",
-										"description": "From `GET /agents/engines`.",
+										"description": "From `GET /agents/engines`. Left out, the computer's default agent runs.",
 										"type": "string",
 										"minLength": 1,
 										"maxLength": 64
@@ -6540,7 +6539,7 @@
 													"maxLength": 256
 												},
 												"engine": {
-													"description": "The agent that runs it: `opencode`, `vibe` or `goose`. Absent: the computer's default. Kept only by a computer whose `capabilities.agents` is true.",
+													"description": "The agent that runs it: `opencode`, `vibe` or `goose`. Left out on writing, the stored one stays while the model is unchanged, else the computer's default of this moment is stored. Kept only by a computer whose `capabilities.agents` is true.",
 													"type": "string",
 													"maxLength": 32
 												}
@@ -50770,7 +50769,7 @@
 						"type": "string"
 					},
 					"engineId": {
-						"description": "With `new`: the coding agent of each session, by its id in the engines list. Absent, the computer's default.",
+						"description": "With `new`: the coding agent of each session, by its id in the engines list. Left out, the one already stored for this computer, else the computer's default of this moment is stored.",
 						"type": "string"
 					},
 					"modeId": {
@@ -52081,7 +52080,7 @@
 						"type": "string"
 					},
 					"engineId": {
-						"description": "With `new`: the coding agent of each session, by its id in the engines list. Absent, the computer's default.",
+						"description": "With `new`: the coding agent of each session, by its id in the engines list. It keeps it whatever the computer's default becomes. Absent only on an older schedule.",
 						"type": "string"
 					},
 					"modeId": {
