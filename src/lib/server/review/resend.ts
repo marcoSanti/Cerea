@@ -88,10 +88,22 @@ function sameMap(a: AutoClasses, b: AutoClasses): boolean {
  * machine check the same under its own lock, where its galopin knows it. A subagent follows its root.
  */
 async function bringUp(userId: ObjectId, link: SessionLink, sessionId: string): Promise<boolean> {
+	return apply(userId, link, await rootSession(link, sessionId));
+}
+
+async function rootSession(link: SessionLink, sessionId: string) {
 	let { session } = await link.sessionGet({ sessionId });
 	if (session.parentId) {
 		({ session } = await link.sessionGet({ sessionId: session.rootId || session.parentId }));
 	}
+	return session;
+}
+
+async function apply(
+	userId: ObjectId,
+	link: SessionLink,
+	session: Awaited<ReturnType<typeof rootSession>>
+): Promise<boolean> {
 	if (session.permissionMode !== "ask" || !session.autoClasses) return false;
 	const map = await autoClassesFor(userId, link.deviceId);
 	// "rules" (Secret rules) only reaches a galopin that reads it (autoClassesForMachine).
@@ -116,8 +128,10 @@ export async function ensureAutoMap(
 	link: SessionLink,
 	sessionId: string
 ): Promise<void> {
+	// A session that cannot be read is not known to be on Auto, so that failure is said as it is.
+	const session = await rootSession(link, sessionId);
 	try {
-		await bringUp(userId, link, sessionId);
+		await apply(userId, link, session);
 	} catch (err) {
 		// Not connected, or no such session: the send would say the same, so say that.
 		if (err instanceof OpError && (err.details?.notConnected || err.code === "not_found"))

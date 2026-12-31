@@ -14,6 +14,7 @@
  * (`schedules/grants.ts`): asks arrive on the machine link with no browser token, and a deployment
  * key would make every user's reviews one account. No grant, or a refresh that fails, escalates.
  */
+import { OpError } from "#lib/types/machineProtocol.ts";
 import { ObjectId } from "mongodb";
 import { logger } from "#lib/server/logger.ts";
 import { collections } from "#lib/server/database.ts";
@@ -77,6 +78,8 @@ import {
 	secretRulesNote,
 	setReviewNote,
 	unavailableNote,
+	busyNote,
+	machineRefusedNote,
 } from "./wording";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
@@ -186,6 +189,9 @@ const MAX_PARALLEL = 8;
 /** One user's share of them, so one busy session does not leave the others with none. */
 const MAX_PARALLEL_PER_USER = 4;
 const activeByUser = new Map<string, number>();
+/** How long an ask waits for a slot before it goes to the user: well inside the watchdog. */
+const SLOT_WAIT_MS = 5_000;
+const slotWaiters = new Set<() => void>();
 /** Blocks of older messages asked about at once. */
 const OLDER_PARALLEL = 4;
 /** At this probability a block is taken to forbid the action. */
@@ -197,6 +203,7 @@ const CAP_PUSH_EVERY_MS = 60_000;
 export function _resetReviewState(): void {
 	perMachine.clear();
 	inflight.clear();
+	slotWaiters.clear();
 	lastCapPush.clear();
 	activeCalls = 0;
 	activeByUser.clear();
@@ -472,6 +479,38 @@ interface Ctx {
 	handedOver: () => boolean;
 }
 
+/** Takes one of the judging slots, waiting at most `waitMs` for one. False: all stayed taken. */
+async function takeSlot(owner: string, waitMs: number): Promise<boolean> {
+	const full = () =>
+		activeCalls >= MAX_PARALLEL || (activeByUser.get(owner) ?? 0) >= MAX_PARALLEL_PER_USER;
+	const until = Date.now() + waitMs;
+	// Checked and taken with no await between them, so that asks arriving together cannot all get in.
+	while (full()) {
+		const left = until - Date.now();
+		if (left <= 0) return false;
+		await new Promise<void>((resolve) => {
+			const wake = () => {
+				clearTimeout(timer);
+				slotWaiters.delete(wake);
+				resolve();
+			};
+			const timer = setTimeout(wake, left);
+			slotWaiters.add(wake);
+		});
+	}
+	activeCalls += 1;
+	activeByUser.set(owner, (activeByUser.get(owner) ?? 0) + 1);
+	return true;
+}
+
+function freeSlot(owner: string): void {
+	activeCalls -= 1;
+	const left = (activeByUser.get(owner) ?? 1) - 1;
+	if (left > 0) activeByUser.set(owner, left);
+	else activeByUser.delete(owner);
+	for (const wake of [...slotWaiters]) wake();
+}
+
 function capPushDue(deviceId: string, now: number): boolean {
 	const last = lastCapPush.get(deviceId) ?? 0;
 	if (now - last < CAP_PUSH_EVERY_MS) return false;
@@ -544,23 +583,17 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	if (!underCap(deviceId, settings.maxPerHourPerMachine, now)) return esc(cappedNote());
 	const owner = ctx.userId.toHexString();
 	const route = routeKey(owner, settings.decisionModelId ?? "");
-	// No free slot is the user's to answer, never the rule's: asking a lot at once must not be a way
-	// past the model. Looked at before the probe below, which it would otherwise use up.
-	if (activeCalls >= MAX_PARALLEL || (activeByUser.get(owner) ?? 0) >= MAX_PARALLEL_PER_USER) {
-		return esc(unavailableNote(), "error");
+	// With every slot taken the ask waits a little, then is the user's to answer, never the rule's:
+	// asking a lot at once must not be a way past the model. Taken before the probe below, which a
+	// full house would otherwise use up.
+	if (!(await takeSlot(owner, Math.min(SLOT_WAIT_MS, deps.watchdogMs() / 4)))) {
+		return esc(busyNote(), "error");
 	}
-	if (!mayCall(route, now)) {
+	const release = () => freeSlot(owner);
+	if (!mayCall(route, deps.now())) {
+		release();
 		return { kind: "unanswered", escalate: esc(unavailableNote(), "error") };
 	}
-	// Taken before the first await, so that asks arriving together cannot all get in.
-	activeCalls += 1;
-	activeByUser.set(owner, (activeByUser.get(owner) ?? 0) + 1);
-	const release = () => {
-		activeCalls -= 1;
-		const left = (activeByUser.get(owner) ?? 1) - 1;
-		if (left > 0) activeByUser.set(owner, left);
-		else activeByUser.delete(owner);
-	};
 
 	let token: string;
 	try {
@@ -781,8 +814,11 @@ async function allow(
 		reason += ` (could not be delivered: ${err instanceof Error ? err.message : "error"})`;
 		await record(ctx, { outcome: "error", probability: p, reason, applied: false });
 		// The allow never reached the machine: the user has to know.
-		setReviewNote(request.id, { text: unavailableNote(), allowed: false });
-		return send(unavailableNote());
+		// Refused by the machine, not lost on the way: the model was reached.
+		const note =
+			err instanceof OpError && err.code === "invalid" ? machineRefusedNote() : unavailableNote();
+		setReviewNote(request.id, { text: note, allowed: false });
+		return send(note);
 	}
 	await record(ctx, { outcome: "allowed", probability: p, reason, applied });
 }

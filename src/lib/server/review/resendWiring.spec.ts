@@ -20,6 +20,7 @@ const db = () => database.collections;
 const { autoClassMap, saveUserReviewSettings, setDeploymentReviewEnabled } =
 	await import("#lib/server/agentReview.ts");
 const { autoPolicy } = await import("#lib/types/AgentReview.ts");
+const { OpError } = await import("#lib/types/machineProtocol.ts");
 const { startAutoMapSync } = await import("./resend.ts");
 const { MachineLink } = await import("#lib/server/code/machines.ts");
 const { PUT } = await import("../../../routes/api/v2/admin/agent-review/+server.ts");
@@ -127,6 +128,16 @@ describe("before a turn starts on a session on Auto", () => {
 		const { ops, link, sessionId } = await stale("refuses", { autoClasses: undefined });
 		await link.sessionPrompt({ sessionId, text: "go" });
 		expect(ops.map(([op]) => op)).toEqual(["prompt"]);
+	});
+
+	it("a session that cannot be read fails as it is, with nothing said about Auto", async () => {
+		const { ops, link, sessionId } = await stale("ok", { autoClasses: undefined });
+		const lost = new OpError("unavailable", "the link dropped", { linkLost: true });
+		vi.spyOn(link, "sessionGet").mockRejectedValue(lost);
+		const err = await link.sessionPrompt({ sessionId, text: "go" }).catch((e) => e);
+		expect(err).toBe(lost);
+		expect(err.details).toEqual({ linkLost: true });
+		expect(ops).toEqual([]);
 	});
 
 	it("a map read before a setting was saved is put right after it is sent", async () => {

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Envelope, PermissionClass } from "#lib/types/machineProtocol.ts";
+import { OpError } from "#lib/types/machineProtocol.ts";
 import { defaultSettings } from "#lib/server/agentReview.ts";
 import type { AgentReviewSettings } from "#lib/types/AgentReview.ts";
 import { askDecisionModel, type DecisionResult } from "./call";
@@ -1745,8 +1746,37 @@ describe("outside access without an answer: the secret rules, only where that is
 		expect(others.call).toHaveBeenCalledTimes(4);
 		expect(others.reply).not.toHaveBeenCalled();
 		expect(others.push).toHaveBeenCalledTimes(1);
+		expect(reviewNoteFor("e")?.text).toBe("Too many actions at once, so this one comes to you");
 		release();
 		await Promise.all([...running, ...more]);
+	});
+
+	it("an ask that waits for a slot is judged when one is freed", async () => {
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const h = set(() => undefined);
+		h.state.result = async () => {
+			await held;
+			return { ok: true as const, probability: 0.96 };
+		};
+		const five = ["a", "b", "c", "d", "e"].map((id) =>
+			run(h, ask({ id, cls: "outside", tool: "read", patterns: ["/srv/data/report.csv"] }))
+		);
+		await vi.waitFor(() => expect(h.call).toHaveBeenCalledTimes(4));
+		release();
+		await Promise.all(five);
+		expect(h.call).toHaveBeenCalledTimes(5);
+		expect(h.push).not.toHaveBeenCalled();
+	});
+
+	it("a reply the computer refuses becomes a card that does not blame the model", async () => {
+		const h = harness();
+		h.reply.mockImplementation(async () => {
+			throw new OpError("invalid", "a write into a git directory is only the user's to allow");
+		});
+		await run(h);
+		expect(h.push).toHaveBeenCalledTimes(1);
+		expect(reviewNoteFor("per_1")?.text).toBe("This computer leaves this one for you to answer");
 	});
 
 	it("one user's failing model sends nobody else's asks to the rule", async () => {

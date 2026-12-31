@@ -10,6 +10,8 @@ export const belowNote = (p: number, threshold: number) =>
 	`The approval model wasn't sure enough (${pct(p)}%; it allows at ${pct(threshold)}%)`;
 export const ruleNote = (reason: string) => `This kind of request always comes to you: ${reason}`;
 export const unavailableNote = () => "The approval model couldn't be reached, so this comes to you";
+export const busyNote = () => "Too many actions at once, so this one comes to you";
+export const machineRefusedNote = () => "This computer leaves this one for you to answer";
 export const refusedNote = () => "The approval model declined to judge this, so it comes to you";
 export const newWordsNote = () =>
 	"You may have written something while the approval model judged, so this comes to you";

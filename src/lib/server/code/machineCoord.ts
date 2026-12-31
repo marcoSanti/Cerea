@@ -596,6 +596,18 @@ function deliveryError(err: unknown, op: RelayOp, computer: string): CallError {
 	if (err instanceof CallError) return err;
 	const code = (err as { code?: string }).code;
 	const message = (err as { message?: string }).message ?? "";
+	// Refused before it left (autoMapFirst): there is nothing for the model to go and look for.
+	const notSent = (err as { notSent?: boolean }).notSent === true;
+	if (notSent && (message === "timeout" || code === "unavailable")) {
+		return new CallError(
+			"unavailable",
+			/not connected|closed/i.test(message)
+				? `${computer} is offline; nothing was sent.`
+				: /nothing was sent/.test(message)
+					? `${computer}: ${message}`
+					: `${computer} could not be reached right now; nothing was sent.`
+		);
+	}
 	if (err instanceof Error && err.message === "timeout") {
 		return new CallError(
 			"unavailable",

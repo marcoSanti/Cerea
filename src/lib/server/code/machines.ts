@@ -938,7 +938,13 @@ export class MachineLink {
 		const userId = registry.get(this.deviceId)?.principal.userId;
 		if (!userId) return; // the op that follows says what is wrong
 		const { ensureAutoMap } = await import("#lib/server/review/resend.ts");
-		await ensureAutoMap(userId, this, sessionId);
+		try {
+			await ensureAutoMap(userId, this, sessionId);
+		} catch (err) {
+			// The op never left: whoever words the failure can say nothing was sent.
+			if (err instanceof Error) Object.assign(err, { notSent: true });
+			throw err;
+		}
 	}
 	permissionReply(args: {
 		sessionId: string;
