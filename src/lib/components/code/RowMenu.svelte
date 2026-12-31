@@ -19,7 +19,7 @@
 </script>
 
 <script lang="ts">
-	import type { Snippet } from "svelte";
+	import { onDestroy, type Snippet } from "svelte";
 	import { DropdownMenu } from "bits-ui";
 	import IconKebab from "~icons/lucide/ellipsis";
 
@@ -41,6 +41,12 @@
 		iconClass = "size-3.5",
 		children,
 	}: Props = $props();
+
+	// A row can go while its menu is open (a session that stops waiting). Tell the caller, or the
+	// menu opens by itself when the row comes back.
+	onDestroy(() => {
+		if (open) onOpenChange(false);
+	});
 </script>
 
 <DropdownMenu.Root {open} {onOpenChange}>
