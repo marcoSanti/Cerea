@@ -1,11 +1,13 @@
 ---
 name: delegation
-description: Use when the person asks you to hand work off, get a second opinion or a review from a fresh session, parallelise independent parts, or run something long or slow (CI, a full test suite, a build, a release) without blocking; when you are stuck and a clean session might see what you cannot; or when work should happen later or repeatedly. Covers session_spawn and the machine's model profiles, the handoff, second-opinion and committee recipes, session_send, session_read and schedules, and opencode's task tool and background commands.
+description: Use when the person asks you to hand work off, get a second opinion or a review from a fresh session, parallelise independent parts, or run something long or slow (CI, a full test suite, a build, a release) without blocking; when you are stuck and a clean session might see what you cannot; or when work should happen later or repeatedly. Covers session_spawn and the machine's model profiles, the handoff, second-opinion and committee (session_committee) recipes, session_send, session_read, schedules (schedule_create), and opencode's task tool and background commands.
 ---
 
 # Delegating work
 
 The session and schedule tools named here are galopin's; your agent may list them under a prefix (`galopin_session_spawn`, `galopin__session_spawn`): use the name you are given. The part headed "opencode only" is for opencode.
+
+In Mistral Vibe they are in the MCP group `mcp_galopin`: find them with `search_tool_functions` and call `tools.mcp_galopin.NAME` inside `run_typescript`.
 
 ## Which tool
 
