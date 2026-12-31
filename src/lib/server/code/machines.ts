@@ -1326,6 +1326,14 @@ export class MachineLink {
 	): Promise<{ models: Model[]; hidden?: number }> {
 		return this.call("backend.models", args);
 	}
+	/** The agents galopin found (capability `agents`): `unsupported` from an older one. */
+	agentsList(): Promise<unknown> {
+		return this.call("agents.list", {});
+	}
+	/** Which agent sessions use when none is named; galopin says so again in a new hello. */
+	agentsSetDefault(args: { engine: string }): Promise<unknown> {
+		return this.call("agents.setDefault", args);
+	}
 	/** This machine's delegate profiles (PROTOCOL.md §6 "Delegate profiles",
 	 * capability `delegateProfiles`): `unsupported` from a galopin that predates it. */
 	profilesList(): Promise<unknown> {
@@ -1335,7 +1343,7 @@ export class MachineLink {
 	 * offers, the default) and answers the stored set. */
 	profilesSet(args: {
 		default: string | null;
-		profiles: Record<string, { model: string }>;
+		profiles: Record<string, { model: string; engine?: string }>;
 	}): Promise<unknown> {
 		return this.call("profiles.set", args);
 	}

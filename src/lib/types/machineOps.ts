@@ -46,6 +46,7 @@ import {
 	terminalSchema,
 	workspaceSchema,
 	delegateProfilesSchema,
+	agentsListResultSchema,
 	type OpName,
 } from "./machineProtocol";
 
@@ -384,11 +385,13 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		}),
 		res: z.object({ commands: z.array(commandSchema) }),
 	},
+	"agents.list": { req: empty, res: agentsListResultSchema },
+	"agents.setDefault": { req: z.object({ engine: str }), res: agentsListResultSchema },
 	"profiles.list": { req: empty, res: delegateProfilesSchema },
 	"profiles.set": {
 		req: z.object({
 			default: str.nullable(),
-			profiles: z.record(str, z.object({ model: str })),
+			profiles: z.record(str, z.object({ model: str, engine: str.optional() })),
 		}),
 		res: delegateProfilesSchema,
 	},
