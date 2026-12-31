@@ -1973,7 +1973,7 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 	}
 	if command.Subtask && !mc.pol.BackgroundSubagentsAllowed() {
 		// A subtask command spawns a subagent, and opencode 2 only has background ones.
-		return refuse("forbidden", "this command runs as a subagent, and this machine has subagents turned off (--no-background-subagents)")
+		return refuse("forbidden", "this command runs as a subagent, and this machine has subagents turned off (galopin policy set --no-background-subagents)")
 	}
 	escalating := overlayModeWinsAgent(sessionMode, command.Agent)
 	if escalating {
@@ -2512,11 +2512,11 @@ func filesErr(err error) *link.OpError {
 
 // opTerminal answers terminal.* (PROTOCOL.md §9.3). Like opFiles, these are
 // machine ops handled before any backend switch, confined by policy first:
-// denied outright when the machine was enrolled with terminals off (--no-terminal, or before they were on by default).
+// denied outright when the machine has terminals off (`policy set --no-terminal`, or an older pairing).
 func (mc *machine) opTerminal(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	if !mc.pol.TerminalAllowed() {
 		mc.audit.refusal(op, "terminal denied by machine policy")
-		return nil, opErrf("forbidden", "this machine was enrolled with terminal denied: re-enroll without --no-terminal to use a terminal here")
+		return nil, opErrf("forbidden", "terminals are off on this computer: pair it again to use a terminal here")
 	}
 	switch op {
 	case "terminal.list":

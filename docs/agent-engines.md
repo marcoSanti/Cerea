@@ -58,22 +58,22 @@ opencode's own automations are off in galopin's sessions: Cerea's
 
 A cloned repository is someone else's input. It can carry an `opencode.json`, an
 `.opencode/` folder (commands, agents, plugins, connectors) and an `AGENTS.md`.
-An `opencode.json` could send your prompts and attached files to a stranger's
-server, and plugins run as you. So galopin **ignores** all of it by default, and
-the panel says so on such a workspace.
+galopin **loads** them, as opencode itself would.
 
-To load it on computers whose repositories you trust, enroll with
-`--allow-project-config` (the dialog's **Use a project's own opencode setup**).
-galopin still pins the gateway, so a repository's settings cannot redirect your
-prompts: a request to another address stops with an error, and attempts are logged.
-opencode's image, video and classify tools are not available then.
-Plugins still run as you, with everything your account can reach.
+With **Force Pystino models** on (the default), galopin pins the gateway, so a
+repository's settings cannot redirect your prompts: a request to another address
+stops with an error, and attempts are logged. opencode's image, video and
+classify tools are not available then.
+
+A computer paired before this, keeping opencode's own providers, goes on ignoring
+a repository's setup until it is paired again.
 
 !!! warning
 
-    `enroll` refuses this together with `--allow-opencode-provider`: galopin could
-    not pin the gateway, and a repository could send your prompts to its own
-    provider.
+    Plugins run as you, with everything your account can reach, as soon as a
+    session starts. With **Force Pystino models** off, a repository's settings
+    can also send your prompts and attached files to another server. Open only
+    projects you trust.
 
 ### Skills from your own folders
 
@@ -156,8 +156,7 @@ A Vibe session can read the files bundled with a skill in `~/.vibe/skills/`, one
 command cannot use them, and opencode sessions cannot read them. Put a skill with scripts to run in `~/.agents/skills/` or `~/.claude/skills/`.
 
 A repository's own `.vibe/` is never loaded. Its `AGENTS.md` (or `CLAUDE.md`, up
-to 32 KiB) is read only with `--allow-project-config`, and a change to it reaches
-the next session.
+to 32 KiB) is read, and a change to it reaches the next session.
 
 ### Using your own Mistral plan
 
@@ -277,8 +276,8 @@ turned on pay-as-you-go.
 - **Web search.** With your own providers kept, Vibe can search the web with your Mistral
   account, whichever model the session uses. Each search follows the
   [**Fetch or search the web**](agent-permissions.md) rule: Plan refuses it, Ask shows you the
-  query, Allow runs it, and Auto does what that row says. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
-  enroll with `--no-vibe-search`.
+  query, Allow runs it, and Auto does what that row says. It needs the sign-in above. To turn it off, run
+  `galopin policy set --no-vibe-search` on the computer.
 
 ## Claude Code with your own subscription
 

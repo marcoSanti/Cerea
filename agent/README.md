@@ -170,7 +170,7 @@ galopin's Vibe home, which a later `vibe --setup` (writing to `~/.vibe` only) wo
 With both an account sign-in and an API key there, it picks the account.
 
 Vibe's own `web_search` calls Mistral's Conversations API with whatever Mistral credential it
-finds, so it is on only with the engine's own providers kept and without `--no-vibe-search`
+finds, so it is on only with the engine's own providers kept and unless `policy set --no-vibe-search` turned it off
 (`policy.VibeSearchAllowed`), for any model. With `enable_connectors = false` Vibe 3.2.9 answers
 "never" unless `[tools.web_search] permission` is written (`effective_web_search_permission`),
 so the template always writes it: `ask`, or `never` together with `disabled_tools =
@@ -257,8 +257,8 @@ pairing, no machine link, nothing in the Agents panel. It uses
   A `run` or `serve` already listening on the shim port is reused; otherwise
   galopin starts the proxy for as long as this opencode runs and stops it when
   it exits (never two on one port);
-- the machine's project-config setting (`--allow-project-config`; off by
-  default, in which case opencode starts with `--pure`), and a private
+- the machine's project-config setting (a project's own setup is loaded, unless the
+  computer keeps opencode's own providers and was paired before pairing loaded it), and a private
   `TMPDIR` of its own, so it never disturbs a running `galopin run`.
 
 `launch` also looks for the tool in `~/.opencode/bin`, `~/.local/bin`,
@@ -440,9 +440,10 @@ Cerea repository root.
 Two more things `/code` can do on an enrolled machine:
 
 - **Files**, confined to each workspace: the computer's user can always browse
-  and edit them from Cerea (there is no setting for it), with a secret deny list
-  (private keys, credentials files; `.env` files are not on it — `--file-deny GLOB`
-  extends it, `--no-default-file-deny` drops the defaults). The deny list and confinement cover
+  and edit them from Cerea (there is no setting for it), hiding only what `--file-deny GLOB` names. The built-in secret list
+  (PROTOCOL.md §9.4) applies where a model reads a file the user did not pick: shared folders,
+  `@file` in a slash command and files sent to be read or transcribed. Confinement and the user's
+  list cover
   **search**: `files.find` (quick open) and `files.grep` (search in files) look
   only at files git does not ignore (`git ls-files -co --exclude-standard`, or,
   outside a git work tree, a walk that reads each `.gitignore`), never at
@@ -507,11 +508,12 @@ CLASS` (repeatable; `edit`, `command`, `web`, `outside`, `secrets`, `agents`,
   write into, so the list stays short, and `galopin policy set --no-safe-dir
 PATH` may only remove from it.
   **Re-enrolling keeps every setting the machine has except the options you
-  pass.** `galopin reset` returns the whole policy to the defaults (it asks to
+  pass**, apart from terminals, slash-command shell, agent tools and background subagents,
+  which pairing turns on. `galopin reset` returns the whole policy to the defaults (it asks to
   confirm, `--yes` skips that) and keeps the credentials and the pairing.
   `--allow-auto-accept` still does nothing.
 
-- **Agent tools** (on by default; `--no-agent-tools`): `session_list`,
+- **Agent tools** (on once paired; `galopin policy set --no-agent-tools`): `session_list`,
   `session_read`, `session_send` and `session_spawn`, so a session's model can
   find, **read** (the other session's user and assistant text only, never its
   tool output, truncated at 4 KB a message and 32 KB an answer), message and
@@ -583,8 +585,8 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   generated config has no allowlist and no pin is reported (a machine paired
   when free models could be allowed on their own keeps its `pystino` and
   `opencode` allowlist until enrolled again); see [PROTOCOL.md](PROTOCOL.md) §6.
-- **A terminal**: a real, interactive shell, **on by default** (as are
-  slash commands that run shell and background subagents; `enroll
+- **A terminal**: a real, interactive shell, **on once the computer is paired** (as are
+  slash commands that run shell and background subagents; `galopin policy set
 --no-terminal`, `--no-command-shell` and `--no-background-subagents`
   turn each off). A terminal means exactly what it says:
   _anyone who controls your Cerea session can run commands as you on this
