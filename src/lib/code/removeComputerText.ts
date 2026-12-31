@@ -1,6 +1,6 @@
 /**
  * What removing a paired computer ends, for the question asked before it: the same words in
- * Computers and in Resources > Connectors.
+ * Computers and in Resources > Local connectors.
  */
 import { m } from "#lib/paraglide/messages.js";
 

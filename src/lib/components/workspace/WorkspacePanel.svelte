@@ -1,10 +1,9 @@
 <!--
 	Resources (once "Workspace"): what the user's chats and coding agents work with, one screen per
 	subject, navigated by the list of `SettingsFrame` (ADR 0175). Custom models are a section of
-	Models ("Your custom models") and Local connectors a section of Connectors ("On your machines");
-	`?tab=custom` and `?tab=local` redirect to them (`workspaceRedirect`).
+	Models ("Your custom models"); `?tab=custom` redirects to it (`workspaceRedirect`).
 
-	**The screen and the item are the address.** `?tab=models|mcp|kb|skills|memory` picks the
+	**The screen and the item are the address.** `?tab=models|mcp|local|kb|skills|memory` picks the
 	screen, `?tab=agents&topic=…` one of the agents' (`resourcesMenu.ts`), and an `?id=` opens one
 	item's own view, so old `/knowledge/…` links redirect to `?tab=kb&id=…`. `id` is read once by
 	the manager it belongs to (`initialId`, see each manager), so the contents are keyed on screen +
@@ -34,6 +33,7 @@
 	import {
 		agentAnchorAddress,
 		loadResourcesMenu,
+		localAnchorAddress,
 		resourceKey,
 		resourceScreen,
 		resourcesMenu,
@@ -41,7 +41,7 @@
 	} from "#lib/settings/resourcesMenu.ts";
 	import { topicItem } from "#lib/settings/topicItem.svelte.ts";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
-	import { CUSTOM_MODELS_ID, ON_YOUR_MACHINES_ID } from "#lib/utils/workspaceTabs.ts";
+	import { CUSTOM_MODELS_ID } from "#lib/utils/workspaceTabs.ts";
 	import { scrollWithin } from "#lib/utils/scrollWithin.ts";
 	import SettingsFrame from "#lib/components/settings/SettingsFrame.svelte";
 
@@ -61,6 +61,8 @@
 		knowledge: data.knowledgeEnabled !== false,
 		memory: data.memoryEnabled !== false,
 		agents: Boolean(data.user) && data.codeAgentsEnabled === true,
+		// The deployment switch (`LOCAL_CONNECTORS_ENABLED`) and the user's own grant.
+		local: data.localConnectorsEnabled === true && !data.localConnectorsDenied,
 	});
 	const screen = $derived(resourceScreen(page.url, available));
 	const current = $derived(resourceKey(screen));
@@ -84,7 +86,7 @@
 	};
 
 	$effect(() => {
-		const moved = agentAnchorAddress(page.url);
+		const moved = agentAnchorAddress(page.url) ?? localAnchorAddress(page.url, available);
 		if (moved) void goto(moved, { replaceState: true });
 	});
 
@@ -97,7 +99,7 @@
 		tab === "models" ? (page.url.searchParams.get("custom") ?? undefined) : undefined
 	);
 
-	// A section address (`#on-your-machines`, `#custom-models`) scrolls the page's own
+	// A section address (`#custom-models`) scrolls the page's own
 	// column, never the window, once the tab has drawn its sections.
 	$effect(() => {
 		void tab;
@@ -139,22 +141,9 @@
 				/>
 			</section>
 		{:else if tab === "mcp"}
-			<!-- An open connector has the screen to itself. -->
-			<div hidden={topicItem.current?.key === "local-connector"}>
-				<MCPServerManager />
-			</div>
-			<!-- Connectors on the user's own machines, offered over the machine link
-				     (LOCAL_CONNECTORS_ENABLED: off, the endpoints answer 404 and the section is not drawn). -->
-			{#if data.localConnectorsEnabled === true}
-				<section
-					id={ON_YOUR_MACHINES_ID}
-					class="scroll-mt-2 {topicItem.current ? '' : 'mt-8'}"
-					hidden={topicItem.current?.key === "connector"}
-					data-testid="on-your-machines"
-				>
-					<LocalConnectors />
-				</section>
-			{/if}
+			<MCPServerManager />
+		{:else if tab === "local"}
+			<LocalConnectors />
 		{:else if screen.kind === "agents"}
 			{@const Screen = AGENT_SCREENS[screen.topic]}
 			<Screen />

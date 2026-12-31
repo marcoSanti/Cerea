@@ -8,7 +8,7 @@ There is no build step and there are no runtime dependencies: the folder is what
 
 ## Load it
 
-Users download it from their Cerea (Resources, Connectors): the server zips this folder, without
+Users download it from their Cerea (Resources, Local connectors): the server zips this folder, without
 `test/`, `tsconfig.json` and this file (`src/lib/server/browser/extensionZip.ts`). A new file must
 match a pattern there, and `extensionZip.spec.ts` fails if one does not. From a checkout:
 

@@ -34,6 +34,7 @@
 	import { longPress } from "#lib/utils/longPress.ts";
 	import { formatCompactAge } from "#lib/utils/relativeTime.ts";
 	import LucidePlus from "~icons/lucide/plus";
+	import LucideSquareTerminal from "~icons/lucide/square-terminal";
 	import LucideLaptop from "~icons/lucide/laptop";
 	import LucideFolder from "~icons/lucide/folder";
 	import LucideGitBranch from "~icons/lucide/git-branch";
@@ -836,7 +837,7 @@
 											onclick={() =>
 												(workspaceRequest = { kind: "session", device, workspace: ws })}
 										>
-											<LucidePlus class="size-3.5" />
+											<LucideSquareTerminal class="size-3.5" />
 										</button>
 										<RowMenu
 											open={menuOpen(wsMenu)}
@@ -1104,7 +1105,7 @@
 														onclick={() =>
 															(workspaceRequest = { kind: "session", device, workspace: ws })}
 													>
-														<LucidePlus class="size-3.5 shrink-0" />
+														<LucideSquareTerminal class="size-3.5 shrink-0" />
 														<span class="min-w-0 flex-1 truncate"
 															>{m["code.nav.create_session"]()}</span
 														>

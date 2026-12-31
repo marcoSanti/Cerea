@@ -1,6 +1,6 @@
 <!--
 	One connector that runs on one of the user's computers (ADR 0102): a row under its computer in
-	Resources > Connectors, which is why the row does not name the computer, and its own screen with
+	Resources > Local connectors, which is why the row does not name the computer, and its own screen with
 	its state and a sign-in for an http one that asks.
 
 	Nothing here is added or edited: the computer's own `mcp.json` defines the connector. The

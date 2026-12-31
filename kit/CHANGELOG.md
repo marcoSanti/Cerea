@@ -22,6 +22,10 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
   - A group that is **Off** has no web search in chats, including users with only a personal grant to a backend.
   - Remove `WEB_SEARCH_MODEL` from `.env` if it is set.
   - This needs the Pystino release after 0.52.0, which this release pins.
+- **Connectors are two pages in Resources.** **Remote connectors** and **Local connectors** (the computers and their connectors) each have their own page. Old links still work. A user without local connectors no longer sees that part, or a message about it.
+- **Sign-ins to connectors come back to their page**, with the result shown, also when a sign-in to a remote connector fails.
+- **New session has the terminal icon**, so it is not taken for a new chat.
+- **The "Learn more" text under Resources → Models is gone.**
 
 ## v0.107.0 — 2026-12-30
 

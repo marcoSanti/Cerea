@@ -103,6 +103,9 @@ describe("WorkspaceScreen", () => {
 			.element(link)
 			.toHaveAttribute("href", expect.stringContaining("/code?device=d1&ws=w1&agent=a1"));
 		await expect.element(screen.getByTestId("workspace-new-session")).toBeEnabled();
+		// The terminal prompt, as for New coding sessions: a session is code, not a chat.
+		const icon = screen.getByTestId("workspace-new-session").element().querySelector("svg");
+		expect(icon?.innerHTML).toContain("m7 11l2-2l-2-2");
 		expect(api.listWorkspaceAgents).toHaveBeenCalledWith("d1", "w1");
 	});
 

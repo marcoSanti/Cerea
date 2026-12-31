@@ -34,7 +34,7 @@ describe("The Resources tabs, in the pseudo-locale", () => {
 			"workspace.tab.kb",
 			"workspace.tab.skills",
 			"workspace.tab.mcp",
-			"workspace.local.title",
+			"workspace.tab.local",
 		] as const) {
 			const word = m[key]({}, { locale: "en-XA" });
 			expect(word).toMatch(/^\[.+\]$/);

@@ -128,12 +128,12 @@ Sending messages needs a Chat app in the same project, also after the personal s
 
 ## Add the connectors in Cerea
 
-Add each product by its URL, for yourself under **Resources → Connectors → Add connector**, or for everyone under **Administration → Connectors**. Users of a shared connector still sign in with their own account.
+Add each product by its URL, for yourself under **Resources → Remote connectors → Add connector**, or for everyone under **Administration → Connectors**. Users of a shared connector still sign in with their own account.
 
 1. Enter a name and the server URL from the table above.
 2. Choose **Sign in with my own app details (advanced)** and enter the client ID and secret. On an administrator's connector, these are under **Add app details** once it is added.
 3. In **Scopes**, enter the product's [scopes](#scopes). Don't leave the field empty: Cerea then asks for everything the server offers, which for Gmail includes full access to the mailbox.
-4. Save. Each user, administrators included, then chooses **Sign in** under **Resources → Connectors** and accepts Google's consent screen.
+4. Save. Each user, administrators included, then chooses **Sign in** under **Resources → Remote connectors** and accepts Google's consent screen.
 
 If you change the scopes later, every user has to sign in again.
 
