@@ -599,15 +599,28 @@ function searchClass(el: SnapshotElement, ctx: ClassifyContext): Classification 
 	return { class: "read" };
 }
 
+const isTypingRole = (role: string) =>
+	role === "textbox" || role === "searchbox" || role === "combobox";
+
+/** A place to type, where Enter and Space are keys rather than a click. */
+const isTextField = (el: SnapshotElement) =>
+	el.clickOnly === "field" || el.inputType === "number" || isTypingRole(el.role);
+
 /** What `Classification.reaches` holds for this action. */
 function reachedHosts(action: BrowserAction, ctx: ClassifyContext): string[] {
 	const el = ctx.element;
 	if (!el) return [];
+	// Whether the action may send the element's form.
+	const clicked = !!(el.submits || el.mayFormSubmit);
 	let sends: boolean;
-	if (action.type === "click") sends = !!(el.submits || el.mayFormSubmit);
+	if (action.type === "click") sends = clicked;
 	else if (action.type === "fill" && action.submit) sends = true;
-	else if (action.type === "press" && ["enter", "space"].includes(normalizeKey(action.key).kind)) {
-		sends = true;
+	else if (action.type === "press") {
+		const { kind } = normalizeKey(action.key);
+		// A space typed into a field sends nothing; Enter on a link follows it, as a click does.
+		if (kind === "space") sends = !isTextField(el) && clicked;
+		else if (kind === "enter") sends = el.role === "link" ? clicked : true;
+		else return [];
 	} else return [];
 	const current = hostOf(ctx.currentUrl);
 	const hosts = [
@@ -655,11 +668,9 @@ function actionClass(action: BrowserAction, ctx: ClassifyContext): Classificatio
 			const { kind, modified, mutates } = normalizeKey(action.key);
 			if (kind === "clipboard") return { class: "commit", reason: "clipboard" };
 			if (kind === "unknown") return { class: "commit", reason: "unknown-element" };
-			const typing = (role: string) =>
-				role === "textbox" || role === "searchbox" || role === "combobox";
 			if (kind === "safe") {
 				// Cut, undo and redo change a field's text: they need a text field named, or fail closed.
-				if (mutates && !(action.ref && ctx.element && typing(ctx.element.role))) {
+				if (mutates && !(action.ref && ctx.element && isTypingRole(ctx.element.role))) {
 					return { class: "commit", reason: "unknown-element" };
 				}
 				return { class: "input" };
@@ -672,7 +683,7 @@ function actionClass(action: BrowserAction, ctx: ClassifyContext): Classificatio
 			if (kind === "enter" && modified) return { class: "commit", reason: "submit" };
 			// Enter or Space on anything that is not a place to type is a click on it: the verb,
 			// href, download and cross-site rules apply whatever its role.
-			const field = el.clickOnly === "field" || el.inputType === "number" || typing(el.role);
+			const field = isTextField(el);
 			if (!field) return classifyAction({ type: "click", ref: el.ref }, ctx);
 			// The page says a suggestion is highlighted: Enter takes it, like a click on it, and what
 			// it is called counts the same (a command palette's "Delete project").

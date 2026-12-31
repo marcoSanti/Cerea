@@ -3719,3 +3719,103 @@ describe("opening another site under Plan, and a search sent to another site", (
 		expect(h.asks).toMatchObject([{ reason: "new-domain" }]);
 	});
 });
+
+describe("the clicked point is the one the browser clicks", () => {
+	const form = (button: string) =>
+		`<form method="post" action="/save"></form>`.replace("<form", '<form id="f"') + button;
+	const button = (rect: string) => `<button form="f" data-rect="${rect}">Go</button>`;
+	const link = (rect: string, inner: string, style = "display:block") =>
+		`<a id="x" href="${AWAY}" style="${style}" data-rect="${rect}">${inner}</a>`;
+	const read = (html: string, setup = "") =>
+		factsOf(form(html), "#x", FORMS, false, LAYOUT + setup);
+
+	it("takes a block's own box inside an inline link", () => {
+		const block = `<div style="display:block" data-rect="0,0,200,50">${button("0,0,200,50")}</div>`;
+		expect(read(link("0,0,800,50", block, "display:inline"))).toMatchObject({ submits: true });
+	});
+
+	it("takes the middle of what the window shows of a tall element", () => {
+		expect(read(link("0,0,400,3000", button("100,360,200,60")))).toMatchObject({ submits: true });
+	});
+
+	it("scrolls the element into view first, shadow roots included", () => {
+		const facts = factsOf(
+			'<div id="x" data-rect="0,2000,300,60"></div>',
+			"#x",
+			FORMS,
+			false,
+			`${LAYOUT}
+			ShadowRoot.prototype.elementFromPoint = Document.prototype.elementFromPoint;
+			const root = document.querySelector("#x").attachShadow({ mode: "open" });
+			root.innerHTML = '<form method="post" action="/save"><button data-rect="0,2000,300,60">Go</button></form>';
+			Element.prototype.scrollIntoViewIfNeeded = function () {
+				for (const n of [this, ...this.shadowRoot.querySelectorAll("[data-rect]")]) {
+					n.setAttribute("data-rect", "0,300,300,60");
+				}
+			};`
+		);
+		expect(facts).toMatchObject({ submits: true, method: "post" });
+	});
+
+	it.each([
+		["a button at the left edge", link("0,0,600,60", button("0,0,50,60"))],
+		["a submit only at a tall link's true centre", link("0,0,400,3000", button("100,1470,200,60"))],
+	])("asks nothing for %s, which the click misses", async (_label, html) => {
+		const facts = read(html);
+		expect(facts).toMatchObject({ submits: false });
+		expect(await cards(facts)).toHaveLength(0);
+	});
+
+	it("reads without getComputedStyle too", () => {
+		const facts = read(
+			link("0,0,200,50", button("0,0,200,50")),
+			"window.getComputedStyle = undefined;"
+		);
+		expect(facts).toMatchObject({ submits: true });
+	});
+});
+
+describe("data-method is a send only as the script libraries read it", () => {
+	it.each([
+		["another value on the link", '<a id="x" href="/i" data-method="ajax">Go</a>'],
+		["another value on a button", '<button id="x" type="button" data-method="zoomTo">Go</button>'],
+		["a mere ancestor", '<div data-method="delete"><button id="x" type="button">Go</button></div>'],
+	])("%s runs", async (_label, html) => {
+		expect(await clicked(html)).toHaveLength(0);
+	});
+});
+
+describe("a link inside the clicked element", () => {
+	const inside = (html: string) => factsOf(html, "#x", FORMS, false, LAYOUT);
+	const a = (rect: string, inner = "Go", more = "") =>
+		`<a href="${AWAY}" data-rect="${rect}" ${more}>${inner}</a>`;
+	const shapes: [string, string][] = [
+		["div > a", `<div id="x" data-rect="0,0,300,40">${a("0,0,300,40")}</div>`],
+		["li > a", `<ul><li id="x" data-rect="0,0,300,40">${a("0,0,300,40")}</li></ul>`],
+		[
+			"a stretched link",
+			`<div id="x" data-rect="0,0,300,200"><h3>${a("0,0,60,20", '<span data-rect="0,0,300,200"></span>')}</h3></div>`,
+		],
+	];
+
+	it.each(shapes)("%s: gives the address and nothing else", async (_label, html) => {
+		const facts = inside(html);
+		expect(facts).toMatchObject({ href: AWAY, linkHost: "other.test", role: "", clickOnly: "" });
+		expect(await cards(facts)).toHaveLength(0);
+		const { h, click } = taskHarness({ e1: facts });
+		h.deps.rules = { allow: [], deny: ["other.test"] };
+		expect(await click()).toMatchObject({ allow: false });
+	});
+
+	it("asks for a download link inside", async () => {
+		const facts = inside(
+			`<div id="x" data-rect="0,0,300,40"><a href="/r" download data-rect="0,0,300,40">Get</a></div>`
+		);
+		expect(await cards(facts)).toMatchObject([{ reason: "download" }]);
+	});
+
+	it("is not read from where the click does not land", () => {
+		const facts = inside(`<div id="x" data-rect="0,0,600,200">card ${a("0,0,40,20")}</div>`);
+		expect(facts).toMatchObject({ href: null, linkHost: "" });
+	});
+});

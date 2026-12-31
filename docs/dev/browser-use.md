@@ -94,16 +94,21 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   the gate's own `browser_evaluate` on the target, never from the model's `element` text. Its
   `FACTS_FUNCTION` lifts the target to its control, names it by the snapshot's name plus the page's
   own label and text (never a field's value), and a failed read is `metaUnknown` (a commit). These
-  The submit control is looked for from what the click lands on: the element at the centre of its
-  first box, else the innermost control or label inside it whose box holds that point. A `data-method`
-  or `data-turbo-method` other than `get` counts as a submit (`dataMethod`). An SVG link's
-  `xlink:href` is read too. A link's host is read from its resolved address (`linkDomain`); an address
-  too long to carry is cut, and a digest of the whole one (`linkPrint`, `actionPrint`,
-  `documentPrint`) is what the recheck compares, with no "Allow again in this task". These
   calls are not gated and never reach the transcript. It does not use the page's `Element`,
   `Document` or `Node` globals (libraries replace them): getters and methods are looked up on the
-  node's own prototype chain. A page that patches its own prototypes can
-  lie to them; the machine's `allowedTools` is the only runtime-side limit.
+  node's own prototype chain. A page that patches its own prototypes can lie to them; the machine's
+  `allowedTools` is the only runtime-side limit.
+- **What a click lands on.** The facts follow the point Playwright clicks: the element is scrolled into
+  view, its boxes are cut to the window, and the middle of the first with any area is taken (for an
+  inline element split by a block, the block's own box). The
+  submit control is looked for from what is drawn there, else from the innermost link, control or
+  label inside whose box holds that point. When the target has no `href` of its own, the nearest `a`
+  between that point and the target gives the address, its host, `download` and nothing else. A
+  `data-method` or `data-turbo-method` of `post`, `put`, `patch` or `delete` on the nearest `a` or
+  `button` counts as a submit (`dataMethod`). An SVG link's `xlink:href` is read too. A link's host is
+  read from its resolved address (`linkDomain`); an address too long to carry is cut, and a digest of
+  the whole one (`linkPrint`, `actionPrint`, `documentPrint`) is what the recheck compares, with no
+  "Allow again in this task".
 - **An element that is not there never asks** (ADR 0131, amended). When the fact read is answered with
   "Ref … not found", a selector that matches nothing or several elements, or an open dialog
   (`NOT_THERE`), the action would get the same answer, so the call is refused with Cerea's own words
@@ -178,7 +183,8 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   cover both sites.
 - **What the deny list sees.** The tab's host, `targetHost`, and `reaches`: the link's host, the
   form's and a frame's own, whenever one differs from the tab's host, within the same site too. Only
-  the deny check reads `reaches`. It checks the address asked for, not where a site then redirects.
+  the deny check reads `reaches`. A form's host is left out for Space in a text field, and for Enter on
+  a link that would not send it. It checks the address asked for, not where a site then redirects.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user

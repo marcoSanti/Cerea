@@ -1024,6 +1024,32 @@ describe("hosts for the deny list", () => {
 	});
 });
 
+describe("when a key sends a form, for the deny list", () => {
+	const listed = "https://admin.example.com/x";
+	const reaches = (key: string, over: Partial<SnapshotElement>) =>
+		classifyAction(
+			{ type: "press", key, ref: "e1" },
+			{
+				element: el({ form: "f", formActionHost: "admin.example.com", ...over }),
+				currentUrl: SHOP,
+			}
+		).reaches;
+
+	it("not for a space typed into a field", () => {
+		expect(reaches("Space", { role: "textbox" })).toBeUndefined();
+		expect(reaches("Space", { role: "button", submits: true })).toEqual(["admin.example.com"]);
+		expect(reaches("Enter", { role: "textbox" })).toEqual(["admin.example.com"]);
+	});
+
+	it("Enter on a link as a click on it", () => {
+		expect(reaches("Enter", { role: "link", href: "/a" })).toBeUndefined();
+		expect(reaches("Enter", { role: "link", href: listed })).toEqual(["admin.example.com"]);
+		expect(reaches("Enter", { role: "link", href: "/a", mayFormSubmit: true })).toEqual([
+			"admin.example.com",
+		]);
+	});
+});
+
 describe("a form on a page with no address", () => {
 	const element = (documentUrl?: string) =>
 		el({

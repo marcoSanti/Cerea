@@ -486,14 +486,43 @@ export const FACTS_FUNCTION = `(el) => {
     }
     return null;
   };
-  // What a click lands on: the element at the centre of its first box, else (off screen, or
-  // something else drawn there) the innermost control or label inside whose box holds that point.
+  // What a click lands on. As Playwright does: scroll the element into view, cut its boxes to the
+  // window and take the middle of the first with any area. The element drawn there, else (something
+  // else drawn there) the innermost link, control or label inside whose box holds that point.
   const boxes = (n) => { const f = prop(n, 'getClientRects'); return f ? list(f.call(n)) : []; };
+  // An inline element split by a block: there the browser's click boxes are the blocks' own, while
+  // getClientRects gives the whole width of the line around them.
+  const shown = (n) => typeof getComputedStyle === 'function' ? getComputedStyle(n) : null;
+  const blocksIn = (n) => list(prop(n, 'children') || []).flatMap((c) => {
+    const s = shown(c);
+    const d = s ? s.display : '';
+    if (d === 'inline' || d === 'contents') return blocksIn(c);
+    const flows = s && s.position !== 'absolute' && s.position !== 'fixed' && (s.float || 'none') === 'none';
+    return flows && ['block', 'flex', 'grid', 'table', 'list-item', 'flow-root'].includes(d) ? [c] : [];
+  });
+  const clickBoxes = (n) => {
+    const s = shown(n);
+    const blocks = s && s.display === 'inline' ? blocksIn(n).flatMap(boxes) : [];
+    return boxes(n).flatMap((r) => {
+      const own = r.height > 0 ? blocks.filter((b) => b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5) : [];
+      return own.length ? own : [r];
+    });
+  };
   const landsOn = () => {
-    const box = boxes(el)[0];
+    const view = () => {
+      const w = typeof innerWidth === 'number' ? innerWidth : Infinity;
+      const h = typeof innerHeight === 'number' ? innerHeight : Infinity;
+      const cut1 = (v, max) => Math.min(Math.max(v, 0), max);
+      return clickBoxes(el).map((b) => ({ l: cut1(b.left, w), r: cut1(b.right, w), t: cut1(b.top, h), b: cut1(b.bottom, h) })).find((b) => (b.r - b.l) * (b.b - b.t) > 0.99);
+    };
+    const scroll = prop(el, 'scrollIntoViewIfNeeded');
+    if (scroll) scroll.call(el);
+    const seen = view();
+    const raw = clickBoxes(el).find((b) => b.width * b.height > 0.99);
+    const box = seen || (raw && { l: raw.left, r: raw.right, t: raw.top, b: raw.bottom });
     if (!box) return el;
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
+    const x = (box.l + box.r) / 2;
+    const y = (box.t + box.b) / 2;
     const at = (root) => { const f = root && prop(root, 'elementFromPoint'); return f ? f.call(root, x, y) : null; };
     let hit = at(rootOf(el));
     for (let root = hit && prop(hit, 'shadowRoot'); root; root = prop(hit, 'shadowRoot')) {
@@ -503,7 +532,7 @@ export const FACTS_FUNCTION = `(el) => {
     }
     for (let n = hit; n; n = up(n)) if (n === el) return hit;
     const covers = (n) => boxes(n).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
-    const under = list(call(el, 'querySelectorAll', 'button, input, select, textarea, label')).filter(covers);
+    const under = list(call(el, 'querySelectorAll', 'a, button, input, select, textarea, label')).filter(covers);
     return under.length ? under[under.length - 1] : el;
   };
   const centre = landsOn();
@@ -533,6 +562,10 @@ export const FACTS_FUNCTION = `(el) => {
   const full = (u) => { const s = resolve(u); return s && s.length <= 4096 ? s : ''; };
   const host = (u) => { const s = resolve(u); return s ? new URL(s).host : ''; };
   const href = attr('href') ?? (drawnHref(t) || null);
+  // A link inside, where the click lands: where it leads counts, nothing else about it.
+  let inner = null;
+  if (!href) for (let n = centre; n && n !== el && !inner; n = up(n)) if (tagOf(n) === 'a' && (attrOf(n, 'href') !== null || drawnHref(n))) inner = n;
+  const leads = inner ? attrOf(inner, 'href') ?? drawnHref(inner) : href;
   const editable = !!((el && html(el, 'isContentEditable')) || (attr('role') === 'textbox' && tag !== 'input' && tag !== 'textarea'));
 
   // The form the element belongs to, however loosely: a click on it may submit that form.
@@ -549,11 +582,10 @@ export const FACTS_FUNCTION = `(el) => {
   }
   // A link a page's script library sends with the method the page names.
   let dataMethod = '';
-  for (let n = centre; n && !dataMethod; n = up(n)) {
-    for (const name of ['data-method', 'data-turbo-method']) {
-      const v = String(attrOf(n, name) || '').trim().toLowerCase();
-      if (v && v !== 'get') dataMethod = v.slice(0, 20);
-    }
+  const sender = closest(centre, 'a, button');
+  for (const name of ['data-method', 'data-turbo-method']) {
+    const v = String(attrOf(sender, name) || '').trim().toLowerCase();
+    if (['post', 'put', 'patch', 'delete'].includes(v)) dataMethod = v;
   }
   // Addresses too long to carry: cut, with the whole resolved address beside, to be told apart.
   const cut = (s) => s && s.length > 2048 ? s.slice(0, 2047) + '\u2026' : s;
@@ -659,7 +691,7 @@ export const FACTS_FUNCTION = `(el) => {
     actionHost: form ? host(fa || location.href) : '',
     actionUrl: form ? full(fa || location.href) : '',
     actionStated: !!(form && fa),
-    unresolved: !!((form && fa && resolve(fa) === null) || (href && target === null)),
+    unresolved: !!((form && fa && resolve(fa) === null) || (leads && resolve(leads) === null)),
     pageUrl: full(location.href),
     top: typeof window !== 'undefined' && window.top === window,
     submits: isSubmit,
@@ -670,11 +702,11 @@ export const FACTS_FUNCTION = `(el) => {
     loneField: !!(form && fm === 'get' && textFields === 1),
     formChoices: choices.length ? clipped(JSON.stringify(choices), 1000) : '',
     editable,
-    download: isElement(t) && call(t, 'hasAttribute', 'download'),
-    href: tag === 'a' || href ? cut(href) : null,
-    hrefUrl: href ? full(href) : '',
-    linkHost: href ? host(href) : '',
-    hrefLong: long(href, 2048),
+    download: isElement(t) && (call(t, 'hasAttribute', 'download') || (!!inner && call(inner, 'hasAttribute', 'download'))),
+    href: tag === 'a' || leads ? cut(leads) : null,
+    hrefUrl: leads ? full(leads) : '',
+    linkHost: leads ? host(leads) : '',
+    hrefLong: long(leads, 2048),
     actionLong: form ? long(fa || location.href, 4096) : '',
     pageLong: long(location.href, 4096),
     pageHost: host(location.href),
