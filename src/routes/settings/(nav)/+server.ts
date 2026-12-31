@@ -8,7 +8,6 @@ import { guardAnonymousSettingsRow } from "#lib/server/anonymousSettings.ts";
 import { authCondition, loginEnabled } from "#lib/server/auth.ts";
 import { GLOBAL_SYSTEM_PROMPT_MAX } from "#lib/types/CustomModel.ts";
 import { DEFAULT_SETTINGS, type SettingsEditable } from "#lib/types/Settings.ts";
-import { resolveStreamingMode } from "#lib/utils/messageUpdates.ts";
 import { withRelaySwitch } from "#lib/server/code/relay/switch.ts";
 import { error, type RequestHandler } from "@sveltejs/kit";
 import { updateSettings } from "#lib/server/settingsStore.ts";
@@ -46,9 +45,6 @@ const settingsSchema = z.object({
 	// my other computers" (ADR 0121). The deployment's CODE_RELAYED_COORDINATION_ENABLED can
 	// withdraw it.
 	relayedCoordinationEnabled: z.boolean().optional(),
-	// Off by default and stored as absent: asks the gateway to send the hidden
-	// values back with each answer, for the turn details.
-	showRedactionValues: z.boolean().optional(),
 	activeModel: z.string().max(200).default(DEFAULT_SETTINGS.activeModel),
 	// Unknown keys are stripped, so an old client still posting the retired
 	// per-model `customPrompts` / `customPromptsEnabled` is ignored, not refused.
@@ -58,8 +54,6 @@ const settingsSchema = z.object({
 	artifactsOverrides: boundedRecord(z.boolean()),
 	reasoningEffortOverrides: boundedRecord(z.enum(REASONING_EFFORTS)),
 	reasoningOverrides: boundedRecord(z.boolean()),
-	streamingMode: z.enum(["raw", "smooth"]).optional(),
-	directPaste: z.boolean().default(false),
 	hapticsEnabled: z.boolean().default(true),
 	hidePromptExamples: boundedRecord(z.boolean()),
 	billingOrganization: z.string().max(200).optional(),
@@ -100,12 +94,8 @@ async function save(
 	}
 
 	const { accent, sidebar, background, locale, ...parsedSettings } = settingsSchema.parse(body);
-	const streamingMode = resolveStreamingMode(parsedSettings);
 
-	const whole = {
-		...parsedSettings,
-		streamingMode,
-	} satisfies SettingsEditable;
+	const whole = parsedSettings satisfies SettingsEditable;
 	const settings: Partial<SettingsEditable> = onlySent
 		? Object.fromEntries(
 				Object.entries(whole).filter(([field]) => Object.hasOwn(body as object, field))

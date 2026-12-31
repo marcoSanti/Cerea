@@ -84,7 +84,7 @@ function mount(extra: { projectId?: string; projectName?: string }) {
 				data: {},
 			},
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false })],
+				["settings", writable({})],
 				[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 			]),
 		}

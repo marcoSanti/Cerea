@@ -765,16 +765,12 @@ describe("runMcpFlow turn stats and redaction", () => {
 		expect(statsOf(updates)?.redaction?.blocked).toBe(true);
 	});
 
-	it("asks the gateway for the summary always, and the values only when the user opted in", async () => {
-		const headersOf = () => mocks.ctorHeaders.at(-1) as Record<string, string>;
+	it("asks the gateway for the summary and the values", async () => {
 		scriptRounds([{ content: "a" }]);
 		await runFlow({ locals: {} } as never);
-		expect(headersOf()["x-pystino-redaction-summary"]).toBe("1");
-		expect(headersOf()["x-pystino-redaction-values"]).toBeUndefined();
-
-		scriptRounds([{ content: "b" }]);
-		await runFlow({ locals: { showRedactionValues: true } } as never);
-		expect(headersOf()["x-pystino-redaction-values"]).toBe("1");
+		const headers = mocks.ctorHeaders.at(-1) as Record<string, string>;
+		expect(headers["x-pystino-redaction-summary"]).toBe("1");
+		expect(headers["x-pystino-redaction-values"]).toBe("1");
 	});
 
 	it("names the chat on the client, so a routed alias keeps it on one target", async () => {
@@ -2482,7 +2478,7 @@ describe("runMcpFlow and sub-agents", () => {
 			locals: { token: "person-token", user, forSchedule: true },
 		} as unknown as Partial<Parameters<typeof runMcpFlow>[0]>);
 
-		expect(createRefreshAuth).toHaveBeenLastCalledWith(user._id, { forSchedule: true });
+		expect(createRefreshAuth).toHaveBeenLastCalledWith(user._id, {});
 	});
 
 	it("keeps a sub-agent from running an MCP tool the person has not approved", async () => {

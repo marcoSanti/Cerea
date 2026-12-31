@@ -889,7 +889,7 @@
 	"code.schedules.runs": "Esecuzioni",
 	"code.schedules.subtitle": "Prompt inviati alle tue sessioni secondo un calendario.",
 	"code.schedules.subtitle_chat": "Prompt inviati alle tue chat secondo un calendario.",
-	"code.schedules.tips.chat": "Le pianificazioni delle chat usano l'accesso in background che dà il tuo accesso. Se smette di funzionare restano attive, ma ogni esecuzione viene saltata finché non accedi di nuovo. Se lo fermi in Impostazioni si disattivano; tu resti connesso.",
+	"code.schedules.tips.chat": "Le pianificazioni delle chat usano l'accesso in background che dà il tuo accesso. Se smette di funzionare restano attive, ma ogni esecuzione viene saltata finché non accedi di nuovo.",
 	"code.schedules.tips.failures": "Tre esecuzioni fallite di fila disattivano una pianificazione.",
 	"code.schedules.tips.offline": "Un'esecuzione su un computer offline viene registrata come saltata e non viene recuperata. Le esecuzioni di ogni computer sono fatturate tramite la sua credenziale.",
 	"code.schedules.tips.skipped": "Se l'esecuzione precedente è ancora in corso, la successiva viene saltata. Dopo un fermo, si recupera al massimo un'esecuzione in ritardo.",
@@ -3033,7 +3033,6 @@
 	"chat.uploaded.withheld_download_failed": "Impossibile avviare il download. Riprova.",
 	"chat.uploaded.gone": "quel file non è più disponibile",
 	"chat.uploaded.input_alt": "input dell'utente",
-	"chat.uploaded.paste_hint": "Se preferisci incollare i testi lunghi direttamente nella chat, puoi disattivarlo nella {#link}pagina delle impostazioni{/link}.",
 	"chat.uploaded.pasted": "Testo incollato",
 	"chat.uploaded.reader_fallback": "Letto con {name}: il lettore di documenti scelto non era disponibile per te.",
 	"chat.uploaded.reader_used": "Letto con {name}",
@@ -3867,34 +3866,6 @@
 	"projects.page.subtitle": "Cosa sa, cosa è stato detto e chi altro può vederlo.",
 	"projects.page.tab.conversations": "Chat",
 	"projects.page.tab.settings": "Impostazioni",
-	"settings.schedule_access.granted": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Le chat pianificate possono girare mentre sei via. La usa {count} pianificazione di chat.",
-				"countPlural=other": "Le chat pianificate possono girare mentre sei via. La usano {count} pianificazioni di chat.",
-				"countPlural=many": "Le chat pianificate possono girare mentre sei via. La usano {count} pianificazioni di chat."
-			}
-		}
-	],
-	"settings.schedule_access.not_granted": "Non disponibile. Arriva dall'accesso; se manca ancora dopo che accedi di nuovo, chiedi al tuo amministratore.",
-	"settings.schedule_access.stop": "Interrompi l'accesso in background per le pianificazioni",
-	"settings.schedule_access.stop_hint": "Le tue pianificazioni di chat si disattivano e smettono di usarlo. Non ti disconnette: il tuo accesso continua a funzionare. Riattivare una pianificazione di chat, o accedere di nuovo, lo restituisce. Le app collegate ti chiedono di accedere di nuovo.",
-	"settings.schedule_access.stopped": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Interrotto. {count} pianificazione di chat è stata disattivata.",
-				"countPlural=other": "Interrotto. {count} pianificazioni di chat sono state disattivate.",
-				"countPlural=many": "Interrotto. {count} pianificazioni di chat sono state disattivate."
-			}
-		}
-	],
-	"settings.schedule_access.stopped_state": "Interrotto. Riattivare una pianificazione di chat, o accedere di nuovo, restituisce alle chat pianificate l'accesso in background.",
-	"settings.schedule_access.could_not_stop": "Impossibile interrompere l'accesso in background.",
-	"settings.schedule_access.title": "Accesso in background per le pianificazioni",
 	"settings.title": "Impostazioni",
 	"settings.sections_label": "Sezioni delle impostazioni",
 	"settings.tabs.notifications": "Notifiche",
@@ -3933,12 +3904,6 @@
 	"settings.application.language.description": "La lingua in cui viene mostrata l'app. Cambiarla ricarica la pagina. Per impostazione predefinita segue il tuo browser.",
 	"settings.application.language.auto_option": "Usa la lingua del mio browser",
 	"settings.application.language.pseudo_option": "{tag} (pseudo-locale, per i test)",
-	"settings.application.streaming.title": "Come compaiono le risposte",
-	"settings.application.streaming.description": "Scegli come compare il testo dell'assistente mentre scrive.",
-	"settings.application.streaming.option.smooth": "Fluido",
-	"settings.application.streaming.option.raw": "Man mano che arriva",
-	"settings.application.paste.title": "Incolla il testo direttamente",
-	"settings.application.paste.description": "Incolla i testi lunghi direttamente nella chat invece di allegarli come file.",
 	"settings.application.haptics.title": "Vibrazione",
 	"settings.application.haptics.description": "Vibra quando tocchi, sui dispositivi che lo supportano.",
 	"settings.application.web_search.title": "Usa la ricerca web quando disponibile",
@@ -4780,8 +4745,6 @@
 	"settings.application.reader.title": "Lettore di documenti",
 	"settings.application.reader.description": "Legge i PDF e i file Office che alleghi. Le basi di conoscenza scelgono il proprio. Per impostazione predefinita usa la scelta dell'amministratore.",
 	"settings.application.reader.failed": "Impossibile salvare il lettore di documenti. Riprova.",
-	"settings.application.redaction_values.title": "Mostra i valori nascosti nei dettagli del turno",
-	"settings.application.redaction_values.description": "I valori vengono recuperati solo per quella risposta e conservati con la chat, dove c'è già il testo originale.",
 	"chat.turn_details.type.PERSON.one": "nome",
 	"chat.turn_details.type.PERSON.other": "nomi",
 	"chat.turn_details.type.LOCATION.one": "luogo",
@@ -5495,7 +5458,6 @@
 	"settings.menu.language": "Lingua e posizione",
 	"settings.menu.chats": "Chat",
 	"settings.chats.new": "Nuove chat",
-	"settings.chats.reading": "Scrittura e lettura",
 	"skills.manager.use": "Usa nelle mie chat",
 	"skills.manager.use_admin": "Attiva per tutti",
 	"code.schedules.next": "prossima {when}",

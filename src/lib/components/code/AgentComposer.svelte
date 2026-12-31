@@ -57,7 +57,6 @@
 	import { DictationWriter } from "#lib/utils/liveDictation.ts";
 	import { pastedAttachments } from "#lib/utils/composerFiles.ts";
 	import { FileDrag } from "#lib/utils/fileDrag.svelte.ts";
-	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import StopGeneratingBtn from "#lib/components/StopGeneratingBtn.svelte";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideCheck from "~icons/lucide/check";
@@ -345,8 +344,6 @@
 	 * and an empty allowlist hides the picker and refuses the paste too. */
 	let fileUploadEnabled = $derived(mimeTypes.length > 0);
 
-	const settings = useSettingsStore();
-
 	/** A paste that carries files — a screenshot, most often — becomes chips,
 	 * and long text becomes the clipboard chip, exactly as the chat composer
 	 * treats a paste. The mimeTypes prop already says what this session
@@ -354,7 +351,6 @@
 	function handlePaste(e: ClipboardEvent) {
 		const added = pastedAttachments(e.clipboardData, {
 			mimeTypes,
-			directPaste: $settings.directPaste,
 		});
 		if (added.preventDefault) e.preventDefault();
 		if (added.files.length) files = [...files, ...added.files];

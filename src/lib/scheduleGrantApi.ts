@@ -12,11 +12,3 @@ export async function getScheduleGrant(): Promise<ScheduleGrantStatus> {
 		throw new Error("Could not read the background access.");
 	}
 }
-
-export async function stopScheduleGrant(): Promise<{ disabled: number }> {
-	try {
-		return await apiV3<{ disabled: number }>("/schedules/access", { method: "DELETE" });
-	} catch {
-		throw new Error("Could not stop the background access.");
-	}
-}

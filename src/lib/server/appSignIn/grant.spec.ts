@@ -26,8 +26,6 @@ const { createTestUser, cleanupTestData } =
 	await import("#lib/server/api/__tests__/testHelpers.ts");
 const grants = await import("#lib/server/schedules/grants.ts");
 const { acquireLock, releaseLock } = await import("#lib/migrations/lock.ts");
-const { DELETE: stopBackgroundAccess } =
-	await import("../../../routes/api/v2/user/schedule-grant/+server.ts");
 const { resetAppSignInLimits } = await import("./limits.ts");
 const { rotateRefresh } = await import("./store.ts");
 const { allow, APP, exchange, makeCode, signIn } = await import("./testSignIn.ts");
@@ -146,23 +144,6 @@ describe("once the grant is gone", () => {
 		expect(await collections.scheduleGrants.countDocuments()).toBe(0);
 		await login();
 		await expectRefused(tokens);
-	});
-
-	it("is refused after background access was stopped, then given again", async () => {
-		const tokens = await signIn(userId);
-		const locals = { user: { _id: userId }, sessionId: "s", isAdmin: false };
-		await stopBackgroundAccess({ locals } as never);
-		await expectRefused(tokens);
-		await grants.enableScheduleUse(userId);
-		await login();
-		await expectRefused(tokens);
-	});
-
-	it("is not lost by schedules merely no longer using it", async () => {
-		const tokens = await signIn(userId);
-		// What deleting the last chat schedule does.
-		await grants.stopScheduleUse(userId);
-		await expectServed(tokens);
 	});
 
 	it("refuses a grant from before the id once it is replaced", async () => {

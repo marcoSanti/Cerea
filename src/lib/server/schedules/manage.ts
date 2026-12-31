@@ -11,13 +11,7 @@ import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
 import type { Schedule, ScheduleRun } from "#lib/types/Schedule.ts";
 import { assertKindVisible, type SchedulesAccess } from "./api";
-import {
-	disableChatSchedules,
-	hasGrant,
-	newGrantGeneration,
-	scheduleGrantUsable,
-	stopScheduleUse,
-} from "./grants";
+import { hasGrant } from "./grants";
 import {
 	describeRecurrence,
 	isValidTimezone,
@@ -101,31 +95,16 @@ export function previewRuns(recurrence: unknown, timezone: string) {
 
 /** Whether the user has given scheduled chats background access, and what depends on it. */
 export async function backgroundAccess(userId: ObjectId) {
+	const granted = await hasGrant(userId);
 	return {
 		// Off a gateway there is nothing to grant: schedules need no per-person token.
 		required: isGatewayPreset(),
-		// The sign-in left a grant (turning a chat schedule on can use it again) ...
-		granted: await hasGrant(userId),
-		// ... and whether scheduled chats are using it now.
-		active: await scheduleGrantUsable(userId),
+		// The sign-in left a grant, and scheduled chats run on it: both say the same.
+		granted,
+		active: granted,
 		chatSchedules: await collections.schedules.countDocuments({
 			userId: await ownerFilterValue(userId),
 			kind: "chat",
 		}),
 	};
-}
-
-const REVOKED_REASON =
-	"Background access was stopped. Turn the schedule back on to let it run while you are away again.";
-
-/**
- * Stop background access for schedules: the user's chat schedules switch off and stop using the
- * grant. The grant itself stays (it is what keeps their sessions signed in); turning a chat
- * schedule on, or signing in again, gives it back. Answers how many schedules were switched off.
- */
-export async function stopBackgroundAccess(userId: ObjectId): Promise<number> {
-	await stopScheduleUse(userId);
-	// Connected apps were given this access too: they ask for it again.
-	await newGrantGeneration(userId);
-	return disableChatSchedules(userId, REVOKED_REASON);
 }

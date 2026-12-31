@@ -75,7 +75,6 @@ export async function apiSettings(locals: App.Locals): Promise<SettingsView> {
 		toolApprovalPolicy: stored.toolApprovalPolicy ?? "manual",
 		memoryEnabled: stored.memoryEnabled,
 		relayedCoordinationEnabled: stored.relayedCoordinationEnabled,
-		showRedactionValues: stored.showRedactionValues,
 		locationMode: parseLocationMode(stored.locationMode),
 		locationPlace: stored.locationPlace || null,
 		...(locals.user ? { notifications: resolvePushEventPrefs(stored.pushEvents) } : {}),
@@ -136,7 +135,6 @@ async function fieldChanges(locals: App.Locals, patch: SettingsPatch) {
 		"toolApprovalPolicy",
 		"memoryEnabled",
 		"relayedCoordinationEnabled",
-		"showRedactionValues",
 		"locationMode",
 	] as const) {
 		if (patch[field] !== undefined) $set[field] = patch[field];

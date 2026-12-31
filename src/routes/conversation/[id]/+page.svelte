@@ -31,7 +31,7 @@
 	import { isAudioAttachmentMime } from "#lib/constants/mime.ts";
 	import { addChildren } from "#lib/utils/tree/addChildren.ts";
 	import { addSibling } from "#lib/utils/tree/addSibling.ts";
-	import { resolveStreamingMode, applyStreamingMode } from "#lib/utils/messageUpdates.ts";
+	import { smoothStreamUpdates } from "#lib/utils/messageUpdates.ts";
 	import {
 		postMessage,
 		sendRefusalSentence,
@@ -52,7 +52,6 @@
 	import type { ApiMessage } from "#lib/api/v3/messages.ts";
 	import type { TreeNode, TreeId } from "#lib/utils/tree/tree.d.ts";
 	import "katex/dist/katex.min.css";
-	import { updateDebouncer } from "#lib/utils/updates.ts";
 	import { loading } from "#lib/stores/loading.ts";
 	import { useActiveGenerationsStore } from "#lib/stores/activeGenerations.svelte.ts";
 	import { streamStart } from "#lib/utils/haptics.ts";
@@ -850,21 +849,17 @@
 		followed = reply;
 		followedId = reply.id;
 		const runConvId = convId;
-		const streamingMode = resolveStreamingMode($settings);
 		const eventNumber = reply.materializedSeq ?? 0;
 		drawn = { messageId: reply.id, eventNumber };
 		let end = "aborted" as FollowEnd;
 
 		try {
 			await consumeMessageUpdates(
-				applyStreamingMode(
-					reattachStream(runConvId, reply, controller.signal, (how) => (end = how)),
-					streamingMode
+				smoothStreamUpdates(
+					reattachStream(runConvId, reply, controller.signal, (how) => (end = how))
 				),
 				reply,
 				{
-					streamingMode,
-					maxUpdateTime: updateDebouncer.maxUpdateTime,
 					isAborted: () => controller.signal.aborted,
 					onAbort: () => controller.abort(),
 					onStreamStart: () => {

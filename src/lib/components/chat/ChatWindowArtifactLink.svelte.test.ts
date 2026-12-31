@@ -85,7 +85,7 @@ function mount(url: string) {
 		{
 			page: { url, route: { id: "/conversation/[id]" }, params: { id: "conv-link" }, data: {} },
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false })],
+				["settings", writable({})],
 				[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 			]),
 		}

@@ -41,7 +41,7 @@ let onsend: ReturnType<typeof vi.fn>;
 
 async function mount(running = false): Promise<Screen> {
 	onsend = vi.fn(async () => {});
-	const settings = readable({ directPaste: false });
+	const settings = readable({});
 	const screen = await renderWithApp(
 		AgentComposer,
 		{

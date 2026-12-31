@@ -913,7 +913,7 @@ describe("AgentView send", () => {
 	it("passes on what the composer saw of pasted text", async () => {
 		await browserPage.viewport(1200, 800);
 		// The composer reads the settings when something is pasted.
-		const settings = readable({ directPaste: false });
+		const settings = readable({});
 		const screen = await mount("a1", undefined, new Map([["settings", settings]]));
 		await arrive([{ type: "historyDone" }]);
 		const box = screen.getByPlaceholder("Follow up with the agent…");

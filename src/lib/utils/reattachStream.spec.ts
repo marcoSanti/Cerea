@@ -27,8 +27,6 @@ function follow(message: Message, extra: Partial<ConsumeContext> = {}) {
 		reattachStream("c1", message, controller.signal, (end) => (seen.end = end)),
 		message,
 		{
-			streamingMode: "raw",
-			maxUpdateTime: -1,
 			isAborted: () => controller.signal.aborted,
 			onAbort: () => {},
 			onStreamStart: () => {},
@@ -86,8 +84,9 @@ describe("following a reply", () => {
 	it("draws nothing buffered after a Stop, and names the number of what it did draw", async () => {
 		const message = reply("", 0);
 		let stopped = false;
+		// No frame comes before the Stop: words stay buffered until a card draws them.
+		vi.stubGlobal("requestAnimationFrame", () => 0);
 		const { stream, seen, done, controller } = follow(message, {
-			maxUpdateTime: 60_000,
 			discardBuffered: () => stopped,
 		});
 		stream.replay("");

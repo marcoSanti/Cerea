@@ -43,7 +43,6 @@ export function storedSettings(row: Settings | null) {
 		toolApprovalPolicy: text(row?.toolApprovalPolicy) as Settings["toolApprovalPolicy"],
 		memoryEnabled: row?.memoryEnabled === true,
 		relayedCoordinationEnabled: row?.relayedCoordinationEnabled !== false,
-		showRedactionValues: row?.showRedactionValues === true,
 		locationMode: row?.locationMode,
 		locationPlace: text(row?.locationPlace),
 		pushEvents: entriesOf(row?.pushEvents, isBoolean),

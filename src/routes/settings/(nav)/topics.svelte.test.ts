@@ -17,8 +17,6 @@ vi.mock("$env/dynamic/public", () => ({
 const stores = () => {
 	const store = writable({
 		activeModel: "",
-		streamingMode: "smooth",
-		directPaste: false,
 		hapticsEnabled: true,
 		recentlySaved: false,
 	});
@@ -41,7 +39,7 @@ describe("Settings, in the pseudo-locale", () => {
 		for (const [Screen, key] of [
 			[Appearance, "settings.application.accent.title"],
 			[Language, "settings.location.heading"],
-			[Chats, "settings.application.streaming.title"],
+			[Chats, "settings.chats.new"],
 			[Chats, "settings.application.delete_all.button"],
 			[About, "settings.application.about"],
 		] as const) {
@@ -160,7 +158,9 @@ describe("Settings > Chats, the PyPI install option", () => {
 	it("hides the whole row when the administrator switched it off", async () => {
 		page.data = { pyodidePyPiInstallAllowed: false };
 		const screen = await renderWithApp(Chats, {}, { context: stores(), page });
-		await expect.element(screen.getByText("How replies appear")).toBeVisible();
+		await expect
+			.element(screen.getByText("Use web search when available", { exact: true }))
+			.toBeVisible();
 		expect(row()).toBeNull();
 		expect(document.body.textContent).not.toContain("Let code install extra Python packages");
 	});
@@ -168,7 +168,9 @@ describe("Settings > Chats, the PyPI install option", () => {
 	it("hides the row when the model's code runs in the server sandbox", async () => {
 		page.data = { pyodidePyPiInstallAllowed: true, modelCodeOnServer: true };
 		const screen = await renderWithApp(Chats, {}, { context: stores(), page });
-		await expect.element(screen.getByText("How replies appear")).toBeVisible();
+		await expect
+			.element(screen.getByText("Use web search when available", { exact: true }))
+			.toBeVisible();
 		expect(row()).toBeNull();
 	});
 });
@@ -236,28 +238,5 @@ describe("Settings > About this server", () => {
 		expect(about?.textContent).toContain("You're an administrator");
 		const version = document.querySelector('[data-testid="app-version"]')?.textContent ?? "";
 		if (/·/.test(version)) expect(version).toMatch(/\d\s·\s[0-9a-f]{7}$/);
-	});
-});
-
-describe("Settings > Chats, hidden values in the turn details", () => {
-	it("is off by default, with its one line of help, and turning it on saves the setting", async () => {
-		const context = stores();
-		const settings = context.get("settings") as { update: ReturnType<typeof vi.fn> };
-		const screen = await renderWithApp(Chats, {}, { context });
-		await expect.element(screen.getByText("Show hidden values in the turn details")).toBeVisible();
-		await expect
-			.element(
-				screen.getByText(
-					"The values are fetched for that answer only and are kept with the chat, where the original text already is."
-				)
-			)
-			.toBeVisible();
-		const input = document.querySelector<HTMLInputElement>('input[name="showRedactionValues"]');
-		expect(input?.checked).toBe(false);
-
-		(input?.nextElementSibling as HTMLElement).click();
-		const update = settings.update.mock.calls.at(-1)?.[0] as
-			((s: Record<string, unknown>) => Record<string, unknown>) | undefined;
-		expect(update?.({})).toMatchObject({ showRedactionValues: true });
 	});
 });

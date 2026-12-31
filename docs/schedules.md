@@ -103,13 +103,8 @@ behind (your sign-in service may show a consent screen for it, once per browser)
 chat schedules stay on but each run is **skipped** ("sign in again") until you sign in again. Skipped
 runs are not made up.
 
-**Stop background access for schedules**, in **Settings → Chats**, switches your chat
-schedules off. It does not sign you out. Turning one on again, or signing in again, gives access back.
-
-!!! warning "Stopping it stops more than schedules"
-
-    The same access is used by [background tasks](chat-tools.md#background-tasks), by your reviewer for
-    coding agents (its cards then come to you) and by connected apps, which ask you to sign in again.
+The same access is used by [background tasks](chat-tools.md#background-tasks), by your reviewer for
+coding agents and by connected apps.
 
 If your sign-in service provides no background access, chat works as usual and schedules say so.
 

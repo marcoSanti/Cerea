@@ -72,7 +72,7 @@ async function mount(props: Record<string, unknown>, width = 1280) {
 		{
 			page: { route: { id: "/conversation/[id]" }, params: { id: "conv-waiting" }, data: {} },
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false })],
+				["settings", writable({})],
 				[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 			]),
 		}

@@ -216,13 +216,6 @@ export interface ScheduleGrant {
 	/** What the IdP says was granted. */
 	scope?: string;
 	/**
-	 * Whether scheduled chats may use it. The grant is also the sessions' refresh credential, so
-	 * stopping background access only switches this off (and it comes back on with a new login or
-	 * when a chat schedule is turned on); the token itself is dropped only when it is refused, or
-	 * the account goes.
-	 */
-	scheduleUse?: boolean;
-	/**
 	 * Random, minted when the grant is made and kept while it stays. An app sign-in copies it, so it
 	 * stops working when its grant is gone even if a later login makes another. Older rows have none.
 	 */

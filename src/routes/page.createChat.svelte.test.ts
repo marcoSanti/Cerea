@@ -114,7 +114,7 @@ async function send(text: string) {
 		{
 			page: { route: { id: "/" }, data: {} },
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false, activeModel: "m" })],
+				["settings", writable({ activeModel: "m" })],
 				[CONVERSATIONS_CONTEXT_KEY, store],
 			]),
 		}

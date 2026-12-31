@@ -5,6 +5,12 @@ import { createTestUser, cleanupTestData } from "#lib/server/api/__tests__/testH
 import { testRequest } from "#lib/server/__tests__/testRequest.ts";
 import { PATCH as settingsPATCH, POST as legacySettingsPOST } from "./+server";
 
+/** What an older page may still send, with its own values and with odd ones. */
+const GONE = [
+	{ streamingMode: "raw", directPaste: true, showRedactionValues: false },
+	{ streamingMode: 7, directPaste: "yes", showRedactionValues: { on: 1 } },
+];
+
 /**
  * `POST /settings` is the whole-row save of pages open during an upgrade, and
  * `PATCH` the web's save of its own settings. A field missing from the route's
@@ -35,20 +41,21 @@ describe("POST /settings (legacy save path)", () => {
 		expect(stored?.toolApprovalPolicy).toBe("always-allow");
 	});
 
-	it("persists showRedactionValues instead of stripping it", async () => {
+	it.each(GONE)("ignores the settings that are gone, from an older page: %j", async (gone) => {
 		const { user, locals } = await createTestUser();
 
 		const res = await testRequest(legacySettingsPOST, {
 			path: "/settings",
 			locals,
 			method: "POST",
-			body: JSON.stringify({ activeModel: "test-model", showRedactionValues: true }),
+			body: JSON.stringify({ ...gone, activeModel: "test-model" }),
 			headers: { "Content-Type": "application/json" },
 		});
 		expect(res.status).toBe(200);
 
 		const stored = await collections.settings.findOne({ userId: user._id });
-		expect(stored?.showRedactionValues).toBe(true);
+		expect(stored?.activeModel).toBe("test-model");
+		for (const field of Object.keys(gone)) expect(stored).not.toHaveProperty(field);
 	});
 
 	it("rejects an unknown policy value", async () => {
@@ -194,11 +201,20 @@ describe("PATCH /settings (the web's own settings)", () => {
 		});
 	});
 
+	it.each(GONE)("ignores the settings that are gone, from an older page: %j", async (gone) => {
+		const { user, locals } = await createTestUser();
+		const res = await send(locals, { ...gone, hapticsEnabled: false });
+		expect(res.status).toBe(200);
+		const stored = await collections.settings.findOne({ userId: user._id });
+		expect(stored?.hapticsEnabled).toBe(false);
+		for (const field of Object.keys(gone)) expect(stored).not.toHaveProperty(field);
+	});
+
 	it("makes a row with a default model where there is none", async () => {
 		const { user, locals } = await createTestUser();
-		await send(locals, { directPaste: true });
+		await send(locals, { hapticsEnabled: false });
 		const stored = await collections.settings.findOne({ userId: user._id });
-		expect(stored?.directPaste).toBe(true);
+		expect(stored?.hapticsEnabled).toBe(false);
 		expect(typeof stored?.activeModel).toBe("string");
 	});
 });

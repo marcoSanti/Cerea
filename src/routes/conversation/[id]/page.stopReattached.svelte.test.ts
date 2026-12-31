@@ -143,14 +143,12 @@ let replyId: string | undefined;
 
 const reply = () =>
 	FakeReplyStream.opened.find((stream) => stream.url.includes(`/messages/${replyId}/events`));
-/** A token and a keep-alive: the second makes the page show the first at once. */
+/** A token that ends at a word boundary, so that smoothing shows all of it. */
 let number = 0;
 const say = (token: string) => {
 	const stream = reply();
 	if (!number) stream?.replay("");
-	stream?.delta(token, ++number);
-	const status = { status: "keepAlive" };
-	stream?.emit("status", { type: "status", id: "status", afterPart: 1, status });
+	stream?.delta(`${token} `, ++number);
 };
 
 beforeEach(() => {
@@ -189,7 +187,7 @@ async function mount() {
 	setPage({ params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} });
 	const store = newConversationsStore();
 	store.prepend({ id: "c1", title: "Chat", model: "m", updatedAt: new Date() });
-	const settings = writable({ directPaste: false, activeModel: "m", streamingMode: "raw" });
+	const settings = writable({ activeModel: "m" });
 	const screen = await renderWithApp(
 		ConversationPage,
 		{ data: dataFor(treeWith([running, request])) } as never,
@@ -223,7 +221,7 @@ async function open(data: ReturnType<typeof dataFor>) {
 	const screen = await renderWithApp(ConversationPage, { data } as never, {
 		page: { params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} },
 		context: new Map<unknown, unknown>([
-			["settings", writable({ directPaste: false, activeModel: "m", streamingMode: "raw" })],
+			["settings", writable({ activeModel: "m" })],
 			[CONVERSATIONS_CONTEXT_KEY, newConversationsStore()],
 			[ACTIVE_GENERATIONS_CONTEXT_KEY, new ActiveGenerationsStore()],
 		]),
@@ -505,16 +503,9 @@ function carryOn(stream: FakeReplyStream) {
 	sayNext(stream, "Saved it.", 2);
 }
 
-/** Text, and an event after it: in raw mode the next one is what shows the text. */
+/** Text that ends at a word boundary, so that smoothing shows all of it. */
 function sayNext(stream: FakeReplyStream, text: string, id: number) {
-	stream.delta(text, id);
-	const keepAlive = {
-		type: "status",
-		id: "status",
-		afterPart: 1,
-		status: { status: "keepAlive" },
-	};
-	setTimeout(() => stream.emit("status", keepAlive), 150);
+	stream.delta(`${text} `, id);
 }
 
 const posted = () =>

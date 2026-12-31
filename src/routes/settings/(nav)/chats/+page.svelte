@@ -1,5 +1,5 @@
 <!--
-	Settings → Chats: how replies appear, what new chats start with, and the chats themselves.
+	Settings → Chats: what new chats start with, and the chats themselves.
 	The settings hold *defaults*; a chat holds its own state (the composer's toggles write that).
 -->
 <script lang="ts">
@@ -9,7 +9,6 @@
 	import LucideTrash2 from "~icons/lucide/trash-2";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
 	import { m } from "#lib/paraglide/messages.js";
-	import type { StreamingMode } from "#lib/types/Settings.ts";
 	import { goto } from "$app/navigation";
 	import { error } from "#lib/stores/errors.ts";
 	import { base } from "#lib/utils/base.ts";
@@ -21,9 +20,7 @@
 	import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 	import { onMount, tick } from "svelte";
 	import { scrollToAnchor } from "#lib/utils/scrollToAnchor.ts";
-	import { supportsHaptics } from "#lib/utils/haptics.ts";
 	import DeleteAllConversationsModal from "#lib/components/DeleteAllConversationsModal.svelte";
-	import ScheduleAccessSettings from "#lib/components/settings/ScheduleAccessSettings.svelte";
 	import DocumentReaderSetting from "#lib/components/settings/DocumentReaderSetting.svelte";
 	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
 	import SettingRow from "#lib/components/settings/SettingRow.svelte";
@@ -41,20 +38,18 @@
 	);
 	const taskModelId = $derived((page.data as { taskModelId?: string | null }).taskModelId ?? null);
 
-	// Two rows come from requests of their own (the document reader, the background access). The
-	// screen reveals once, when both have answered: until then a skeleton stands in, so neither pops
-	// in later and moves what is below it. A request that hangs must not hide the rest with it: after
-	// this long the screen shows anyway, and a late row fills in when it arrives.
+	// The document reader row comes from a request of its own. The screen reveals once, when it has
+	// answered: until then a skeleton stands in, so the row does not pop in later and move what is
+	// below it. A request that hangs must not hide the rest with it: after this long the screen
+	// shows anyway, and the late row fills in when it arrives.
 	const PANE_REVEAL_CAP_MS = 3000;
 	let capReached = $state(false);
 	onMount(() => {
 		const timer = setTimeout(() => (capReached = true), PANE_REVEAL_CAP_MS);
 		return () => clearTimeout(timer);
 	});
-	const hasSchedules = $derived(Boolean(page.data.user) && page.data.chatSchedulesEnabled === true);
 	let readerSettled = $state(false);
-	let accessSettled = $state(false);
-	const paneLoading = $derived(!capReached && !(readerSettled && (accessSettled || !hasSchedules)));
+	const paneLoading = $derived(!capReached && !readerSettled);
 	const sk = delayedLoading(() => paneLoading);
 	// Hidden while loading and while a shown skeleton is still held: never both on screen.
 	const paneHidden = $derived(paneLoading || sk.visible);
@@ -97,7 +92,7 @@
 
 {#if sk.visible}
 	<SkeletonBusy region="chats" label={m["app.skeleton.loading"]()}>
-		<SkeletonFormRow count={8} />
+		<SkeletonFormRow count={5} />
 	</SkeletonBusy>
 {/if}
 <div class="max-w-3xl flex-col gap-6 {paneHidden ? 'hidden' : 'flex'}">
@@ -156,51 +151,6 @@
 			</SettingRow>
 		{/if}
 	</SettingsCard>
-
-	<SettingsCard title={m["settings.chats.reading"]()}>
-		<SettingRow
-			label={m["settings.application.streaming.title"]()}
-			description={m["settings.application.streaming.description"]()}
-		>
-			<Select
-				class="sm:w-44"
-				label={m["settings.application.streaming.title"]()}
-				value={$settings.streamingMode}
-				options={[
-					{ value: "smooth", label: m["settings.application.streaming.option.smooth"]() },
-					{ value: "raw", label: m["settings.application.streaming.option.raw"]() },
-				]}
-				onchange={(v) => settings.update((s) => ({ ...s, streamingMode: v as StreamingMode }))}
-			/>
-		</SettingRow>
-		<SwitchRow
-			name="directPaste"
-			label={m["settings.application.paste.title"]()}
-			description={m["settings.application.paste.description"]()}
-			checked={$settings.directPaste}
-			onchange={(on) => settings.update((s) => ({ ...s, directPaste: on }))}
-		/>
-		{#if supportsHaptics()}
-			<SwitchRow
-				name="hapticsEnabled"
-				label={m["settings.application.haptics.title"]()}
-				description={m["settings.application.haptics.description"]()}
-				checked={$settings.hapticsEnabled}
-				onchange={(on) => settings.update((s) => ({ ...s, hapticsEnabled: on }))}
-			/>
-		{/if}
-		<SwitchRow
-			name="showRedactionValues"
-			label={m["settings.application.redaction_values.title"]()}
-			description={m["settings.application.redaction_values.description"]()}
-			checked={$settings.showRedactionValues === true}
-			onchange={(on) => settings.update((s) => ({ ...s, showRedactionValues: on }))}
-		/>
-	</SettingsCard>
-
-	{#if hasSchedules}
-		<ScheduleAccessSettings onsettled={() => (accessSettled = true)} />
-	{/if}
 
 	<button
 		type="button"

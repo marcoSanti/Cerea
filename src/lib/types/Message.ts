@@ -39,8 +39,7 @@ export type Message = Partial<Timestamps> & {
 
 	/**
 	 * On an answer: the turn that wrote it was a scheduled run or a wake. A parked call resumed
-	 * later has no request to say so, and its token refresh must still honour the user having
-	 * stopped background access.
+	 * later has no request to say so.
 	 */
 	scheduledTurn?: true;
 

@@ -3,10 +3,10 @@
  * reported, the time it took, and what the gateway's redaction did (the
  * Pystino "redaction visibility" contract, ADR 0112 there).
  *
- * Cerea asks for the summary with `x-pystino-redaction-summary: 1` (and the
- * values with `x-pystino-redaction-values: 1` while the user's "Show hidden
- * values" is on). A gateway with no redaction answers without a
- * `pystino_redaction` object, which is a valid answer, not an error.
+ * Cerea asks for the summary with `x-pystino-redaction-summary: 1` and for the
+ * hidden values with `x-pystino-redaction-values: 1`. A gateway with no
+ * redaction answers without a `pystino_redaction` object, which is a valid
+ * answer, not an error.
  *
  * The gateway-nulls rule applies: every field of the object may arrive as
  * `null`, so every field here is `.nullish()`.
@@ -18,18 +18,24 @@ import type {
 	TurnRedaction,
 	TurnStats,
 } from "#lib/types/TurnStats.ts";
+import { safeSlice } from "#lib/utils/cutText.ts";
 
 export const REDACTION_SUMMARY_HEADER = "x-pystino-redaction-summary";
 export const REDACTION_VALUES_HEADER = "x-pystino-redaction-values";
 
-/** The headers a chat completion to the gateway carries, for this user. */
-export function redactionRequestHeaders(
-	locals: { showRedactionValues?: boolean } | undefined
-): Record<string, string> {
-	return {
-		[REDACTION_SUMMARY_HEADER]: "1",
-		...(locals?.showRedactionValues === true ? { [REDACTION_VALUES_HEADER]: "1" } : {}),
-	};
+/**
+ * The most hidden values one answer keeps: messages live inside the conversation document,
+ * which has a 16 MB limit.
+ */
+export const MAX_REDACTION_VALUES = 500;
+/** The most UTF-8 bytes those values (originals, types and placeholders) take in all. */
+export const MAX_REDACTION_VALUES_BYTES = 16 * 1024;
+/** A hidden value longer than this is cut, and ends with "…". */
+export const MAX_REDACTION_VALUE_CHARS = 200;
+
+/** The headers a chat completion to the gateway carries. */
+export function redactionRequestHeaders(): Record<string, string> {
+	return { [REDACTION_SUMMARY_HEADER]: "1", [REDACTION_VALUES_HEADER]: "1" };
 }
 
 const entitySchema = z.object({
@@ -124,12 +130,21 @@ export function parseCost(raw: unknown): string | undefined {
 /**
  * One turn, many calls (the tool loop): add the counts, keep each rule's
  * name, and block the turn if any call was blocked. Entities merge on
- * type + rule + mode; sources union.
+ * type + rule + mode; sources union. Each hidden value is kept once, by
+ * type and original, in the order first seen (every call re-sends the history,
+ * so the same values come back each time). The first that would pass
+ * `MAX_REDACTION_VALUES` or `MAX_REDACTION_VALUES_BYTES` ends the list.
+ * A value found in `hiddenText` (instructions users may not read) is left out.
  */
-export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | undefined {
+export function aggregateRedaction(
+	calls: TurnRedaction[],
+	hiddenText?: string
+): TurnRedaction | undefined {
 	if (calls.length === 0) return undefined;
 	const merged = new Map<string, RedactionEntity>();
-	const values: RedactionValue[] = [];
+	const values = new Map<string, RedactionValue>();
+	let bytes = 0;
+	let full = false;
 	let applied = false;
 	let blocked = false;
 	for (const call of calls) {
@@ -150,15 +165,28 @@ export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | unde
 			have.count += e.count;
 			for (const s of e.sources) if (!have.sources.includes(s)) have.sources.push(s);
 		}
-		for (const v of call.values ?? []) values.push(v);
+		for (const v of call.values ?? []) {
+			// The key is the whole original: two that differ only past the cut stay two.
+			const key = `${v.type}\u0000${v.original}`;
+			if (full || values.has(key) || hiddenText?.includes(v.original)) continue;
+			const kept = shortened(v);
+			bytes += Buffer.byteLength(kept.type + kept.original + (kept.placeholder ?? ""));
+			full = values.size >= MAX_REDACTION_VALUES || bytes > MAX_REDACTION_VALUES_BYTES;
+			if (!full) values.set(key, kept);
+		}
 	}
 	return {
 		applied,
 		blocked,
 		entities: [...merged.values()],
-		...(values.length > 0 ? { values } : {}),
+		...(values.size > 0 ? { values: [...values.values()] } : {}),
 	};
 }
+
+const shortened = (v: RedactionValue): RedactionValue =>
+	v.original.length > MAX_REDACTION_VALUE_CHARS
+		? { ...v, original: `${safeSlice(v.original, 0, MAX_REDACTION_VALUE_CHARS - 1)}…` }
+		: v;
 
 /** What one model call reported, read from a usage chunk or a response body. */
 export type CallReport = {
@@ -272,7 +300,14 @@ export class TurnStatsCollector {
 	/** What the sub-agents' model calls reported (browse, delegates): a bucket of their own. */
 	private readonly subAgentReports: CallReport[] = [];
 	private readonly startedAt: number;
-	constructor(private readonly opts: { model?: string; now?: () => number } = {}) {
+	constructor(
+		private readonly opts: {
+			model?: string;
+			now?: () => number;
+			/** Text users may not read (`hiddenAdminInstructions()`): hidden values from it are dropped. */
+			hiddenText?: string;
+		} = {}
+	) {
 		this.startedAt = this.now();
 	}
 	private now = (): number => (this.opts.now ?? Date.now)();
@@ -347,7 +382,8 @@ export class TurnStatsCollector {
 				? Math.round((genTokens / (genMs / 1000)) * 10) / 10
 				: undefined;
 		const redaction = aggregateRedaction(
-			this.calls.map((c) => c.report.redaction).filter((r): r is TurnRedaction => r !== undefined)
+			this.calls.map((c) => c.report.redaction).filter((r): r is TurnRedaction => r !== undefined),
+			this.opts.hiddenText
 		);
 		const sub = this.subAgentReports;
 		// The in-stream cost is provisional: the gateway's settled total for the turn tag

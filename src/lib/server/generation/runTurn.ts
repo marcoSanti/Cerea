@@ -381,7 +381,6 @@ export function createTurnRun(turn: PreparedTurn, options: TurnRunOptions): Turn
 
 			// Add billing organization to locals for the endpoint to use
 			locals.billingOrganization = userSettings?.billingOrganization;
-			locals.showRedactionValues = userSettings?.showRedactionValues === true;
 
 			let parkedAgain = false;
 			if (resumeElicitationId) {

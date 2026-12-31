@@ -8,7 +8,6 @@ import { withRelaySwitch } from "#lib/server/code/relay/switch.ts";
 import { repairDefaultModel, usableDefaultModel } from "#lib/server/defaultModel.ts";
 import { GLOBAL_SYSTEM_PROMPT_MAX } from "#lib/types/CustomModel.ts";
 import { DEFAULT_SETTINGS, type SettingsEditable } from "#lib/types/Settings.ts";
-import { resolveStreamingMode } from "#lib/utils/messageUpdates.ts";
 import { parseAccent, parseBackground, parseSidebar } from "#lib/utils/palettes.ts";
 import { z } from "zod";
 import { visibleAdminInstructions } from "#lib/server/adminInstructions.ts";
@@ -38,9 +37,6 @@ const settingsSchema = z.object({
 	// On unless `false` (absent counts as on): the Settings switch "Let my agents talk to my other
 	// computers". The deployment's CODE_RELAYED_COORDINATION_ENABLED can withdraw it entirely.
 	relayedCoordinationEnabled: z.boolean().optional(),
-	// Off by default and stored as absent: asks the gateway to send the hidden
-	// values back with each answer, for the turn details.
-	showRedactionValues: z.boolean().optional(),
 	activeModel: z.string().default(DEFAULT_SETTINGS.activeModel),
 	// Unknown keys are stripped, so an old client still posting the retired
 	// per-model `customPrompts` / `customPromptsEnabled` is ignored, not refused.
@@ -50,8 +46,6 @@ const settingsSchema = z.object({
 	artifactsOverrides: z.record(z.string(), z.boolean()).default({}),
 	reasoningEffortOverrides: z.record(z.string(), z.enum(REASONING_EFFORTS)).default({}),
 	reasoningOverrides: z.record(z.string(), z.boolean()).default({}),
-	streamingMode: z.enum(["raw", "smooth"]).optional(),
-	directPaste: z.boolean().default(false),
 	hapticsEnabled: z.boolean().default(true),
 	hidePromptExamples: z.record(z.string(), z.boolean()).default({}),
 	billingOrganization: z.string().optional(),
@@ -70,21 +64,16 @@ export const GET: RequestHandler = async ({ locals }) => {
 		settings.activeModel = activeModel;
 	}
 
-	const streamingMode = resolveStreamingMode(settings ?? {});
-
 	return superjsonResponse({
 		webSearchEnabled: settings?.webSearchEnabled ?? undefined,
 		toolApprovalPolicy: settings?.toolApprovalPolicy ?? undefined,
 		pyodidePyPiInstallEnabled: settings?.pyodidePyPiInstallEnabled ?? undefined,
 		memoryEnabled: settings?.memoryEnabled ?? undefined,
 		relayedCoordinationEnabled: settings?.relayedCoordinationEnabled ?? undefined,
-		showRedactionValues: settings?.showRedactionValues ?? undefined,
 		locationMode: settings?.locationMode ?? undefined,
 		locationPlace: settings?.locationPlace ?? undefined,
 
 		activeModel: settings?.activeModel ?? DEFAULT_SETTINGS.activeModel,
-		streamingMode,
-		directPaste: settings?.directPaste ?? DEFAULT_SETTINGS.directPaste,
 		hapticsEnabled: settings?.hapticsEnabled ?? DEFAULT_SETTINGS.hapticsEnabled,
 		hidePromptExamples: settings?.hidePromptExamples ?? DEFAULT_SETTINGS.hidePromptExamples,
 
@@ -124,12 +113,7 @@ export const POST: RequestHandler = async ({ locals, request, getClientAddress }
 		);
 	}
 	const { accent, sidebar, background, locale, ...parsedSettings } = parsed.data;
-	const streamingMode = resolveStreamingMode(parsedSettings);
-
-	const settings = {
-		...parsedSettings,
-		streamingMode,
-	} satisfies SettingsEditable;
+	const settings = parsedSettings satisfies SettingsEditable;
 
 	await guardAnonymousSettingsRow(locals, getClientAddress);
 	await withRelaySwitch(locals.user?._id, parsedSettings.relayedCoordinationEnabled, () =>

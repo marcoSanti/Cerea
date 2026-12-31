@@ -895,7 +895,7 @@ async function storedEmbedder(
 			// Grants are kept by the Cerea user id.
 			const ownerId = await userIdOfOwner(project.userId);
 			if (ownerId && (await grants.hasGrant(ownerId))) {
-				checkToken = (await grants.accessTokenFor(ownerId, { forSchedule: true })).value;
+				checkToken = (await grants.accessTokenFor(ownerId)).value;
 				asOwnerAccess = true;
 			}
 		} catch (err) {

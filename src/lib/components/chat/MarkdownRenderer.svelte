@@ -33,7 +33,6 @@
 	import { getMessageRunContext } from "#lib/utils/execution/messageContext.ts";
 
 	import { onDestroy } from "svelte";
-	import { updateDebouncer } from "#lib/utils/updates.ts";
 
 	interface Props {
 		content: string;
@@ -85,7 +84,6 @@
 		if (requested && !requested.loading) {
 			rememberMarkdownBlocks(requested.content, requested.sources, result, requested.marks);
 		}
-		updateDebouncer.endRender();
 	}
 
 	const runsStore = getRunsStore();
@@ -111,7 +109,6 @@
 
 	$effect(() => {
 		if (!browser) return;
-		updateDebouncer.startRender();
 		markLiveFences();
 		// A plain copy: what is passed to the worker must be cloneable.
 		const plain = marks && { keys: [...marks.keys], label: marks.label };

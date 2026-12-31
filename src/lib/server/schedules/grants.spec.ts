@@ -111,9 +111,7 @@ import {
 	leewayFor,
 	NEEDS_GRANT,
 	scheduleAccessIssue,
-	scheduleGrantUsable,
 	SIGN_IN_AGAIN,
-	stopScheduleUse,
 } from "./grants";
 
 await ready;
@@ -215,14 +213,6 @@ describe("what a login writes", () => {
 		});
 		expect(first).toBeTruthy();
 		expect(sessions.every((x) => x.oauth?.token?.value === "at-9")).toBe(true);
-	});
-
-	it("a login gives scheduled chats the grant again after they were stopped", async () => {
-		const { user } = await login({ refresh: "rt-1" });
-		await stopScheduleUse(user._id);
-		expect(await scheduleGrantUsable(user._id)).toBe(false);
-		await login({ refresh: "rt-2" });
-		expect(await scheduleGrantUsable(user._id)).toBe(true);
 	});
 
 	it("an IdP that issues no refresh token leaves no grant, and the session is exactly what it was", async () => {

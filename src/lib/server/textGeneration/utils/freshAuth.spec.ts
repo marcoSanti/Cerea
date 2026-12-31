@@ -55,12 +55,9 @@ describe("the token of a long run", () => {
 
 	it("carries on with the token there is when it cannot", async () => {
 		accessTokenFor.mockRejectedValue(new Error("no grant"));
-		const refresh = createRefreshAuth(userId, { forSchedule: true });
+		const refresh = createRefreshAuth(userId);
 		expect(await refresh(turn)).toEqual(turn);
-		expect(accessTokenFor).toHaveBeenLastCalledWith(
-			userId,
-			expect.objectContaining({ forSchedule: true })
-		);
+		expect(accessTokenFor).toHaveBeenCalled();
 	});
 
 	it("is refreshed once for calls made together", async () => {

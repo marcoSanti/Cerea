@@ -64,15 +64,7 @@ vi.mock("./limits", async (original) => ({
 
 import "./chatScheduleExecutor";
 import { chatRunConfig, conversationBusy, parseChatTarget } from "./chatScheduleExecutor";
-import {
-	accessTokenFor,
-	hasGrant,
-	NEEDS_GRANT,
-	saveGrant,
-	scheduleGrantUsable,
-	SIGN_IN_AGAIN,
-	stopScheduleUse,
-} from "./grants";
+import { accessTokenFor, hasGrant, NEEDS_GRANT, saveGrant, SIGN_IN_AGAIN } from "./grants";
 import { getExecutor } from "./executors";
 import { runDue, runNow } from "./scheduler";
 import { createSchedule, deleteSchedule, getSchedule, scheduleView, updateSchedule } from "./store";
@@ -1065,63 +1057,37 @@ describe("the background grant", () => {
 		expect((await runNow(person.user._id, schedule._id.toString())).status).toBe("sent");
 	});
 
-	it("stops being used by schedules with the last chat schedule, but stays: it keeps the sessions signed in", async () => {
+	it("stays when the last chat schedule is deleted: sessions and background tasks use it", async () => {
 		const a = await make(continueTarget());
-		const b = await make(
-			{ mode: "continue", conversationId: (await seedConversation()).toString() },
-			{ name: "Second" }
-		);
 		await deleteSchedule(person.user._id, a._id.toString());
-		expect(await scheduleGrantUsable(person.user._id)).toBe(true);
-		await deleteSchedule(person.user._id, b._id.toString());
-		expect(await scheduleGrantUsable(person.user._id)).toBe(false);
 		expect(await hasGrant(person.user._id)).toBe(true);
 		expect(flags.revoke).not.toHaveBeenCalled();
-		// Turning a chat schedule on again gives it back.
-		await make(continueTarget());
-		expect(await scheduleGrantUsable(person.user._id)).toBe(true);
 	});
 
-	it("while stopped a run cannot use it, though sessions still refresh through it", async () => {
-		await make(continueTarget());
-		await stopScheduleUse(person.user._id);
-		await collections.scheduleGrants.updateOne(
-			{ userId: person.user._id },
-			{ $set: { accessExpiresAt: new Date(Date.now() - 1000) } }
-		);
-		await expect(accessTokenFor(person.user._id, { forSchedule: true })).rejects.toThrow(
-			/background access/
-		);
-		expect(flags.refresh).not.toHaveBeenCalled();
-		expect((await accessTokenFor(person.user._id)).value).toBe("at-fresh");
-	});
-
-	it("is not touched by deleting a schedule of another kind", async () => {
-		const _id = new ObjectId();
-		await collections.schedules.insertOne({
-			_id,
-			userId: person.user._id,
-			kind: "agent",
-			name: "agent",
-			target: {},
-			prompt: "p",
-			recurrence: { type: "daily", at: "09:00" },
-			timezone: "UTC",
-			anchorAt: new Date(),
-			enabled: false,
-			nextRunAt: null,
-			consecutiveFailures: 0,
-			firedCount: 0,
-			createdAt: new Date(),
-			updatedAt: new Date(),
+	it("runs a scheduled chat on a grant that a past Stop had marked as not for schedules", async () => {
+		const schedule = await make(continueTarget());
+		await collections.scheduleGrants.updateOne({ userId: person.user._id }, {
+			$set: { scheduleUse: false, accessExpiresAt: new Date(Date.now() - 1000) },
 		} as never);
-		await deleteSchedule(person.user._id, _id.toString());
-		expect(await hasGrant(person.user._id)).toBe(true);
-		expect(flags.revoke).not.toHaveBeenCalled();
+		const run = await runNow(person.user._id, schedule._id.toString());
+		expect(run.status).toBe("sent");
+		expect(flags.refresh).toHaveBeenCalledTimes(1);
+		const view = await scheduleView(await getSchedule(person.user._id, schedule._id.toString()));
+		expect(view.accessIssue).toBeUndefined();
 	});
 });
 
 describe("when an account goes", () => {
+	it("merging drops the other account's grant, revoked at the IdP", async () => {
+		const entries = (await import("#lib/server/identity/userKeyedCollections.ts"))
+			.USER_KEYED_COLLECTIONS;
+		const entry = entries.find((e) => e.name === "scheduleGrants");
+		await entry?.merge?.(person.user._id, new ObjectId());
+
+		expect(await hasGrant(person.user._id)).toBe(false);
+		expect(flags.revoke).toHaveBeenCalledTimes(1);
+	});
+
 	it("erasing drops the grant (revoked at the IdP) and deletes the schedules", async () => {
 		const schedule = await make({ mode: "continue", conversationId: conversationId.toString() });
 		const entries = (await import("#lib/server/identity/userKeyedCollections.ts"))

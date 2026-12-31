@@ -29,8 +29,6 @@ declare global {
 			webSession?: boolean;
 			/** Organization to bill inference requests to (from settings) */
 			billingOrganization?: string;
-			/** The user's "Show hidden values" setting, read for the turn's gateway calls. */
-			showRedactionValues?: boolean;
 			/** The browser's IANA timezone for this request (conversation route). */
 			timezone?: string;
 			/** Rounded device coordinates for this turn; used only if the setting is "device". */
@@ -65,8 +63,7 @@ declare global {
 				promptWriter?: "chat" | "agent";
 			};
 			/**
-			 * Set on a resumed scheduled or woken turn: its token refresh asks the grant as background
-			 * use, and it deletes no helper or agent session. Approvals follow `scheduledRun`, which a
+			 * Set on a resumed scheduled or woken turn: it deletes no helper or agent session. Approvals follow `scheduledRun`, which a
 			 * resume does not set, except that proposing a schedule always asks.
 			 */
 			forSchedule?: true;

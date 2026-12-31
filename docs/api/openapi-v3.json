@@ -2,14 +2,14 @@
 	"openapi": "3.1.0",
 	"info": {
 		"title": "Cerea API",
-		"version": "3.0.8",
+		"version": "3.0.9",
 		"license": {
 			"name": "Apache-2.0",
 			"identifier": "Apache-2.0"
 		},
 		"description": "The public API of a Cerea server (status: preview). Clients ignore fields and event kinds they do not know, and treat an unknown error code by its HTTP status.",
 		"x-status": "preview",
-		"x-revision": 8
+		"x-revision": 9
 	},
 	"servers": [
 		{
@@ -30762,7 +30762,7 @@
 										},
 										"active": {
 											"type": "boolean",
-											"description": "Scheduled chats are using it now."
+											"description": "Same as `granted`; kept for older clients."
 										},
 										"chatSchedules": {
 											"type": "integer",
@@ -30791,98 +30791,6 @@
 								}
 							}
 						},
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/Problem"
-								}
-							}
-						}
-					},
-					"500": {
-						"description": "Codes: internal.",
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/Problem"
-								}
-							}
-						}
-					},
-					"503": {
-						"description": "Codes: unavailable, gateway_unavailable.",
-						"headers": {
-							"Retry-After": {
-								"description": "Seconds to wait.",
-								"schema": {
-									"type": "integer"
-								}
-							}
-						},
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/Problem"
-								}
-							}
-						}
-					}
-				}
-			},
-			"delete": {
-				"operationId": "stopScheduleAccess",
-				"summary": "Stop background access: every chat schedule switches off. For the web interface only: it signs out every connected app, so an app is answered `forbidden`.",
-				"tags": [
-					"schedules"
-				],
-				"security": [
-					{
-						"appToken": []
-					}
-				],
-				"x-recent-sign-in": false,
-				"responses": {
-					"200": {
-						"description": "Success.",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "object",
-									"properties": {
-										"disabled": {
-											"type": "integer",
-											"minimum": -9007199254740991,
-											"maximum": 9007199254740991,
-											"description": "Schedules switched off."
-										}
-									},
-									"required": [
-										"disabled"
-									]
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Codes: unauthenticated, invalid_token, reauth_required.",
-						"headers": {
-							"WWW-Authenticate": {
-								"description": "`Bearer`; `Bearer error=\"invalid_token\"`; or, for `reauth_required`, `Bearer error=\"insufficient_user_authentication\", max_age=\"<seconds>\"`: the app signs in again with that `max_age`. It is 0 when the server lost its access to the user's account. Parameters may come in any order, and others may be added.",
-								"schema": {
-									"type": "string"
-								}
-							}
-						},
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/Problem"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Codes: forbidden, forbidden_origin.",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -31714,9 +31622,6 @@
 										"type": "boolean"
 									},
 									"relayedCoordinationEnabled": {
-										"type": "boolean"
-									},
-									"showRedactionValues": {
 										"type": "boolean"
 									},
 									"locationMode": {
@@ -52451,9 +52356,6 @@
 						"type": "boolean",
 						"description": "Whether agents on one of the user's computers may reach another."
 					},
-					"showRedactionValues": {
-						"type": "boolean"
-					},
 					"locationMode": {
 						"type": "string",
 						"x-extensible-enum": [
@@ -52527,7 +52429,6 @@
 					"toolApprovalPolicy",
 					"memoryEnabled",
 					"relayedCoordinationEnabled",
-					"showRedactionValues",
 					"locationMode",
 					"locationPlace",
 					"billingAccountId",

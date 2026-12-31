@@ -25,7 +25,6 @@ import {
 	MessageElicitationUpdateType,
 	MessageCodeExecutionUpdateType,
 } from "#lib/types/MessageUpdate.ts";
-import type { StreamingMode } from "#lib/types/Settings.ts";
 
 type ChunkDetector = (buffer: string) => string | null;
 
@@ -40,22 +39,6 @@ type SmoothStreamConfig = {
 		detectChunk?: ChunkDetector;
 	};
 };
-
-export function applyStreamingMode(
-	iterator: AsyncGenerator<MessageUpdate>,
-	streamingMode: StreamingMode
-): AsyncGenerator<MessageUpdate> {
-	if (streamingMode === "smooth") {
-		return smoothStreamUpdates(iterator);
-	}
-
-	// "raw" keeps source stream intact.
-	return iterator;
-}
-
-export function resolveStreamingMode(s: { streamingMode?: unknown }): StreamingMode {
-	return s.streamingMode === "raw" || s.streamingMode === "smooth" ? s.streamingMode : "smooth";
-}
 
 /** Time constant for the arrival-rate estimate: reacts within ~1s to pace changes. */
 const ARRIVAL_RATE_TAU_MS = 1000;

@@ -62,13 +62,7 @@ import { notifyUser } from "#lib/server/push/notify.ts";
 import type { Schedule } from "#lib/types/Schedule.ts";
 import type { User } from "#lib/types/User.ts";
 import { registerExecutor, type ExecutorOutcome } from "./executors";
-import {
-	enableScheduleUse,
-	NEEDS_GRANT,
-	SIGN_IN_AGAIN,
-	scheduleAccessIssue,
-	stopScheduleUse,
-} from "./grants";
+import { hasGrant, NEEDS_GRANT, SIGN_IN_AGAIN, scheduleAccessIssue } from "./grants";
 import { clampPermission, userApprovalPolicy, type SchedulePermission } from "./permission";
 import { promptIsPersons, promptWriterOf } from "./promptAuthor";
 import { executionBackend } from "#lib/server/codeExecution/backend.ts";
@@ -315,24 +309,11 @@ registerExecutor({
 	async precondition(userId) {
 		// Off a gateway there is no per-person token to hold a grant for.
 		if (!isGatewayPreset()) return null;
-		// Turning a chat schedule on is the person asking for background access again: a grant whose
-		// schedule use was stopped (it stays, the sessions refresh through it) is switched back on.
-		return (await enableScheduleUse(userId)) ? null : NEEDS_GRANT;
+		return (await hasGrant(userId)) ? null : NEEDS_GRANT;
 	},
 
 	async accessIssue(userId) {
 		return isGatewayPreset() ? scheduleAccessIssue(userId) : null;
-	},
-
-	async afterDelete(schedule) {
-		// The grant is the person's, not the schedule's: it goes with their last chat schedule.
-		const remaining = await collections.schedules.countDocuments({
-			userId: await ownerFilterValue(schedule.userId),
-			kind: "chat",
-		});
-		// The grant also keeps their sessions signed in: only schedules stop using it.
-		const userId = await userIdOfOwner(schedule.userId);
-		if (remaining === 0 && userId) await stopScheduleUse(userId);
 	},
 
 	async run({ schedule, now, previousRun, trigger, note }): Promise<ExecutorOutcome> {

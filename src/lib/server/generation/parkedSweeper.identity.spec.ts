@@ -10,7 +10,7 @@ const seen = vi.hoisted(() => ({
 	turns: [] as { token?: string; sessionId: string }[],
 	abilities: [] as (string[] | undefined)[],
 	/** What each run's `locals` took from its user, and the model it ran on. */
-	runs: [] as { timezone?: string; showRedactionValues?: boolean; model: string }[],
+	runs: [] as { timezone?: string; model: string }[],
 	approvals: [] as { token?: string; sessionId?: string }[],
 	/** What `agent_sessions`, run as the approved call, answered. */
 	tools: [] as object[],
@@ -38,8 +38,8 @@ vi.mock("#lib/server/textGeneration/index.ts", () => ({
 		clientAbilities?: string[];
 		model: { id: string };
 	}) {
-		const { timezone, showRedactionValues } = locals;
-		seen.runs.push({ timezone, showRedactionValues, model: model.id });
+		const { timezone } = locals;
+		seen.runs.push({ timezone, model: model.id });
 		seen.abilities.push(clientAbilities);
 		seen.turns.push({ token: locals.token, sessionId: locals.sessionId });
 		await seen.during?.(locals);
@@ -85,7 +85,6 @@ const { collections } = database;
 const { sweepParkedCalls, MAX_TOKEN_WAITS } = await import("./parkedSweeper.ts");
 const { seal } = await import("#lib/server/mcp/secretBox.ts");
 const { appSessionId } = await import("#lib/server/appSignIn/sessionId.ts");
-const { newGrantGeneration } = await import("#lib/server/schedules/grants.ts");
 const { createScheduleFromChat } =
 	await import("#lib/server/textGeneration/builtinTools/scheduleTool.ts");
 const { sweepExpiredToolApprovals } = await import("./toolApprovalSweeper.ts");
@@ -229,7 +228,7 @@ const onModel = (model: string) =>
 	collections.conversations.updateOne({ _id: conversationId }, { $set: { model } });
 
 describe("a resumed turn's request", () => {
-	it("has the timezone stored on the reply, and the user's redaction switch", async () => {
+	it("has the timezone stored on the reply", async () => {
 		await webSession(HOUR);
 		await park();
 		await collections.conversations.updateOne(
@@ -238,14 +237,11 @@ describe("a resumed turn's request", () => {
 		);
 		await collections.settings.insertOne({
 			userId,
-			showRedactionValues: true,
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		} as never);
 		await sweepParkedCalls();
-		expect(seen.runs).toEqual([
-			{ timezone: "Europe/Rome", showRedactionValues: true, model: "test/model" },
-		]);
+		expect(seen.runs).toEqual([{ timezone: "Europe/Rome", model: "test/model" }]);
 	});
 });
 
@@ -354,18 +350,9 @@ describe("a resumed turn's token", () => {
 	it.each([
 		["has no web session left", async () => {}],
 		["has a web session that ran out", () => webSession(-HOUR, new Date(), "old")],
-	])("asks to sign in again when the user stopped background access and %s", async (_, session) => {
+	])("uses a grant a past Stop had marked, when the user %s", async (_, session) => {
 		await session();
 		await collections.sessions.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1) } });
-		await grant({ scheduleUse: false });
-		await park();
-		await sweepParkedCalls();
-		expect(seen.approvals).toEqual([]);
-		expect((await state())?.error).toContain("Sign in again");
-	});
-
-	it("still refreshes a live web session's token after background access was stopped", async () => {
-		await webSession(-HOUR);
 		await grant({ scheduleUse: false });
 		await park();
 		await sweepParkedCalls();
@@ -432,10 +419,10 @@ describe("a turn an app answered", () => {
 
 	it.each([
 		[
-			"the user stopped background access",
+			"the grant was made anew since",
 			async () => {
 				await signIn();
-				await newGrantGeneration(userId);
+				await collections.scheduleGrants.updateMany({}, { $set: { generation: "g2" } });
 			},
 		],
 		["the app was removed", async () => {}],

@@ -837,7 +837,6 @@ describe("turn loop pins: rounds", () => {
 					token: "user-token",
 					sessionId: "s-1",
 					billingOrganization: "org-1",
-					showRedactionValues: true,
 				},
 			},
 			{ fullPrompt: true, realBuiltins: true }
@@ -2192,7 +2191,7 @@ describe("turn loop pins: the transcripts", () => {
 
 describe("a turn's token once a sub-agent has worked (utils/freshAuth.ts)", () => {
 	/** A stand-in sub-agent, and a tool that notes the token it would use. */
-	async function run(scheduled: boolean, sessionId?: string) {
+	async function run(sessionId?: string) {
 		mocks.config.USE_USER_TOKEN = "true";
 		mocks.refresh = { asked: [] };
 		realTools();
@@ -2238,7 +2237,6 @@ describe("a turn's token once a sub-agent has worked (utils/freshAuth.ts)", () =
 				token: "user-token",
 				user: { _id: new ObjectId(USER) },
 				...(sessionId ? { sessionId } : {}),
-				...(scheduled ? { scheduledRun: { permissionMode: "allow", turnKind: "wake" } } : {}),
 			},
 		});
 		const sent = entries("request").map(
@@ -2252,24 +2250,19 @@ describe("a turn's token once a sub-agent has worked (utils/freshAuth.ts)", () =
 	});
 
 	it("is replaced for the requests and the tools that follow", async () => {
-		const { seen, sent, bound, asked } = await run(false);
+		const { seen, sent, bound, asked } = await run();
 		expect(sent.slice(0, 2)).toEqual(["Bearer user-token", "Bearer user-token"]);
 		expect(sent.slice(2)).toEqual(["Bearer fresh-token", "Bearer fresh-token"]);
 		expect(seen).toEqual(["user-token", "fresh-token"]);
 		expect(bound.refreshAuth).toBeTypeOf("function");
-		expect(asked).toEqual([[USER, { forSchedule: false }]]);
+		expect(asked).toEqual([[USER, {}]]);
 	});
 
 	it("is held to the app's sign-in in a reply an app asked for", async () => {
 		const sessionId = `app:${new ObjectId().toString()}`;
-		const { asked, bound } = await run(false, sessionId);
-		expect(asked).toEqual([[USER, { forSchedule: false, appSession: sessionId }]]);
+		const { asked, bound } = await run(sessionId);
+		expect(asked).toEqual([[USER, { appSession: sessionId }]]);
 		// What a background task started from this turn records.
 		expect(bound.appSession).toBe(sessionId);
-	});
-
-	it("comes from the schedule's grant in a turn nobody started by hand", async () => {
-		const { asked } = await run(true);
-		expect(asked).toEqual([[USER, { forSchedule: true }]]);
 	});
 });

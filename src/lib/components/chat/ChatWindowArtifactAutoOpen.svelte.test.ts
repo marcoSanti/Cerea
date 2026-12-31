@@ -105,7 +105,7 @@ function mount(messages: Awaited<ReturnType<typeof message>>[], loading: boolean
 				data: {},
 			},
 			context: new Map<unknown, unknown>([
-				["settings", writable({ directPaste: false })],
+				["settings", writable({})],
 				[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 			]),
 		}

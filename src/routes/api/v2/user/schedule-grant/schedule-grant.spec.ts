@@ -40,13 +40,8 @@ vi.mock("openid-client", async (original) => {
 	};
 });
 
-import { DELETE, GET } from "./+server";
-import {
-	hasGrant,
-	saveGrant,
-	scheduleGrantUsable,
-	SIGN_IN_AGAIN,
-} from "#lib/server/schedules/grants.ts";
+import { GET } from "./+server";
+import { saveGrant } from "#lib/server/schedules/grants.ts";
 
 await ready;
 
@@ -105,26 +100,6 @@ describe("background access for schedules", () => {
 	it("is not required off a gateway", async () => {
 		flags.gateway = false;
 		expect((await call(GET)).data).toMatchObject({ required: false });
-	});
-
-	it("stopping keeps the grant (it keeps their sessions signed in), is not revoked at the IdP, and switches the chat schedules off with a reason", async () => {
-		await saveGrant(person.user._id, { refresh_token: "rt", access_token: "at" } as never);
-		await chatSchedule(true);
-		await chatSchedule(false);
-
-		const res = await call(DELETE, "DELETE");
-
-		expect(res.data).toMatchObject({ revoked: true, disabled: 1 });
-		expect(await hasGrant(person.user._id)).toBe(true);
-		expect(await scheduleGrantUsable(person.user._id)).toBe(false);
-		expect(flags.revoked).toEqual([]);
-		const rows = await collections.schedules.find({ userId: person.user._id }).toArray();
-		expect(rows.every((r) => !r.enabled)).toBe(true);
-		expect(rows.some((r) => r.disabledReason?.includes("Background access was stopped"))).toBe(
-			true
-		);
-		expect((await call(GET)).data).toMatchObject({ granted: true, active: false });
-		expect(SIGN_IN_AGAIN).toContain("Sign in again");
 	});
 
 	it("needs a signed-in person", async () => {
