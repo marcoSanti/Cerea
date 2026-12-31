@@ -406,6 +406,8 @@ export function taskKey(ask: TaskAsk): string | undefined {
 	}
 	const link = element.hrefUrl || element.href;
 	if (link && isMoneyPage(link, documentUrl)) return undefined;
+	// An address too long to read whole cannot be checked for money, or told into a kind of page.
+	if (element.linkPrint || element.actionPrint || element.documentPrint) return undefined;
 	if (element.form && !element.formActionUrl) return undefined;
 	// It may submit a form the facts cannot say where to (from a shadow root): no key for that.
 	if (element.mayFormSubmit && !element.form) return undefined;
@@ -432,6 +434,7 @@ export function taskKey(ask: TaskAsk): string | undefined {
 		element.formMethod ?? "",
 		element.formActionHost ?? "",
 		element.download === true,
+		element.dataMethod ?? "",
 		pageKind(documentUrl),
 		element.formActionUrl ? pageKind(element.formActionUrl) : "",
 		linkHost,

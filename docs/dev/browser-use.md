@@ -94,6 +94,12 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   the gate's own `browser_evaluate` on the target, never from the model's `element` text. Its
   `FACTS_FUNCTION` lifts the target to its control, names it by the snapshot's name plus the page's
   own label and text (never a field's value), and a failed read is `metaUnknown` (a commit). These
+  The submit control is looked for from what the click lands on: the element at the centre of its
+  first box, else the innermost control or label inside it whose box holds that point. A `data-method`
+  or `data-turbo-method` other than `get` counts as a submit (`dataMethod`). An SVG link's
+  `xlink:href` is read too. A link's host is read from its resolved address (`linkDomain`); an address
+  too long to carry is cut, and a digest of the whole one (`linkPrint`, `actionPrint`,
+  `documentPrint`) is what the recheck compares, with no "Allow again in this task". These
   calls are not gated and never reach the transcript. It does not use the page's `Element`,
   `Document` or `Node` globals (libraries replace them): getters and methods are looked up on the
   node's own prototype chain. A page that patches its own prototypes can
@@ -114,6 +120,10 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   read-only or `onclick` field: its name decides then. Enter on a list that takes no typing asks. Enter on a suggestion the field marks as highlighted
   (`picksOption`) is judged by the suggestion's name; in a form, or when the suggestion holds a
   link, it still asks.
+- **What the call's arguments add.** `browser_click` with `Alt` on a link is a `download`.
+  `browser_navigate` and `browser_tabs new` take an address with no scheme, which Cerea completes as
+  the pinned @playwright/mcp does (`navigationAddress`; `checkUrlAndNavigate` there) before the deny
+  list, the card and the digest see it. Keep the two the same when the pin moves.
 - **Decision.** The call becomes a `BrowserAction` and `classifyAction` and `decide` run unchanged,
   with `browserSettings().rules` and `ceilingOf(policy)`. What has no `BrowserAction` (script, drag,
   dialog, upload by path, closing a tab) goes straight to `decide` with the reasons `script`,
@@ -160,13 +170,15 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   in every approval mode and in scheduled runs. `targetHost` carries the host, so the deny list refuses
   a listed one; nothing else limits where the browser goes, and an address can carry text from the chat
   to another site with no card. Only a form sent to another site asks (`new-domain`), a search
-  included. A non-web address is `bad-url`.
+  included; on a page with no address the form is compared with the last site, else the element's
+  document, and asks when neither is known. A non-web address is `bad-url`. A download asks when the
+  element is marked as one; a page or link that answers with a file downloads it unasked.
 - **Where a link leads.** A click whose link goes to another site carries its host as `targetHost`. If
   the click also commits (`verb`, `submit` or `download`), the card names it and an allow list must
-  cover both sites. A click that does nothing by itself (`clickOnly`) is judged by its name when its
-  link leaves: it leaves only when the link is another site than both the tab's and the element's own
-  document's, and is not a plain `#anchor` of it; those two exceptions hold only when the link opens in
-  place (its `target`, else the `<base target>`, is empty or `_self`).
+  cover both sites.
+- **What the deny list sees.** The tab's host, `targetHost`, and `reaches`: the link's host, the
+  form's and a frame's own, whenever one differs from the tab's host, within the same site too. Only
+  the deny check reads `reaches`. It checks the address asked for, not where a site then redirects.
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user

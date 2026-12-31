@@ -2581,44 +2581,6 @@ describe("a button the facts cannot place", () => {
 	});
 });
 
-describe("a link that stays in its own document's site", () => {
-	const frame = { pageUrl: "https://widgets.test/doc", top: false };
-	// A tab named "Delete": asked about only when its link leaves, as its name says what it is then.
-	const link = (href: string) => ({
-		clickOnly: "tab",
-		tag: "a",
-		label: "Delete",
-		href,
-		hrefUrl: new URL(href, "https://widgets.test/doc").href,
-		...frame,
-	});
-
-	it("within another site's frame reads, and a deny list still refuses it", async () => {
-		for (const href of ["/page2", "#", "#top"]) {
-			expect(await cards(link(href))).toHaveLength(0);
-		}
-		const denied = taskHarness({ e1: link("/page2") });
-		denied.h.deps.rules = { allow: [], deny: ["widgets.test"] };
-		expect(await denied.click()).toMatchObject({ allow: false });
-	});
-
-	it("leaving both sites asks", async () => {
-		expect(await cards(link("https://other.test/"))).toMatchObject([
-			{ reason: "verb", site: "other.test" },
-		]);
-	});
-
-	it("a plain anchor of another site's document never leaves; a route may", async () => {
-		const own = (href: string) => ({ ...link(href), pageUrl: "https://other.test/doc" });
-		const at = (href: string, base: string) => ({ ...own(href), hrefUrl: base + href });
-		expect(await cards(at("#top", "https://other.test/doc"))).toHaveLength(0);
-		// `<base>` points elsewhere: the anchor is another document's.
-		expect(
-			await cards({ ...own("#top"), pageUrl: FORMS, hrefUrl: "https://other.test/x#top" })
-		).toMatchObject([{ reason: "verb" }]);
-	});
-});
-
 describe("the recheck after the answer", () => {
 	const LINK = {
 		tag: "a",
@@ -3029,38 +2991,6 @@ describe("a page that replaces the DOM's globals", () => {
 
 	it("something that is no element reads as nothing", () => {
 		expect(factsOf(html, "#missing")).toBeNull();
-	});
-});
-
-describe("a link in a frame that opens somewhere else", () => {
-	const link = (attrs: string, head = "") => ({
-		...factsOf(
-			`${head}<a id="x" href="https://widgets.test/p2" ${attrs}>Next</a>`,
-			"#x",
-			"https://widgets.test/doc"
-		),
-		top: false,
-		// A tab named "Delete": asked about only when its link leaves.
-		label: "Delete",
-		clickOnly: "tab",
-	});
-
-	it.each<[string, string, string?]>([
-		["_top", 'target="_top"'],
-		["_blank", 'target="_blank"'],
-		["_parent", 'target="_parent"'],
-		["a named window", 'target="main"'],
-		["a base target", "", '<base target="_top">'],
-	])("%s leaves the site", async (_label, attrs, head) => {
-		expect(await cards(link(attrs, head))).toMatchObject([{ reason: "verb" }]);
-	});
-
-	it.each<[string, string, string?]>([
-		["no target", ""],
-		["_self", 'target="_SELF"'],
-		["an empty target over a base one", 'target=""', '<base target="_top">'],
-	])("%s stays", async (_label, attrs, head) => {
-		expect(await cards(link(attrs, head))).toHaveLength(0);
 	});
 });
 
@@ -3478,5 +3408,314 @@ describe("the card's title", () => {
 		const { h, click } = taskHarness({ e1: { tag: "button", label: 'Elimina "Partenza"' } });
 		await runWithLocale("it", FORMS, () => click());
 		expect(h.asks[0].sentence).toBe(`Clic su "Elimina 'Partenza'" in app.example.com`);
+	});
+});
+
+// ----- what a click lands on, and where an address leads ------------------------------------
+
+/** jsdom has no layout: boxes come from `data-rect="left,top,width,height"`, 600px are on screen. */
+const LAYOUT = `
+  const box = (n) => { const r = n.getAttribute('data-rect'); if (!r) return null;
+    const [left, top, width, height] = r.split(',').map(Number);
+    return { left, top, width, height, right: left + width, bottom: top + height }; };
+  Element.prototype.getClientRects = function () { const r = box(this); return r ? [r] : []; };
+  Document.prototype.elementFromPoint = function (x, y) {
+    if (y > 600) return null;
+    const hit = Array.from(this.querySelectorAll('[data-rect]')).filter((n) => {
+      const r = box(n); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+    return hit.length ? hit[hit.length - 1] : null;
+  };`;
+
+const AWAY = "https://other.test/x";
+const POSTED = '<form id="f" method="post" action="/save"></form>';
+
+describe("a submit control inside the clicked element", () => {
+	const laid = (html: string) => factsOf(POSTED + html, "#x", FORMS, false, LAYOUT);
+	const link = (inner: string, top = 0) =>
+		`<a id="x" href="${AWAY}" data-rect="0,${top},200,50">${inner}</a>`;
+	const off = 2000;
+
+	it.each([
+		["a button in a link", link('<button form="f" data-rect="0,0,200,50">Go</button>')],
+		["an image input in a link", link('<input type="image" form="f" data-rect="0,0,200,50">')],
+		[
+			"a label of a submit button in a link",
+			'<button id="b" form="f">s</button>' +
+				link('<label for="b" data-rect="0,0,200,50">Go</label>'),
+		],
+		[
+			"a label of a submit button in a div",
+			'<button id="b" form="f">s</button><div id="x" data-rect="0,0,200,50">' +
+				'<label for="b" data-rect="0,0,200,50">Go</label></div>',
+		],
+		[
+			"a button in a div that is off screen",
+			`<div id="x" data-rect="0,${off},200,50"><button form="f" data-rect="0,${off},200,50">Go</button></div>`,
+		],
+	])("%s submits, and asks", async (_label, html) => {
+		const facts = laid(html);
+		expect(facts).toMatchObject({ submits: true, method: "post" });
+		expect(await cards(facts)).toMatchObject([{ reason: "submit" }]);
+	});
+
+	it.each([0, off])("a card with a submit button only in its corner opens unasked", async (top) => {
+		const facts = laid(
+			`<div id="x" data-rect="0,${top},400,200">card<button form="f" data-rect="350,${top + 170},50,30">Go</button></div>`
+		);
+		expect(facts).toMatchObject({ submits: false });
+		expect(await cards(facts)).toHaveLength(0);
+	});
+});
+
+describe("Alt with a click on a link downloads it", () => {
+	const facts = { tag: "a", label: "Report", href: "/r", linkHost: "app.example.com" };
+
+	it("asks as a download, and only with Alt", async () => {
+		const { h } = taskHarness({ e1: facts });
+		expect(await h.judge("browser_click", { target: "e1" })).toEqual({ allow: true });
+		expect(await h.judge("browser_click", { target: "e1", modifiers: ["Shift"] })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+		expect(await h.judge("browser_click", { target: "e1", modifiers: ["Alt"] })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toMatchObject([{ reason: "download" }]);
+	});
+
+	it("is nothing on an element with no address", async () => {
+		const { h } = taskHarness({ e1: { tag: "div", label: "Row" } });
+		await h.judge("browser_click", { target: "e1", modifiers: ["Alt"] });
+		expect(h.asks).toHaveLength(0);
+	});
+});
+
+describe("a link sent with another method than GET", () => {
+	it.each([
+		["data-method", '<a id="x" href="/items/1" data-method="DELETE">Go</a>'],
+		["data-turbo-method", '<a id="x" href="/items/1" data-turbo-method="post">Go</a>'],
+		["on a link inside", '<div id="x"><a href="/i" data-method="patch">Go</a></div>'],
+	])("%s submits", async (label, html) => {
+		// The link inside is what the click lands on: give both a box.
+		const laid =
+			label === "on a link inside"
+				? factsOf(
+						html.replace(/<(div|a)([^>]*)>/g, '<$1$2 data-rect="0,0,100,40">'),
+						"#x",
+						FORMS,
+						false,
+						LAYOUT + "document.querySelector('#x a').setAttribute('data-rect', '0,0,100,40');"
+					)
+				: factsOf(html, "#x");
+		expect(await cards(laid)).toMatchObject([{ reason: "submit" }]);
+	});
+
+	it("get is a plain link", async () => {
+		expect(await clicked('<a id="x" href="/items/1" data-method="GET">Go</a>')).toHaveLength(0);
+	});
+
+	it("keeps the link's host for the deny list", async () => {
+		const facts = factsOf(`<a id="x" href="${AWAY}" data-method="post">Go</a>`, "#x");
+		const { h, click } = taskHarness({ e1: facts });
+		h.deps.rules = { allow: [], deny: ["other.test"] };
+		expect(await click()).toMatchObject({ allow: false });
+	});
+});
+
+describe("an address with no scheme is judged as the browser opens it", () => {
+	const tools: [string, (url: string) => [string, Record<string, unknown>]][] = [
+		["browser_navigate", (url) => ["browser_navigate", { url }]],
+		["a new tab", (url) => ["browser_tabs", { action: "new", url }]],
+	];
+	it.each(tools)("%s: the deny list sees the host", async (_label, call) => {
+		for (const [url, host] of [
+			["evil.test", "evil.test"],
+			["evil.test/a?b=1", "evil.test"],
+			["evil.test:8080/a", "evil.test"],
+			["localhost:3000/admin", "localhost"],
+			["127.0.0.1", "127.0.0.1"],
+		]) {
+			const h = harness({ rules: { allow: [], deny: [host] } });
+			expect(await h.judge(...call(url))).toMatchObject({
+				allow: false,
+				message: expect.stringContaining(host),
+			});
+		}
+		// Nothing is resolved against the page: "/orders" is the host "orders".
+		const h = harness({ rules: { allow: [], deny: ["orders"] } });
+		expect(await h.judge(...call("/orders"))).toMatchObject({ allow: false });
+	});
+});
+
+describe("long addresses", () => {
+	const long = "a".repeat(3000);
+
+	it("a plain link with a long address opens unasked, and keeps its host", async () => {
+		const facts = factsOf(`<a id="x" href="https://other.test/${long}">Go</a>`, "#x");
+		expect((facts.href as string).length).toBe(2048);
+		expect(facts.linkHost).toBe("other.test");
+		expect(await cards(facts)).toHaveLength(0);
+		const { h, click } = taskHarness({ e1: facts });
+		h.deps.rules = { allow: [], deny: ["other.test"] };
+		expect(await click()).toMatchObject({ allow: false });
+	});
+
+	it("an address over the limit of hrefUrl keeps the host its base gives it", async () => {
+		const facts = factsOf(
+			`<base href="https://other.test/${"b".repeat(5000)}/"><a id="x" href="page">Go</a>`,
+			"#x"
+		);
+		expect(facts).toMatchObject({ hrefUrl: "", linkHost: "other.test" });
+		const { h, click } = taskHarness({ e1: facts });
+		h.deps.rules = { allow: [], deny: ["other.test"] };
+		expect(await click()).toMatchObject({ allow: false });
+	});
+
+	it.each([
+		[
+			"a link",
+			(end: string) => `<a id="x" href="https://app.example.com/${long}${end}">Delete</a>`,
+		],
+		[
+			"a form action",
+			(end: string) =>
+				`<form method="post" action="https://app.example.com/${long}${long}${end}"><button id="x">Go</button></form>`,
+		],
+	])("the recheck tells two long addresses of %s apart", async (_label, html) => {
+		for (const [second, allowed] of [
+			["1", true],
+			["2", false],
+		] as const) {
+			const { h, click } = taskHarness({ e1: factsOf(html("1"), "#x") });
+			h.deps.approve = async (ask) => {
+				h.asks.push(ask);
+				h.facts.e1 = factsOf(html(second), "#x");
+				return { verdict: "approved", id: "a" };
+			};
+			expect(await click()).toMatchObject({ allow: allowed });
+			// Not offered again: the address could not be read whole.
+			expect(h.asks[0].taskScope).toBeUndefined();
+		}
+	});
+});
+
+describe("an SVG link named by xlink:href", () => {
+	const SVG = `
+	  Object.defineProperty(SVGElement.prototype, 'href', { get() {
+	    return { baseVal: this.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '' }; } });`;
+
+	it.each(["#x", "text"])("is read as a link (clicked: %s)", async (selector) => {
+		const html = `<svg><a id="x" xlink:href="${AWAY}"><text>Go</text></a></svg>`;
+		const facts = factsOf(html, selector, FORMS, false, SVG);
+		expect(facts).toMatchObject({ tag: "a", href: AWAY, linkHost: "other.test" });
+		const { h, click } = taskHarness({ e1: facts });
+		h.deps.rules = { allow: [], deny: ["other.test"] };
+		expect(await click()).toMatchObject({ allow: false });
+	});
+});
+
+describe("the deny list within the tab's own site", () => {
+	const deny = { allow: [], deny: ["admin.example.com"] };
+	const post = {
+		tag: "button",
+		type: "submit",
+		form: true,
+		submits: true,
+		method: "post",
+		actionHost: "admin.example.com",
+		actionUrl: "https://admin.example.com/x",
+	};
+
+	it.each<[string, Record<string, unknown>]>([
+		[
+			"a link to a listed subdomain",
+			{
+				tag: "a",
+				label: "Admin",
+				href: "https://admin.example.com/",
+				linkHost: "admin.example.com",
+			},
+		],
+		["a form sent to a listed subdomain", post],
+		[
+			"a frame of a listed subdomain",
+			{ tag: "button", label: "Show", pageUrl: "https://admin.example.com/f", top: false },
+		],
+	])("%s is refused, and the refusal names it", async (_label, facts) => {
+		const h = harness({ rules: deny }, { e1: facts });
+		expect(await h.judge("browser_click", { target: "e1" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("admin.example.com is on"),
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("typing Enter into its form is refused too", async () => {
+		const field = { ...post, tag: "input", type: "text", submits: false, formSubmit: true };
+		const h = harness({ rules: deny }, { e1: field });
+		expect(await h.judge("browser_type", { target: "e1", text: "x", submit: true })).toMatchObject({
+			allow: false,
+		});
+	});
+
+	it("leaves the card and the allow list as they were", async () => {
+		const h = harness({}, { e1: post });
+		await h.judge("browser_click", { target: "e1" });
+		expect(h.asks).toMatchObject([{ reason: "submit", site: "shop.example.com" }]);
+	});
+});
+
+describe("a form on a page whose address is not known", () => {
+	const form = {
+		tag: "button",
+		type: "submit",
+		form: true,
+		submits: true,
+		method: "get",
+		actionHost: "other.test",
+		actionUrl: "https://other.test/s",
+	};
+
+	it.each([
+		["no address at all", { pageUrl: "" }],
+		["another document's site", { pageUrl: "https://app.example.com/a" }],
+	])("is compared with what is known (%s)", async (_label, over) => {
+		const h = harness({}, { e1: { ...form, ...over } });
+		h.state.pageUrl = undefined;
+		h.state.lastSite = undefined;
+		await h.judge("browser_click", { target: "e1" });
+		expect(h.asks).toMatchObject([{ reason: "new-domain" }]);
+	});
+});
+
+describe("opening another site under Plan, and a search sent to another site", () => {
+	it("Plan reads another site like any other", async () => {
+		const h = harness({ ceiling: "plan" });
+		expect(await h.judge("browser_navigate", { url: "https://evil.test/" })).toEqual({
+			allow: true,
+		});
+		expect(await h.judge("browser_tabs", { action: "new", url: "https://evil.test/" })).toEqual({
+			allow: true,
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+
+	it("Enter in a search sent to another site asks", async () => {
+		const h = harness(
+			{},
+			{
+				e8: {
+					tag: "input",
+					type: "search",
+					form: true,
+					method: "get",
+					searchBox: true,
+					actionHost: "www.google.com",
+					actionUrl: "https://www.google.com/search",
+				},
+			}
+		);
+		await h.judge("browser_type", { target: "e8", text: "x", submit: true });
+		expect(h.asks).toMatchObject([{ reason: "new-domain" }]);
 	});
 });

@@ -88,6 +88,9 @@ Opening another site never asks, whatever the address holds. The risk: a page co
 assistant into carrying something from the chat to another site in an address, and no card would stop
 that. An administrator can refuse sites (see [For administrators](#for-administrators)).
 
+A download asks when the link is marked as one. A page or a link that answers with a file instead
+downloads it without asking.
+
 A button asks when its name means pay, buy, order, send, delete, remove, save, confirm, approve,
 accept, post, share, reply, upload, publish or sign, or cancels something you have (a subscription,
 order or booking). This works in English, Italian, Spanish, French and German.
@@ -192,8 +195,9 @@ an IP address matches only itself.
 
 - The deny list wins.
 - Opening a site that is not denied never asks, in scheduled chats too, so the deny list is what
-  limits where the browser goes. A page could trick the assistant into carrying something from the
-  chat to another site, and no card would stop that.
+  limits where the browser goes (see the risk under [What asks](#what-asks)).
+- The deny list checks the address asked for, not where the site then redirects. A page reached that
+  way is refused at the next action on it.
 - On an allowed site, commits run without asking in scheduled chats too, with nobody watching.
 - An allowed site does not cover uploads or closing a user's own tab. A form sent to another site
   needs the site it goes to allowed. A download, or a button or link that commits and leads elsewhere,

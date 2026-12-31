@@ -8,6 +8,7 @@ import {
 	urlWithoutFragment,
 	classifyAction,
 	describeAction,
+	navigationAddress,
 	nameMeansCommit,
 	sameSite,
 	siteOf,
@@ -50,8 +51,8 @@ const rows: Row[] = [
 		expect: "read",
 	},
 	{
-		label: "navigate by a relative path",
-		action: { type: "navigate", url: "/orders" },
+		label: "navigate to a bare host",
+		action: { type: "navigate", url: "other.test/orders" },
 		expect: "read",
 	},
 	// Opening another site never asks, whatever the address holds.
@@ -106,25 +107,6 @@ const rows: Row[] = [
 		element: el({ name: "Next", submits: true, formMethod, formActionHost: "evil.test" }),
 		expect: "commit",
 		reason: "new-domain",
-	})),
-	...(
-		[
-			["within its frame's own site reads", "https://widgets.test/p2", "read", undefined],
-			["leaving both sites asks", "https://other.test/p2", "commit", "verb"],
-		] as const
-	).map(([what, href, expected, reason]): Row => ({
-		label: `a tab named with a commit word, ${what}`,
-		action: { type: "click", ref: "e1" },
-		element: el({
-			role: "tab",
-			name: "Delete",
-			clickOnly: "tab",
-			href,
-			hrefUrl: href,
-			documentUrl: "https://widgets.test/doc",
-		}),
-		expect: expected,
-		...(reason ? { reason } : {}),
 	})),
 	{
 		label: "plain link on the same site",
@@ -987,7 +969,83 @@ describe("classifyAction", () => {
 		const link = el({ role: "link", name: "Docs", href: "https://other.example.org/x" });
 		expect(
 			classifyAction({ type: "click", ref: "e1" }, { element: link, currentUrl: SHOP })
-		).toEqual({ class: "read", targetHost: "other.example.org" });
+		).toEqual({
+			class: "read",
+			targetHost: "other.example.org",
+			reaches: ["other.example.org"],
+		});
+	});
+});
+
+describe("navigationAddress", () => {
+	it.each([
+		["example.com/a", "https://example.com/a"],
+		["/orders", "https:///orders"],
+		["localhost:3000", "http://localhost:3000"],
+		["127.0.0.1/x", "http://127.0.0.1/x"],
+		["[::1]:80", "http://[::1]:80"],
+		["mailto:a@b.test", "https://mailto:a@b.test"],
+		["HTTP://x.test", "HTTP://x.test"],
+		["about:blank", "about:blank"],
+		["javascript:alert(1)", "javascript:alert(1)"],
+	])("%s is opened as %s", (given, opened) => {
+		expect(navigationAddress(given)).toBe(opened);
+	});
+
+	it("is what a navigation is judged and described by", () => {
+		const action = { type: "navigate", url: "other.test/a" } as const;
+		const ctx = { currentUrl: SHOP };
+		expect(classifyAction(action, ctx)).toEqual({ class: "read", targetHost: "other.test" });
+		expect(describeAction(action, ctx)).toContain("other.test");
+	});
+});
+
+describe("hosts for the deny list", () => {
+	const click = { type: "click", ref: "e1" } as const;
+
+	it("lists a link, a form and a frame of another host, within the site too", () => {
+		const element = el({
+			name: "Go",
+			submits: true,
+			href: "https://a.example.com/",
+			formActionHost: "b.example.com",
+			documentUrl: "https://c.example.com/f",
+		});
+		expect(classifyAction(click, { element, currentUrl: SHOP }).reaches).toEqual([
+			"a.example.com",
+			"b.example.com",
+			"c.example.com",
+		]);
+	});
+
+	it("is left out when everything is on the page's own host", () => {
+		const element = el({ role: "link", name: "Orders", href: "/orders", documentUrl: SHOP });
+		expect(classifyAction(click, { element, currentUrl: SHOP })).toEqual({ class: "read" });
+	});
+});
+
+describe("a form on a page with no address", () => {
+	const element = (documentUrl?: string) =>
+		el({
+			name: "Next",
+			submits: true,
+			formMethod: "get",
+			formActionHost: "other.test",
+			documentUrl,
+		});
+	const click = { type: "click", ref: "e1" } as const;
+	const blank = "about:blank";
+
+	it("compares with the last site, then the element's document, and asks when neither says", () => {
+		const read = (ctx: { element: SnapshotElement; lastSite?: string }) =>
+			classifyAction(click, { ...ctx, currentUrl: blank }).class;
+		expect(read({ element: element() })).toBe("commit");
+		expect(read({ element: element("https://other.test/a") })).toBe("read");
+		expect(read({ element: element("https://shop.example.com/") })).toBe("commit");
+		expect(read({ element: element(), lastSite: "other.test" })).toBe("read");
+		expect(read({ element: element("https://other.test/a"), lastSite: "shop.example.com" })).toBe(
+			"commit"
+		);
 	});
 });
 
@@ -1231,6 +1289,7 @@ describe("describeAction", () => {
 	});
 });
 
+// `browser-runtime/` is retired: its copy of the classifier differs from this one on purpose.
 describe("actionDigest test vectors (the runtime must reproduce these)", () => {
 	const at = "https://shop.example.com/checkout";
 	it("matches the documented canonical form", () => {
