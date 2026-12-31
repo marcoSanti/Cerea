@@ -256,9 +256,19 @@ export const listReviewLogEndpoint = defineEndpoint({
 
 // -- delegate profiles --------------------------------------------------------------------------
 
+const profileEngine = z
+	.string()
+	.max(32)
+	.optional()
+	.describe(
+		"The agent that runs it: `opencode`, `vibe` or `goose`. Absent: the computer's default. Kept only by a computer whose `capabilities.agents` is true."
+	);
+
 const profiles = z.object({
 	defaultProfile: z.string().nullable(),
-	profiles: z.array(z.object({ name: z.string(), modelId: z.string() })),
+	profiles: z.array(
+		z.object({ name: z.string(), modelId: z.string(), engine: z.string().optional() })
+	),
 });
 
 export const getAgentProfilesEndpoint = defineEndpoint({
@@ -266,7 +276,7 @@ export const getAgentProfilesEndpoint = defineEndpoint({
 	name: "getAgentProfiles",
 	method: "GET",
 	path: "/api/v3/agents/profiles",
-	summary: "The delegate profiles kept on a computer: a name and a model each.",
+	summary: "The delegate profiles kept on a computer: a name, a model and an agent each.",
 	query: z.object({ computerId }),
 	errors: COMPUTER_CALL_ERRORS,
 	response: profiles,
@@ -283,7 +293,13 @@ export const setAgentProfilesEndpoint = defineEndpoint({
 		computerId,
 		defaultProfile: z.string().max(64).nullable(),
 		profiles: z
-			.array(z.object({ name: z.string().max(64), modelId: z.string().min(1).max(256) }))
+			.array(
+				z.object({
+					name: z.string().max(64),
+					modelId: z.string().min(1).max(256),
+					engine: profileEngine,
+				})
+			)
 			.max(MAX_DELEGATE_PROFILES),
 	}),
 	errors: COMPUTER_CALL_ERRORS,

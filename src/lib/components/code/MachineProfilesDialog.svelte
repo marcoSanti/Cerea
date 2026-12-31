@@ -17,7 +17,7 @@
 -->
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";
 	import LucideUsers from "~icons/lucide/users";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -35,6 +35,8 @@
 		MAX_DELEGATE_PROFILES,
 	} from "#lib/types/machineProtocolConstants.ts";
 	import type { DelegateProfiles } from "#lib/types/machineProtocol.ts";
+	import { backendForEngine, engineOf } from "#lib/utils/computerAgents.ts";
+	import { engineLabel } from "#lib/utils/engineLabel.ts";
 	import { delegateProfilesSupport } from "#lib/utils/delegateProfiles.ts";
 	/** The sentence for each reason a machine cannot be edited. */
 	const PROFILES_DETAIL = {
@@ -46,16 +48,20 @@
 
 	interface Props {
 		device: CodeDeviceView;
+		/** Opens on one profile's name, or on a new row. */
+		edit?: { name?: string };
 		onclose: () => void;
 	}
 
-	let { device, onclose }: Props = $props();
+	let { device, edit, onclose }: Props = $props();
 
 	interface Row {
 		/** A stable key for the keyed list: the name changes as it is typed. */
 		key: number;
 		name: string;
 		model: string;
+		/** `opencode`, `vibe`, `goose`; "" is the computer's default agent. */
+		engine: string;
 	}
 
 	// svelte-ignore state_referenced_locally
@@ -63,27 +69,42 @@
 	let nextKey = 0;
 	let rows = $state<Row[]>([]);
 	let defaultKey = $state<number | null>(null);
-	let models = $state<CodeProviderModel[]>([]);
+	// A galopin with several agents keeps one per profile, and each offers its own models.
+	// svelte-ignore state_referenced_locally
+	const agents = device.machine?.capabilities?.agents ? device.backends : [];
+	const choosesAgent = agents.length > 1;
+	// svelte-ignore state_referenced_locally
+	const defaultAgent = engineLabel(device.backends[0]?.id) ?? "opencode";
+	/** By backend id. */
+	let offered = $state<Record<string, CodeProviderModel[]>>({});
 	let loading = $state(support.ok);
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
 	let saved = $state(false);
 
 	function load(set: DelegateProfiles) {
-		rows = set.profiles.map((p) => ({ key: nextKey++, name: p.name, model: p.model }));
+		rows = set.profiles.map((p) => ({
+			key: nextKey++,
+			name: p.name,
+			model: p.model,
+			engine: p.engine ?? "",
+		}));
 		defaultKey = rows.find((r) => r.name === set.default)?.key ?? null;
 	}
 
 	onMount(async () => {
 		if (!support.ok) return;
 		try {
-			const backend = device.backends[0]?.id ?? "opencode";
-			const [set, listed] = await Promise.all([
+			const ids = choosesAgent ? agents.map((a) => a.id) : [device.backends[0]?.id ?? "opencode"];
+			const [set, ...listed] = await Promise.all([
 				getDelegateProfiles(device.id),
-				listProviderModels(device.id, backend),
+				...ids.map((id) => listProviderModels(device.id, id)),
 			]);
-			models = listed.models;
+			offered = Object.fromEntries(ids.map((id, i) => [id, listed[i].models]));
 			load(set);
+			loading = false;
+			await tick();
+			if (edit) openOn(edit.name);
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["code.profiles.could_not_read"]();
 		} finally {
@@ -93,9 +114,25 @@
 
 	const editable = $derived(support.ok && !loading && !busy);
 
+	const names: HTMLInputElement[] = $state([]);
+	function openOn(name: string | undefined) {
+		if (name === undefined) add();
+		void tick().then(() => {
+			const i = name === undefined ? rows.length - 1 : rows.findIndex((r) => r.name === name);
+			names[i]?.focus();
+		});
+	}
+
+	/** The models of the agent that runs a row; none when that agent is not running. */
+	function modelsOf(engine: string): CodeProviderModel[] {
+		const backend = choosesAgent ? backendForEngine(device, engine) : device.backends[0];
+		return offered[backend?.id ?? "opencode"] ?? [];
+	}
+
 	/** A model a saved profile names that the machine no longer lists stays
 	 * selectable, so opening and saving never silently rewrites it. */
 	function optionsFor(row: Row): CodeProviderModel[] {
+		const models = modelsOf(row.engine);
 		if (!row.model || models.some((x) => x.id === row.model)) return models;
 		return [
 			{ id: row.model, label: m["code.profiles.not_offered"]({ model: row.model }) },
@@ -129,8 +166,31 @@
 
 	function add() {
 		if (rows.length >= MAX_DELEGATE_PROFILES) return;
-		rows = [...rows, { key: nextKey++, name: "", model: models[0]?.id ?? "" }];
+		rows = [...rows, { key: nextKey++, name: "", model: modelsOf("")[0]?.id ?? "", engine: "" }];
 		saved = false;
+	}
+
+	/** Another agent: keep the model if it offers it, else its first. */
+	function agentChosen(row: Row) {
+		const models = modelsOf(row.engine);
+		if (!models.some((x) => x.id === row.model)) row.model = models[0]?.id ?? row.model;
+		saved = false;
+	}
+
+	/** Agents to offer for a row: the running ones, and the one it names when that is not. */
+	function agentOptions(row: Row): Array<{ value: string; label: string }> {
+		const running = agents.map((a) => ({
+			value: engineOf(a) ?? "",
+			label: engineLabel(a.id) ?? a.id,
+		}));
+		const missing = row.engine && !running.some((a) => a.value === row.engine);
+		return [
+			{ value: "", label: m["code.profiles.default_agent"]({ name: defaultAgent }) },
+			...running,
+			...(missing
+				? [{ value: row.engine, label: m["code.profiles.not_running"]({ name: row.engine }) }]
+				: []),
+		];
 	}
 
 	function remove(key: number) {
@@ -147,7 +207,11 @@
 		try {
 			const stored = await setDelegateProfiles(device.id, {
 				default: rows.find((r) => r.key === defaultKey)?.name ?? null,
-				profiles: rows.map((r) => ({ name: r.name, model: r.model })),
+				profiles: rows.map((r) => ({
+					name: r.name,
+					model: r.model,
+					...(r.engine ? { engine: r.engine } : {}),
+				})),
 			});
 			load(stored);
 			saved = true;
@@ -159,7 +223,12 @@
 	}
 </script>
 
-<Modal width="max-w-xl" closeButton labelledBy="machine-profiles-title" {onclose}>
+<Modal
+	width={choosesAgent ? "max-w-2xl" : "max-w-xl"}
+	closeButton
+	labelledBy="machine-profiles-title"
+	{onclose}
+>
 	<div class="p-6">
 		<div class="mb-4 flex items-center gap-3">
 			<div class={s.STRIP_TILE}>
@@ -172,7 +241,7 @@
 		</div>
 
 		<p class="mb-4 text-sm text-ink-muted">
-			{m["code.profiles.intro"]()}
+			{choosesAgent ? m["code.profiles.intro_agents"]() : m["code.profiles.intro"]()}
 		</p>
 
 		{#if !support.ok}
@@ -204,17 +273,22 @@
 					{m["code.profiles.empty"]()}
 				</p>
 			{:else if rows.length > 0}
-				<div
-					class="mb-1 grid grid-cols-[3.5rem_1fr_1.4fr_2rem] items-center gap-2 text-xs text-ink-faint"
-				>
+				<!-- With an agent to choose, a phone puts it and the model on the line under the name. -->
+				{@const columns = choosesAgent
+					? "grid-cols-[3.5rem_1fr_2rem] sm:grid-cols-[3.5rem_1fr_1fr_1.4fr_2rem]"
+					: "grid-cols-[3.5rem_1fr_1.4fr_2rem]"}
+				<div class="mb-1 grid items-center gap-2 text-xs text-ink-faint {columns}">
 					<span class="text-center">{m["code.profiles.col_default"]()}</span>
 					<span>{m["code.profiles.col_name"]()}</span>
-					<span>{m["code.profiles.col_model"]()}</span>
+					{#if choosesAgent}
+						<span class="max-sm:hidden">{m["code.profiles.col_agent"]()}</span>
+					{/if}
+					<span class={choosesAgent ? "max-sm:hidden" : ""}>{m["code.profiles.col_model"]()}</span>
 					<span></span>
 				</div>
 				<ul class="space-y-2" data-testid="profile-rows">
 					{#each rows as row, i (row.key)}
-						<li class="grid grid-cols-[3.5rem_1fr_1.4fr_2rem] items-center gap-2">
+						<li class="grid items-center gap-2 {columns}">
 							<input
 								type="radio"
 								name="profile-default"
@@ -231,6 +305,7 @@
 								class={s.INPUT}
 								placeholder={m["code.profiles.name_placeholder"]()}
 								maxlength={32}
+								bind:this={names[i]}
 								aria-label={m["code.profiles.name_label"]({ index: i + 1 })}
 								autocapitalize="none"
 								autocomplete="off"
@@ -246,8 +321,22 @@
 								}}
 								disabled={!editable}
 							/>
+							{#if choosesAgent}
+								<select
+									class="{s.INPUT} max-sm:col-start-2 max-sm:row-start-2"
+									style="font-size: 16px;"
+									aria-label={m["code.profiles.agent_label"]({ index: i + 1 })}
+									bind:value={row.engine}
+									onchange={() => agentChosen(row)}
+									disabled={!editable}
+								>
+									{#each agentOptions(row) as agent (agent.value)}
+										<option value={agent.value}>{agent.label}</option>
+									{/each}
+								</select>
+							{/if}
 							<select
-								class={s.INPUT}
+								class="{s.INPUT} {choosesAgent ? 'max-sm:col-start-2 max-sm:row-start-3' : ''}"
 								style="font-size: 16px;"
 								aria-label={m["code.profiles.model_label"]({ index: i + 1 })}
 								bind:value={row.model}
@@ -260,7 +349,9 @@
 							</select>
 							<button
 								type="button"
-								class="flex size-8 items-center justify-center rounded-lg text-ink-faint hover:bg-sunken hover:text-danger disabled:opacity-50"
+								class="flex size-8 items-center justify-center rounded-lg text-ink-faint hover:bg-sunken hover:text-danger disabled:opacity-50 {choosesAgent
+									? 'max-sm:col-start-3 max-sm:row-start-1'
+									: ''}"
 								title={m["code.profiles.remove_title"]()}
 								aria-label={m["code.profiles.remove_label"]({ name: row.name || String(i + 1) })}
 								disabled={!editable}
@@ -297,7 +388,7 @@
 				<button
 					type="button"
 					class={s.SECONDARY}
-					disabled={!editable || rows.length >= MAX_DELEGATE_PROFILES || models.length === 0}
+					disabled={!editable || rows.length >= MAX_DELEGATE_PROFILES || modelsOf("").length === 0}
 					onclick={add}
 				>
 					<LucidePlus class="size-4" />

@@ -10,6 +10,7 @@ import {
 	parseDelegateProfiles,
 	type DelegateProfiles,
 } from "#lib/types/machineProtocol.ts";
+import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import { callOp } from "./errors.ts";
 import { refuse } from "./refusal.ts";
 
@@ -23,7 +24,17 @@ export async function listProfiles(link: MachineLink): Promise<DelegateProfiles>
  * default's name and the outcome, never the model ids.
  */
 export async function saveProfiles(
-	{ event, link, deviceId }: { event: RequestEvent; link: MachineLink; deviceId: string },
+	{
+		event,
+		link,
+		deviceId,
+		device,
+	}: {
+		event: RequestEvent;
+		link: MachineLink;
+		deviceId: string;
+		device: Pick<CodeDevice, "machine">;
+	},
 	set: DelegateProfiles
 ): Promise<DelegateProfiles> {
 	const names = set.profiles.map((p) => p.name);
@@ -37,7 +48,11 @@ export async function saveProfiles(
 		appSignInId: event.locals.appSignIn?.id,
 	};
 	try {
-		const stored = await callOp(() => link.profilesSet(delegateProfilesBody(set)));
+		// An older galopin refuses a field it does not know.
+		const sent = device.machine?.capabilities?.agents
+			? set
+			: { ...set, profiles: set.profiles.map(({ name, model }) => ({ name, model })) };
+		const stored = await callOp(() => link.profilesSet(delegateProfilesBody(sent)));
 		await recordCodeAudit(event, { ...audit, outcome: "sent" });
 		return parseDelegateProfiles(stored);
 	} catch (err) {

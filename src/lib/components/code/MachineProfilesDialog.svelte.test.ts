@@ -183,3 +183,46 @@ describe("MachineProfilesDialog", () => {
 		expect(api.getDelegateProfiles).not.toHaveBeenCalled();
 	});
 });
+
+describe("MachineProfilesDialog on a computer with several agents", () => {
+	const several = () =>
+		device({
+			backends: [
+				{ id: "opencode", engine: "opencode", version: "1", capabilities: {} },
+				{ id: "acp:@mistralai/mistral-vibe", engine: "vibe", version: "1", capabilities: {} },
+			] as CodeDeviceView["backends"],
+			machine: { capabilities: { delegateProfiles: true, agents: true } },
+		});
+
+	it("keeps each profile's agent, with that agent's models", async () => {
+		await browserPage.viewport(1200, 800);
+		api.listProviderModels.mockImplementation(async (_id, agent) => ({
+			models:
+				agent === "opencode"
+					? [{ id: "gw/deep", label: "Deep" }]
+					: [{ id: "gw/nano", label: "Nano" }],
+		}));
+		api.getDelegateProfiles.mockResolvedValue({
+			default: null,
+			profiles: [{ name: "deep", model: "gw/deep" }],
+		});
+		const screen = await mount(several());
+		await vi.waitFor(() => expect(ROWS()).toHaveLength(1));
+		await screen.getByLabelText("Profile 1 agent").selectOptions("vibe");
+		// The other agent does not offer the model, so its own first one is taken.
+		await expect.element(screen.getByLabelText("Profile 1 model")).toHaveValue("gw/nano");
+		await screen.getByRole("button", { name: "Save" }).click();
+		await vi.waitFor(() => expect(api.setDelegateProfiles).toHaveBeenCalledTimes(1));
+		expect(api.setDelegateProfiles.mock.calls[0][1]).toEqual({
+			default: null,
+			profiles: [{ name: "deep", model: "gw/nano", engine: "vibe" }],
+		});
+	});
+
+	it("has no agent to choose on a computer with one", async () => {
+		await browserPage.viewport(1200, 800);
+		const screen = await mount();
+		await vi.waitFor(() => expect(ROWS()).toHaveLength(2));
+		expect(screen.getByLabelText("Profile 1 agent").elements()).toHaveLength(0);
+	});
+});

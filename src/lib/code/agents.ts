@@ -415,7 +415,11 @@ export async function setDelegateProfiles(
 		body: {
 			computerId: deviceId,
 			defaultProfile: set.default,
-			profiles: set.profiles.map(({ name, model }) => ({ name, modelId: model })),
+			profiles: set.profiles.map(({ name, model, engine }) => ({
+				name,
+				modelId: model,
+				...(engine ? { engine } : {}),
+			})),
 		},
 		badInput: profilesSet.bodyError,
 	});
@@ -426,7 +430,11 @@ type Profiles = z.output<typeof getAgentProfilesEndpoint.response>;
 
 const profilesOf = ({ defaultProfile, profiles }: Profiles): DelegateProfiles => ({
 	default: defaultProfile,
-	profiles: profiles.map(({ name, modelId }) => ({ name, model: modelId })),
+	profiles: profiles.map(({ name, modelId, engine }) => ({
+		name,
+		model: modelId,
+		...(engine ? { engine } : {}),
+	})),
 });
 
 /** A new coding session on the daemon, scoped to one of its workspaces. */

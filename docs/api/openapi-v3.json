@@ -5951,7 +5951,7 @@
 		"/api/v3/agents/profiles": {
 			"get": {
 				"operationId": "getAgentProfiles",
-				"summary": "The delegate profiles kept on a computer: a name and a model each.",
+				"summary": "The delegate profiles kept on a computer: a name, a model and an agent each.",
 				"tags": [
 					"agents"
 				],
@@ -5997,6 +5997,9 @@
 														"type": "string"
 													},
 													"modelId": {
+														"type": "string"
+													},
+													"engine": {
 														"type": "string"
 													}
 												},
@@ -6179,6 +6182,11 @@
 													"type": "string",
 													"minLength": 1,
 													"maxLength": 256
+												},
+												"engine": {
+													"description": "The agent that runs it: `opencode`, `vibe` or `goose`. Absent: the computer's default. Kept only by a computer whose `capabilities.agents` is true.",
+													"type": "string",
+													"maxLength": 32
 												}
 											},
 											"required": [
@@ -6220,6 +6228,9 @@
 														"type": "string"
 													},
 													"modelId": {
+														"type": "string"
+													},
+													"engine": {
 														"type": "string"
 													}
 												},

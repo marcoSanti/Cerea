@@ -877,11 +877,17 @@ export const profilesSet = endpoint({
 	body: z.object({
 		default: z.string().max(64).nullish(),
 		profiles: z
-			.array(z.object({ name: z.string().max(64), model: z.string().min(1).max(256) }))
+			.array(
+				z.object({
+					name: z.string().max(64),
+					model: z.string().min(1).max(256),
+					engine: z.string().max(32).optional(),
+				})
+			)
 			.max(MAX_DELEGATE_PROFILES),
 	}),
 	bodyError:
-		"Expected { default: string | null, profiles: [{ name, model }] } with each name once.",
+		"Expected { default: string | null, profiles: [{ name, model, engine? }] } with each name once.",
 	response: machine<DelegateProfiles>(),
 });
 
