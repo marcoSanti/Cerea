@@ -16,6 +16,10 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 - **Users can no longer stop background access for schedules.** **Background access for schedules** is gone from Settings, and scheduled chats run without any switch. Users who had stopped it have the access back. Their schedules that were switched off then stay off until they turn them on. No action needed, and no database step.
 - **The reviewer is now the approval model.** The model that judges agents' and tools' actions on **Auto** has this name everywhere, and its log is the **Approval model log**. **Never auto review requests** is now **Never use the approval model**. Only the names changed.
 - **API revision 9.** `showRedactionValues` left the settings, and `DELETE /api/v3/schedules/access` is removed (so is `DELETE /api/v2/user/schedule-grant`). Older clients that still send the removed settings are ignored.
+- **Connectors are two pages in Resources.** **Remote connectors** and **Local connectors** (the computers and their connectors) each have their own page. Old links still work. A user without local connectors no longer sees that part, or a message about it.
+- **Sign-ins to connectors come back to their page**, with the result shown, also when a sign-in to a remote connector fails.
+- **New session has the terminal icon**, so it is not taken for a new chat.
+- **The "Learn more" text under Resources → Models is gone.**
 
 ## v0.107.0 — 2026-12-30
 
