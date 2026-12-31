@@ -763,8 +763,6 @@ function pairArg() {
 				agent: true,
 				engine: $<HTMLSelectElement>("p-engine").value as "opencode" | "goose" | "vibe",
 				defaultGroup: checked("p-default-group"),
-				noTerminal: checked("p-no-terminal"),
-				allowProjectConfig: checked("p-project-config"),
 				...(roots.length ? { workspaceRoots: roots } : {}),
 			}
 		: { agent: false };
