@@ -1,6 +1,6 @@
 /**
  * The user's computers as one list, whatever each is used for: what the Agents panel and
- * Resources > Connectors show between them (`/api/v3/computers` and the event feed).
+ * Resources > Local connectors show between them (`/api/v3/computers` and the event feed).
  *
  * Two rights, each with the gate its web list has: coding agents (`code_agents`, per user) and
  * local connectors (the deployment switch, as `requireLocalConnectors`). A user sees a computer

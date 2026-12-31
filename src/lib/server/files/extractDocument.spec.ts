@@ -204,6 +204,18 @@ describe("which model reads", () => {
 		expect(gatewayPostMock).not.toHaveBeenCalled();
 	});
 
+	it("never takes a stored model of the administrator's own provider", async () => {
+		readConfigMock.mockResolvedValue({ extractorModel: "my/scan" });
+		gatewayGetMock.mockResolvedValue({
+			data: [
+				{ id: "my/scan", kind: "ocr" },
+				{ id: "markitdown", kind: "ocr", local: true },
+			],
+		});
+
+		await expect(resolveExtractorModel("t")).resolves.toBe("markitdown");
+	});
+
 	it("resolveExtractorModel answers the same question without reading anything", async () => {
 		setEnvModel("env-reader");
 		await expect(resolveExtractorModel("t")).resolves.toBe("env-reader");

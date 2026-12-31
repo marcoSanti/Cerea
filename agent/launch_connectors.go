@@ -20,7 +20,7 @@ package main
 // process, and this works the same whichever process serves the proxy.
 //
 // Calls are convenience, not enforcement: the launched tool's own approval rules
-// apply and no Plan/Ask/Allow or review log does.
+// apply and no Plan/Ask/Allow or approval model log does.
 
 import (
 	"context"

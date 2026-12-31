@@ -82,7 +82,7 @@ test("changing the extractor asks for no reason and saves at once", async ({
 	const picker = page.getByRole("combobox", { name: "Default reader" });
 	await expect(picker).toHaveValue("markitdown");
 	const request = page.waitForRequest(
-		(r) => r.url().includes("/api/v2/admin/knowledge") && r.method() === "PUT"
+		(r) => r.url().includes("/api/v2/admin/document-reader") && r.method() === "PUT"
 	);
 	await picker.selectOption("mistral-ocr-4.1");
 	// At once, and nothing else goes along with it.

@@ -293,7 +293,7 @@ What these do in the [`/code` panel](code-panel.md):
 | `CHAT_SCHEDULES_MAX_PER_USER`       | `20`                  | Schedules one user may have.                                                                                               |
 | `BACKGROUND_TASKS_MAX_PER_USER`     | `3`                   | Background tasks one user may run at once.                                                                                 |
 | `CHAT_AUTO_PERMISSIONS`             | on                    | `false` disables agent auto-approval. Auto-approval also needs an administrator to choose a model and turn it on.          |
-| `AUTO_REVIEW_TIMEOUT_SECONDS`       | `20`                  | Time for the reviewing model before the request goes to the user.                                                          |
+| `AUTO_REVIEW_TIMEOUT_SECONDS`       | `20`                  | Time for the approval model before the request goes to the user.                                                           |
 | `AUTO_REVIEW_WATCHDOG_SECONDS`      | `60`                  | When a held "needs you" notification is sent anyway. Keep above the timeout.                                               |
 | `CODE_MACHINE_ISSUER`               | `OPENID_PROVIDER_URL` | Issuer a computer's token must come from.                                                                                  |
 | `CODE_MACHINE_AUDIENCE`             | `pystino-api`         | Audience the token must carry.                                                                                             |

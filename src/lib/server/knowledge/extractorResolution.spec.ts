@@ -41,6 +41,17 @@ describe("resolveExtractor", () => {
 		expect(answer).toEqual({ model: "mistral-ocr-4.1", source: "first-available" });
 	});
 
+	it("never picks a model of a user's own provider, stored or listed", () => {
+		const mine = { id: "my/scan", local: true };
+		expect(
+			resolveExtractor({ envModel: null, storedModel: "my/scan", candidates: [mine, UPSTREAM] })
+		).toEqual({ model: "mistral-ocr-4.1", source: "first-available" });
+		expect(resolveExtractor({ envModel: null, storedModel: null, candidates: [mine] })).toEqual({
+			model: null,
+			source: "none",
+		});
+	});
+
 	it("none when nothing is chosen and the catalogue is empty", () => {
 		const answer = resolveExtractor({ envModel: null, storedModel: null, candidates: [] });
 		expect(answer).toEqual({ model: null, source: "none" });

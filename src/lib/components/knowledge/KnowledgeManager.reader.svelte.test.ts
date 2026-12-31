@@ -312,6 +312,12 @@ describe("a user with no reader of their own", () => {
 		expect(document.querySelector('[data-testid="reread-form"]')).toBeNull();
 	});
 
+	it("offers only Retry on a file that failed, not Read again beside it", async () => {
+		await open({ own: [], documents: [{ ...FILE_DOC, status: "failed" }] });
+		expect(byText("Retry")).toBeDefined();
+		expect(byText("Read again")).toBeUndefined();
+	});
+
 	it("has no reader picker on the create form", async () => {
 		stub({ own: [] });
 		await renderWithApp(KnowledgeManager, {});

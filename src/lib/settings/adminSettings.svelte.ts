@@ -9,7 +9,11 @@ import { base } from "#lib/utils/base.ts";
 import { thrownSentence } from "#lib/utils/apiV3Sentence.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { RemoteSetting } from "#lib/settings/remoteSetting.svelte.ts";
-import type { KnowledgeChange, KnowledgeSetting } from "#lib/settings/adminKnowledge.ts";
+import type {
+	KnowledgeChange,
+	KnowledgeSetting,
+	ReaderSetting,
+} from "#lib/settings/adminKnowledge.ts";
 import type { FONT_IDS } from "#lib/utils/slides/themes.ts";
 
 interface EnvAware {
@@ -171,6 +175,7 @@ const build = () => ({
 	webSearch: at<WebSearchSetting, never>("web-search"),
 	agentReview: at<AgentReviewSwitch, { enabled: boolean }>("agent-review"),
 	knowledge: at<KnowledgeSetting, Partial<KnowledgeChange>>("knowledge"),
+	reader: at<ReaderSetting, { extractor_model: string }>("document-reader"),
 	storage: new RemoteSetting<
 		StorageSetting,
 		{ retentionDays?: number; maxArtifactVersions?: number | null }

@@ -18,6 +18,7 @@ import {
 } from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { readerModelsFor } from "./readers";
+import { isOwnModelId } from "#lib/utils/ownModel.ts";
 import { ownReader } from "#lib/server/files/chosenOwnReader.ts";
 import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -533,6 +534,33 @@ export async function statusObject(
 
 // -- the administration screen ------------------------------------------------
 
+function adminExtractor(config: KnowledgeConfig, candidates: ExtractorCandidate[]) {
+	return resolveExtractor({
+		envModel: appConfig.CHAT_OCR_MODEL?.trim() || null,
+		storedModel: config.extractorModel?.trim() || null,
+		candidates,
+	});
+}
+
+/**
+ * The deployment's default reader and the ones to choose among, for the Default reader screen.
+ * Chat uploads are read with it too, so it does not depend on the knowledge pipeline's switch.
+ */
+export async function adminReader(token: string | undefined): Promise<{
+	extractor_model: string | null;
+	extractor_source: ExtractorSource;
+	available_extractor_models: ExtractorCandidate[];
+}> {
+	const listed = (await readerModelsFor(token)) ?? [];
+	const candidates = listed.filter((model) => !isOwnModelId(model.id));
+	const resolution = adminExtractor(await readConfig(), candidates);
+	return {
+		extractor_model: resolution.model,
+		extractor_source: resolution.source,
+		available_extractor_models: candidates,
+	};
+}
+
 /**
  * The whole of what the admin Knowledge screen renders, in the shape its page
  * reads (ADR 0070). `statusObject` above answers the *user-facing* Knowledge
@@ -624,10 +652,12 @@ export async function adminStatus(token: string | undefined): Promise<{
 				data: { id: string; kind?: string; local?: boolean }[];
 			}>(token, "models?include=chat,embedding,image,ocr");
 			const ids = models.data.map((model) => model.id);
-			embeddingModels = models.data
+			// The administrator's own models work for them alone: never a default.
+			const shared = models.data.filter((model) => !isOwnModelId(model.id));
+			embeddingModels = shared
 				.filter((model) => model.kind === "embedding")
 				.map((model) => model.id);
-			extractorCandidates = models.data
+			extractorCandidates = shared
 				.filter((model) => model.kind === "ocr")
 				.map((model) => ({ id: model.id, local: model.local === true }));
 			if (pipeline.embeddingModel && !ids.includes(pipeline.embeddingModel)) {
@@ -638,12 +668,7 @@ export async function adminStatus(token: string | undefined): Promise<{
 		}
 	}
 
-	const envExtractorModel = appConfig.CHAT_OCR_MODEL?.trim() || null;
-	const extractorResolution = resolveExtractor({
-		envModel: envExtractorModel,
-		storedModel: pipeline.extractorModel?.trim() || null,
-		candidates: extractorCandidates,
-	});
+	const extractorResolution = adminExtractor(pipeline, extractorCandidates);
 
 	// Every base, not the caller's: this is the deployment's administrator
 	// looking at the deployment's pipeline. One aggregate over the documents

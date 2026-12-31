@@ -511,7 +511,7 @@ describe("load_tools (ADR 0104)", () => {
 			tool: [
 				loadCall(["Maps", "Notion"]),
 				loadResult(
-					"Loaded Maps. Its tools are available from now on: route.\nNotion: the person needs to sign in to it first, under Resources, Connectors."
+					"Loaded Maps. Its tools are available from now on: route.\nNotion: the person needs to sign in to it first, under Resources, in Remote connectors or Local connectors."
 				),
 			],
 		});
@@ -578,7 +578,7 @@ describe("load_tools (ADR 0104)", () => {
 					"Loaded A. Its tools are available from now on: a.",
 					"B: no connector with that name is available.",
 					"C is already loaded: c.",
-					"D: the person has switched it off. Tell them they can turn it on under Resources, Connectors.",
+					"D: the person has switched it off. Tell them they can turn it on under Resources, in Remote connectors or Local connectors.",
 				].join("\n")
 			)
 		).toBe("Could not load B, D");
@@ -622,9 +622,9 @@ describe("load_tools (ADR 0104)", () => {
 	it.each([
 		"X: no connector with that name is available.",
 		"X: ambiguous, it could be A, B. Call load_tools again with the exact name of the one you mean.",
-		"X: the person has switched it off. Tell them they can turn it on under Resources, Connectors.",
-		"X: the person needs to sign in to it first, under Resources, Connectors.",
-		"X: not available, another connector has the same name. Tell the person to rename it under Resources, Connectors.",
+		"X: the person has switched it off. Tell them they can turn it on under Resources, in Remote connectors or Local connectors.",
+		"X: the person needs to sign in to it first, under Resources, in Remote connectors or Local connectors.",
+		"X: not available, another connector has the same name. Tell the person to rename it under Resources, in Remote connectors or Local connectors.",
 		"X: could not be loaded (refused).",
 	])("does not count %s as loaded", async (text) => {
 		expect(await labelOf(["X"], text)).toBe("Could not load X");

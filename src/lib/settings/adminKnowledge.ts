@@ -1,4 +1,4 @@
-/** What `/api/v2/admin/knowledge` answers and takes (ADR 0062). */
+/** What `/api/v2/admin/knowledge` and `/api/v2/admin/document-reader` answer and take (ADR 0062). */
 export interface BaseSummary {
 	id: string;
 	name: string;
@@ -35,14 +35,10 @@ interface ExtractorCandidate {
 	local: boolean;
 }
 
-export interface KnowledgeSetting {
-	enabled: boolean;
-	ready: boolean;
-	embedding_model: string | null;
-	passage_prefix?: string;
-	query_prefix?: string;
+/** The deployment's default reader: the Default reader screen, which works with knowledge off. */
+export interface ReaderSetting {
 	/** What an upload would actually be read with — already resolved:
-	 * env, then the screen's own stored choice, then the local extractor,
+	 * env, then the administrator's stored choice, then the local extractor,
 	 * then the first reader, then null. Never "Automatic": there is no
 	 * value left that means "let the deployment decide and show nothing". */
 	extractor_model: string | null;
@@ -50,6 +46,15 @@ export interface KnowledgeSetting {
 	 * configuration and the picker is read-only; every other value is
 	 * choosable. */
 	extractor_source: "env" | "stored" | "local-default" | "first-available" | "none";
+	available_extractor_models: ExtractorCandidate[];
+}
+
+export interface KnowledgeSetting extends ReaderSetting {
+	enabled: boolean;
+	ready: boolean;
+	embedding_model: string | null;
+	passage_prefix?: string;
+	query_prefix?: string;
 	vector_store: string;
 	chunk_chars: number;
 	chunk_overlap: number;
@@ -58,7 +63,6 @@ export interface KnowledgeSetting {
 	propagation_seconds: number;
 	detail: string | null;
 	available_embedding_models: string[];
-	available_extractor_models: ExtractorCandidate[];
 	bases: BaseSummary[];
 	stale_base_count: number;
 	history: ConfigEntry[];
@@ -69,7 +73,6 @@ export interface KnowledgeChange {
 	embedding_model: string;
 	query_prefix: string;
 	passage_prefix: string;
-	extractor_model: string;
 	chunk_chars: number;
 	chunk_overlap: number;
 }

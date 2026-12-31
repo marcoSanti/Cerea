@@ -1147,7 +1147,7 @@
 													{m["knowledge.manager.docs.retry"]()}
 												</button>
 											{/if}
-											{#if canEdit && document.hasFile && (document.status === "ready" || document.status === "failed")}
+											{#if canEdit && document.hasFile && (document.status === "ready" || (offersReaders && document.status === "failed"))}
 												<button
 													onclick={() =>
 														offersReaders ? startReread(document) : rereadDocument(document.id, "")}

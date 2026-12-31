@@ -2,6 +2,7 @@
 	import { m } from "#lib/paraglide/messages.js";
 	import { usePublicConfig } from "#lib/utils/PublicConfig.svelte.ts";
 	import ConnectorsSection from "./ConnectorsSection.svelte";
+	import { refreshConnectors } from "#lib/stores/mcpConnectors.ts";
 	import { allMcpServers, refreshMcpServers, healthCheckServer } from "#lib/stores/mcpServers.ts";
 	import LucideRefreshCw from "~icons/lucide/refresh-cw";
 	import * as s from "#lib/components/overlay/styles.ts";
@@ -17,7 +18,7 @@
 		if (isRefreshing) return;
 		isRefreshing = true;
 		try {
-			await refreshMcpServers();
+			await Promise.all([refreshMcpServers(), refreshConnectors()]);
 			// After refreshing the list, re-run health checks for all known servers
 			const servers = $allMcpServers;
 			await Promise.allSettled(servers.map((s) => healthCheckServer(s)));

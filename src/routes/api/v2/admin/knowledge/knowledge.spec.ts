@@ -61,6 +61,17 @@ describe("PUT /api/v2/admin/knowledge", () => {
 		expect(writeConfigMock.mock.calls[0][1]).toMatchObject({ reason: "EU provider" });
 	});
 
+	it.each(["extractor_model", "embedding_model"])(
+		"refuses a model of the administrator's own provider as %s",
+		async (field) => {
+			await expect(put({ [field]: "my/scan" })).rejects.toMatchObject({
+				status: 400,
+				body: { message: expect.stringContaining("your own provider") },
+			});
+			expect(writeConfigMock).not.toHaveBeenCalled();
+		}
+	);
+
 	it("refuses a change from somebody who is not an administrator", async () => {
 		adminState.admin = false;
 		await expect(put({ extractor_model: "x" })).rejects.toMatchObject({ status: 403 });

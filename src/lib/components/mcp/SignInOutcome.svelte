@@ -30,7 +30,8 @@
 			case "no-session":
 				return m["mcp.connectors.outcome.signed_out"]();
 			default:
-				return code
+				// Anyone can write the address: only a short code is repeated, never a sentence.
+				return code && /^[a-z0-9_-]{1,40}$/i.test(code)
 					? m["mcp.connectors.outcome.incomplete_detail"]({ detail: code })
 					: m["mcp.connectors.outcome.incomplete"]();
 		}

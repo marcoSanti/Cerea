@@ -11,8 +11,10 @@
 	person is connected, which is all a button needs to decide what to say.
 
 	Sign-in leaves the page on purpose: it is a consent screen on somebody
-	else's origin, and the callback lands back in the chat with `?mcp=`
-	saying how it went.
+	else's origin, and the callback lands back on this screen with `?mcp=`
+	saying how it went (`SignInOutcome`). Where the consent screen opens
+	elsewhere (the desktop app's system browser) this page stays, so the list is
+	also read again on a timer and when the app comes back.
 -->
 <script lang="ts">
 	import { apiV3 } from "#lib/utils/apiV3.ts";
@@ -31,6 +33,8 @@
 	import { base } from "#lib/utils/base.ts";
 	import { page } from "$app/state";
 	import { onMount, untrack } from "svelte";
+	import { visibleInterval } from "#lib/utils/visibleInterval.ts";
+	import { onAppResume } from "#lib/utils/appResume.ts";
 	import LucidePlus from "~icons/lucide/plus";
 	import LucideCircleCheck from "~icons/lucide/circle-check";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
@@ -68,6 +72,9 @@
 	const sk = delayedLoading(() => loading);
 	let failure = $state<string | null>(null);
 	let busy = $state(false);
+	/** `busy` is a sign-in's, which this page may outlive. */
+	let leaving = false;
+	const POLL_MS = 8000;
 	/** Which connector an in-flight row action belongs to, so only its icon spins. */
 	let busyConnector = $state<string | null>(null);
 	let adding = $state(false);
@@ -194,6 +201,16 @@
 	// "Failed to load MCP connectors: Failed to parse URL".
 	onMount(() => {
 		void load();
+		// Not `load`, which clears what the last action said went wrong.
+		const stopPoll = visibleInterval(() => void refreshConnectors(), POLL_MS);
+		const stopResume = onAppResume(() => {
+			if (leaving) busy = leaving = false;
+			void refreshConnectors();
+		});
+		return () => {
+			stopPoll();
+			stopResume();
+		};
 	});
 
 	/** Why the last switch was refused (a connector the administrator keeps on), shown under the group. */
@@ -269,6 +286,7 @@
 			});
 			// A full navigation, not a fetch: this is a consent screen on
 			// another origin and it has to be the browser that goes there.
+			leaving = true;
 			window.location.href = authorizeUrl;
 		} catch (err) {
 			failure = connectorSentence(err, m["mcp.connectors.error.sign_in_start"]());
