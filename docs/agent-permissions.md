@@ -172,7 +172,8 @@ comes to you. It judges under [the default policy](#the-default-policy), which y
 page. **Test on the standard cases** runs your chosen model on sample actions: the key cases are those a
 good model should get right, and the examples show what yours decides.
 
-It judges one action at a time and allows it once. It sees the kind of action, the command or path
+It judges one action at a time and allows it once. It judges at most 4 of your actions at once, and 8
+for everyone; a further one waits a few seconds for a free place and then comes to you. It sees the kind of action, the command or path
 (and the folder a command is to run in),
 the session's title and folder, what you asked for in your own words, the session's earlier calls in
 short, and whether an outgoing address came from you. If you allowed the same command, or one that

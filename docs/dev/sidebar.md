@@ -7,7 +7,7 @@ chats and agent sessions by date, then the user's foot. There is no switch betwe
 `TreeLeaf`, `RowMenu` and `NavFooter`.
 
 The rows on top are single addresses: **All chats** (`/chats`), **Tools**, and **Resources** (the
-tabbed page hosting models, Custom models, memory, knowledge bases and skills). **Settings** and
+page hosting models, Custom models, memory, knowledge bases and skills, with a menu of its own). **Settings** and
 **Admin** for administrators (gated on `gatewayIsAdmin`, the gateway's answer, not the chat's own
 flag) are in the user menu; signed out, Settings is a row at the foot. Only what has contents worth
 expanding is a branch: a disclosure triangle revealing a list you then clicked to open a dialog

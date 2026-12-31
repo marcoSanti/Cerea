@@ -4816,7 +4816,7 @@
 	"admin.services.note.mcp_some_failed": "{value} hanno fallito l'ultima verifica.",
 	"admin.services.note.mcp_all_failed": "Tutti i {value} hanno fallito l'ultima verifica.",
 	"admin.services.note.mcp_none": "Nessuno configurato.",
-	"admin.services.note.mcp_unchecked": "{value} non ancora verificati. Usa Verifica nella scheda Connettori.",
+	"admin.services.note.mcp_unchecked": "{value} non ancora verificati. Usa Verifica nella pagina Connettori.",
 	"admin.services.note.blobs_gridfs": "I file sono conservati nel database.",
 	"admin.services.note.blobs_s3": "I file sono conservati in un archivio compatibile con S3.",
 	"admin.services.note.blobs_down": "L'archivio non funziona.",

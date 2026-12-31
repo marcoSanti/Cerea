@@ -4760,7 +4760,7 @@
 	"admin.services.note.mcp_some_failed": "{value} failed their last check.",
 	"admin.services.note.mcp_all_failed": "All {value} failed their last check.",
 	"admin.services.note.mcp_none": "None set up.",
-	"admin.services.note.mcp_unchecked": "{value} not checked yet. Use Check on the Connectors tab.",
+	"admin.services.note.mcp_unchecked": "{value} not checked yet. Use Check on the Connectors page.",
 	"admin.services.note.blobs_gridfs": "Files are kept in the database.",
 	"admin.services.note.blobs_s3": "Files are kept in an S3-compatible store.",
 	"admin.services.note.blobs_down": "The store is not working.",

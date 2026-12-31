@@ -313,8 +313,8 @@ fixed: there is no threshold, policy text or per-action choice to set.
 
 ### Agent auto-approval
 
-- **Off:** nobody's approval model runs, and Auto does what it does without one: commands come to the user, and
-  access outside the project follows the secret rules.
+- **Off:** nobody's approval model runs, and Auto does what it does without one: commands and secrets come to
+  them, and other outside access follows the secret rules.
 - **On:** each user who chose an approval model has it decide commands, access outside the project and secrets.
 
 The approval model is called with the computer owner's background access and billed to them, so for a user without

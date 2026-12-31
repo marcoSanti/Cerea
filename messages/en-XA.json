@@ -5055,7 +5055,7 @@
 	"admin.services.note.mcp_some_failed": "[{value} ƒáíľéď ťȟéíŕ ľáśť ćȟéćķ.]",
 	"admin.services.note.mcp_all_failed": "[Áľľ {value} ƒáíľéď ťȟéíŕ ľáśť ćȟéćķ.]",
 	"admin.services.note.mcp_none": "[Ńóńé śéť úþ.]",
-	"admin.services.note.mcp_unchecked": "[{value} ńóť ćȟéćķéď ýéť. Úśé Ćȟéćķ óń ťȟé Ćóńńéćťóŕś ťáƀ.]",
+	"admin.services.note.mcp_unchecked": "[{value} ńóť ćȟéćķéď ýéť. Úśé Ćȟéćķ óń ťȟé Ćóńńéćťóŕś þáǧé.]",
 	"admin.services.note.blobs_gridfs": "[Ƒíľéś áŕé ķéþť íń ťȟé ďáťáƀáśé.]",
 	"admin.services.note.blobs_s3": "[Ƒíľéś áŕé ķéþť íń áń Ś3-ćóḿþáťíƀľé śťóŕé.]",
 	"admin.services.note.blobs_down": "[Ťȟé śťóŕé íś ńóť ŵóŕķíńǧ.]",
