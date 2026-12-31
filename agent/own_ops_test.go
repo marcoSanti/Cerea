@@ -172,7 +172,10 @@ func TestGitOpsRefuseGalopinsOwnFiles(t *testing.T) {
 		t.Errorf("git.stage .config = %q, want forbidden", code)
 	}
 
-	// Status leaves them out, so staging everything it lists works.
+	// Status offers none of them for staging, so staging everything it lists works.
+	if err := os.WriteFile(filepath.Join(home, "notes.txt"), []byte("edited\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	status, code := handleJSON(t, mc, "git.status", map[string]any{"workspaceId": wsID})
 	if code != "" {
 		t.Fatalf("git.status = %q", code)
@@ -181,9 +184,12 @@ func TestGitOpsRefuseGalopinsOwnFiles(t *testing.T) {
 	if err := json.Unmarshal([]byte(status), &st); err != nil {
 		t.Fatal(err)
 	}
+	// What the panel's "Stage all" names: the entries with work tree changes.
 	var listed []string
 	for _, e := range st.Entries {
-		listed = append(listed, e.Path)
+		if e.Y != "." {
+			listed = append(listed, e.Path)
+		}
 	}
 	if !slices.Contains(listed, "notes.txt") || slices.ContainsFunc(listed, func(p string) bool {
 		return strings.Contains(p, "credentials.json") || p == "link.json" || p == "alias"
@@ -194,7 +200,20 @@ func TestGitOpsRefuseGalopinsOwnFiles(t *testing.T) {
 		t.Errorf("stage all = %q", code)
 	}
 
-	// One staged from a terminal can be taken out again.
+	// One staged from a terminal is listed as staged, with nothing to stage, and
+	// can be taken out again.
+	after, code := handleJSON(t, mc, "git.status", map[string]any{"workspaceId": wsID})
+	if code != "" {
+		t.Fatalf("git.status = %q", code)
+	}
+	st = files.GitStatusResult{}
+	if err := json.Unmarshal([]byte(after), &st); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(st.Entries, func(e files.StatusEntry) bool { return e.Path == ".config/galopin/credentials.json" })
+	if i < 0 || st.Entries[i].X != "A" || st.Entries[i].Y != "." {
+		t.Errorf("staged own file listed as %+v", st.Entries)
+	}
 	if err := os.WriteFile(filepath.Join(home, ".config", "galopin", "credentials.json"), []byte(ownMarker+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

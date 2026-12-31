@@ -195,7 +195,7 @@ func (s *Service) gitPath(rel string) (string, error) {
 }
 
 // GitStatus is `git status` for the panel: fresh (never the files.status
-// cache), the denied files, galopin's own and .git left out.
+// cache), the denied files and .git left out, and galopin's own unless staged.
 func (s *Service) GitStatus(ctx context.Context, root string) (GitStatusResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout*2)
 	defer cancel()
@@ -217,8 +217,13 @@ func (s *Service) GitStatus(ctx context.Context, root string) (GitStatusResult, 
 		if isGitDir(e.Path) || s.deniedPath(e.Path, memo) || (e.OrigPath != "" && s.deniedPath(e.OrigPath, memo)) {
 			continue
 		}
+		// One of galopin's own is listed only while it is staged, so it can be
+		// seen and taken out; there is nothing to do with its work tree side.
 		if own(e.Path) || (e.OrigPath != "" && own(e.OrigPath)) {
-			continue
+			if e.X == "." || e.X == "?" {
+				continue
+			}
+			e.Y = "."
 		}
 		res.Entries = append(res.Entries, e)
 	}

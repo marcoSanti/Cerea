@@ -110,13 +110,16 @@ func (mc *machine) hideIn(ctx context.Context, dir string) turnchanges.Hide {
 	if top := checkout.Top(ctx, dir); top != "" && top != dir {
 		bases = append(bases, top)
 	}
+	own := make([]func(string) bool, len(bases))
+	for i, base := range bases {
+		own[i] = mc.ownIn(base)
+	}
 	return func(rel string) bool {
 		if mc.files.Redacted(rel) {
 			return true
 		}
-		for _, base := range bases {
-			abs := filepath.Join(base, filepath.FromSlash(rel))
-			if diffProtect(mc.protected)(dir, abs) || mc.ownFile(abs) {
+		for i, base := range bases {
+			if diffProtect(mc.protected)(dir, filepath.Join(base, filepath.FromSlash(rel))) || own[i](rel) {
 				return true
 			}
 		}
