@@ -1,15 +1,17 @@
 /**
  * The document readers a user may choose between, and checking a choice: for
- * `/api/v2/user/document-reader` and `/api/v3`.
+ * `/api/v2/user/document-reader` and `/api/v3`. Besides the deployment's default, a user may
+ * choose only a reader of their own provider.
  */
 import { error } from "@sveltejs/kit";
+import { ownReader } from "./chosenOwnReader";
 
 export async function documentReadersFor(locals: App.Locals) {
 	const { readerModelsFor } = await import("#lib/server/knowledge/readers.ts");
 	const { resolveExtractorModel } = await import("#lib/server/files/extractDocument.ts");
 	const models = await readerModelsFor(locals.token);
 	return {
-		readers: models ?? [],
+		readers: (models ?? []).filter((model) => ownReader(model.id)),
 		deploymentDefault: locals.token
 			? await resolveExtractorModel(locals.token).catch(() => null)
 			: null,

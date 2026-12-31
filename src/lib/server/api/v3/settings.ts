@@ -17,6 +17,7 @@ import { billableGroups } from "#lib/server/billingAccounts.ts";
 import { withRelaySwitch } from "#lib/server/code/relay/switch.ts";
 import { collections } from "#lib/server/database.ts";
 import { repairDefaultModel, usableDefaultModel } from "#lib/server/defaultModel.ts";
+import { ownReader } from "#lib/server/files/chosenOwnReader.ts";
 import { documentReaderUpdate } from "#lib/server/files/readerChoice.ts";
 import { isDuplicateKey } from "#lib/server/identity/ownedRow.ts";
 import { pseudoLocaleEnabled } from "#lib/server/localeSettings.ts";
@@ -79,7 +80,7 @@ export async function apiSettings(locals: App.Locals): Promise<SettingsView> {
 		locationPlace: stored.locationPlace || null,
 		...(locals.user ? { notifications: resolvePushEventPrefs(stored.pushEvents) } : {}),
 		billingAccountId: stored.billingOrganization || null,
-		documentReaderId: stored.documentReader || null,
+		documentReaderId: ownReader(stored.documentReader),
 	};
 }
 

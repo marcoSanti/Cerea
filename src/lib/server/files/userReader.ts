@@ -1,10 +1,12 @@
 import { authCondition } from "#lib/server/auth.ts";
 import { findSettings } from "#lib/server/settingsStore.ts";
+import { ownReader } from "./chosenOwnReader";
 
 /**
  * The document reader this user chose for their chat uploads (and whether it
- * is a local one), or undefined for the deployment's default. Past chats are
- * text and never extracted, so they have no reader of their own.
+ * is a local one), or undefined for the deployment's default. Only a reader of
+ * their own provider counts (`ownReader`). Past chats are text and never
+ * extracted, so they have no reader of their own.
  */
 export async function userDocumentReader(
 	locals: App.Locals
@@ -13,6 +15,6 @@ export async function userDocumentReader(
 	const settings = await findSettings(authCondition(locals), {
 		projection: { documentReader: 1, documentReaderLocal: 1 },
 	});
-	const model = settings?.documentReader?.trim();
+	const model = ownReader(settings?.documentReader);
 	return model ? { model, local: settings?.documentReaderLocal === true } : undefined;
 }

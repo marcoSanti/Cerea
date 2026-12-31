@@ -22789,7 +22789,7 @@
 		"/api/v3/document-readers": {
 			"get": {
 				"operationId": "listDocumentReaders",
-				"summary": "The models that can read an uploaded document, for `documentReaderId`.",
+				"summary": "The document readers the user may choose for `documentReaderId`: only those of their own providers. Empty when they have none, and then only the server's default reads, so a client offers no choice. `/tools` lists every reader for a standalone extraction.",
 				"tags": [
 					"settings"
 				],
@@ -23231,7 +23231,7 @@
 										"maxLength": 300
 									},
 									"documentReaderId": {
-										"description": "Null or empty: the server's default.",
+										"description": "One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null or empty: the server's default.",
 										"type": [
 											"string",
 											"null"
@@ -23647,7 +23647,7 @@
 								"type": "object",
 								"properties": {
 									"documentReaderId": {
-										"description": "Null or empty: the server's default.",
+										"description": "One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null or empty: the server's default.",
 										"type": [
 											"string",
 											"null"
@@ -24716,7 +24716,7 @@
 								"type": "object",
 								"properties": {
 									"documentReaderId": {
-										"description": "Absent: the base's reader. Null or empty: the server's default.",
+										"description": "Absent: the base's reader. Null or empty: the server's default. A reader that is not one of the user's own (`listDocumentReaders`) counts as the default.",
 										"type": [
 											"string",
 											"null"
@@ -31667,6 +31667,7 @@
 										"maxLength": 200
 									},
 									"documentReaderId": {
+										"description": "One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null follows the default.",
 										"type": [
 											"string",
 											"null"
@@ -49534,7 +49535,7 @@
 						"maximum": 9007199254740991
 					},
 					"documentReaderId": {
-						"description": "Reads files added from now on. Null: the server's default.",
+						"description": "The owner's own reader, for files added from now on. Null: the server's default.",
 						"type": [
 							"string",
 							"null"
@@ -52407,7 +52408,7 @@
 						]
 					},
 					"documentReaderId": {
-						"description": "From `listDocumentReaders`. Null follows the server's default.",
+						"description": "From `listDocumentReaders`, one of the user's own. Null follows the server's default.",
 						"type": [
 							"string",
 							"null"

@@ -18,6 +18,7 @@ import {
 } from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { readerModelsFor } from "./readers";
+import { ownReader } from "#lib/server/files/chosenOwnReader.ts";
 import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { ObjectId } from "bson";
@@ -167,8 +168,10 @@ export async function embeddingModelsFor(token: string | undefined): Promise<str
 /**
  * A document reader a user asked to save, checked against what they may use.
  * `""`, null or absent means the deployment's default reader (returned as
- * null). A name outside their list is a 400, and so is a catalogue that cannot
- * be read: a name nobody could check would be refused or replaced at use.
+ * null), and so does a reader they may use that is not their own provider's
+ * (older clients still offer those). A name outside their list is a 400, and so
+ * is a catalogue that cannot be read: a name nobody could check would be
+ * refused or replaced at use.
  */
 export async function validateReaderChoice(
 	requested: unknown,
@@ -192,7 +195,7 @@ export async function validateReader(
 	if (!found) {
 		throw new KnowledgeError(400, `“${name}” is not a document reader you can use.`);
 	}
-	return { model: found.id, local: found.local };
+	return ownReader(found.id) ? { model: found.id, local: found.local } : null;
 }
 
 /**
@@ -439,7 +442,7 @@ export async function storeObject(
 		dimensions: base.dimensions ?? null,
 		embedding_model: base.embeddingModel ?? null,
 		embedding_chosen: base.embeddingChosen === true,
-		reader_model: base.readerModel ?? null,
+		reader_model: ownReader(base.readerModel),
 		// The admin screen's rule: a base with nothing indexed is not stale.
 		stale:
 			!base.embeddingChosen &&
@@ -521,7 +524,7 @@ export async function statusObject(
 		ready: !detail,
 		embedding_model: config.embeddingModel,
 		embedding_models: mine ?? [],
-		reader_models: (readers ?? []).map((model) => model.id),
+		reader_models: (readers ?? []).map((model) => model.id).filter((id) => ownReader(id)),
 		reader_default: readerDefault,
 		max_upload_bytes: MAX_UPLOAD_BYTES,
 		detail,
@@ -1097,8 +1100,13 @@ export async function ingestDocument(
 					token,
 					// The reader asked for (a re-read, where null is the explicit
 					// default), else the base's own choice; none means the default.
-					readerModel: opts.reader !== undefined ? opts.reader : (base.readerModel ?? null),
-					readerLocal: opts.reader !== undefined ? opts.readerLocal : base.readerLocal,
+					readerModel: opts.reader !== undefined ? opts.reader : ownReader(base.readerModel),
+					readerLocal:
+						opts.reader !== undefined
+							? opts.readerLocal
+							: ownReader(base.readerModel)
+								? base.readerLocal
+								: undefined,
 				});
 				// The reason travels verbatim: "no reader configured" and "this is
 				// a scan" are different problems with different fixes, and the row

@@ -35,7 +35,9 @@ const knowledgeBase = z
 		documentReaderId: z
 			.string()
 			.nullable()
-			.describe("Reads files added from now on. Null: the server's default."),
+			.describe(
+				"The owner's own reader, for files added from now on. Null: the server's default."
+			),
 		stale: z
 			.boolean()
 			.describe(
@@ -101,7 +103,11 @@ const id = z.string();
 const params = z.object({ id });
 const documentParams = z.object({ id, documentId: id });
 const modelId = z.string().max(300);
-const documentReaderId = modelId.nullable().describe("Null or empty: the server's default.");
+const documentReaderId = modelId
+	.nullable()
+	.describe(
+		"One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null or empty: the server's default."
+	);
 
 const common = { area: "knowledge", access: "user", recentSignIn: false } as const;
 // Off (`not_found`), a sign-in with no access to the server's models (`unavailable`), and a store
@@ -287,7 +293,9 @@ export const rereadKnowledgeDocumentEndpoint = defineEndpoint({
 		documentReaderId: modelId
 			.nullable()
 			.optional()
-			.describe("Absent: the base's reader. Null or empty: the server's default."),
+			.describe(
+				"Absent: the base's reader. Null or empty: the server's default. A reader that is not one of the user's own (`listDocumentReaders`) counts as the default."
+			),
 	}),
 	maxBodyBytes: 4096,
 	errors: [...CHANGE, "conflict"],

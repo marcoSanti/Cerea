@@ -29,7 +29,8 @@ export const listDocumentReadersEndpoint = defineEndpoint({
 	area: "settings",
 	access: "user",
 	recentSignIn: false,
-	summary: "The models that can read an uploaded document, for `documentReaderId`.",
+	summary:
+		"The document readers the user may choose for `documentReaderId`: only those of their own providers. Empty when they have none, and then only the server's default reads, so a client offers no choice. `/tools` lists every reader for a standalone extraction.",
 	query: z.object(pageQuery(100, 200)),
 	errors: ["invalid_cursor"],
 	response: pageOf(
