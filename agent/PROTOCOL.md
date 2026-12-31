@@ -423,7 +423,7 @@ Notice   = {kind: "files.changed", paths: string[], overflow?: bool}   // scope.
 
 ### 9.4 Default `fileDeny`
 
-`.env` files are not on it (since 2026-11): the explorer shows them, and `--file-deny '.env' --file-deny '.env.*'` hides them on a machine. They are still refused as a command's `@file` reference (`.env`, `.env.*` except the example/sample/template files, `.envrc`), since a reference puts the file in the prompt with no ask. A reference is checked where it leads (absolute, `~/`, through links), and secret files and galopin's own files are refused whatever the list says. The agent's own ask before reading a `*.env` file (§ decision function) is unchanged. File content answers carry `Cache-Control: private, no-store`.
+`.env` files are not on it (since 2026-11): the explorer shows them, and `--file-deny '.env' --file-deny '.env.*'` hides them on a machine. An `@file` reference to one in a command's arguments is still refused (`.env`, `.env.*` except the example/sample/template files, `.envrc`), since an ACP engine can put the file in the prompt with no ask (opencode 2.6.0 lists no command template and does not expand `@file`, so this has no effect there). A reference is checked where it leads (absolute, `~/`, through links), and secret files and galopin's own files are refused whatever the list says. The agent's own ask before reading a `*.env` file (§ decision function) is unchanged. File content answers carry `Cache-Control: private, no-store`.
 
 `*.pem` · `*.key` · `*.p12` · `*.pfx` · `*.kdbx` · `id_rsa*`, `id_ecdsa*`, `id_ed25519*` · `.netrc` · `.npmrc` · `.pypirc` · `.git-credentials` · `.aws/credentials` · `.docker/config.json` · `*.tfstate` · `secrets.y*ml` · `.vibe/oidc_tokens.json`, `.vibe/.env` (Vibe's Mistral sign-in).
 

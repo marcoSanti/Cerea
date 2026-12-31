@@ -2,9 +2,7 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"galopin/internal/filesconn"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -81,24 +79,11 @@ func (mc *machine) ownNow() []string {
 // tokens, state, and the files holding a secret it issued), also through a link.
 // These are refused in every file operation.
 func (mc *machine) ownFile(abs string) bool {
-	return ownMatcher(mc.ownNow())(abs)
+	return filesconn.Matcher(mc.ownNow(), filepath.Dir(abs))(abs)
 }
 
 // ownIn is ownFile for the workspace-relative paths of one file operation.
 func (mc *machine) ownIn(workspace string) func(rel string) bool {
-	own := ownMatcher(mc.ownNow())
+	own := filesconn.Matcher(mc.ownNow(), workspace)
 	return func(rel string) bool { return own(filepath.Join(workspace, filepath.FromSlash(rel))) }
-}
-
-func ownMatcher(own []string) func(abs string) bool {
-	reaches := filesconn.Matcher(own)
-	return func(abs string) bool {
-		// A link to nothing has nothing to read; reaches would count it, unable to say where it leads.
-		if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
-				return false
-			}
-		}
-		return reaches(abs)
-	}
 }

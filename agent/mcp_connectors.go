@@ -70,7 +70,7 @@ func resolveMcpConfig(flagValue string, getenv func(string) string, stateDir str
 // sends, so it may be built before the link exists.
 func (mc *machine) startConnectors(stateDir, mcpPath string) *mcpconn.Hub {
 	hub := mcpconn.New(mcpconn.Config{
-		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir, append(ownPaths(stateDir, mc.credsPath, mcpPath), mc.ownNow()...))},
+		Builtins: []*mcpconn.Builtin{mc.filesBuiltin(stateDir, ownPaths(stateDir, mc.credsPath, mcpPath))},
 		Path:     mcpPath,
 		StateDir: stateDir,
 		Lookup:   os.LookupEnv,
@@ -263,6 +263,8 @@ func (mc *machine) filesBuiltin(stateDir string, own []string) *mcpconn.Builtin 
 		UndoDir: filepath.Join(stateDir, "undo"),
 		// Never part of a shared folder.
 		Own: own,
+		// The secrets galopin issued into other programs' files, as they are now.
+		OwnNow: mc.ownNow,
 		// The Playwright engine's download folder, read only, for read_download (ADR 0144).
 		Downloads: func() string {
 			out := pathsFor(stateDir).pwOut

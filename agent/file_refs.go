@@ -9,8 +9,10 @@ import (
 )
 
 // refusedRef reports whether a command's @file reference may not go into a
-// prompt: by its name, or by where it leads. The reference is resolved as
-// opencode does it (absolute, ~/, else from the project's folder) and links are
+// prompt: by its name, or by where it leads. It matters where the engine reads
+// the file named: an ACP engine given the command's arguments. opencode 2.6.0
+// lists no command template and does not expand @file, so it has no effect
+// there. The reference is resolved as opencode does it (absolute, ~/, else from the project's folder) and links are
 // followed. A variable so a test against the real opencode can set the gate
 // aside and see opencode's own rule.
 var refusedRef = func(mc *machine, dir, ref string) bool {

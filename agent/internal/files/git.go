@@ -195,7 +195,7 @@ func (s *Service) gitPath(rel string) (string, error) {
 }
 
 // GitStatus is `git status` for the panel: fresh (never the files.status
-// cache), the denied files and .git left out.
+// cache), the denied files, galopin's own and .git left out.
 func (s *Service) GitStatus(ctx context.Context, root string) (GitStatusResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout*2)
 	defer cancel()
@@ -212,8 +212,12 @@ func (s *Service) GitStatus(ctx context.Context, root string) (GitStatusResult, 
 		res.Detached = true
 	}
 	memo := map[string]bool{}
+	own := s.ownIn(root)
 	for _, e := range st.Entries {
 		if isGitDir(e.Path) || s.deniedPath(e.Path, memo) || (e.OrigPath != "" && s.deniedPath(e.OrigPath, memo)) {
+			continue
+		}
+		if own(e.Path) || (e.OrigPath != "" && own(e.OrigPath)) {
 			continue
 		}
 		res.Entries = append(res.Entries, e)
@@ -340,14 +344,14 @@ func (s *Service) gitPaths(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// checkListed refuses a stage or unstage that would act on a hidden file:
+// checkListed refuses a stage or unstage that would act on a hidden file, or one
+// own names (nil: none):
 // changed is what git would act on under rels. git is then given rels as they
 // are, so sparse checkouts, submodules and renames behave as in a terminal.
-func (s *Service) checkListed(root string, rels, changed []string) error {
+func (s *Service) checkListed(rels, changed []string, own func(string) bool) error {
 	memo := map[string]bool{}
-	own := s.ownIn(root)
 	for _, p := range changed {
-		if own(p) {
+		if own != nil && own(p) {
 			return errOwn
 		}
 		if !s.deniedPath(p, memo) {
@@ -404,7 +408,7 @@ func (s *Service) GitStage(ctx context.Context, root string, paths []string) err
 	if err != nil {
 		return err
 	}
-	if err := s.checkListed(root, rels, changed); err != nil {
+	if err := s.checkListed(rels, changed, s.ownIn(root)); err != nil {
 		return err
 	}
 	_, errs, err := gitRun(ctx, root, true, "", append([]string{"add", "-A", "--"}, rels...)...)
@@ -415,6 +419,7 @@ func (s *Service) GitStage(ctx context.Context, root string, paths []string) err
 }
 
 // GitUnstage takes the files out of the index, leaving the working file.
+// galopin's own can be taken out too: that shows none of their content.
 func (s *Service) GitUnstage(ctx context.Context, root string, paths []string) error {
 	rels, err := s.gitPaths(paths)
 	if err != nil {
@@ -429,7 +434,7 @@ func (s *Service) GitUnstage(ctx context.Context, root string, paths []string) e
 	if err != nil {
 		return err
 	}
-	if err := s.checkListed(root, rels, changed); err != nil {
+	if err := s.checkListed(rels, changed, nil); err != nil {
 		return err
 	}
 	args := []string{"reset", "-q", "HEAD"}

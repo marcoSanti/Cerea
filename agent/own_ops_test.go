@@ -168,10 +168,42 @@ func TestGitOpsRefuseGalopinsOwnFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".config", "galopin", "credentials.json"), []byte("changed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for op, path := range map[string]string{"git.stage": ".config", "git.unstage": ".config"} {
-		if _, code := handleJSON(t, mc, op, map[string]any{"workspaceId": wsID, "paths": []string{path}}); code != "forbidden" {
-			t.Errorf("%s %s = %q, want forbidden", op, path, code)
-		}
+	if _, code := handleJSON(t, mc, "git.stage", map[string]any{"workspaceId": wsID, "paths": []string{".config"}}); code != "forbidden" {
+		t.Errorf("git.stage .config = %q, want forbidden", code)
+	}
+
+	// Status leaves them out, so staging everything it lists works.
+	status, code := handleJSON(t, mc, "git.status", map[string]any{"workspaceId": wsID})
+	if code != "" {
+		t.Fatalf("git.status = %q", code)
+	}
+	var st files.GitStatusResult
+	if err := json.Unmarshal([]byte(status), &st); err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, e := range st.Entries {
+		listed = append(listed, e.Path)
+	}
+	if !slices.Contains(listed, "notes.txt") || slices.ContainsFunc(listed, func(p string) bool {
+		return strings.Contains(p, "credentials.json") || p == "link.json" || p == "alias"
+	}) {
+		t.Errorf("git.status lists %v", listed)
+	}
+	if _, code := handleJSON(t, mc, "git.stage", map[string]any{"workspaceId": wsID, "paths": listed}); code != "" {
+		t.Errorf("stage all = %q", code)
+	}
+
+	// One staged from a terminal can be taken out again.
+	if err := os.WriteFile(filepath.Join(home, ".config", "galopin", "credentials.json"), []byte(ownMarker+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := handleJSON(t, mc, "git.unstage", map[string]any{"workspaceId": wsID, "paths": []string{".config/galopin/credentials.json"}}); code != "" {
+		t.Errorf("unstage own file = %q", code)
+	}
+	out, err := exec.Command("git", "-C", home, "ls-files", "--cached", ".config/galopin/credentials.json").Output()
+	if err != nil || len(out) != 0 {
+		t.Errorf("still staged: %q %v", out, err)
 	}
 }
 
