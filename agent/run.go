@@ -108,10 +108,12 @@ type runOptions struct {
 	agentUnavailable string
 	opencodeBin      string
 	opencodeConfig   string
-	acpCommand       string
-	machineName      string
-	port             int
-	noRefreshModels  bool
+	// issuedConfig is the opencode.json enroll wrote for this pairing, "" when none.
+	issuedConfig    string
+	acpCommand      string
+	machineName     string
+	port            int
+	noRefreshModels bool
 	// pairCode is GALOPIN_PAIR_CODE, taken out of the environment (pair_code.go).
 	pairCode string
 }
@@ -209,6 +211,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	opts = &runOpts
 	opts.backendKind = resolveBackendKind(opts.backendKind, opts.connectorsOnly, creds)
 	opts.credsPath = credsPath
+	opts.issuedConfig = creds.OpencodeConfig
 	if opts.backendKind == "" || opts.backendKind == "opencode" {
 		var warning string
 		opts.opencodeConfig, warning = resolveOpencodeConfig(opts.opencodeConfig, creds)
@@ -376,7 +379,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
-	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
+	mc.protected = machineProtected(home, stateDir, credsPath, creds.OpencodeConfig, mcpPath)
 	mc.ownPaths = append(ownPaths(stateDir, credsPath, mcpPath), issuedSecretFiles(creds)...)
 	auditLog, err := newAuditLogger(stateDir)
 	if err != nil {
@@ -539,12 +542,21 @@ type runningBackend interface {
 	Stop() error
 }
 
+// machineProtected is what no session on this computer may reach: galopin's state and
+// engine folders, and the two files of this pairing that can lie outside them, the
+// credentials (--creds) and the opencode.json enroll wrote (--output). Those two are
+// listed as files, so what lies beside them stays open.
+func machineProtected(home, stateDir, credsPath, issuedConfig string, extra ...string) decide.Protected {
+	own := []string{gooseRootFor(credsPath), vibeHomeFor(credsPath), credsPath, issuedConfig}
+	return decide.NewProtected(home, stateDir, append(own, extra...)...)
+}
+
 // startBackend builds and starts whichever concrete backend --backend
 // selects (PROTOCOL.md §2: opencode is the default, richer implementation;
 // acp is the generic adapter any ACP agent can be plugged in behind).
 func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol policy.Policy, live *policy.Live, logf func(string, ...any)) (runningBackend, error) {
 	home, _ := os.UserHomeDir()
-	protect := diffProtect(decide.NewProtected(home, stateDir, gooseRootFor(opts.credsPath), vibeHomeFor(opts.credsPath)))
+	protect := diffProtect(machineProtected(home, stateDir, opts.credsPath, opts.issuedConfig))
 	switch opts.backendKind {
 	case "", "opencode":
 		// galopin's own agent-coordination tools are installed unless the
