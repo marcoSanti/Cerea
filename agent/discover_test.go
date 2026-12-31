@@ -75,3 +75,50 @@ func TestWaitFirstPicksUpALaterInstall(t *testing.T) {
 		t.Fatalf("waitFirst = %v", b)
 	}
 }
+
+// A discovered goose never gets the user's store; one linked by an earlier
+// pairing keeps it; one with a store of its own keeps that, paired or not.
+func TestGooseSessionStores(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	t.Setenv("GOOSE_PATH_ROOT", "")
+	own := t.TempDir()
+	if err := keepOwnGooseSessions(own); err != nil {
+		t.Fatal(err)
+	}
+	if err := linkGooseSessions(own); err != nil { // paired with it later
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(filepath.Join(own, "data", "sessions")); err != nil || !fi.IsDir() {
+		t.Errorf("own store: %v %v", fi, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "data", "goose")); err == nil {
+		t.Error("the user's store was made")
+	}
+	shared := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(shared, "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := linkGooseSessions(shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := keepOwnGooseSessions(shared); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Readlink(filepath.Join(shared, "data", "sessions")); err != nil {
+		t.Errorf("an earlier pairing's link was not kept: %v", err)
+	}
+}
+
+func TestOpencodeDatabase(t *testing.T) {
+	state := t.TempDir()
+	if got := opencodeDB(state, false); got != "" {
+		t.Errorf("the pairing's opencode: %q, want the user's", got)
+	}
+	path := opencodeDB(state, true)
+	writeFile(t, path, "")
+	if got := opencodeDB(state, false); got != path {
+		t.Errorf("after it has one: %q, want %q", got, path)
+	}
+}

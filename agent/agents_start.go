@@ -18,6 +18,20 @@ import (
 // credentials, for an opencode that is not the pairing's engine.
 const agentOpencodeConfigName = "opencode-agent.json"
 
+// agentOpencodeDB is the database of an opencode that is not the pairing's: the
+// user's own holds their sessions and saved approvals, which are not galopin's
+// to read, delete or obey.
+const agentOpencodeDB = "opencode-agent.db"
+
+// opencodeDB is the database to run opencode on, "" for the user's own.
+func opencodeDB(stateDir string, own bool) string {
+	path := filepath.Join(stateDir, agentOpencodeDB)
+	if _, err := os.Stat(path); err != nil && !own {
+		return ""
+	}
+	return path
+}
+
 func agentOpencodeConfigFor(credsPath string) string {
 	return filepath.Join(filepath.Dir(credsPath), agentOpencodeConfigName)
 }
@@ -79,6 +93,7 @@ func (s *agentStarter) startConfigured(ctx context.Context, f agentFound) (runni
 				return nil, err
 			}
 		}
+		opts.ownStore = f.engine != s.paired
 		ignoreUnpinnedProjectConfig(&pol, opts.opencodeConfig, logf)
 		opts.backendKind, opts.opencodeBin = "opencode", f.cmd[0]
 		return startBackend(ctx, &opts, s.stateDir, pol, s.live, logf)
@@ -86,8 +101,15 @@ func (s *agentStarter) startConfigured(ctx context.Context, f agentFound) (runni
 		m := manifestEngine(f.engine)
 		if f.engine == s.paired {
 			s.refresh(ctx, f.engine)
-		} else if err := s.writeEngineConfig(ctx, f.engine); err != nil {
-			return nil, err
+		} else {
+			if f.engine == engineGoose {
+				if err := keepOwnGooseSessions(gooseRootFor(s.credsPath)); err != nil {
+					return nil, err
+				}
+			}
+			if err := s.writeEngineConfig(ctx, f.engine); err != nil {
+				return nil, err
+			}
 		}
 		return startEngineBackend(ctx, m, f.cmd, s.credsPath, s.pol, protect, logf)
 	}

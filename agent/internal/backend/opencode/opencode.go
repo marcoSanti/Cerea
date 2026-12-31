@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,6 +73,9 @@ type Config struct {
 	// them; on a machine whose /tmp is tmpfs, a supervisor restarting it
 	// would slowly fill RAM. Nothing else lives there between starts.
 	TmpDir string
+	// DB, if set, is the database opencode keeps its sessions and saved approvals
+	// in (OPENCODE_DB), instead of the user's own.
+	DB string
 	// ToolsDir, if set, is the directory galopin owns for its own opencode
 	// tools (session_list/session_spawn/session_send, tools.go): written at
 	// every start and named in OPENCODE_CONFIG_CONTENT (toolsConfig). Empty
@@ -568,6 +572,9 @@ func childEnv(cfg Config) ([]string, error) {
 			}
 		}
 		env = append(kept, "TMPDIR="+cfg.TmpDir)
+	}
+	if cfg.DB != "" {
+		env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "OPENCODE_DB=") }), "OPENCODE_DB="+cfg.DB)
 	}
 	if cfg.ConfigPath != "" {
 		env = append(env, "OPENCODE_CONFIG="+cfg.ConfigPath)

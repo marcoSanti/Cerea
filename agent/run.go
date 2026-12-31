@@ -115,6 +115,9 @@ type runOptions struct {
 	agentUnavailable string
 	opencodeBin      string
 	opencodeConfig   string
+	// ownStore gives opencode a database of galopin's: set for one that is only
+	// discovered. Once there is one it stays in use.
+	ownStore bool
 	// issuedConfig is the opencode.json enroll wrote for this pairing, "" when none.
 	issuedConfig    string
 	acpCommand      string
@@ -617,6 +620,7 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 		toolsDir := agentToolsDir(pol, stateDir)
 		ocBackend := backendopencode.New(backendopencode.Config{
 			Bin:         opts.opencodeBin,
+			DB:          opencodeDB(stateDir, opts.ownStore),
 			ConfigPath:  opts.opencodeConfig,
 			OverlayPath: filepath.Join(stateDir, "opencode-overlay.json"),
 			// opencode's own temp dir, emptied on every (re)start: its binary
