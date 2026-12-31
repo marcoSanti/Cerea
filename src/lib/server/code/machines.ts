@@ -2115,6 +2115,25 @@ async function onHello(
 				// Same for how it is kept running: an older galopin reports none.
 				...(hello.agent.runMode ? {} : { agentRunMode: "" }),
 			};
+			// Before the new list replaces it: a schedule from before agents were stored keeps the
+			// one that was the default when it last ran.
+			const oldDefault = existing.backends?.[0]?.id;
+			if (
+				oldDefault &&
+				(hello.backends[0]?.id !== oldDefault ||
+					(hello.backends.length > 1 && existing.backends.length <= 1))
+			) {
+				await collections.schedules.updateMany(
+					{
+						userId: { $in: ownerKeysForHello },
+						kind: "agent",
+						"target.deviceId": existing._id.toHexString(),
+						"target.sessionMode": "new",
+						"target.backend": { $exists: false },
+					} as never,
+					{ $set: { "target.backend": oldDefault } }
+				);
+			}
 			const written = await collections.codeDevices
 				.updateOne(
 					{

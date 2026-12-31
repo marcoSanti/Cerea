@@ -19,7 +19,12 @@ import {
 	PATCH as devicesPATCH,
 	DELETE as devicesDELETE,
 } from "../../../routes/api/v2/code/devices/+server";
-import { AGENT_IDS, FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
+import {
+	AGENT_IDS,
+	agentBackend,
+	FakeMachine,
+	type FakeMachineOptions,
+} from "../../../../tests/fake-machine";
 import { getExecutor } from "#lib/server/schedules/executors.ts";
 import { runDue, runNow } from "#lib/server/schedules/scheduler.ts";
 import {
@@ -497,10 +502,80 @@ describe("a computer with several agents", () => {
 		});
 	});
 
-	it("names no agent for a schedule without one", async () => {
+	const storedBackend = async (id: ObjectId) =>
+		(await collections.schedules.findOne({ _id: id }))?.target.backend;
+	/** As a row from before agents were stored. */
+	const forgetAgent = (id: ObjectId) =>
+		collections.schedules.updateOne({ _id: id }, { $unset: { "target.backend": "" } });
+	const words = () =>
+		ops("session.setPermissionMode").map((o) => (o.args as { mode: string }).mode);
+
+	it("stores the default of that moment, and a later default moves nothing", async () => {
 		await onBoth();
-		await runNow(person.user._id, (await make())._id.toString());
-		expect(ops("session.create")[0].args).not.toHaveProperty("backend");
+		const row = await make();
+		expect(row.target).toMatchObject({ backend: AGENT_IDS.opencode });
+		await collections.codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { backends: [agentBackend("goose"), agentBackend("opencode")] } }
+		);
+		await runNow(person.user._id, row._id.toString());
+		expect(ops("session.create")[0].args).toMatchObject({ backend: AGENT_IDS.opencode });
+	});
+
+	it("keeps the stored agent when saved again without one", async () => {
+		await onBoth();
+		const row = await make({}, { backend: AGENT_IDS.goose, modeId: "approve" });
+		const target = { ...row.target, backend: undefined };
+		await updateSchedule(person.user._id, row._id.toString(), { target });
+		expect(await storedBackend(row._id)).toBe(AGENT_IDS.goose);
+	});
+
+	it("fails, with the reason, when the stored agent is not there", async () => {
+		await onBoth();
+		const row = await make({}, { backend: AGENT_IDS.goose, modeId: "approve" });
+		await collections.codeDevices.updateOne(
+			{ _id: new ObjectId(deviceId) },
+			{ $set: { backends: [agentBackend("opencode")] } }
+		);
+		const run = await runNow(person.user._id, row._id.toString());
+		expect(run).toMatchObject({
+			status: "failed",
+			detail: expect.stringContaining("(goose) is not running"),
+		});
+		expect(ops("session.create")).toHaveLength(0);
+	});
+
+	it("runs a row with no agent and no mode on Plan", async () => {
+		await onBoth();
+		const row = await make({}, { modeId: undefined, permissionMode: "allow" });
+		await forgetAgent(row._id);
+		await runNow(person.user._id, row._id.toString());
+		expect(words()).toEqual(["deny"]);
+	});
+
+	it.each([
+		["another default", ["goose", "opencode"] as const, ["opencode"] as const],
+		["several agents for the first time", ["opencode", "goose"] as const, ["opencode"] as const],
+	])("writes the previous default into rows without one at %s", async (_, next, before) => {
+		principal = { ...principal, machineId: randomUUID() };
+		const agents = (list: readonly ("opencode" | "goose")[]) =>
+			list.map((engine, i) => ({ engine, default: i === 0 }));
+		machine = await connectAndPair({ agents: agents(before) });
+		deviceId = machine.deviceId as string;
+		addWorkspace(machine);
+		const row = await make();
+		await forgetAgent(row._id);
+
+		const again = new FakeMachine(
+			`ws://127.0.0.1:${port}/api/v2/code/machine`,
+			{},
+			{
+				agents: agents(next),
+			}
+		);
+		machines.push(again);
+		await again.hello();
+		await vi.waitFor(async () => expect(await storedBackend(row._id)).toBe(AGENT_IDS.opencode));
 	});
 
 	it("refuses an agent the computer does not run", async () => {

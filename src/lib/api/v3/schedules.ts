@@ -91,7 +91,7 @@ const target = z
 					.string()
 					.optional()
 					.describe(
-						"With `new`: the coding agent of each session, by its id in the engines list. Absent, the computer's default."
+						"With `new`: the coding agent of each session, by its id in the engines list. It keeps it whatever the computer's default becomes. Absent only on an older schedule."
 					),
 				modeId: z.string().optional(),
 				modelId: z.string().optional(),
@@ -146,7 +146,7 @@ const newTarget = z
 					.string()
 					.optional()
 					.describe(
-						"With `new`: the coding agent of each session, by its id in the engines list. Absent, the computer's default."
+						"With `new`: the coding agent of each session, by its id in the engines list. Left out, the one already stored for this computer, else the computer's default of this moment is stored."
 					),
 				modeId: z.string().optional(),
 				modelId: z.string().optional(),

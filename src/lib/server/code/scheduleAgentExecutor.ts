@@ -7,7 +7,10 @@
  * **Target** (stored, validated by `validateTarget`):
  * `{ deviceId, workspaceId, sessionMode: "new" | "existing", sessionId?,
  *    backend?, modeId?, modelId?, permissionMode, labels }`. `backend` is the agent of each
- * new session (absent, the computer's default); a fixed session keeps its own.
+ * new session; a fixed session keeps its own. It is always stored: a target saved without one gets
+ * the computer's default of that moment, so a later change of default moves no schedule. Only a row
+ * from before may have none (`machines.ts` fills it in when the default changes): on a computer
+ * with several agents and no stored mode either, it runs on Plan.
  * A device is the caller's own paired machine (any other id is refused as if
  * it did not exist). `labels` are the names shown in lists ("machine ›
  * workspace › session") so a list needs no live machine.
@@ -65,6 +68,7 @@ import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.
 import { safeSlice } from "#lib/utils/cutText.ts";
 import { hasCustomAgents } from "#lib/utils/engineModes.ts";
 import { backendOf } from "#lib/utils/computerAgents.ts";
+import { engineLabel } from "#lib/utils/engineLabel.ts";
 
 /** Cut, not refused: these are names of chats and folders, and a long one must not stop a schedule. */
 const label = z
@@ -149,7 +153,7 @@ registerExecutor({
 	kind: "agent",
 	available: () => codeAgentsEnabled(),
 
-	async validateTarget(input, { userId }) {
+	async validateTarget(input, { userId, current }) {
 		const target = parseTarget(input);
 		if (!target) {
 			return {
@@ -163,6 +167,16 @@ registerExecutor({
 		// it again when it drives it); the run is recorded missed-offline if it is
 		// still away. A machine that answers still refuses policy or an unoffered id.
 		const online = isMachineOnline(target.deviceId);
+		// Saved without an agent: the one it had on this computer stays, else (below) the default.
+		const before = current ? parseTarget(current) : null;
+		if (
+			target.sessionMode === "new" &&
+			!target.backend &&
+			before?.backend &&
+			before.deviceId === target.deviceId
+		) {
+			target.backend = before.backend;
+		}
 		// A fixed session's model is asked of that session's own agent.
 		const pinned =
 			online && target.modelId && target.sessionId
@@ -179,6 +193,9 @@ registerExecutor({
 		if (!checked.ok) return checked;
 		const { device } = checked;
 		target.labels.machine = device.name;
+		if (target.sessionMode === "new" && !target.backend && device.backends?.[0]) {
+			target.backend = device.backends[0].id;
+		}
 		if (
 			online &&
 			target.backend &&
@@ -319,6 +336,21 @@ registerExecutor({
 			}
 		}
 
+		// A stored mode and model are one agent's own: they are never sent to another.
+		const wanted = existing ? undefined : target.backend;
+		if (wanted && device.backends?.length && !device.backends.some((b) => b.id === wanted)) {
+			return {
+				status: "failed",
+				detail: `The agent of this schedule (${engineLabel(wanted) ?? wanted}) is not running on ${device.name}.`,
+			};
+		}
+		// Which agent such a row meant is not known: it only reads.
+		const unpinned =
+			target.sessionMode === "new" &&
+			!target.backend &&
+			!target.modeId &&
+			(device.backends?.length ?? 0) > 1;
+
 		// Only opencode has a plan agent to default to. Elsewhere a schedule with no stored mode
 		// runs on its step: the editor offered no mode and said nothing about reading only.
 		const agent = backendOf(device, existing?.backend ?? target.backend);
@@ -351,7 +383,7 @@ registerExecutor({
 		}
 		// A new opencode session with no stored mode starts on Plan; a reused one keeps its own.
 		const asked = target.modeId ?? (existing || engineDefault ? undefined : "plan");
-		const permissionMode = asked === "plan" ? "deny" : target.permissionMode;
+		const permissionMode = asked === "plan" || unpinned ? "deny" : target.permissionMode;
 		try {
 			// A schedule's "allow" keeps meaning Auto (ADR 0109): an unattended run is still routed to
 			// the owner's reviewer or to them, never silently hands off.

@@ -202,10 +202,15 @@ async function schedulesRunIn(ctx: CallContext): Promise<ObjectId[]> {
 	return runs.map((r) => r.scheduleId);
 }
 
-/** Only opencode has a plan agent for a schedule with no stored mode to start on. */
+/**
+ * Which targets start on Plan with no stored mode: opencode's (only it has a plan agent), and, on a
+ * computer with several agents, one from before that names no agent.
+ */
 async function planDefaults(ctx: CallContext): Promise<(target: AgentTarget) => boolean> {
 	const device = await collections.codeDevices.findOne({ _id: new ObjectId(ctx.deviceId) });
-	return (target) => hasCustomAgents(backendOf(device, target.backend)?.id);
+	const several = (device?.backends?.length ?? 0) > 1;
+	return (target) =>
+		(several && !target.backend) || hasCustomAgents(backendOf(device, target.backend)?.id);
 }
 
 async function startsOnPlan(ctx: CallContext, target: AgentTarget): Promise<boolean> {

@@ -369,6 +369,20 @@ describe("schedule.create", () => {
 		return row._id.toString();
 	};
 
+	it("reports Plan for a row with no agent and no mode where the computer has several", async () => {
+		principal = { ...principal, machineId: randomUUID() };
+		machine = await connect(true, {
+			agents: [{ engine: "goose", default: true }, { engine: "opencode" }],
+		});
+		deviceId = machine.deviceId as string;
+		const id = await noMode();
+		await collections.schedules.updateOne(
+			{ _id: new ObjectId(id) },
+			{ $unset: { "target.backend": "" } }
+		);
+		expect(await listedAll()).toMatchObject([{ agentMode: "plan", permissionMode: "deny" }]);
+	});
+
 	it("reports Deny for a schedule with no mode that starts on Plan, and a mode cannot loosen it", async () => {
 		const id = await noMode();
 		expect(await listedAll()).toMatchObject([{ agentMode: "plan", permissionMode: "deny" }]);
