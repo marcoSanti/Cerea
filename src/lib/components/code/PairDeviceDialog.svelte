@@ -342,15 +342,6 @@
 			{:else}
 				<Rich parts={m["code.pair.explain"].parts()} tags={{ code: inlineCode }} />
 			{/if}
-			<!-- A container without the volume starts from nothing each time. -->
-			{#if !docker || keepPairing}
-				<span class="mt-1 block" data-testid="pair-again-note">
-					{m["code.pair.again_note"]()}
-					{#if !docker}
-						<Rich parts={m["code.pair.again_reset"].parts()} tags={{ code: inlineCode }} />
-					{/if}
-				</span>
-			{/if}
 		</p>
 		{#if docker}
 			<div class="mb-4 text-xs text-ink-muted" data-testid="pair-docker-options">
@@ -413,6 +404,15 @@
 			<Rich parts={m["code.pair.allows"].parts()} tags={{ code: inlineCode }} />
 			{#if policyChoices.engine === "opencode"}
 				{m["code.pair.allows_project"]()}
+			{/if}
+			<!-- A container without the volume starts from nothing each time. -->
+			{#if !docker || keepPairing}
+				<span class="mt-1 block" data-testid="pair-again-note">
+					{m["code.pair.again_note"]()}
+					{#if !docker}
+						<Rich parts={m["code.pair.again_reset"].parts()} tags={{ code: inlineCode }} />
+					{/if}
+				</span>
 			{/if}
 		</p>
 		<EnrollPolicyControls bind:choices={policyChoices} bind:installOpencode {docker} {groups} />

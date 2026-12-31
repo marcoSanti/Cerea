@@ -78,7 +78,7 @@
 				<option value={group.id}>{group.id}</option>
 			{/each}
 		</select>
-		<span>{m["code.enroll.group_text"]()}</span>
+		<span><Rich parts={m["code.enroll.group_text"].parts()} tags={{ code: plainCode }} /></span>
 	</label>
 {/snippet}
 

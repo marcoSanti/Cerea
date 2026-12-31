@@ -486,12 +486,16 @@ describe("the Docker switch", () => {
 		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("pair-again-note"))
-			.toMatchTextContent(/Other settings are kept.*galopin reset/);
+			.toMatchTextContent(/keeps the other settings.*galopin reset/);
+		// The list is given once, in the paragraph the note follows.
+		const again = screen.getByTestId("pair-again-note").element();
+		expect(screen.getByTestId("pair-allows").element().contains(again)).toBe(true);
+		expect(again.textContent).not.toContain("terminals");
 		// A container keeps them only with its volume, and has no galopin at hand to reset.
 		await chooseDocker(screen);
 		await expect
 			.element(screen.getByTestId("pair-again-note"))
-			.toMatchTextContent(/Other settings are kept/);
+			.toMatchTextContent(/keeps the other settings/);
 		await expect.element(screen.getByTestId("pair-again-note")).not.toMatchTextContent(/reset/);
 		await screen.getByTestId("pair-docker-keep").click();
 		expect(screen.getByTestId("pair-again-note").elements()).toHaveLength(0);
