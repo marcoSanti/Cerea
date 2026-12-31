@@ -300,7 +300,7 @@ export async function endpointOai(
 								: {}),
 							// Which group pays, when the person chose one (ADR 0061).
 							...billToHeader(locals?.billingOrganization),
-							...redactionRequestHeaders(locals),
+							...redactionRequestHeaders(),
 							...turnTagHeader(messageId, conversationId),
 							...sessionHeader(conversationId),
 						},
@@ -323,7 +323,7 @@ export async function endpointOai(
 								: {}),
 							// Which group pays, when the person chose one (ADR 0061).
 							...billToHeader(locals?.billingOrganization),
-							...redactionRequestHeaders(locals),
+							...redactionRequestHeaders(),
 							...turnTagHeader(messageId, conversationId),
 							...sessionHeader(conversationId),
 						},

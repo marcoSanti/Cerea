@@ -2,14 +2,14 @@
 	"openapi": "3.1.0",
 	"info": {
 		"title": "Cerea API",
-		"version": "3.0.8",
+		"version": "3.0.9",
 		"license": {
 			"name": "Apache-2.0",
 			"identifier": "Apache-2.0"
 		},
 		"description": "The public API of a Cerea server (status: preview). Clients ignore fields and event kinds they do not know, and treat an unknown error code by its HTTP status.",
 		"x-status": "preview",
-		"x-revision": 8
+		"x-revision": 9
 	},
 	"servers": [
 		{
@@ -31716,9 +31716,6 @@
 									"relayedCoordinationEnabled": {
 										"type": "boolean"
 									},
-									"showRedactionValues": {
-										"type": "boolean"
-									},
 									"locationMode": {
 										"type": "string",
 										"enum": [
@@ -52451,9 +52448,6 @@
 						"type": "boolean",
 						"description": "Whether agents on one of the user's computers may reach another."
 					},
-					"showRedactionValues": {
-						"type": "boolean"
-					},
 					"locationMode": {
 						"type": "string",
 						"x-extensible-enum": [
@@ -52527,7 +52521,6 @@
 					"toolApprovalPolicy",
 					"memoryEnabled",
 					"relayedCoordinationEnabled",
-					"showRedactionValues",
 					"locationMode",
 					"locationPlace",
 					"billingAccountId",

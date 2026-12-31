@@ -124,7 +124,7 @@ async function mount(width = 360, height = 640, using = model) {
 	const screen = await renderWithApp(ChatWindow, { ...props, messages: earlier } as never, {
 		page: { route: { id: "/conversation/[id]" }, params: { id: "c1" }, data: {} },
 		context: new Map<unknown, unknown>([
-			["settings", writable({ directPaste: false })],
+			["settings", writable({})],
 			[CONVERSATIONS_CONTEXT_KEY, { list: [] }],
 		]),
 	});

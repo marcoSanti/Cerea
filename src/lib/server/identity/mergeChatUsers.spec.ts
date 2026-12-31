@@ -100,16 +100,12 @@ describe("mergeChatUsers (ADR 0093 §7.2)", () => {
 		// ...a settings row and a session, which have their own rules...
 		await collections.settings.insertOne({
 			userId: stray,
-			streamingMode: "raw",
-			directPaste: true,
 			hapticsEnabled: false,
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		} as never);
 		await collections.settings.insertOne({
 			userId: target,
-			streamingMode: "smooth",
-			directPaste: false,
 			hapticsEnabled: true,
 			createdAt: new Date(),
 			updatedAt: new Date(),
@@ -167,7 +163,7 @@ describe("mergeChatUsers (ADR 0093 §7.2)", () => {
 
 		// settings: the target's own row survives untouched, the stray's is gone.
 		const targetSettings = await collections.settings.findOne({ userId: target });
-		expect(targetSettings?.streamingMode).toBe("smooth");
+		expect(targetSettings?.hapticsEnabled).toBe(true);
 		expect(await collections.settings.findOne({ userId: stray })).toBeNull();
 
 		// sessions: the stray's is deleted outright, no reassignment.

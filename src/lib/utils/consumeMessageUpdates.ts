@@ -7,13 +7,9 @@ import {
 	type MessageUpdate,
 } from "#lib/types/MessageUpdate.ts";
 import type { Message } from "#lib/types/Message.ts";
-import type { StreamingMode } from "#lib/types/Settings.ts";
 import { mergeFinalAnswerContent } from "./mergeFinalAnswer";
 
 export interface ConsumeContext {
-	streamingMode: StreamingMode;
-	/** In raw mode, how long content may buffer before a flush (ms). */
-	maxUpdateTime: number;
 	isAborted: () => boolean;
 	onAbort: () => void;
 	/** Fired on every stream token; the caller uses it to clear its `pending` flag once. */
@@ -76,7 +72,6 @@ export async function consumeMessageUpdates(
 	ctx: ConsumeContext
 ): Promise<void> {
 	let buffer = "";
-	let lastUpdateTime = new Date();
 	let frameFlushScheduled = false;
 
 	// Local authoritative copy of message.updates during streaming. Assigning the
@@ -98,7 +93,7 @@ export async function consumeMessageUpdates(
 		ctx.onDrawn?.(unnumbered ? undefined : drawn);
 	};
 
-	const flushBuffer = (currentTime: Date) => {
+	const flushBuffer = () => {
 		if (ctx.discardBuffered?.()) return;
 		if (buffer.length === 0 && !updatesDirty && cutAt === undefined) return;
 		if (buffer.length > 0 || cutAt !== undefined) {
@@ -107,7 +102,6 @@ export async function consumeMessageUpdates(
 				(cutAt === undefined ? message.content : message.content.slice(0, cutAt)) + buffer;
 			buffer = "";
 			cutAt = undefined;
-			lastUpdateTime = currentTime;
 			draws(buffered);
 		}
 		if (updatesDirty) {
@@ -121,7 +115,7 @@ export async function consumeMessageUpdates(
 		frameFlushScheduled = true;
 		const flush = () => {
 			frameFlushScheduled = false;
-			flushBuffer(new Date());
+			flushBuffer();
 		};
 		if (typeof requestAnimationFrame === "function") {
 			requestAnimationFrame(flush);
@@ -134,7 +128,7 @@ export async function consumeMessageUpdates(
 		if (ctx.isAborted()) {
 			// Commit anything still buffered: the navigation-abort path skips the
 			// post-stream refresh, so a dropped buffer would be lost from the UI.
-			flushBuffer(new Date());
+			flushBuffer();
 			ctx.onAbort();
 			return;
 		}
@@ -148,7 +142,7 @@ export async function consumeMessageUpdates(
 			update.token = update.token.replaceAll("\0", "");
 			// Text already shown changed. The cut, the token and the records are applied together.
 			if (update.replaceFrom !== undefined) {
-				flushBuffer(new Date());
+				flushBuffer();
 				replaced = true;
 				cutAt = update.replaceFrom;
 				const length = Math.min(cutAt, message.content.length) + update.token.length;
@@ -259,12 +253,10 @@ export async function consumeMessageUpdates(
 			updatesDirty = true;
 		}
 
-		const currentTime = new Date();
-
 		// A non-stream update flushes buffered tokens so the UI doesn't appear to cut
 		// mid-sentence while tools run or the final answer arrives.
 		if (update.type !== MessageUpdateType.Stream) {
-			flushBuffer(currentTime);
+			flushBuffer();
 			// A number covers all that was drawn before it.
 			if (eventNumber !== undefined && unnumbered) draws(eventNumber);
 		}
@@ -273,11 +265,9 @@ export async function consumeMessageUpdates(
 			buffer += update.token;
 			buffered = eventNumber;
 			if (replaced) {
-				flushBuffer(currentTime);
-			} else if (ctx.streamingMode === "smooth") {
+				flushBuffer();
+			} else {
 				scheduleFrameFlush();
-			} else if (currentTime.getTime() - lastUpdateTime.getTime() > ctx.maxUpdateTime) {
-				flushBuffer(currentTime);
 			}
 			ctx.onStreamStart();
 		} else if (update.type === MessageUpdateType.FinalAnswer) {
@@ -308,5 +298,5 @@ export async function consumeMessageUpdates(
 		}
 	}
 
-	flushBuffer(new Date());
+	flushBuffer();
 }

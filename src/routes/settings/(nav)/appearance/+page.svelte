@@ -1,4 +1,4 @@
-<!-- Settings → Appearance: how Cerea looks for this user. Each choice shows at once. -->
+<!-- Settings → Appearance: how Cerea looks and feels for this user. Each choice shows at once. -->
 <script lang="ts">
 	import Select from "#lib/components/Select.svelte";
 	import { useSettingsStore } from "#lib/stores/settings.ts";
@@ -7,6 +7,8 @@
 	import SegmentedGroup from "#lib/components/settings/SegmentedGroup.svelte";
 	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
 	import SettingRow from "#lib/components/settings/SettingRow.svelte";
+	import SwitchRow from "#lib/components/settings/SwitchRow.svelte";
+	import { supportsHaptics } from "#lib/utils/haptics.ts";
 	import {
 		ACCENTS,
 		ACCENT_SWATCHES,
@@ -135,5 +137,14 @@
 				onchange={(v) => settings.instantSet({ background: parseBackground(v) })}
 			/>
 		</SettingRow>
+		{#if supportsHaptics()}
+			<SwitchRow
+				name="hapticsEnabled"
+				label={m["settings.application.haptics.title"]()}
+				description={m["settings.application.haptics.description"]()}
+				checked={$settings.hapticsEnabled}
+				onchange={(on) => settings.update((s) => ({ ...s, hapticsEnabled: on }))}
+			/>
+		{/if}
 	</SettingsCard>
 </div>

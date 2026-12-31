@@ -108,8 +108,6 @@ const initial = () => ({
 	hidePromptExamples: {},
 	reasoningEffortOverrides: {},
 	reasoningOverrides: {},
-	streamingMode: "smooth" as const,
-	directPaste: false,
 	hapticsEnabled: true,
 	webSearchEnabled: true,
 });
@@ -145,7 +143,7 @@ describe("the settings store", () => {
 
 	it("keeps both of two quick changes, and the later of two to one value", async () => {
 		const settings = createSettingsStore(initial());
-		settings.update((s) => ({ ...s, webSearchEnabled: false, directPaste: true }));
+		settings.update((s) => ({ ...s, webSearchEnabled: false, hapticsEnabled: false }));
 		settings.update((s) => ({ ...s, toolsOverrides: { ...s.toolsOverrides, a: true } }));
 		settings.update((s) => ({ ...s, toolsOverrides: { ...s.toolsOverrides, b: false } }));
 		settings.update((s) => ({ ...s, webSearchEnabled: true }));
@@ -153,7 +151,7 @@ describe("the settings store", () => {
 		await debounce();
 		expect(row).toMatchObject({
 			webSearchEnabled: false,
-			directPaste: true,
+			hapticsEnabled: false,
 			toolsOverrides: { a: true, b: false },
 		});
 	});
@@ -305,8 +303,8 @@ describe("what the settings store sends", () => {
 		const settings = createSettingsStore(initial());
 		await settings.instantSet({ locationPlace: "x", memoryEnabled: true });
 		expect(row.memoryEnabled).toBe(true);
-		await settings.instantSet({ showRedactionValues: true });
-		expect(row).toMatchObject({ memoryEnabled: true, showRedactionValues: true });
+		await settings.instantSet({ relayedCoordinationEnabled: true });
+		expect(row).toMatchObject({ memoryEnabled: true, relayedCoordinationEnabled: true });
 		expect(row.locationPlace).toBeUndefined();
 	});
 
@@ -370,9 +368,9 @@ describe("what the settings store sends", () => {
 			await settings.instantSet({
 				globalSystemPrompt: "x",
 				memoryEnabled: true,
-				showRedactionValues: true,
+				relayedCoordinationEnabled: true,
 			});
-			expect(row).toMatchObject({ memoryEnabled: true, showRedactionValues: true });
+			expect(row).toMatchObject({ memoryEnabled: true, relayedCoordinationEnabled: true });
 			expect(row.globalSystemPrompt).toBeUndefined();
 			// Kept for when it can be saved.
 			failing = {};
@@ -384,10 +382,10 @@ describe("what the settings store sends", () => {
 	it.each([401, 429, 503])("does not try field by field after a %i", async (status) => {
 		outcomes = [status];
 		const settings = createSettingsStore(initial());
-		await settings.instantSet({ memoryEnabled: true, showRedactionValues: true });
+		await settings.instantSet({ memoryEnabled: true, relayedCoordinationEnabled: true });
 		expect(requests).toHaveLength(1);
 		await settings.instantSet({ webSearchEnabled: false });
-		expect(row).toMatchObject({ memoryEnabled: true, showRedactionValues: true });
+		expect(row).toMatchObject({ memoryEnabled: true, relayedCoordinationEnabled: true });
 	});
 
 	it("asks the API not to answer with the settings", async () => {
@@ -437,11 +435,11 @@ describe("leaving the page", () => {
 
 	it("sends what waits for the pause, in requests that outlive the page", async () => {
 		const settings = createSettingsStore(initial());
-		settings.update((s) => ({ ...s, memoryEnabled: true, directPaste: true }));
+		settings.update((s) => ({ ...s, memoryEnabled: true, hapticsEnabled: false }));
 		leave();
 		await vi.advanceTimersByTimeAsync(0);
 		expect(requests.map((r) => r.init.keepalive)).toEqual([true, true]);
-		expect(row).toMatchObject({ memoryEnabled: true, directPaste: true });
+		expect(row).toMatchObject({ memoryEnabled: true, hapticsEnabled: false });
 		await debounce();
 		expect(requests).toHaveLength(2);
 	});

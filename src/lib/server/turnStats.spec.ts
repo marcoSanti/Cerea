@@ -3,6 +3,7 @@ import type { TurnRedaction } from "#lib/types/TurnStats.ts";
 import {
 	TurnStatsCollector,
 	aggregateRedaction,
+	MAX_REDACTION_VALUES,
 	parseCost,
 	parseRedaction,
 	readCallReport,
@@ -148,6 +149,31 @@ describe("aggregateRedaction", () => {
 		expect(total.values).toHaveLength(2);
 	});
 
+	const call = (values: { type: string; original: string; placeholder?: string }[]) =>
+		parseRedaction({
+			applied: true,
+			entities: [{ type: "PERSON", count: values.length || 1 }],
+			values,
+		}) as TurnRedaction;
+
+	it("keeps each type and value once, in first-seen order, and leaves the counts", () => {
+		const anna = { type: "PERSON", original: "Anna", placeholder: "<PERSON_1>" };
+		const bo = { type: "PERSON", original: "Bo" };
+		const place = { type: "LOCATION", original: "Anna" };
+		const total = aggregateRedaction([call([anna]), call([anna, bo]), call([bo, place, anna])]);
+		expect(total?.values).toEqual([anna, bo, place]);
+		expect(total?.entities[0].count).toBe(6);
+	});
+
+	it("keeps at most MAX_REDACTION_VALUES values, the first ones", () => {
+		const many = Array.from({ length: MAX_REDACTION_VALUES + 5 }, (_, i) => ({
+			type: "PERSON",
+			original: `p${i}`,
+		}));
+		const total = aggregateRedaction([call(many.slice(0, 300)), call(many)]);
+		expect(total?.values).toEqual(many.slice(0, MAX_REDACTION_VALUES));
+	});
+
 	it("is undefined for no calls", () => {
 		expect(aggregateRedaction([])).toBeUndefined();
 	});
@@ -163,12 +189,8 @@ describe("sumCosts", () => {
 });
 
 describe("redactionRequestHeaders", () => {
-	it("always asks for the summary, and for the values only while the setting is on", () => {
-		expect(redactionRequestHeaders(undefined)).toEqual({ "x-pystino-redaction-summary": "1" });
-		expect(redactionRequestHeaders({ showRedactionValues: false })).toEqual({
-			"x-pystino-redaction-summary": "1",
-		});
-		expect(redactionRequestHeaders({ showRedactionValues: true })).toEqual({
+	it("always asks for the summary and the values", () => {
+		expect(redactionRequestHeaders()).toEqual({
 			"x-pystino-redaction-summary": "1",
 			"x-pystino-redaction-values": "1",
 		});

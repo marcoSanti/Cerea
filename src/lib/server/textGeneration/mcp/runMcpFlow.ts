@@ -744,7 +744,7 @@ async function* runMcpFlowInner({
 				...billToHeader(locals?.billingOrganization),
 				// Asks the gateway for the redaction summary (and the values, when
 				// the user opted in), reported on each call's usage chunk.
-				...redactionRequestHeaders(locals),
+				...redactionRequestHeaders(),
 				// Labels each call with the turn, so its cost can be read once the
 				// gateway has settled it (turnCost.ts).
 				...turnTagHeader(messageId, conv._id),

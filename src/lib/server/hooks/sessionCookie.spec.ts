@@ -59,11 +59,11 @@ describe("the session cookie of a write", () => {
 		const first = await save(settings.PATCH, "/api/v3/settings", { memoryEnabled: true });
 		const cookie = cookieOf(first);
 		expect(cookie).toBeDefined();
-		const second = await save(webSettings.PATCH, "/settings", { directPaste: true }, cookie);
+		const second = await save(webSettings.PATCH, "/settings", { hapticsEnabled: false }, cookie);
 		expect(cookieOf(second)).toBe(cookie);
 		const rows = await collections.settings.find().toArray();
 		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ memoryEnabled: true, directPaste: true });
+		expect(rows[0]).toMatchObject({ memoryEnabled: true, hapticsEnabled: false });
 	});
 
 	it.each(["PUT", "PATCH", "DELETE"])("moves the session's expiry on %s", async (method) => {

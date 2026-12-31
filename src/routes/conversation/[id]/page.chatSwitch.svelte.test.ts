@@ -211,7 +211,7 @@ async function mount() {
 	const screen = await renderWithApp(ConversationPage, { data: dataFor("c1") } as never, {
 		page: overrides,
 		context: new Map<unknown, unknown>([
-			["settings", writable({ directPaste: false, activeModel: "m", streamingMode: "raw" })],
+			["settings", writable({ activeModel: "m" })],
 			[CONVERSATIONS_CONTEXT_KEY, store],
 			[ACTIVE_GENERATIONS_CONTEXT_KEY, new ActiveGenerationsStore()],
 		]),

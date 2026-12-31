@@ -3,7 +3,6 @@ import type { Accent, Background, Sidebar } from "#lib/utils/palettes.ts";
 import type { PushEventPrefs } from "#lib/utils/pushEvents.ts";
 import type { Timestamps } from "./Timestamps";
 
-export type StreamingMode = "raw" | "smooth";
 export type { ReasoningEffort } from "#lib/utils/reasoningEfforts.ts";
 import type { ReasoningEffort } from "#lib/utils/reasoningEfforts.ts";
 import type { OwnerKey } from "./OwnerKey";
@@ -126,14 +125,6 @@ export interface Settings extends Timestamps {
 	relayedCoordinationEnabled?: boolean;
 
 	/**
-	 * Whether the gateway sends back the values its redaction hid, so the turn
-	 * details can list them. Off by default and stored as absent: the values
-	 * are kept with the chat, next to the original text, and only when this
-	 * was on while the answer was made. Never exported or shared.
-	 */
-	showRedactionValues?: boolean;
-
-	/**
 	 * Opt-in location for the assistant (C18). Absent means `"off"`. `"place"`
 	 * shares `locationPlace` (typed text); `"device"` shares the browser's
 	 * coordinates, which are sent with each turn and never stored here. While
@@ -159,14 +150,6 @@ export interface Settings extends Timestamps {
 	 * `reasoning_effort` should be forwarded. Falls back to `model.supportsReasoning`.
 	 */
 	reasoningOverrides?: Record<string, boolean>;
-
-	/**
-	 * Preferred assistant output behavior in the chat UI.
-	 * - "raw": show provider-native stream chunks
-	 * - "smooth": show smoothed stream chunks
-	 */
-	streamingMode: StreamingMode;
-	directPaste: boolean;
 
 	/**
 	 * Whether haptic feedback is enabled on supported touch devices.
@@ -223,8 +206,6 @@ export const DEFAULT_SETTINGS = {
 	hidePromptExamples: {},
 	reasoningEffortOverrides: {},
 	reasoningOverrides: {},
-	streamingMode: "smooth",
-	directPaste: false,
 	hapticsEnabled: true,
 	accent: "blue",
 	sidebar: "contrast",

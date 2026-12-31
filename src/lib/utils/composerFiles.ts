@@ -14,7 +14,7 @@ import { fileMatchesAllowlist } from "#lib/utils/mimeMatch.ts";
 
 /**
  * Pasted text at least this long becomes an attachment chip rather than
- * composer text, unless the person turned `directPaste` on.
+ * composer text.
  */
 export const LONG_PASTE_CHARS = 3984;
 
@@ -47,12 +47,12 @@ function pastedFileName(text: string): string {
  */
 export function pastedAttachments(
 	clipboard: DataTransfer | null,
-	options: { mimeTypes: readonly string[]; directPaste?: boolean }
+	options: { mimeTypes: readonly string[] }
 ): PastedAttachments {
 	const result: PastedAttachments = { files: [], preventDefault: false, longText: false };
 	const textContent = clipboard?.getData("text");
 
-	if (!options.directPaste && textContent && textContent.length >= LONG_PASTE_CHARS) {
+	if (textContent && textContent.length >= LONG_PASTE_CHARS) {
 		result.preventDefault = true;
 		result.longText = true;
 		result.files.push(

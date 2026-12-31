@@ -837,7 +837,6 @@ describe("turn loop pins: rounds", () => {
 					token: "user-token",
 					sessionId: "s-1",
 					billingOrganization: "org-1",
-					showRedactionValues: true,
 				},
 			},
 			{ fullPrompt: true, realBuiltins: true }

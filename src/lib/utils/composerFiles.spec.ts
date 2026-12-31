@@ -19,16 +19,13 @@ describe("pastedAttachments", () => {
 		});
 	});
 
-	it("turns a long text paste into a clipboard chip, unless directPaste is on", () => {
+	it("turns a long text paste into a clipboard chip", () => {
 		const long = "a".repeat(LONG_PASTE_CHARS);
 		const chip = pastedAttachments(clipboard(long), { mimeTypes: [] });
 		expect(chip.preventDefault).toBe(true);
 		expect(chip.longText).toBe(true);
 		expect(chip.files).toHaveLength(1);
 		expect(chip.files[0]).toMatchObject({ name: "Pasted Content", type: CLIPBOARD_MIME });
-
-		const direct = pastedAttachments(clipboard(long), { mimeTypes: [], directPaste: true });
-		expect(direct).toEqual({ files: [], preventDefault: false, longText: false });
 	});
 
 	it("names a paste that starts like JSON with a .json extension", () => {

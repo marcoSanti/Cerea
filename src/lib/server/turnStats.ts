@@ -3,10 +3,10 @@
  * reported, the time it took, and what the gateway's redaction did (the
  * Pystino "redaction visibility" contract, ADR 0112 there).
  *
- * Cerea asks for the summary with `x-pystino-redaction-summary: 1` (and the
- * values with `x-pystino-redaction-values: 1` while the user's "Show hidden
- * values" is on). A gateway with no redaction answers without a
- * `pystino_redaction` object, which is a valid answer, not an error.
+ * Cerea asks for the summary with `x-pystino-redaction-summary: 1` and for the
+ * hidden values with `x-pystino-redaction-values: 1`. A gateway with no
+ * redaction answers without a `pystino_redaction` object, which is a valid
+ * answer, not an error.
  *
  * The gateway-nulls rule applies: every field of the object may arrive as
  * `null`, so every field here is `.nullish()`.
@@ -22,14 +22,15 @@ import type {
 export const REDACTION_SUMMARY_HEADER = "x-pystino-redaction-summary";
 export const REDACTION_VALUES_HEADER = "x-pystino-redaction-values";
 
-/** The headers a chat completion to the gateway carries, for this user. */
-export function redactionRequestHeaders(
-	locals: { showRedactionValues?: boolean } | undefined
-): Record<string, string> {
-	return {
-		[REDACTION_SUMMARY_HEADER]: "1",
-		...(locals?.showRedactionValues === true ? { [REDACTION_VALUES_HEADER]: "1" } : {}),
-	};
+/**
+ * The most hidden values one answer keeps: messages live inside the conversation document,
+ * which has a 16 MB limit.
+ */
+export const MAX_REDACTION_VALUES = 500;
+
+/** The headers a chat completion to the gateway carries. */
+export function redactionRequestHeaders(): Record<string, string> {
+	return { [REDACTION_SUMMARY_HEADER]: "1", [REDACTION_VALUES_HEADER]: "1" };
 }
 
 const entitySchema = z.object({
@@ -124,12 +125,14 @@ export function parseCost(raw: unknown): string | undefined {
 /**
  * One turn, many calls (the tool loop): add the counts, keep each rule's
  * name, and block the turn if any call was blocked. Entities merge on
- * type + rule + mode; sources union.
+ * type + rule + mode; sources union. Each hidden value is kept once, by
+ * type and original, in the order first seen, up to `MAX_REDACTION_VALUES`:
+ * every call re-sends the history, so the same values come back each time.
  */
 export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | undefined {
 	if (calls.length === 0) return undefined;
 	const merged = new Map<string, RedactionEntity>();
-	const values: RedactionValue[] = [];
+	const values = new Map<string, RedactionValue>();
 	let applied = false;
 	let blocked = false;
 	for (const call of calls) {
@@ -150,13 +153,16 @@ export function aggregateRedaction(calls: TurnRedaction[]): TurnRedaction | unde
 			have.count += e.count;
 			for (const s of e.sources) if (!have.sources.includes(s)) have.sources.push(s);
 		}
-		for (const v of call.values ?? []) values.push(v);
+		for (const v of call.values ?? []) {
+			const key = `${v.type}\u0000${v.original}`;
+			if (values.size < MAX_REDACTION_VALUES && !values.has(key)) values.set(key, v);
+		}
 	}
 	return {
 		applied,
 		blocked,
 		entities: [...merged.values()],
-		...(values.length > 0 ? { values } : {}),
+		...(values.size > 0 ? { values: [...values.values()] } : {}),
 	};
 }
 

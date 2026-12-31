@@ -92,7 +92,7 @@ afterEach(() => {
 const sent = vi.fn(async () => {});
 
 function mount(transcriptionEnabled: boolean, transcriptionLive = false) {
-	const store = writable({ directPaste: false });
+	const store = writable({});
 	return renderWithApp(
 		AgentComposer,
 		{

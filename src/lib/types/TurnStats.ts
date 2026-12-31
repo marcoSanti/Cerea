@@ -27,7 +27,7 @@ export type RedactionEntity = {
 	sources: string[];
 };
 
-/** A hidden value, only stored when the user's "Show hidden values" was on. */
+/** A hidden value, as the gateway sent it back with the answer. */
 export type RedactionValue = {
 	type: string;
 	original: string;

@@ -86,8 +86,7 @@ describe("GET /api/v2/user/settings", () => {
 		const data = await parseResponse<Record<string, unknown>>(res);
 
 		expect(data).toMatchObject({
-			streamingMode: "smooth",
-			directPaste: false,
+			hapticsEnabled: true,
 			multimodalOverrides: {},
 			toolsOverrides: {},
 		});
@@ -97,7 +96,7 @@ describe("GET /api/v2/user/settings", () => {
 		expect(data).not.toHaveProperty("welcomeModalSeenAt");
 	});
 
-	it("returns stored settings with canonical streaming mode", async () => {
+	it("returns stored settings, without the ones that are gone", async () => {
 		const { user, locals } = await createTestUser();
 
 		await collections.settings.insertOne({
@@ -105,7 +104,8 @@ describe("GET /api/v2/user/settings", () => {
 			activeModel: "custom-model",
 			streamingMode: "raw",
 			directPaste: true,
-			hapticsEnabled: true,
+			showRedactionValues: false,
+			hapticsEnabled: false,
 			// Retired per-model prompts still sitting in an old document.
 			customPrompts: { "my-model": "Be helpful" },
 			globalSystemPrompt: "Answer in Italian.",
@@ -122,9 +122,11 @@ describe("GET /api/v2/user/settings", () => {
 		const res = await testRequest(settingsGET, { path: "/api/v2/user/settings", locals });
 		const data = await parseResponse<Record<string, unknown>>(res);
 
+		for (const gone of ["streamingMode", "directPaste", "showRedactionValues"]) {
+			expect(data).not.toHaveProperty(gone);
+		}
 		expect(data).toMatchObject({
-			streamingMode: "raw",
-			directPaste: true,
+			hapticsEnabled: false,
 			globalSystemPrompt: "Answer in Italian.",
 		});
 		// The retired per-model prompts are never sent back, even when stored.
@@ -133,34 +135,6 @@ describe("GET /api/v2/user/settings", () => {
 		// Neither is the retired welcome flag, stored or not.
 		expect(data).not.toHaveProperty("welcomeModalSeen");
 		expect(data).not.toHaveProperty("welcomeModalSeenAt");
-	});
-
-	it("maps legacy stored streamingMode=final to smooth", async () => {
-		const { user, locals } = await createTestUser();
-
-		const legacySettingsWithFinal = {
-			userId: user._id,
-			activeModel: "custom-model",
-			streamingMode: "final",
-			directPaste: false,
-			customPrompts: {},
-			multimodalOverrides: {},
-			toolsOverrides: {},
-			hidePromptExamples: {},
-			createdAt: new Date(),
-			updatedAt: new Date(),
-		};
-
-		await collections.settings.insertOne(
-			legacySettingsWithFinal as unknown as Parameters<typeof collections.settings.insertOne>[0]
-		);
-
-		const res = await testRequest(settingsGET, { path: "/api/v2/user/settings", locals });
-		const data = await parseResponse<Record<string, unknown>>(res);
-
-		expect(data).toMatchObject({
-			streamingMode: "smooth",
-		});
 	});
 });
 
@@ -204,8 +178,7 @@ describe("POST /api/v2/user/settings", () => {
 			customPrompts: {},
 			multimodalOverrides: {},
 			toolsOverrides: {},
-			streamingMode: "raw",
-			directPaste: false,
+			hapticsEnabled: false,
 			hidePromptExamples: {},
 		};
 
@@ -219,7 +192,7 @@ describe("POST /api/v2/user/settings", () => {
 
 		const stored = await collections.settings.findOne({ userId: user._id });
 		expect(stored).not.toBeNull();
-		expect(stored?.streamingMode).toBe("raw");
+		expect(stored?.hapticsEnabled).toBe(false);
 		expect(stored?.createdAt).toBeInstanceOf(Date);
 		expect(stored?.updatedAt).toBeInstanceOf(Date);
 	});
@@ -233,8 +206,6 @@ describe("POST /api/v2/user/settings", () => {
 			customPrompts: {},
 			multimodalOverrides: {},
 			toolsOverrides: {},
-			streamingMode: "smooth",
-			directPaste: false,
 			hidePromptExamples: {},
 		};
 
@@ -271,9 +242,24 @@ describe("POST /api/v2/user/settings", () => {
 		const stored = await collections.settings.findOne({ userId: user._id });
 		expect(stored).not.toBeNull();
 		// Zod defaults should be applied
-		expect(stored?.streamingMode).toBe("smooth");
-		expect(stored?.directPaste).toBe(false);
+		expect(stored?.hapticsEnabled).toBe(true);
 		expect(stored).not.toHaveProperty("customPrompts");
+	});
+
+	it.each([
+		{ streamingMode: "raw", directPaste: true, showRedactionValues: false },
+		{ streamingMode: 7, directPaste: "yes", showRedactionValues: { on: 1 } },
+	])("ignores the settings that are gone, from an older client: %j", async (gone) => {
+		const { user, locals } = await createTestUser();
+		const res = await testRequest(settingsPOST, {
+			path: "/api/v2/user/settings",
+			locals,
+			...jsonBody({ ...gone, hapticsEnabled: false }),
+		});
+		expect(res.status).toBe(200);
+		const stored = await collections.settings.findOne({ userId: user._id });
+		expect(stored?.hapticsEnabled).toBe(false);
+		for (const field of Object.keys(gone)) expect(stored).not.toHaveProperty(field);
 	});
 
 	it("saves the global system prompt, and ignores an old client's per-model prompts", async () => {
@@ -326,7 +312,7 @@ describe("handle hook, via POST /api/v2/user/settings", () => {
 			const res = await testRequest(settingsPOST, {
 				path: "/api/v2/user/settings",
 				method: "POST",
-				body: "directPaste=true",
+				body: "hapticsEnabled=true",
 				headers: { "Content-Type": contentType },
 				locals,
 			});
@@ -342,7 +328,7 @@ describe("handle hook, via POST /api/v2/user/settings", () => {
 		const res = await testRequest(settingsPOST, {
 			path: "/api/v2/user/settings",
 			method: "POST",
-			body: "directPaste=true",
+			body: "hapticsEnabled=true",
 			headers: { "Content-Type": "text/plain", origin: "https://evil.example" },
 			locals,
 		});

@@ -497,7 +497,6 @@ async function resumeParkedCallInner(park: ParkedCall): Promise<void> {
 	if (message.scheduledTurn) locals.forSchedule = true;
 	// What a fresh turn takes from its request and its user's settings.
 	if (message.timezone) locals.timezone = message.timezone;
-	locals.showRedactionValues = settings?.showRedactionValues === true;
 	// After the identity: a user's own model is listed only for their token.
 	const model = await turnModelFor(locals, conv.model, await conversationOwnerFilter(conv));
 	if (model === UNREACHABLE) {

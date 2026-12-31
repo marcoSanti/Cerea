@@ -189,7 +189,7 @@ async function mount() {
 	setPage({ params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} });
 	const store = newConversationsStore();
 	store.prepend({ id: "c1", title: "Chat", model: "m", updatedAt: new Date() });
-	const settings = writable({ directPaste: false, activeModel: "m", streamingMode: "raw" });
+	const settings = writable({ activeModel: "m" });
 	const screen = await renderWithApp(
 		ConversationPage,
 		{ data: dataFor(treeWith([running, request])) } as never,
@@ -223,7 +223,7 @@ async function open(data: ReturnType<typeof dataFor>) {
 	const screen = await renderWithApp(ConversationPage, { data } as never, {
 		page: { params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} },
 		context: new Map<unknown, unknown>([
-			["settings", writable({ directPaste: false, activeModel: "m", streamingMode: "raw" })],
+			["settings", writable({ activeModel: "m" })],
 			[CONVERSATIONS_CONTEXT_KEY, newConversationsStore()],
 			[ACTIVE_GENERATIONS_CONTEXT_KEY, new ActiveGenerationsStore()],
 		]),

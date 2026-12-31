@@ -166,7 +166,7 @@ async function mount() {
 	setPage({ params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} });
 	const store = newConversationsStore();
 	store.prepend({ id: "c1", title: "Chat", model: "m", updatedAt: new Date() });
-	const settings = writable({ directPaste: false, activeModel: "m" });
+	const settings = writable({ activeModel: "m" });
 	const screen = await renderWithApp(ConversationPage, { data: dataFor(serverTree()) } as never, {
 		page: { params: { id: "c1" }, route: { id: "/conversation/[id]" }, data: {} },
 		context: new Map<unknown, unknown>([
