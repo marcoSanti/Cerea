@@ -54,6 +54,7 @@ func fakeAgent(id string) *agentFake {
 func fakeHost(t *testing.T, paired string, found []string, fail map[string]error) (*agentHost, map[string]*agentFake) {
 	t.Helper()
 	h := newAgentHost(t.TempDir(), paired)
+	h.discovering = true
 	h.logf = t.Logf
 	backs := map[string]*agentFake{}
 	var mu sync.Mutex // agents after the default start in parallel

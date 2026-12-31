@@ -494,6 +494,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	var others *sync.WaitGroup
 	if discover {
 		agents.attach = mc.attach
+		agents.changed = func() { mc.agentsChanged(agentCtx) }
 		others = agents.startRest(agentCtx)
 		go agents.watch(agentCtx)
 	}
