@@ -104,7 +104,8 @@ describe("Resources -> Agents -> Approval model (ADR 0109)", () => {
 		expect(row("judged")).toContain("only check on a secret leaving the computer");
 		expect(row("you")).toContain("Repeated actions");
 		expect(row("you")).toContain(".git");
-		expect(row("without")).toContain("Commands and secrets come to you");
+		expect(row("without")).toContain("Commands come to you");
+		expect(row("without")).toContain("password and key files included");
 		expect(document.querySelectorAll("select")).toHaveLength(1);
 		expect(
 			document.querySelector('input, textarea, [role="switch"], [role="radiogroup"]')
