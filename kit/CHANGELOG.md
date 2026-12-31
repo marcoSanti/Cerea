@@ -7,6 +7,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **The browser extension no longer signs users out when the browser takes back its access to an address** (site access set to **On click**). Its side panel now asks to **Allow access**. To get this, download the extension again and replace its files.
 - **The administrator sets the document reader.** Users can no longer pick among the administrator's readers. Users and knowledge bases that had chosen another reader, a local one included, now use the default, so check where the default reader runs and that it handles scans. No database step, and files already read stay as they are.
 - **The default reader moved** from Administration → Knowledge to **Administration → Default reader**, under Models. Its value and `CHAT_OCR_MODEL` are unchanged, and it is there with knowledge off too.
 - **An administrator's own models are never a default.** A `my/` model can no longer be chosen as the default reader or the default search model, since it works only for its owner. A default reader already set to one is ignored.

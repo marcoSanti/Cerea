@@ -75,6 +75,15 @@ export class Link {
 		void this.#connect();
 	}
 
+	/** What a pending retry waits for has happened: connect now. */
+	retryNow() {
+		if (this.stopped || !this.timers.retry) return;
+		this.cancel(this.timers.retry);
+		delete this.timers.retry;
+		this.attempt = 0;
+		void this.#connect();
+	}
+
 	stop() {
 		this.stopped = true;
 		this.#drop();
