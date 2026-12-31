@@ -805,7 +805,7 @@
 		"/api/v3/agents/approvals": {
 			"get": {
 				"operationId": "listAgentApprovals",
-				"summary": "What the sessions of one computer wait for the user to answer: tool approvals and questions. It asks the computer, so it can take a while or fail when the computer is offline. An ask an automatic reviewer is still deciding is not listed. When `complete` is false the computer could not list all its sessions: an ask missing from the pages is not known to be gone. Texts are in the user's language.",
+				"summary": "What the sessions of one computer wait for the user to answer: tool approvals and questions. It asks the computer, so it can take a while or fail when the computer is offline. An ask the approval model is still deciding is not listed. When `complete` is false the computer could not list all its sessions: an ask missing from the pages is not known to be gone. Texts are in the user's language.",
 				"tags": [
 					"agents"
 				],
@@ -2572,7 +2572,7 @@
 									"properties": {
 										"available": {
 											"type": "boolean",
-											"description": "Auto has a reviewer behind it for this user."
+											"description": "Auto has an approval model behind it for this user."
 										},
 										"perClass": {
 											"type": "object",
@@ -2593,11 +2593,11 @@
 										},
 										"degraded": {
 											"type": "boolean",
-											"description": "The reviewer keeps failing: requests come to the user for now."
+											"description": "The approval model keeps failing: requests come to the user for now."
 										},
 										"noDecisionModel": {
 											"type": "boolean",
-											"description": "No model can review: Auto behaves as Ask."
+											"description": "No decision model can act as the approval model: Auto behaves as Ask."
 										},
 										"sessionStart": {
 											"type": "object",
@@ -5062,7 +5062,7 @@
 										"type": "boolean"
 									},
 									"pasted": {
-										"description": "`true` when any of the text was pasted or quoted: the reviewer of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
+										"description": "`true` when any of the text was pasted or quoted: the approval model of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
 										"type": "boolean"
 									}
 								},
@@ -5483,7 +5483,7 @@
 										"pattern": "^[A-Za-z0-9_.:~-]+$"
 									},
 									"pasted": {
-										"description": "`true` when any of the text was pasted or quoted: the reviewer of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
+										"description": "`true` when any of the text was pasted or quoted: the approval model of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
 										"type": "boolean"
 									},
 									"uploads": {
@@ -6847,7 +6847,7 @@
 		"/api/v3/agents/review-log": {
 			"get": {
 				"operationId": "listReviewLog",
-				"summary": "What the reviewer decided about the user's own computers, newest first. Kept 90 days.",
+				"summary": "What the approval model decided about the user's own computers, newest first. Kept 90 days.",
 				"tags": [
 					"agents"
 				],
@@ -42783,7 +42783,7 @@
 							"open",
 							"closed"
 						],
-						"description": "`checking`: the reviewer is looking at it, nothing to answer yet. `open`: show it and answer it. Known values: checking, open, closed. More may be added."
+						"description": "`checking`: the approval model is looking at it, nothing to answer yet. `open`: show it and answer it. Known values: checking, open, closed. More may be added."
 					},
 					"agentId": {
 						"description": "The session that asks: a sub-agent's id when it is not this one.",
@@ -42798,7 +42798,7 @@
 						"description": "Of a closed one, when known. Known values: accept, decline. More may be added."
 					},
 					"note": {
-						"description": "What the reviewer said about it.",
+						"description": "What the approval model said about it.",
 						"type": "string"
 					}
 				},
@@ -44325,7 +44325,7 @@
 						"properties": {
 							"enabled": {
 								"type": "boolean",
-								"description": "The reviewer is on."
+								"description": "The approval model is on."
 							},
 							"decisionModelId": {
 								"type": [
@@ -44442,11 +44442,11 @@
 					},
 					"deploymentEnabled": {
 						"type": "boolean",
-						"description": "The administrator allows a reviewer."
+						"description": "The administrator allows an approval model."
 					},
 					"killSwitchOn": {
 						"type": "boolean",
-						"description": "The deployment has switched the reviewer off."
+						"description": "The deployment has switched the approval model off."
 					},
 					"decisionModels": {
 						"type": "array",
@@ -45327,7 +45327,7 @@
 					},
 					"neverReview": {
 						"type": "boolean",
-						"description": "The automatic reviewer never answers this computer's requests."
+						"description": "The approval model never answers this computer's requests."
 					},
 					"detail": {
 						"description": "With `include=agents`, for a computer that runs coding agents, when they are available to the user.",
@@ -48345,7 +48345,7 @@
 					"agentId",
 					"state"
 				],
-				"description": "An agent session asks, or no longer does: read `GET /agents/approvals`. When a computer's connection drops and returns, its asks are closed and then open again: know an ask by `computerId`, `agentId` and `id` together, and do not notify twice for one. An ask an automatic reviewer is deciding is not reported. Only for a sign-in from the last 7 days."
+				"description": "An agent session asks, or no longer does: read `GET /agents/approvals`. When a computer's connection drops and returns, its asks are closed and then open again: know an ask by `computerId`, `agentId` and `id` together, and do not notify twice for one. An ask the approval model is deciding is not reported. Only for a sign-in from the last 7 days."
 			},
 			"Event_streamEvents_approval": {
 				"type": "object",
@@ -52348,7 +52348,7 @@
 							"manual",
 							"always-allow"
 						],
-						"description": "`manual` asks before a tool acts. `always-allow` does not, or lets a reviewer decide where `me` says `toolApprovalAuto`."
+						"description": "`manual` asks before a tool acts. `always-allow` does not, or lets an approval model decide where `me` says `toolApprovalAuto`."
 					},
 					"memoryEnabled": {
 						"type": "boolean"

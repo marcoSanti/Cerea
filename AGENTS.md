@@ -662,7 +662,7 @@ approval prompt without persisting its loop. The two replace-by-uuid copies for
 
 Full reference: [docs/dev/plan-and-subagents.md](docs/dev/plan-and-subagents.md).
 
-### The reviewer's context (ADR 0156)
+### The approval model's context (ADR 0156)
 
 The decision model reads the user's own words (only messages whose stamped `origin` is `typed` or a person's
 `schedule`), the run's earlier calls by source label (never tool output) and a server-computed list of where

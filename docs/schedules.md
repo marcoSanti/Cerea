@@ -18,7 +18,7 @@ Chats · Agents**.
 - Ask the assistant: "remind me every Friday at 4 pm to send the report". Your **Asking before
   acting** choice for the chat decides what happens. On **Ask**, it shows a card and the schedule exists
   only if you press **Create schedule**. There is no "allow for this chat" here, so each one asks. On
-  **Allow**, it is created at once. On **Auto**, a reviewing model lets it through or shows you the card
+  **Allow**, it is created at once. On **Auto**, the approval model lets it through or shows you the card
   when it is not sure. When a scheduled reply goes on after you answer its card, a schedule
   it proposes always shows a card.
 
@@ -52,7 +52,7 @@ counts as one of the 20, so after about 5 hours it gives up: the history shows e
 you moved to stricter permissions than its schedule has can still plan a check, but not leave a note.
 
 A chat run can also make another schedule, under the same rules as any tool that needs approval:
-allowed on **Allow**, left to the reviewer on Auto, refused on **Ask**. A schedule made by a run
+allowed on **Allow**, left to the approval model on Auto, refused on **Ask**. A schedule made by a run
 cannot make more, and the runs of one schedule may keep at most **3** running.
 
 ## Chat schedules
@@ -77,7 +77,7 @@ Tools that need approval depend on the schedule's **Permission mode**:
 
 - **Ask** (default): they are refused, and the assistant says that step needs you.
 - **Allow**: they run as they would for you. Only offered when your own **Asking before acting**
-  setting is not **Ask each time**. Where your administrator chose **Auto**, the reviewing model
+  setting is not **Ask each time**. Where your administrator chose **Auto**, the approval model
   decides, and a call it would send to you is not run.
 
 !!! warning "Allow only for work you trust"
@@ -103,7 +103,7 @@ behind (your sign-in service may show a consent screen for it, once per browser)
 chat schedules stay on but each run is **skipped** ("sign in again") until you sign in again. Skipped
 runs are not made up.
 
-The same access is used by [background tasks](chat-tools.md#background-tasks), by your reviewer for
+The same access is used by [background tasks](chat-tools.md#background-tasks), by your approval model for
 coding agents and by connected apps.
 
 If your sign-in service provides no background access, chat works as usual and schedules say so.
@@ -125,7 +125,7 @@ Nothing runs in the chat.
 - **Plan:** reads only.
 - **Ask:** stops at the first approval and **waits**, with a card in **Needs you**. Nobody is watching,
   so use this only if you will answer.
-- **Auto:** each kind of action runs, goes to your reviewer or comes to you, as set in **Resources → What
+- **Auto:** each kind of action runs, goes to your approval model or comes to you, as set in **Resources → What
   Auto may do**. Use this for work that must finish on its own.
 
 Some actions always come to you (edits to CI configuration or `.git`, repeated actions). What touches a
@@ -158,7 +158,7 @@ above; pausing or deleting the schedule that started it is how it stops.
 | Pause or delete the schedule that started it | runs    | runs | runs                                                       | runs  |
 | Change, pause or delete any other            | refused | asks | asks                                                       | runs  |
 
-With a reviewer on, an Auto card can go to it first ([Permissions](agent-permissions.md)). A computer set
+With an approval model on, an Auto card can go to it first ([Permissions](agent-permissions.md)). A computer set
 up to refuse agent actions refuses all changes.
 
 **Limits:**

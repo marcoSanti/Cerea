@@ -42,7 +42,7 @@ not hold up the others.
   **Files** at the top right.
 - Each computer's **⋯** menu (**Computer settings**) holds **Profiles**
   ([delegate profiles](agent-delegation.md#delegate-profiles)), **How it runs…** and
-  **Never auto review requests** ([Permissions](agent-permissions.md#auto)).
+  **Never use the approval model** ([Permissions](agent-permissions.md#auto)).
 
 A label next to a computer's name says how galopin runs there: **service**, **terminal**,
 **container**, **Desktop app**, or **retired app** (install the desktop app instead). A computer

@@ -40,8 +40,8 @@ tokens.
 For an agent session on a paired computer, Cerea keeps, for 90 days or until the session is deleted:
 which kind of sender wrote each prompt (never its text), and for each command you allowed on a card a
 fingerprint of the command (with its folder and workspace) and the version numbers in it, never the command
-(nothing for one that names a secret), so that your reviewer can be told about it. If you use a reviewer, what you wrote, the
-pending action with the folder it runs in, and a short account of the session go to the reviewer's
+(nothing for one that names a secret), so that your approval model can be told about it. If you use an approval model, what you wrote, the
+pending action with the folder it runs in, and a short account of the session go to the approval model's
 model.
 
 You can delete any conversation at any time from the interface. Deleting a

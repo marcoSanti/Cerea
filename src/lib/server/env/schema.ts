@@ -536,10 +536,14 @@ export const ENV_KEYS = {
 	),
 	AUTO_REVIEW_TIMEOUT_SECONDS: num(
 		CHAT,
-		"Time the permission reviewer's model call may take.",
+		"Time the approval model's call may take.",
 		"20 (at least 1)"
 	),
-	AUTO_REVIEW_WATCHDOG_SECONDS: num(CHAT, "Watchdog for a review in progress.", "60 (at least 1)"),
+	AUTO_REVIEW_WATCHDOG_SECONDS: num(
+		CHAT,
+		"Watchdog for an approval decision in progress.",
+		"60 (at least 1)"
+	),
 	ENABLE_DATA_EXPORT: off(CHAT, "Let users export their data."),
 
 	// --- Code panel and machines ---

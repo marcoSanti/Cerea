@@ -214,7 +214,7 @@ export async function saveUserReviewSettings(
 		);
 	}
 	if (input.perClass?.loop === "reviewer" || input.perClass?.loop === "run") {
-		throw new SettingsInvalid("Loops always come to you: the reviewer has no transcript.");
+		throw new SettingsInvalid("Loops always come to you: the approval model has no transcript.");
 	}
 	for (const c of PERMISSION_CLASSES) {
 		if (c !== SECRET_RULES_CLASS && input.perClass?.[c] === "rules") {
@@ -222,7 +222,9 @@ export async function saveUserReviewSettings(
 		}
 	}
 	if (input.perClass?.secrets === "run") {
-		throw new SettingsInvalid("Secrets never run without a card: choose you or the reviewer.");
+		throw new SettingsInvalid(
+			"Secrets never run without a card: choose you or the approval model."
+		);
 	}
 	const text = next.instructions.trim();
 	if (text.length > INSTRUCTIONS_MAX) {
@@ -235,7 +237,7 @@ export async function saveUserReviewSettings(
 		);
 	}
 	if (next.enabled && !next.decisionModelId) {
-		throw new SettingsInvalid("Choose a decision model before turning the reviewer on.");
+		throw new SettingsInvalid("Choose a decision model before turning the approval model on.");
 	}
 	next.instructions = storedPolicy(text);
 	next.updatedAt = new Date();

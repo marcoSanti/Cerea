@@ -1,6 +1,6 @@
 /**
  * The deployment-wide health of the decision route. Consecutive failures flip it to unavailable
- * ("Auto: reviewer unavailable"); while unavailable one ask a minute is let through as a probe and
+ * ("Auto: approval model unavailable"); while unavailable one ask a minute is let through as a probe and
  * the rest come to the user at once instead of each waiting out a timeout. A success resets it.
  */
 const FAIL_LIMIT = 3;

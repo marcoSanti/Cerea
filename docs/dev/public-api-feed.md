@@ -19,7 +19,7 @@ For the assistant's own `question`, `title` is the question (the first, when the
 `fields` hold each one with its options. `message` is sent only when it says something more, such as
 the line above several questions.
 
-Left out: asks past their time, those the reviewer is still deciding, those of a deleted message,
+Left out: asks past their time, those the approval model is still deciding, those of a deleted message,
 and tool approvals of a reply that has ended.
 
 `POST /api/v3/conversations/{id}/approvals/{approvalId}` answers with an action's `action` and
@@ -190,7 +190,7 @@ the computer was being asked is applied again to its answer.
 - At most 1000 sessions and asks are held for one user. At the limit a new ask takes the place of a
   failed turn's row; anything else is left out, which is logged once.
 
-Agents are reported as they are now, not every step between two looks. An ask the reviewer is
+Agents are reported as they are now, not every step between two looks. An ask the approval model is
 deciding, or has allowed, is left out, as in `GET /agents/approvals`; `id` and `agentId` are those
 of that list. As with everything about a link, this is right only in the process that holds it.
 

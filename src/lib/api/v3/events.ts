@@ -70,7 +70,7 @@ export const eventSchemas = {
 	agent_approval: agentApproval
 		.extend({ state: openEnum(["open", "closed"]) })
 		.describe(
-			"An agent session asks, or no longer does: read `GET /agents/approvals`. When a computer's connection drops and returns, its asks are closed and then open again: know an ask by `computerId`, `agentId` and `id` together, and do not notify twice for one. An ask an automatic reviewer is deciding is not reported. Only for a sign-in from the last 7 days."
+			"An agent session asks, or no longer does: read `GET /agents/approvals`. When a computer's connection drops and returns, its asks are closed and then open again: know an ask by `computerId`, `agentId` and `id` together, and do not notify twice for one. An ask the approval model is deciding is not reported. Only for a sign-in from the last 7 days."
 		),
 	reauth_required: z
 		.object({ code: z.literal("reauth_required") })

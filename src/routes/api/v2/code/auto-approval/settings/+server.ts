@@ -34,7 +34,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	if (!locals.user) error(401, "Login required");
 	const parsed = body.safeParse(await request.json().catch(() => null));
 	if (!parsed.success)
-		error(400, "Send your reviewer settings: " + parsed.error.issues[0]?.message);
+		error(400, "Send your approval model settings: " + parsed.error.issues[0]?.message);
 	await saveReviewSettings(locals, locals.user._id, {
 		...parsed.data,
 		sessionStartStep: (parsed.data.sessionStartStep ?? undefined) as PermissionStep | undefined,

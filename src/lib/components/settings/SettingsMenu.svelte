@@ -45,7 +45,7 @@
 								: ''}"
 						>
 							<topic.icon class="size-5 shrink-0 text-ink-muted lg:size-4" />
-							<span class="min-w-0 flex-1 max-lg:py-2 lg:truncate">{topic.label}</span>
+							<span class="min-w-0 flex-1 break-words max-lg:py-2 lg:py-1">{topic.label}</span>
 							{#if topic.value}
 								<span
 									class="max-w-[45%] shrink-0 truncate text-sm font-normal text-ink-muted lg:max-w-[40%] lg:text-xs"

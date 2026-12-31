@@ -150,9 +150,7 @@ const agents = z
 			.describe(
 				"Why it is not switchable. `not_available`: coding agents are not available to the user. `connectors_only`: the computer never offered agents. `connectors_unavailable`: off would leave nothing to use it for."
 			),
-		neverReview: z
-			.boolean()
-			.describe("The automatic reviewer never answers this computer's requests."),
+		neverReview: z.boolean().describe("The approval model never answers this computer's requests."),
 		detail: agentDetail
 			.optional()
 			.describe(

@@ -174,8 +174,8 @@ describe("below the composer", () => {
 });
 
 describe("the Auto line under the composer", () => {
-	const NO_MODEL = "Auto has no reviewer model set, so it asks you instead, like Ask.";
-	const DEGRADED = "Auto: reviewer unavailable. Asks come to you until it answers again.";
+	const NO_MODEL = "Auto has no approval model set, so it asks you instead, like Ask.";
+	const DEGRADED = "Auto: approval model unavailable. Asks come to you until it answers again.";
 	const auto = (over: Partial<CodeAgentSession> = {}) =>
 		session({ permissionMode: "ask", autoClasses: { command: "ask", edit: "run" }, ...over });
 	const none = (id: string) => document.querySelector(`[data-testid="${id}"]`);
@@ -231,7 +231,7 @@ describe("the Auto line under the composer", () => {
 });
 
 describe("the Auto line when there is no decision model", () => {
-	const NO_MODEL = "Auto has no reviewer model set, so it asks you instead, like Ask.";
+	const NO_MODEL = "Auto has no approval model set, so it asks you instead, like Ask.";
 	const open = async (autoApproval: NonNullable<Parameters<typeof mount>[0]>["autoApproval"]) => {
 		const screen = await mount({ autoApproval });
 		await screen.getByTestId("permission-details").click();
@@ -259,7 +259,7 @@ describe("the Auto line when there is no decision model", () => {
 		});
 		await expect
 			.element(screen.getByTestId("permission-degraded"))
-			.toMatchTextContent("Auto: reviewer unavailable");
+			.toMatchTextContent("Auto: approval model unavailable");
 		expect(document.querySelector('[data-testid="permission-no-model"]')).toBeNull();
 	});
 

@@ -442,7 +442,7 @@ starts on the gateway's model; **Default** in its `/model` list is a model on yo
 !!! warning "Not supervised"
 
     A launched tool asks for approval in its own terminal, with its own rules.
-    galopin's protections, Plan, Ask and Auto, and the review log do not apply.
+    galopin's protections, Plan, Ask and Auto, and the approval model log do not apply.
 
 | Tool         | Your own settings                                            |
 | ------------ | ------------------------------------------------------------ |

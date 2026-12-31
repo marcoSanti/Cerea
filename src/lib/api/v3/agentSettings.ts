@@ -118,7 +118,7 @@ const step = `\`deny\` (Plan), \`ask\`, \`auto\` or \`allow\``;
 export const autoApprovalSchema = z
 	.object({
 		settings: z.object({
-			enabled: z.boolean().describe("The reviewer is on."),
+			enabled: z.boolean().describe("The approval model is on."),
 			decisionModelId: z.string().nullable(),
 			threshold: z.number(),
 			instructions: z.string().describe("The user's own policy text."),
@@ -140,8 +140,8 @@ export const autoApprovalSchema = z
 				exampleWithContext: z.object({ command: z.string(), input: z.string() }),
 			})
 			.describe("The fixed text around `instructions`, to show the user."),
-		deploymentEnabled: z.boolean().describe("The administrator allows a reviewer."),
-		killSwitchOn: z.boolean().describe("The deployment has switched the reviewer off."),
+		deploymentEnabled: z.boolean().describe("The administrator allows an approval model."),
+		killSwitchOn: z.boolean().describe("The deployment has switched the approval model off."),
 		decisionModels: z.array(z.string()),
 		catalogue: openEnum(["ok", "unreachable", "no_gateway"]),
 	})
@@ -196,12 +196,14 @@ export const getAutoApprovalStatusEndpoint = defineEndpoint({
 	summary: "What to show where a session's permissions are chosen.",
 	errors: [],
 	response: z.object({
-		available: z.boolean().describe("Auto has a reviewer behind it for this user."),
+		available: z.boolean().describe("Auto has an approval model behind it for this user."),
 		perClass,
 		degraded: z
 			.boolean()
-			.describe("The reviewer keeps failing: requests come to the user for now."),
-		noDecisionModel: z.boolean().describe("No model can review: Auto behaves as Ask."),
+			.describe("The approval model keeps failing: requests come to the user for now."),
+		noDecisionModel: z
+			.boolean()
+			.describe("No decision model can act as the approval model: Auto behaves as Ask."),
 		sessionStart: z.object({
 			step: openEnum(PERMISSION_STEPS as ["deny", "ask", "auto", "allow"], `${step}.`),
 			modelId: z.string().nullable(),
@@ -264,7 +266,8 @@ export const listReviewLogEndpoint = defineEndpoint({
 	name: "listReviewLog",
 	method: "GET",
 	path: "/api/v3/agents/review-log",
-	summary: "What the reviewer decided about the user's own computers, newest first. Kept 90 days.",
+	summary:
+		"What the approval model decided about the user's own computers, newest first. Kept 90 days.",
 	query: z.object({
 		// Not `computerId`: it narrows the user's own log, and no computer is asked.
 		onComputerId: z.string().min(1).max(64).optional().describe("Only this computer's."),

@@ -145,13 +145,13 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect
 			.element(screen.getByTestId("permission-step"))
 			.toMatchTextContent(
-				"Auto on studio-laptop: edits, web, agents and tools run · commands and outside access are reviewed · secrets and repeated actions come to you"
+				"Auto on studio-laptop: edits, web, agents and tools run · commands and outside access go to the approval model · secrets and repeated actions come to you"
 			);
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 		await expect
 			.element(cell(screen, "reason", "edit"))
 			.toMatchTextContent("Set in Resources, What Auto may do");
-		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Reviewed");
+		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Approval model");
 		await expect.element(cell(screen, "outcome", "secrets")).toMatchTextContent("Comes to you");
 		await expect.element(cell(screen, "reason", "loop")).toMatchTextContent("Always comes to you");
 		// Rows are runs / reviewed / comes to you: no machine limit anywhere.
@@ -191,14 +191,14 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Comes to you");
 		await expect
 			.element(cell(screen, "reason", "command"))
-			.toMatchTextContent("No reviewer is switched on for you");
+			.toMatchTextContent("No approval model is switched on for you");
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 	});
 
 	it("reads the reviewer's availability itself when the opener has none", async () => {
 		api.getAutoApproval.mockResolvedValue({ available: true, perClass: PER_CLASS });
 		const screen = await mount(RESULT, { mode: "auto", device: deviceOf(policyOf()) });
-		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Reviewed");
+		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Approval model");
 	});
 
 	it("shows nothing of the backend: no tool names, no rule list, no raw rules", async () => {

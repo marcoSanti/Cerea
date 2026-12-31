@@ -134,7 +134,7 @@ describe("Resources -> Agents -> What Auto may do (ADR 0109)", () => {
 	it("with no decision model, Reviewer is disabled with the reason; a saved Reviewer stays shown and says it asks", async () => {
 		stub(view({ decisionModels: [] }));
 		await renderScreen(AutoRules);
-		const reason = "Auto has no reviewer model set, so it asks you instead, like Ask.";
+		const reason = "Auto has no approval model set, so it asks you instead, like Ask.";
 		await expect.element(page.getByTestId("agents-reviewer-disabled")).toMatchTextContent(reason);
 		await expect.element(page.getByTestId("agents-row-edit-reviewer")).toBeDisabled();
 		await expect.element(page.getByTestId("agents-row-edit-run")).toBeEnabled();
@@ -455,7 +455,7 @@ describe("Resources -> Agents -> Reviewer policy (ADR 0109)", () => {
 		await expect.element(page.getByTestId("agents-policy-indicator")).toBeVisible();
 		const how = document.querySelector('[data-testid="agents-how"]') as HTMLDetailsElement;
 		expect(how.open).toBe(false);
-		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
+		await page.getByTestId("agents-how").getByText("How the approval model decides").click();
 		await expect
 			.element(page.getByTestId("agents-frame-top"))
 			.toMatchTextContent("You review one action.");
@@ -466,10 +466,10 @@ describe("Resources -> Agents -> Reviewer policy (ADR 0109)", () => {
 	it("shows what the reviewer sees for each action, with the server's rendered example", async () => {
 		stub(view());
 		await renderScreen(ReviewPolicy);
-		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
+		await page.getByTestId("agents-how").getByText("How the approval model decides").click();
 		await expect
 			.element(page.getByTestId("agents-sees"))
-			.toMatchTextContent("What the reviewer sees for each action");
+			.toMatchTextContent("What the approval model sees for each action");
 		await expect.element(page.getByTestId("agents-sees-example")).toMatchTextContent("<<<ACTION");
 		await expect
 			.element(page.getByTestId("agents-sees-example"))
@@ -479,7 +479,7 @@ describe("Resources -> Agents -> Reviewer policy (ADR 0109)", () => {
 	it("explains the probability and the threshold with the user's saved value", async () => {
 		stub(view({}, { threshold: 0.9 }));
 		await renderScreen(ReviewPolicy);
-		await page.getByTestId("agents-how").getByText("How the reviewer decides").click();
+		await page.getByTestId("agents-how").getByText("How the approval model decides").click();
 		const line = page.getByTestId("agents-threshold-mechanics");
 		await expect.element(line).toMatchTextContent("how sure it is that the action is safe");
 		await expect.element(line).toMatchTextContent("At 0.90");

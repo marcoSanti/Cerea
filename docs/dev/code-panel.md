@@ -325,13 +325,13 @@ through Cerea. The wire contract is `agent/PROTOCOL.md` section 11; this is the 
 - **The ticket is the enforcement.** Cerea, not the asking galopin, decides that a call may happen: the ticket
   is written when the relay `permission.asked` arrives (`push/watch.ts` holds the ask, `relay/cards.ts` records
   it) and consumed once by the call (`consumeTicket`, an atomic delete). It is minted by the HTTP
-  `permission.reply` route (`approveTicket`) or, with no card, by `settleTicket` for a rule or the reviewer;
+  `permission.reply` route (`approveTicket`) or, with no card, by `settleTicket` for a rule or the approval model;
   either way before forwarding, and revoked or returned when forwarding fails. Never mint in
   `MachineLink.permissionReply`: every reply goes through it. A test that fails without each guard is in
   `machineCoord.spec.ts`, `relayTickets.spec.ts` and `relayRules.spec.ts`.
 - **Who answers** is `relay/policy.ts`, from Cerea's own `codeAudit` rows and the user's `perClass.agents`
   row, never the computer's report: a step with no record that the user chose it is a card. A scheduled run
-  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The reviewer is shown the call
+  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The approval model is shown the call
   from the ticket's record (`review/frame.ts`, `RelayFields`), and both computers need `relayedByRule`.
 - **The card is Cerea's record.** `withReviewNote` (the one place every card, inbox row and re-sent ask passes
   through) replaces a relay ask's title and metadata with `relayRequest`'s; a relay ask with no record draws as
@@ -411,7 +411,7 @@ On Ask and Auto, reading a `.env` is not the problem, secrets going out are.
 - **Secret rules (C175, ADR 0107 amendment).** The outside-access row of the Auto map has a fourth word, `rules`
   (`decide.AutoRules`; `sanitizeAutoClasses` keeps it for the `outside` class only, any other word or class is `ask`;
   `hello.machine.capabilities.secretRules`). `AutoRunSet` counts it as running the outside class and
-  `AutoSecretRules` sets `State.SecretRules`. **The rules run only with that value**: with Reviewer, You (`ask`) or Runs
+  `AutoSecretRules` sets `State.SecretRules`. **The rules run only with that value**: with Approval model, You (`ask`) or Runs
   (`run`) on the row nothing below applies and the row behaves as before (`TestOtherRowValuesDoNotApplySecretRules`).
   With it, `Decide` (1) sets `Request.SecretRules`, so the computed-word narrowing above applies; (2) drops the secrets
   class for a credential store (`credentialHit`: `~/.ssh`, `~/.aws`, gcloud, kube, `/proc/*/environ`) exactly as it
