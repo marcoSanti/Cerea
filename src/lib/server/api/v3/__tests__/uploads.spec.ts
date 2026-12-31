@@ -359,7 +359,7 @@ describe("takeUploads", () => {
 		const { user, conv } = await setup();
 		await collections.settings.insertOne({
 			userId: user.user._id,
-			documentReader: "mine",
+			documentReader: "my/mine",
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		} as never);
@@ -373,7 +373,7 @@ describe("takeUploads", () => {
 		const id = await uploaded(user, PDF, "doc.pdf", "application/pdf");
 		const { files, confirm } = await take(user, [id], conv);
 		expect(extract).toHaveBeenCalledWith(
-			expect.objectContaining({ pageImages: true, readerModel: "mine", filename: "doc.pdf" })
+			expect.objectContaining({ pageImages: true, readerModel: "my/mine", filename: "doc.pdf" })
 		);
 		const sent = await writeAttachment(
 			new File([PDF], "doc.pdf", { type: "application/pdf" }),
