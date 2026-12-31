@@ -39,10 +39,11 @@ free_port() {
 	while ss -ltnH "sport = :$port" | grep -q . || [[ " $taken " == *" $port "* ]]; do port=$((port + 1)); done
 	echo "$port"
 }
-HTTP_PORT=${UPGCHK_HTTP_PORT:-$(free_port 38080)}
-HTTPS_PORT=${UPGCHK_HTTPS_PORT:-$(free_port 38443 "$HTTP_PORT")}
-GATEWAY_PORT=${UPGCHK_GATEWAY_PORT:-$(free_port 38000 "$HTTP_PORT $HTTPS_PORT")}
-STUB_PORT=${UPGCHK_STUB_PORT:-$(free_port 38900 "$HTTP_PORT $HTTPS_PORT $GATEWAY_PORT")}
+named="${UPGCHK_HTTP_PORT:-} ${UPGCHK_HTTPS_PORT:-} ${UPGCHK_GATEWAY_PORT:-} ${UPGCHK_STUB_PORT:-}"
+HTTP_PORT=${UPGCHK_HTTP_PORT:-$(free_port 38080 "$named")}
+HTTPS_PORT=${UPGCHK_HTTPS_PORT:-$(free_port 38443 "$named $HTTP_PORT")}
+GATEWAY_PORT=${UPGCHK_GATEWAY_PORT:-$(free_port 38000 "$named $HTTP_PORT $HTTPS_PORT")}
+STUB_PORT=${UPGCHK_STUB_PORT:-$(free_port 38900 "$named $HTTP_PORT $HTTPS_PORT $GATEWAY_PORT")}
 KIT=$SCRATCH/checkout/kit
 STUB_PID=
 FROM_IMAGES=
