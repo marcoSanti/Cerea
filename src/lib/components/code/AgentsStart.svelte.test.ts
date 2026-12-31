@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
 	confirm: vi.fn(async () => ({ confirmed: true })),
 	revoke: vi.fn(async () => {}),
 	archiveWorkspace: vi.fn(async () => {}),
+	archiveAgent: vi.fn(async () => {}),
 	devices: vi.fn(),
 	cloud: vi.fn(),
 	upgrade: vi.fn(async () => ({ started: true })),
@@ -35,6 +36,7 @@ vi.mock("#lib/codeApi.ts", async (importOriginal) => ({
 	confirmDevice: api.confirm,
 	revokeDevice: api.revoke,
 	archiveWorkspace: api.archiveWorkspace,
+	archiveAgent: api.archiveAgent,
 	listDevices: api.devices,
 	startUpgrade: api.upgrade,
 }));
@@ -311,6 +313,66 @@ describe("the Computers page", () => {
 			.element(screen.getByRole("link", { name: "site", exact: true }))
 			.not.toBeInTheDocument();
 		await expect.element(screen.getByRole("link", { name: "repo", exact: true })).toBeVisible();
+	});
+
+	it("offers each session the same menu as the sidebar, and archives it", async () => {
+		const screen = await mount();
+		const menus = screen
+			.getByTestId("computer-workspaces")
+			.getByRole("button", { name: "Session actions" });
+		await expect.element(menus.nth(2)).toBeVisible();
+		expect(menus.elements()).toHaveLength(3);
+
+		await menus.nth(1).click();
+		await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+		const items = page.getByRole("menuitem").elements();
+		expect(items.map((item) => item.textContent?.trim())).toEqual([
+			"Permissions…",
+			"Rename",
+			"Archive",
+			"Delete",
+		]);
+		await page.getByRole("menuitem", { name: "Rename" }).click();
+		const dialog = page.getByRole("dialog");
+		await expect.element(dialog.getByRole("textbox")).toHaveValue("Busy one");
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect.element(dialog).not.toBeInTheDocument();
+
+		await menus.nth(1).click();
+		await page.getByRole("menuitem", { name: "Archive" }).click();
+		await expect.element(dialog).toMatchTextContent("Busy one");
+		expect(api.archiveAgent).not.toHaveBeenCalled();
+		api.agents.mockResolvedValue({ agents: [agent("a3", "Older one", "idle")] });
+		await dialog.getByRole("button", { name: "Archive session" }).click();
+		await expect.element(dialog).not.toBeInTheDocument();
+		expect(api.archiveAgent).toHaveBeenCalledWith("d1", "a2");
+		await expect.element(screen.getByText("Busy one")).not.toBeInTheDocument();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+	});
+
+	it("gives a session that waits a menu in each of its two rows, one open at a time", async () => {
+		const screen = await mount();
+		const waiting = screen
+			.getByTestId("agents-start-waiting")
+			.getByRole("button", { name: "Session actions" });
+		await waiting.click();
+		await expect.element(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+		expect(page.getByRole("menu").elements()).toHaveLength(1);
+		await page.getByRole("menuitem", { name: "Delete" }).click();
+		await expect.element(page.getByRole("dialog")).toMatchTextContent("Ask me");
+	});
+
+	it("keeps the session menu on an offline computer, as the sidebar does", async () => {
+		codeDeviceList.devices = [device(false)];
+		codeTreeCache.trees = {
+			d1: {
+				workspaces: [{ id: "w1", name: "old", path: "/old", isGitRepo: false }],
+				agents: [agent("z1", "Last known", "idle")],
+			},
+		} as never;
+		const screen = await mount();
+		await screen.getByRole("button", { name: "Session actions" }).click();
+		await expect.element(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
 	});
 
 	it.each([
