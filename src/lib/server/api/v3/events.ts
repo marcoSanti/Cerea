@@ -558,6 +558,8 @@ interface Subscriber {
 	fresh(): boolean;
 	/** When the sign-in stops being recent. */
 	freshUntil(): Date | undefined;
+	/** Says that the sign-in grew old, and holds to it: the timer and the clock can disagree. */
+	expire(): void;
 	send(event: string, data: unknown): void;
 	close(): void;
 }
@@ -762,10 +764,7 @@ class UserFeed {
 				});
 				const until = subscriber.freshUntil();
 				if (recent && until) {
-					stale = setTimeout(
-						() => subscriber.send("reauth_required", { code: "reauth_required" }),
-						until.getTime() - Date.now() + 1
-					);
+					stale = setTimeout(() => subscriber.expire(), until.getTime() - Date.now() + 1);
 					stale.unref?.();
 				}
 			},
@@ -800,11 +799,16 @@ function follow(locals: App.Locals, sse: SseWriter, timings: EventTimings) {
 		feed = new UserFeed(key, locals, minGapMs, timings.computerHoldMs ?? COMPUTER_HOLD_MS);
 		feeds.set(key, feed);
 	}
+	let expired = false;
 	sse.onClose(
 		feed.join({
 			ready: false,
-			fresh: () => authTimeFresh(locals.authTime),
+			fresh: () => !expired && authTimeFresh(locals.authTime),
 			freshUntil: () => locals.authTime && freshUntil(locals.authTime),
+			expire: () => {
+				expired = true;
+				sse.send("reauth_required", { code: "reauth_required" });
+			},
 			send: (event, data) => sse.send(event, data),
 			close: () => sse.close(),
 		})
