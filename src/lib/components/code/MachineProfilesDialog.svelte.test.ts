@@ -219,6 +219,64 @@ describe("MachineProfilesDialog on a computer with several agents", () => {
 		});
 	});
 
+	it("changes nothing when the profiles could not be read", async () => {
+		await browserPage.viewport(1200, 800);
+		api.getDelegateProfiles.mockRejectedValue(new Error("the computer did not answer"));
+		const screen = await mount(several());
+		await expect.element(screen.getByText("did not answer")).toBeVisible();
+		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+		await expect.element(screen.getByRole("button", { name: "Add profile" })).toBeDisabled();
+		expect(screen.getByText("No profiles.").elements()).toHaveLength(0);
+		expect(api.setDelegateProfiles).not.toHaveBeenCalled();
+	});
+
+	it("says which agent's models could not be read, and edits the rest", async () => {
+		await browserPage.viewport(1200, 800);
+		api.listProviderModels.mockImplementation(async (_id, agent) => {
+			if (agent !== "opencode") throw new Error("still starting");
+			return { models: [{ id: "gw/deep", label: "Deep" }] };
+		});
+		api.getDelegateProfiles.mockResolvedValue({
+			default: null,
+			profiles: [{ name: "local", model: "vibe/own", engine: "vibe" }],
+		});
+		const screen = await mount(several());
+		await vi.waitFor(() => expect(ROWS()).toHaveLength(1));
+		await expect
+			.element(screen.getByTestId("profiles-models-unread"))
+			.toMatchTextContent("Mistral Vibe");
+		await expect.element(screen.getByLabelText("Profile 1 model")).toHaveValue("vibe/own");
+		await screen.getByRole("button", { name: "Add profile" }).click();
+		await screen.getByLabelText("Profile 2 name").fill("deep");
+		await screen.getByRole("button", { name: "Save" }).click();
+		await vi.waitFor(() => expect(api.setDelegateProfiles).toHaveBeenCalledTimes(1));
+		expect(api.setDelegateProfiles.mock.calls[0][1].profiles).toEqual([
+			{ name: "local", model: "vibe/own", engine: "vibe" },
+			{ name: "deep", model: "gw/deep", engine: "opencode" },
+		]);
+	});
+
+	it("keeps the model across agents that spell its id differently", async () => {
+		await browserPage.viewport(1200, 800);
+		api.listProviderModels.mockImplementation(async (_id, agent) => ({
+			models:
+				agent === "opencode"
+					? [{ id: "pystino/deep", label: "Deep", providerId: "pystino" }]
+					: [
+							{ id: "nano", label: "Nano" },
+							{ id: "deep", label: "Deep" },
+						],
+		}));
+		api.getDelegateProfiles.mockResolvedValue({
+			default: null,
+			profiles: [{ name: "deep", model: "pystino/deep", engine: "opencode" }],
+		});
+		const screen = await mount(several());
+		await vi.waitFor(() => expect(ROWS()).toHaveLength(1));
+		await screen.getByLabelText("Profile 1 agent").selectOptions("vibe");
+		await expect.element(screen.getByLabelText("Profile 1 model")).toHaveValue("deep");
+	});
+
 	it("has no agent to choose on a computer with one", async () => {
 		await browserPage.viewport(1200, 800);
 		const screen = await mount();
