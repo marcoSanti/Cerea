@@ -92,6 +92,13 @@ pairing and before it starts one. A change to the install steps in
 none of them is on the computer (`--with-opencode` installs it regardless), and its
 `--upgrade` upgrades the engine the computer was paired with.
 
+## Several agents at once
+
+`agents_it_test.go` runs `run` with real opencode, goose and Vibe against `internal/mockllm`:
+all three are listed, each takes a turn, and each spawns onto another through a profile.
+Locally: `GALOPIN_AGENTS_IT=1 go test -run ThreeAgents .` with `opencode`, `goose` and
+`vibe-acp` on `PATH` (or `GALOPIN_GOOSE_BIN` and `GALOPIN_VIBE_BIN`). No CI workflow runs it.
+
 ## goose releases
 
 `galopin enroll --engine goose` runs goose (`goose acp`) instead of opencode
