@@ -107,6 +107,46 @@ describe("ComputerAgents", () => {
 		expect(api.setDefaultAgent).toHaveBeenCalledWith("d1", "vibe");
 	});
 
+	it("changes the set as it is now, not as it was when the page read it", async () => {
+		await browserPage.viewport(1200, 800);
+		localStorage.setItem("codeAgentsOpen:d1", "1");
+		const screen = await mount();
+		await expect.element(block()).toMatchTextContent("Mistral Vibe · Nano");
+		api.getDelegateProfiles.mockResolvedValue({
+			default: "quick",
+			profiles: [
+				{ name: "quick", model: "gw/nano", engine: "vibe" },
+				{ name: "second", model: "gw/deep", engine: "opencode" },
+				{ name: "added-elsewhere", model: "gw/deep", engine: "opencode" },
+			],
+		});
+		await screen.getByRole("button", { name: "Actions for profile second" }).click();
+		await browserPage.getByRole("menuitem", { name: "Make default" }).click();
+		await vi.waitFor(() => expect(api.setDelegateProfiles).toHaveBeenCalled());
+		expect(api.setDelegateProfiles.mock.calls[0][1]).toMatchObject({ default: "second" });
+		expect(api.setDelegateProfiles.mock.calls[0][1].profiles).toHaveLength(3);
+	});
+
+	it("reads again while an agent is starting, and stops once it is ready", async () => {
+		await browserPage.viewport(1200, 800);
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const starting = agent({ engine: "goose", name: "goose", state: "starting" });
+			api.getInstalledAgents.mockResolvedValue([starting]);
+			mount();
+			await vi.waitFor(() => expect(api.getInstalledAgents).toHaveBeenCalled());
+			await expect.element(block()).toMatchTextContent("2 profiles");
+			api.getInstalledAgents.mockResolvedValue([{ ...starting, state: "ready" }]);
+			await vi.advanceTimersByTimeAsync(4000);
+			const calls = api.getInstalledAgents.mock.calls.length;
+			expect(calls).toBeGreaterThanOrEqual(2);
+			await vi.advanceTimersByTimeAsync(20_000);
+			expect(api.getInstalledAgents.mock.calls.length).toBeLessThanOrEqual(calls + 1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("edits, adds and removes profiles", async () => {
 		await browserPage.viewport(1200, 800);
 		localStorage.setItem("codeAgentsOpen:d1", "1");

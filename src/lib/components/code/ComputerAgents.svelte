@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { DropdownMenu } from "bits-ui";
+	import { untrack } from "svelte";
 	import { m } from "#lib/paraglide/messages.js";
 	import {
 		getDelegateProfiles,
@@ -16,8 +17,10 @@
 		type CodeDeviceView,
 		type InstalledAgent,
 	} from "#lib/codeApi.ts";
+	import type { CodeProviderModel } from "#lib/types/CodeAgent.ts";
 	import type { DelegateProfile, DelegateProfiles } from "#lib/types/machineProtocol.ts";
 	import { refreshCodeDevices } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { findOfferedModel } from "#lib/utils/activeModel.ts";
 	import { backendForEngine } from "#lib/utils/computerAgents.ts";
 	import { engineKey, engineLabel } from "#lib/utils/engineLabel.ts";
 	import * as s from "#lib/components/overlay/styles.ts";
@@ -52,8 +55,10 @@
 
 	let found = $state<InstalledAgent[] | null>(null);
 	let profiles = $state<DelegateProfiles>({ default: null, profiles: [] });
-	/** Model names by id, over every running agent. */
-	let labels = $state<Record<string, string>>({});
+	/** The models of each running agent, for their names. */
+	let listed = $state<Record<string, CodeProviderModel[]>>({});
+	/** A change is on its way: the computer takes one at a time. */
+	let changing = $state(false);
 	let failure = $state<string | null>(null);
 	let menu = $state<string | null>(null);
 	let removing = $state<DelegateProfile | null>(null);
@@ -75,30 +80,52 @@
 	const stamp = $derived(`${device.backends.map((b) => b.id).join()}|${profilesShown}|${revision}`);
 	$effect(() => {
 		void stamp;
-		void load(device.id);
+		const id = device.id;
+		untrack(() => void load(id));
+	});
+
+	/** An agent can take a while to start: read again until it has, or has failed. */
+	const starting = $derived(found?.some((a) => a.state === "starting") ?? false);
+	$effect(() => {
+		if (!starting) return;
+		const id = device.id;
+		const timer = setInterval(async () => {
+			const now = await getInstalledAgents(id).catch(() => null);
+			if (!now) return;
+			found = now;
+			if (now.some((a) => a.state === "starting")) return;
+			void load(id);
+			void refreshCodeDevices();
+		}, 4000);
+		return () => clearInterval(timer);
 	});
 
 	let reading = 0;
 	async function load(id: string) {
 		const token = ++reading;
 		try {
-			const [listed, set] = await Promise.all([
+			const [agentList, set] = await Promise.all([
 				getInstalledAgents(id),
 				profilesShown ? getDelegateProfiles(id) : profiles,
 			]);
 			if (token !== reading) return;
-			found = listed;
+			found = agentList;
 			profiles = set;
 			failure = null;
 			if (set.profiles.length === 0) return;
 			const models = await Promise.all(
-				listed.flatMap((a) =>
-					a.engineId ? [listProviderModels(id, a.engineId).catch(() => ({ models: [] }))] : []
+				agentList.flatMap((a) =>
+					a.engineId
+						? [
+								listProviderModels(id, a.engineId).then(
+									(answer) => [a.engine, answer.models] as const,
+									() => [a.engine, []] as const
+								),
+							]
+						: []
 				)
 			);
-			if (token === reading) {
-				labels = Object.fromEntries(models.flatMap((l) => l.models.map((x) => [x.id, x.label])));
-			}
+			if (token === reading) listed = Object.fromEntries(models);
 		} catch (err) {
 			if (token === reading) failure = err instanceof Error ? err.message : String(err);
 		}
@@ -107,20 +134,28 @@
 	const defaultName = $derived(agents.find((a) => a.default)?.name ?? "");
 	/** "Mistral Vibe · Mistral 5 Nano": the agent that runs a profile, and its model. */
 	function describe(profile: DelegateProfile): string {
-		const name = profile.engine
-			? (agents.find((a) => a.engine === profile.engine)?.name ??
-				engineLabel(backendForEngine(device, profile.engine)?.id) ??
-				profile.engine)
-			: defaultName;
-		return `${name} · ${labels[profile.model] ?? profile.model}`;
+		const agent = profile.engine
+			? agents.find((a) => a.engine === profile.engine)
+			: agents.find((a) => a.default);
+		const name =
+			agent?.name ??
+			engineLabel(backendForEngine(device, profile.engine)?.id) ??
+			profile.engine ??
+			"";
+		const model = findOfferedModel(listed[agent?.engine ?? ""] ?? [], profile.model);
+		return `${name} · ${model?.label ?? profile.model}`;
 	}
 
 	async function act(change: () => Promise<void>) {
+		if (changing) return;
+		changing = true;
 		failure = null;
 		try {
 			await change();
 		} catch (err) {
 			failure = err instanceof Error ? err.message : String(err);
+		} finally {
+			changing = false;
 		}
 	}
 
@@ -131,16 +166,26 @@
 			setTimeout(() => void refreshCodeDevices(), 1500);
 		});
 
+	/** The set is replaced whole, so it is read just before: a change made elsewhere stays. */
+	async function changeProfiles(edit: (current: DelegateProfiles) => DelegateProfiles) {
+		const current = await getDelegateProfiles(device.id);
+		reading++;
+		profiles = await setDelegateProfiles(device.id, edit(current));
+	}
+
 	const makeDefaultProfile = (name: string) =>
-		act(async () => {
-			profiles = await setDelegateProfiles(device.id, { ...profiles, default: name });
-		});
+		act(() => changeProfiles((current) => ({ ...current, default: name })));
 
 	async function remove(name: string) {
-		profiles = await setDelegateProfiles(device.id, {
-			default: profiles.default === name ? null : profiles.default,
-			profiles: profiles.profiles.filter((p) => p.name !== name),
-		});
+		changing = true;
+		try {
+			await changeProfiles((current) => ({
+				default: current.default === name ? null : current.default,
+				profiles: current.profiles.filter((p) => p.name !== name),
+			}));
+		} finally {
+			changing = false;
+		}
 	}
 
 	const ICON =
@@ -241,6 +286,7 @@
 								label={m["code.agents.agent_actions"]({ name: agent.name })}
 								triggerClass={ICON}
 								iconClass="size-4"
+								disabled={changing}
 							>
 								<DropdownMenu.Item
 									class={MENU_ITEM}
@@ -262,7 +308,8 @@
 					<h3 class={HEADING}>{m["code.agents.profiles"]()}</h3>
 					<button
 						type="button"
-						class="mt-1.5 flex min-h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-ink hover:bg-hover max-sm:min-h-11"
+						class="mt-1.5 flex min-h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-ink hover:bg-hover disabled:opacity-50 max-sm:min-h-11"
+						disabled={changing}
 						onclick={() => onrequest({ kind: "profiles", device, edit: {} })}
 					>
 						<LucidePlus class="size-3.5" />
@@ -295,6 +342,7 @@
 								label={m["code.agents.profile_actions"]({ name: profile.name })}
 								triggerClass={ICON}
 								iconClass="size-4"
+								disabled={changing}
 							>
 								<DropdownMenu.Item
 									class={MENU_ITEM}
