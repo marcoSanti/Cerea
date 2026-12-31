@@ -14,6 +14,7 @@
 	"app.login_required": "[Ĺóǧíń ŕéǫúíŕéď]",
 	"app.model_picker.byok_badge": "[Ýóúŕ ķéý]",
 	"app.model_picker.byok_tooltip": "[Úśéś ýóúŕ óŵń ÁÞÍ ķéý. Ńóť ćóúńťéď áǧáíńśť ýóúŕ ǧŕóúþ'ś ľíḿíťś; úśáǧé íś śȟóŵń ťó ýóú óńľý.]",
+	"code.agent_dialog.agent": "[Áǧéńť]",
 	"code.agent_dialog.auto": "[Áúťó]",
 	"code.agent_dialog.auto_hint": "[Ŕúńś ŵȟáť íś śáƒé áńď áśķś ýóú áƀóúť ťȟé ŕéśť.]",
 	"code.agent_dialog.allow": "[Áľľóŵ]",
@@ -31,9 +32,7 @@
 	"code.agent_dialog.plan": "[Þľáń]",
 	"code.agent_dialog.plan_hint": "[Ŕéáďś áńď þľáńś. Ćȟáńǧéś ńóťȟíńǧ áńď ŕúńś ńóťȟíńǧ.]",
 	"code.agent_dialog.posture": "[Ḿóďé]",
-	"code.agent_dialog.provider": "[Þŕóǚíďéŕ]",
-	"code.agent_dialog.provider_configured": "[Áś ćóńƒíǧúŕéď óń ťȟíś ćóḿþúťéŕ.]",
-	"code.agent_dialog.provider_none": "[Ťȟíś ćóḿþúťéŕ ŕéþóŕťś ńó áǚáíľáƀľé þŕóǚíďéŕś; óþéńćóďé'ś ďéƒáúľť íś úśéď.]",
+	"code.agent_dialog.profiles": "[Þŕóƒíľéś]",
 	"code.agent_dialog.reading_providers": "[Ŕéáďíńǧ ťȟíś ćóḿþúťéŕ'ś þŕóǚíďéŕś…]",
 	"code.agent_dialog.runs_on": "[Ŕúńś óń {provider}]",
 	"code.agent_dialog.subtitle": "[Íń {name} — {path}]",
@@ -691,24 +690,29 @@
 	"code.permissions.classes_auto": "[Óń Áúťó, ƀý ķíńď óƒ áćťíóń]",
 	"code.permissions.too_old": "[Ťȟíś ćóḿþúťéŕ'ś ǧáľóþíń íś ťóó óľď ťó ŕéþóŕť þéŕḿíśśíóńś; úþďáťé íť ťó śéé ťȟéḿ.]",
 	"code.profiles.add": "[Áďď þŕóƒíľé]",
+	"code.profiles.agent_label": "[Þŕóƒíľé {index} áǧéńť]",
 	"code.profiles.close": "[Ćľóśé]",
+	"code.profiles.col_agent": "[Áǧéńť]",
 	"code.profiles.col_default": "[Ďéƒáúľť]",
 	"code.profiles.col_model": "[Ḿóďéľ]",
 	"code.profiles.col_name": "[Ńáḿé]",
 	"code.profiles.could_not_read": "[Ćóúľď ńóť ŕéáď ťȟíś ćóḿþúťéŕ'ś þŕóƒíľéś.]",
 	"code.profiles.could_not_save": "[Ćóúľď ńóť śáǚé ťȟé þŕóƒíľéś.]",
+	"code.profiles.default_agent": "[Ďéƒáúľť ({name})]",
 	"code.profiles.empty": "[Ńó þŕóƒíľéś. Ďéľéǧáťéś ŕúń óń ťȟé áǧéńť'ś óŵń ḿóďéľ.]",
 	"code.profiles.err_invalid_name": "[\"{name}\" íś ńóť á ǚáľíď ńáḿé: úśé 1 ťó 32 ćȟáŕáćťéŕś óƒ á-ź, 0-9, - óŕ _.]",
 	"code.profiles.err_model": "[Ćȟóóśé á ḿóďéľ ƒóŕ \"{name}\".]",
 	"code.profiles.err_no_name": "[Éǚéŕý þŕóƒíľé ńééďś á ńáḿé.]",
 	"code.profiles.err_twice": "[Ťȟé ńáḿé \"{name}\" íś úśéď ťŵíćé.]",
 	"code.profiles.intro": "[Á þŕóƒíľé íś á ńáḿé áńď á ḿóďéľ. Ŵȟéń ťȟé áǧéńť óń ťȟíś ćóḿþúťéŕ ȟáńďś ŵóŕķ ťó áńóťȟéŕ śéśśíóń áńď ńáḿéś ńó þŕóƒíľé, ťȟé ďéƒáúľť'ś ḿóďéľ íś úśéď; ŵíťȟ ńó ďéƒáúľť íť úśéś íťś óŵń. Á ćȟáť ťȟáť śťáŕťś á śéśśíóń ȟéŕé úśéś ťȟé ďéƒáúľť ťóó, úńľéśś ýóú áśķ íť ƒóŕ áńóťȟéŕ ḿóďéľ. Á ḿóďéľ ńéǚéŕ ćȟáńǧéś ŵȟáť á ďéľéǧáťé ḿáý ďó.]",
+	"code.profiles.intro_agents": "[Á þŕóƒíľé íś á ńáḿé, áń áǧéńť áńď á ḿóďéľ. Ŵȟéń áń áǧéńť óń ťȟíś ćóḿþúťéŕ ȟáńďś ŵóŕķ ťó áńóťȟéŕ śéśśíóń áńď ńáḿéś ńó þŕóƒíľé, ťȟé ďéƒáúľť þŕóƒíľé áþþľíéś; ŵíťȟ ńó ďéƒáúľť, ťȟé śéśśíóń śťáýś óń ťȟé śáḿé áǧéńť áńď ḿóďéľ. Á ćȟáť ťȟáť śťáŕťś á śéśśíóń ȟéŕé úśéś ťȟé ďéƒáúľť ťóó, úńľéśś ýóú ńáḿé áńóťȟéŕ áǧéńť óŕ ḿóďéľ. Á þŕóƒíľé ńéǚéŕ ćȟáńǧéś ŵȟáť á ďéľéǧáťé ḿáý ďó.]",
 	"code.profiles.make_default": "[Ḿáķé þŕóƒíľé {name} ťȟé ďéƒáúľť]",
 	"code.profiles.model_label": "[Þŕóƒíľé {index} ḿóďéľ]",
 	"code.profiles.name_label": "[Þŕóƒíľé {index} ńáḿé]",
 	"code.profiles.name_placeholder": "[ńáḿé]",
 	"code.profiles.no_default": "[Ńó ďéƒáúľť]",
 	"code.profiles.not_offered": "[{model} (ńóť óƒƒéŕéď)]",
+	"code.profiles.not_running": "[{name} (ńóť ŕúńńíńǧ)]",
 	"code.profiles.not_saved_heading": "[Ńóť śáǚéď]",
 	"code.profiles.offline": "[Ťȟíś ćóḿþúťéŕ íś óƒƒľíńé. Ćóńńéćť íť ťó éďíť íťś ďéľéǧáťé þŕóƒíľéś.]",
 	"code.profiles.reading": "[Ŕéáďíńǧ ťȟíś ćóḿþúťéŕ'ś þŕóƒíľéś…]",
@@ -5714,5 +5718,37 @@
 			}
 		}
 	],
-	"code.auto.reason.fixed": "[Ƒíẋéď óń Áúťó]"
+	"code.auto.reason.fixed": "[Ƒíẋéď óń Áúťó]",
+	"code.agents.agent_actions": "[Áćťíóńś ƒóŕ {name}]",
+	"code.agents.agents": "[Áǧéńťś]",
+	"code.agents.default": "[Ďéƒáúľť]",
+	"code.agents.edit": "[Éďíť]",
+	"code.agents.failed": "[Ƒáíľéď]",
+	"code.agents.make_default": "[Ḿáķé ďéƒáúľť]",
+	"code.agents.new_profile": "[Ńéŵ þŕóƒíľé]",
+	"code.agents.no_profiles": "[Ńó þŕóƒíľéś.]",
+	"code.agents.profile_actions": "[Áćťíóńś ƒóŕ þŕóƒíľé {name}]",
+	"code.agents.profile_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "[{count} þŕóƒíľé]",
+				"countPlural=other": "[{count} þŕóƒíľéś]"
+			}
+		}
+	],
+	"code.agents.profiles": "[Þŕóƒíľéś]",
+	"code.agents.remove": "[Ŕéḿóǚé]",
+	"code.agents.remove_message": "[Śéśśíóńś áľŕéáďý śťáŕťéď ŵíťȟ íť áŕé ńóť ćȟáńǧéď.]",
+	"code.agents.remove_title": "[Ŕéḿóǚé ťȟíś þŕóƒíľé]",
+	"code.agents.set_up_by_cerea": "[Śéť úþ ƀý Ćéŕéá, áśķś áś ýóú ćȟóóśé íń éáćȟ śéśśíóń]",
+	"code.agents.skill": "[Ďéľéǧáťíóń śķíľľ]",
+	"code.agents.starting": "[Śťáŕťíńǧ]",
+	"code.agents.title": "[Áǧéńťś áńď þŕóƒíľéś]"
 }

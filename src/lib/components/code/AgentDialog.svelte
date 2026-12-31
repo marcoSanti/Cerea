@@ -51,11 +51,15 @@
 	import { onMount } from "svelte";
 	import Modal from "#lib/components/Modal.svelte";
 	import { engineLabel } from "#lib/utils/engineLabel.ts";
+	import { backendForEngine } from "#lib/utils/computerAgents.ts";
+	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import type { DelegateProfile } from "#lib/types/machineProtocol.ts";
 	import LucideCodeXml from "~icons/lucide/code-xml";
 	import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 	import {
 		createAgent,
 		getAutoApproval,
+		getDelegateProfiles,
 		listProviderModels,
 		listProviders,
 		setAgentModel,
@@ -77,6 +81,12 @@
 
 	let providers = $state<Array<{ id: string; available: boolean }>>([]);
 	let provider = $state("");
+	// The computer's profiles whose agent runs; choosing one sets the agent and the model.
+	let profiles = $state<DelegateProfile[]>([]);
+	let profile = $state("");
+	/** The select's value: an agent by id, or a profile by name. */
+	const choice = $derived(profile ? `profile:${profile}` : `agent:${provider}`);
+	const choosesAgent = $derived(providers.length > 1 || profiles.length > 0);
 	// Plan · Ask · Auto · Allow, as in the session's own selector. The session starts on the
 	// plan or build agent; every step but Ask sets its permission word right after.
 	// It starts from the user's "Begin in" (Settings → Agents), Ask until that has loaded.
@@ -124,7 +134,7 @@
 			const result = await listProviders(deviceId);
 			providers = result.providers.filter((p) => p.available);
 			provider = providers[0]?.id ?? "opencode";
-			await defaults;
+			await Promise.all([defaults, loadProfiles()]);
 			await loadModels();
 		} catch (err) {
 			failure = err instanceof Error ? err.message : m["code.agent_dialog.could_not_providers"]();
@@ -133,8 +143,29 @@
 		}
 	});
 
-	/** The computer's models for this provider; the user's default is preselected when it offers it. */
-	async function loadModels() {
+	async function loadProfiles() {
+		const device = codeDeviceList.devices.find((d) => d.id === deviceId);
+		if (device?.machine?.capabilities?.delegateProfiles !== true) return;
+		try {
+			const set = await getDelegateProfiles(deviceId);
+			profiles = set.profiles.filter((p) => backendForEngine({ backends: providers }, p.engine));
+		} catch {
+			// Optional: the dialog starts sessions without them.
+		}
+	}
+
+	async function choose(value: string) {
+		const named = profiles.find((p) => value === `profile:${p.name}`);
+		profile = named?.name ?? "";
+		provider = named
+			? (backendForEngine({ backends: providers }, named.engine)?.id ?? provider)
+			: value.slice("agent:".length);
+		await loadModels(named?.model);
+	}
+
+	/** The models of the chosen agent; `wanted` (a profile's), else the user's default, is
+	 * preselected when it is offered. */
+	async function loadModels(wanted?: string) {
 		models = [];
 		modelId = "";
 		modelNote = false;
@@ -143,8 +174,9 @@
 		} catch {
 			// The list is optional: without it the session uses the computer's default.
 		}
-		if (defaultModelId) {
-			const offered = findOfferedModel(models, defaultModelId);
+		const preferred = wanted ?? defaultModelId;
+		if (preferred) {
+			const offered = findOfferedModel(models, preferred);
 			if (offered) modelId = offered.id;
 			else modelNote = models.length > 0;
 		}
@@ -228,7 +260,7 @@
 				void handleCreate();
 			}}
 		>
-			{#if !busy && providers.length <= 1}
+			{#if !busy && !choosesAgent}
 				<!-- galopin runs one backend per machine (its --backend flag), so there is
 				     usually nothing to choose: name it rather than offer a one-item list. -->
 				<p class="text-sm text-ink-muted" data-testid="agent-backend">
@@ -237,7 +269,7 @@
 					})}
 				</p>
 			{:else}
-				<label class={s.LABEL} for="agent-provider">{m["code.agent_dialog.provider"]()}</label>
+				<label class={s.LABEL} for="agent-provider">{m["code.agent_dialog.agent"]()}</label>
 				{#if busy && providers.length === 0}
 					<p class="text-sm text-ink-muted">{m["code.agent_dialog.reading_providers"]()}</p>
 				{:else}
@@ -245,23 +277,26 @@
 						id="agent-provider"
 						class={s.INPUT}
 						style="font-size: 16px;"
-						bind:value={provider}
-						onchange={() => void loadModels()}
+						value={choice}
+						onchange={(event) => void choose(event.currentTarget.value)}
 						disabled={busy || providers.length === 0}
 					>
 						{#if providers.length === 0}
 							<!-- i18n: literal (the backend's name) -->
-							<option value="opencode">opencode</option>
+							<option value="agent:opencode">opencode</option>
 						{/if}
 						{#each providers as p (p.id)}
-							<option value={p.id}>{p.id}</option>
+							<option value="agent:{p.id}">{engineLabel(p.id)}</option>
 						{/each}
+						{#if profiles.length > 0}
+							<optgroup label={m["code.agent_dialog.profiles"]()}>
+								{#each profiles as p (p.name)}
+									<option value="profile:{p.name}">{p.name}</option>
+								{/each}
+							</optgroup>
+						{/if}
 					</select>
-					<p class={s.HINT}>
-						{providers.length > 0
-							? m["code.agent_dialog.provider_configured"]()
-							: m["code.agent_dialog.provider_none"]()}
-					</p>
+
 				{/if}
 			{/if}
 
