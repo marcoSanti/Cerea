@@ -5,7 +5,7 @@
  * computer's own servers (`local:<device>:<server>`, so a server is scoped to its computer by
  * its key). Default none. It is Cerea's, never the machine's: a machine can only ever name what a
  * user listed, and the resolver (ADR 0104) re-applies the deployment's modes and the user's
- * Resources -> Connectors switches at every list and call.
+ * Resources -> Remote and Local connectors switches at every list and call.
  *
  * Two consumers read it:
  *  - Cerea-driven agents (a coding session: opencode, goose, ACP): the list, minus what that

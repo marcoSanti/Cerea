@@ -131,7 +131,7 @@ here** or **All connectors** (default). Each connector also has **Allow apps fro
 - **Automatic** or **None**.
 - **Shared access key:** every account uses the one credential, and Cerea cannot tell them apart.
 - **Each user provides their own key:** set the header (`Authorization` sends `Bearer <key>`) and help
-  text for users. Users add their key under **Resources → Built-in connectors**; until then the
+  text for users. Users add their key under **Resources → Remote connectors**, Built-in connectors; until then the
   connector is not used in their chats. You see only how many added one. Removing the connector removes
   every key. This mode cannot be set in `MCP_SERVERS`.
 

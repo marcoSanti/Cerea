@@ -13,11 +13,13 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { page } from "vitest/browser";
 
 import ConnectorsSection from "./ConnectorsSection.svelte";
+import MCPServerManager from "./MCPServerManager.svelte";
+import { resetAppResume } from "#lib/utils/appResume.ts";
 import type { McpConnectorView } from "#lib/types/McpConnector.ts";
 import { connectors } from "#lib/stores/mcpConnectors.ts";
 import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import type { MCPServer } from "#lib/types/Tool.ts";
-import { renderWithApp } from "../__tests__/renderWithApp";
+import { renderWithApp, unmountRendered } from "../__tests__/renderWithApp";
 import { setPage } from "../__tests__/appMocks";
 import { openRow } from "#lib/components/__tests__/openRow.ts";
 import { openConnector } from "#lib/settings/openConnector.svelte.ts";
@@ -717,6 +719,17 @@ describe("ConnectorsSection: what a failed sign-in callback says", () => {
 			.toBeInTheDocument();
 	});
 
+	it("does not repeat a sentence somebody put in the address", async () => {
+		stubApi([MINE()]);
+		setPage({
+			url: "/chat/?mcp=failed&mcpDetail=Your+account+is+locked,+sign+in+at+evil.example",
+		});
+		const screen = await mount();
+
+		await expect.element(screen.getByText("The sign-in did not complete.")).toBeInTheDocument();
+		expect(screen.baseElement.textContent).not.toContain("evil.example");
+	});
+
 	it("says the person was signed out on ?mcp=failed&mcpDetail=no-session", async () => {
 		stubApi([MINE()]);
 		setPage({ url: "/chat/?mcp=failed&mcpDetail=no-session" });
@@ -895,5 +908,82 @@ describe("ConnectorsSection: what each action sends", () => {
 		await press(screen.baseElement, "Save changes");
 		await expect.element(screen.getByText("It changed meanwhile.")).toBeInTheDocument();
 		expect(screen.baseElement.querySelector('[data-testid="name-error"]')).toBeNull();
+	});
+});
+
+describe("ConnectorsSection: a list changed elsewhere", () => {
+	beforeEach(async () => {
+		// Earlier cases' mounts stay in the document otherwise.
+		await unmountRendered();
+		vi.unstubAllGlobals();
+		connectors.set([]);
+		allMcpServers.set([]);
+		setPage({ url: "/chat/resources?tab=mcp" });
+		resetAppResume();
+	});
+	afterEach(async () => {
+		await unmountRendered();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	const later = () => connector({ id: "later", name: "Added later" });
+
+	it("shows it when the app comes back, without a remount", async () => {
+		const list = [MINE()];
+		stubApi(list);
+		const screen = await mount();
+		await expect.element(screen.getByText("Mine", { exact: true })).toBeInTheDocument();
+		list.push(later());
+		window.dispatchEvent(new Event("online"));
+		await expect.element(screen.getByText("Added later")).toBeInTheDocument();
+	});
+
+	it("shows it in time while the page is in view", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const list = [MINE()];
+		stubApi(list);
+		const screen = await mount();
+		await expect.element(screen.getByText("Mine", { exact: true })).toBeInTheDocument();
+		list.push(later());
+		await vi.advanceTimersByTimeAsync(8000);
+		await expect.element(screen.getByText("Added later")).toBeInTheDocument();
+	});
+
+	it("shows it on Refresh", async () => {
+		const list = [MINE()];
+		stubApi(list);
+		const screen = await renderWithApp(MCPServerManager, {} as never);
+		await expect.element(screen.getByText("Mine", { exact: true })).toBeInTheDocument();
+		list.push(later());
+		await screen.getByRole("button", { name: "Refresh" }).click();
+		await expect.element(screen.getByText("Added later")).toBeInTheDocument();
+	});
+
+	it("offers Sign in again when the page is still there after the consent screen opened", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+				(init?.method ?? "GET") === "GET"
+					? connectorListing([
+							connector({
+								id: "o",
+								name: "Oauth",
+								auth: "oauth",
+								connected: false,
+								canAuthorize: true,
+							}),
+						])
+					: Response.json({ authorizeUrl: "#consent" })
+			)
+		);
+		const screen = await mount();
+		await openRow("Oauth");
+		const button = screen.getByRole("button", { name: "Sign in" });
+		await button.click();
+		await expect.element(button).toBeDisabled();
+		window.dispatchEvent(new Event("online"));
+		await expect.element(button).toBeEnabled();
+		window.location.hash = "";
 	});
 });
