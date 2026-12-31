@@ -25,23 +25,31 @@ release weekly. If something here is wrong, please [open an issue](https://githu
 
 ## The table
 
-|                                                     | Open WebUI           | LibreChat | LobeHub          | Onyx     | n8n                   | LiteLLM  | Bifrost         | Coder     | **Cerea + Pystino**   |
-| --------------------------------------------------- | -------------------- | --------- | ---------------- | -------- | --------------------- | -------- | --------------- | --------- | --------------------- |
-| Chat UI for end users                               | ✓                    | ✓         | ✓                | ✓        | ~                     | ~        | —               | ~         | **✓**                 |
-| Agents with tools                                   | ✓                    | ✓         | ✓                | ✓        | ✓                     | —        | —               | ✓         | **✓**                 |
-| MCP                                                 | ✓ (own: paid)        | ✓         | ✓ (own: desktop) | ✓        | ✓                     | ✓ gw     | ✓ gw            | ✓         | **✓ incl. your own**  |
-| Knowledge bases / search                            | ✓                    | ✓         | ✓                | ✓        | ✓                     | —        | —               | —         | **✓**                 |
-| Code execution                                      | ✓                    | ✓         | ✓                | ✓        | ✓                     | —        | —               | ✓         | **✓**                 |
-| ■ Office files: create, edit, version               | —                    | —         | ~                | ~        | —                     | —        | —               | —         | **✓**                 |
-| Coding agents on your own machines, from the chat   | ~                    | ~         | ✓                | —        | —                     | —        | —               | ~         | **✓**                 |
-| Browser use in your own signed-in browser           | ?                    | —         | ~                | —        | —                     | —        | —               | —         | **✓**                 |
-| Visual workflow builder                             | —                    | —         | —                | —        | ✓                     | —        | —               | —         | **—**                 |
-| Budgets / rate limits per user or group             | —                    | ~         | ?                | ~        | —                     | ✓        | ✓               | ~         | **✓**                 |
-| PII redaction before the model                      | ~                    | —         | ?                | ~        | ~                     | ✓        | ~               | ?         | **✓**                 |
-| One sign-in across chat, gateway and agents         | —                    | ~         | —                | —        | —                     | ~        | ~               | ~         | **✓**                 |
-| From your phone, tools running on your own computer | ~                    | ?         | ?                | —        | —                     | —        | —               | —         | **✓**                 |
-| Scheduled and background agent tasks                | ✓                    | ~         | ✓                | ✓        | ✓                     | —        | —               | ?         | **✓**                 |
-| Licence                                             | custom, not OSI + EE | MIT       | custom, not OSI  | MIT + EE | source-available + EE | MIT + EE | Apache-2.0 + EE | AGPL + EE | **Apache-2.0, no EE** |
+|                                                     | Open WebUI           | LibreChat | LobeHub         | Onyx     | n8n                   | LiteLLM  | Bifrost         | Coder     | **Cerea + Pystino**   |
+| --------------------------------------------------- | -------------------- | --------- | --------------- | -------- | --------------------- | -------- | --------------- | --------- | --------------------- |
+| Chat UI for end users                               | ✓                    | ✓         | ✓               | ✓        | ~                     | ~        | —               | ~         | **✓**                 |
+| Agents with tools                                   | ✓                    | ✓         | ✓               | ✓        | ✓                     | —        | —               | ✓         | **✓**                 |
+| MCP                                                 | ✓ ¹                  | ✓         | ✓ ²             | ✓        | ✓                     | ✓ gw     | ✓ gw            | ✓         | **✓ incl. your own**  |
+| Knowledge bases / search                            | ✓                    | ✓         | ✓               | ✓        | ✓                     | —        | —               | —         | **✓**                 |
+| Code execution                                      | ✓                    | ✓         | ✓               | ✓        | ✓                     | —        | —               | ✓         | **✓**                 |
+| ■ Office files: create, edit, version               | —                    | —         | ~               | ~        | —                     | —        | —               | —         | **✓**                 |
+| Coding agents on your own machines, from the chat   | ~                    | ~         | ✓               | —        | —                     | —        | —               | ~         | **✓**                 |
+| Browser use in your own signed-in browser           | ?                    | —         | ~               | —        | —                     | —        | —               | —         | **✓**                 |
+| Visual workflow builder                             | —                    | —         | —               | —        | ✓                     | —        | —               | —         | **—**                 |
+| Budgets / rate limits per user or group             | —                    | ~         | ?               | ~        | —                     | ✓        | ✓               | ~         | **✓**                 |
+| PII redaction before the model                      | ~                    | —         | ?               | ~        | ~                     | ✓        | ~               | ?         | **✓**                 |
+| One sign-in across chat, gateway and agents         | —                    | ~         | —               | —        | —                     | ~        | ~               | ~         | **✓**                 |
+| From your phone, tools running on your own computer | ~                    | ?         | ?               | —        | —                     | —        | —               | —         | **✓**                 |
+| Scheduled and background agent tasks                | ✓                    | ~         | ✓               | ✓        | ✓                     | —        | —               | ?         | **✓**                 |
+| Licence                                             | custom, not OSI + EE | MIT       | custom, not OSI | MIT + EE | source-available + EE | MIT + EE | Apache-2.0 + EE | AGPL + EE | **Apache-2.0, no EE** |
+
+¹ Users can add their own MCP servers only through the Tether desktop app, which is free for personal,
+non-commercial use and needs a paid licence for use in an organisation.
+
+² Users can add their own remote MCP servers on the web and in the desktop app. Servers that run on
+their own computer need the desktop app.
+
+The two MCP cells with a note were checked again on 31 December 2026.
 
 Two things the table cannot show:
 
@@ -80,11 +88,13 @@ Version 0.14.2 (18 December 2026). Nine releases in six weeks, from 0.13.0 on 3 
 - **Chat, agents, knowledge, code: yes.** See [features](https://docs.openwebui.com/features/),
   [tools](https://docs.openwebui.com/features/tools/), [knowledge](https://docs.openwebui.com/features/knowledge/),
   [web search](https://docs.openwebui.com/features/web-search/) and [Open Terminal](https://docs.openwebui.com/features/open-terminal/).
-- **MCP: yes, with a paid part.** Streamable HTTP MCP servers connect directly, and stdio servers go
-  through mcpo ([tools](https://docs.openwebui.com/features/tools/)). Local stdio MCP servers on the
-  user's computer run through the Tether companion since 0.13.4. "Commercial or organizational
-  production use requires Tether access" ([enterprise page](https://docs.openwebui.com/enterprise/)).
-  The documentation does not say whether regular users can add their own servers outside Tether.
+- **MCP: yes; users' own servers only through Tether.** An administrator adds Streamable HTTP servers
+  for everyone, at no cost, and stdio servers go through mcpo
+  ([tools](https://docs.openwebui.com/features/tools/)). "Users can add MCP servers for themselves only
+  through the Tether app, which runs them on their own computer"
+  ([MCP](https://docs.openwebui.com/features/tools/mcp)). Tether is free for personal, non-commercial
+  use; "commercial or organizational production use requires an Open WebUI Enterprise License"
+  ([Tether](https://docs.openwebui.com/ecosystem/tether)).
 - **Coding agents on your own computer: partly.** Claude Code, Codex and Pi appear in the model picker
   "with voice calls and tool approvals" (0.13.1, 8 November), with folder workspaces, SSH and mid-run
   corrections since 0.13.5 ([releases](https://github.com/open-webui/open-webui/releases)). Use by an
@@ -133,8 +143,10 @@ Version 2.3.9 (11 December 2026).
 - **Chat, agents (agent groups), knowledge: yes.** **Scheduled: yes**, "agents can run on a schedule,
   including while you are away" ([docs](https://lobehub.com/docs/usage/start),
   [agent team](https://lobehub.com/docs/usage/agent/agent-team)).
-- **MCP: yes, own servers through the desktop app.** "The desktop app can install and run connectors on
-  your computer or local network" ([feature status](https://lobehub.com/docs/usage/feature-status)).
+- **MCP: yes, including users' own servers.** Streamable HTTP servers can be added on the web and in the
+  desktop app; stdio servers, which run on the user's computer, only in the desktop app
+  ([custom MCP](https://lobehub.com/docs/usage/community/custom-mcp)). That page does not say whether a
+  self-hosted server differs.
 - **Code: yes**, through a cloud sandbox and execution devices. Whether the cloud sandbox is available
   self-hosted is not stated.
 - **Coding agents on your computer: yes.** 2.3.9 runs shell code blocks in a local or selected device

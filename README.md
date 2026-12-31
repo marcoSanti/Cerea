@@ -80,23 +80,29 @@ LLM gateways.
 Key: ✓ built in · ~ partial, add-on or paid tier · — not offered · ? not verified ·
 ■ ours alone. Checked 18 December 2026.
 
-|                                                     |      Open WebUI      | LibreChat |     LobeHub      |   Onyx   |          n8n          | LiteLLM  |     Bifrost     |   Coder   |  **Cerea + Pystino**  |
-| --------------------------------------------------- | :------------------: | :-------: | :--------------: | :------: | :-------------------: | :------: | :-------------: | :-------: | :-------------------: |
-| Chat UI for end users                               |          ✓           |     ✓     |        ✓         |    ✓     |           ~           |    ~     |        —        |     ~     |         **✓**         |
-| Agents with tools                                   |          ✓           |     ✓     |        ✓         |    ✓     |           ✓           |    —     |        —        |     ✓     |         **✓**         |
-| MCP                                                 |    ✓ (own: paid)     |     ✓     | ✓ (own: desktop) |    ✓     |           ✓           |   ✓ gw   |      ✓ gw       |     ✓     | **✓ incl. your own**  |
-| Knowledge bases / search                            |          ✓           |     ✓     |        ✓         |    ✓     |           ✓           |    —     |        —        |     —     |         **✓**         |
-| Code execution                                      |          ✓           |     ✓     |        ✓         |    ✓     |           ✓           |    —     |        —        |     ✓     |         **✓**         |
-| ■ Office files: create, edit, version               |          —           |     —     |        ~         |    ~     |           —           |    —     |        —        |     —     |         **✓**         |
-| Coding agents on your own machines, from the chat   |          ~           |     ~     |        ✓         |    —     |           —           |    —     |        —        |     ~     |         **✓**         |
-| Browser use in your own signed-in browser           |          ?           |     —     |        ~         |    —     |           —           |    —     |        —        |     —     |         **✓**         |
-| Visual workflow builder                             |          —           |     —     |        —         |    —     |           ✓           |    —     |        —        |     —     |         **—**         |
-| Budgets / rate limits per user or group             |          —           |     ~     |        ?         |    ~     |           —           |    ✓     |        ✓        |     ~     |         **✓**         |
-| PII redaction before the model                      |          ~           |     —     |        ?         |    ~     |           ~           |    ✓     |        ~        |     ?     |         **✓**         |
-| One sign-in across chat, gateway and agents         |          —           |     ~     |        —         |    —     |           —           |    ~     |        ~        |     ~     |         **✓**         |
-| From your phone, tools running on your own computer |          ~           |     ?     |        ?         |    —     |           —           |    —     |        —        |     —     |         **✓**         |
-| Scheduled and background agent tasks                |          ✓           |     ~     |        ✓         |    ✓     |           ✓           |    —     |        —        |     ?     |         **✓**         |
-| Licence                                             | custom, not OSI + EE |    MIT    | custom, not OSI  | MIT + EE | source-available + EE | MIT + EE | Apache-2.0 + EE | AGPL + EE | **Apache-2.0, no EE** |
+|                                                     |      Open WebUI      | LibreChat |     LobeHub     |   Onyx   |          n8n          | LiteLLM  |     Bifrost     |   Coder   |  **Cerea + Pystino**  |
+| --------------------------------------------------- | :------------------: | :-------: | :-------------: | :------: | :-------------------: | :------: | :-------------: | :-------: | :-------------------: |
+| Chat UI for end users                               |          ✓           |     ✓     |        ✓        |    ✓     |           ~           |    ~     |        —        |     ~     |         **✓**         |
+| Agents with tools                                   |          ✓           |     ✓     |        ✓        |    ✓     |           ✓           |    —     |        —        |     ✓     |         **✓**         |
+| MCP                                                 |         ✓ ¹          |     ✓     |       ✓ ²       |    ✓     |           ✓           |   ✓ gw   |      ✓ gw       |     ✓     | **✓ incl. your own**  |
+| Knowledge bases / search                            |          ✓           |     ✓     |        ✓        |    ✓     |           ✓           |    —     |        —        |     —     |         **✓**         |
+| Code execution                                      |          ✓           |     ✓     |        ✓        |    ✓     |           ✓           |    —     |        —        |     ✓     |         **✓**         |
+| ■ Office files: create, edit, version               |          —           |     —     |        ~        |    ~     |           —           |    —     |        —        |     —     |         **✓**         |
+| Coding agents on your own machines, from the chat   |          ~           |     ~     |        ✓        |    —     |           —           |    —     |        —        |     ~     |         **✓**         |
+| Browser use in your own signed-in browser           |          ?           |     —     |        ~        |    —     |           —           |    —     |        —        |     —     |         **✓**         |
+| Visual workflow builder                             |          —           |     —     |        —        |    —     |           ✓           |    —     |        —        |     —     |         **—**         |
+| Budgets / rate limits per user or group             |          —           |     ~     |        ?        |    ~     |           —           |    ✓     |        ✓        |     ~     |         **✓**         |
+| PII redaction before the model                      |          ~           |     —     |        ?        |    ~     |           ~           |    ✓     |        ~        |     ?     |         **✓**         |
+| One sign-in across chat, gateway and agents         |          —           |     ~     |        —        |    —     |           —           |    ~     |        ~        |     ~     |         **✓**         |
+| From your phone, tools running on your own computer |          ~           |     ?     |        ?        |    —     |           —           |    —     |        —        |     —     |         **✓**         |
+| Scheduled and background agent tasks                |          ✓           |     ~     |        ✓        |    ✓     |           ✓           |    —     |        —        |     ?     |         **✓**         |
+| Licence                                             | custom, not OSI + EE |    MIT    | custom, not OSI | MIT + EE | source-available + EE | MIT + EE | Apache-2.0 + EE | AGPL + EE | **Apache-2.0, no EE** |
+
+¹ Users can add their own MCP servers only through the Tether desktop app, which is free for personal,
+non-commercial use and needs a paid licence for use in an organisation.
+
+² Users can add their own remote MCP servers on the web and in the desktop app. Servers that run on
+their own computer need the desktop app.
 
 Corrections welcome: please open an issue.
 
