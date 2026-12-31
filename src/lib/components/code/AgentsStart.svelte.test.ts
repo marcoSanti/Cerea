@@ -362,6 +362,40 @@ describe("the Computers page", () => {
 		await expect.element(page.getByRole("dialog")).toMatchTextContent("Ask me");
 	});
 
+	it("does not reopen a session's menu by itself when its row goes and comes back", async () => {
+		const screen = await mount();
+		const waiting = screen.getByTestId("agents-start-waiting");
+		await waiting.getByRole("button", { name: "Session actions" }).click();
+		await expect.element(page.getByRole("menu")).toBeVisible();
+		const tree = codeTreeCache.trees.d1;
+		const withState = (state: string) =>
+			({
+				...tree,
+				agents: tree.agents.map((a) => (a.id === "a1" ? { ...a, state } : a)),
+			}) as typeof tree;
+		codeTreeCache.trees = { d1: withState("idle") };
+		await expect.element(waiting).not.toBeInTheDocument();
+		await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+		codeTreeCache.trees = { d1: withState("waiting-permission") };
+		await expect.element(waiting).toBeVisible();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(page.getByRole("menu").elements()).toHaveLength(0);
+	});
+
+	it.each(["agents-start-row", "computer-session"])(
+		"opens a session's menu on a touch long press (%s)",
+		async (row) => {
+			const screen = await mount();
+			const link = screen.getByTestId(row).first();
+			await expect.element(link).toBeVisible();
+			link
+				.element()
+				.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+			await expect.element(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+			expect(page.getByRole("menu").elements()).toHaveLength(1);
+		}
+	);
+
 	it("keeps the session menu on an offline computer, as the sidebar does", async () => {
 		codeDeviceList.devices = [device(false)];
 		codeTreeCache.trees = {
