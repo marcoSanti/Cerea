@@ -133,7 +133,15 @@ const agentCommandSchema = z
 export type AgentCommandItem = z.output<typeof agentCommandSchema>;
 
 const agentEngineSchema = z
-	.object({ id: z.string(), version: z.string() })
+	.object({
+		id: z.string(),
+		version: z.string(),
+		engine: z
+			.string()
+			.optional()
+			.describe("Which agent it is: `opencode`, `vibe` or `goose`. Absent on an older galopin."),
+		default: z.boolean().describe("A session that names no engine runs on this one."),
+	})
 	.meta({ id: "AgentEngine" });
 
 const agentModelSchema = z

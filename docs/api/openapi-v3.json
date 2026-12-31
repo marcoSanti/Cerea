@@ -43064,11 +43064,20 @@
 					},
 					"version": {
 						"type": "string"
+					},
+					"engine": {
+						"description": "Which agent it is: `opencode`, `vibe` or `goose`. Absent on an older galopin.",
+						"type": "string"
+					},
+					"default": {
+						"type": "boolean",
+						"description": "A session that names no engine runs on this one."
 					}
 				},
 				"required": [
 					"id",
-					"version"
+					"version",
+					"default"
 				]
 			},
 			"AgentEngineMode": {
@@ -45289,6 +45298,10 @@
 					},
 					"delegateProfiles": {
 						"type": "boolean"
+					},
+					"agents": {
+						"type": "boolean",
+						"description": "It lists the agents it found (`GET /agents/installed`), and a profile can name one."
 					}
 				},
 				"required": [
@@ -45303,7 +45316,8 @@
 					"git",
 					"terminal",
 					"sessionChanges",
-					"delegateProfiles"
+					"delegateProfiles",
+					"agents"
 				]
 			},
 			"ComputerConnectors": {
@@ -45365,6 +45379,14 @@
 					"version": {
 						"type": "string"
 					},
+					"engine": {
+						"description": "Which agent it is: `opencode`, `vibe` or `goose`. Absent on an older galopin.",
+						"type": "string"
+					},
+					"default": {
+						"type": "boolean",
+						"description": "A session that names no engine runs on this one."
+					},
 					"capabilities": {
 						"$ref": "#/components/schemas/ComputerEngineCapabilities"
 					}
@@ -45372,6 +45394,7 @@
 				"required": [
 					"id",
 					"version",
+					"default",
 					"capabilities"
 				]
 			},

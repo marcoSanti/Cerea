@@ -41,7 +41,7 @@ const { confirmPendingDevice } = await import("#lib/server/code/deviceActions.ts
 const { appendToUpload, createUpload, findUpload, uploadState } =
 	await import("#lib/server/uploads/userUploads.ts");
 const { appToken, call, twoUsers } = await import("./apiHarness.ts");
-const { FakeMachine } = await import("../../../../../../tests/fake-machine");
+const { FakeMachine, AGENT_IDS } = await import("../../../../../../tests/fake-machine");
 const { OpError } = await import("#lib/types/machineProtocol.ts");
 const { gateway } = await import("#lib/server/gatewayServer.ts");
 const old = await import("../../../../../routes/api/v2/code/__tests__/forwarder.ts");
@@ -820,6 +820,42 @@ describe("messages and turns", () => {
 		]);
 	});
 
+	it("asks the session's own agent for its models, and starts on the one named", async () => {
+		const { m, deviceId } = await machine({
+			agents: [{ engine: "opencode", default: true }, { engine: "vibe" }],
+		});
+		m.model.backendModels.set(AGENT_IDS.vibe, [
+			{ id: "mistral-small", label: "V", providerId: "pystino", isDefault: true },
+		]);
+		const started = await api(agents.POST, {
+			computerId: deviceId,
+			workspaceId: "ws1",
+			engineId: AGENT_IDS.vibe,
+			modelId: "mistral-small",
+		});
+		expect(started.status).toBe(201);
+		const input = { computerId: deviceId, agentId: started.body.agent.id };
+		expect((await api(agents.PATCH, { ...input, model: "mistral-small" })).status).toBe(204);
+	});
+
+	it("hands off to a computer without the session's agent on its default one", async () => {
+		const { m, deviceId, sessionId } = await machine({
+			agents: [{ engine: "goose", default: true }],
+		});
+		m.model.sessions[0].backend = AGENT_IDS.goose;
+		const target = await machine();
+		const next = await api(handoff.POST, {
+			computerId: deviceId,
+			agentId: sessionId,
+			targetComputerId: target.deviceId,
+			workspaceId: "ws1",
+			prompt: "go",
+			carry: false,
+		});
+		expect(next.status).toBe(201);
+		expect(ops(target.m, "session.create")[0]).not.toHaveProperty("backend");
+	});
+
 	it("copies a session held on Plan onto Deny, on an engine without a plan agent", async () => {
 		const { m, deviceId, sessionId } = await machine();
 		Object.assign(m.model.sessions[0], {
@@ -930,7 +966,7 @@ describe("engines, usage, changes and marks", () => {
 		m.model.modes = [{ id: "plan", label: "Plan" }];
 		const list = await api(engines.GET, { computerId: deviceId });
 		expect(list.body).toEqual({
-			items: [{ id: "opencode", version: "1.18.31" }],
+			items: [{ id: "opencode", version: "1.18.31", default: true }],
 			enrollmentExpired: false,
 		});
 		const input = { computerId: deviceId, engineId: "opencode" };

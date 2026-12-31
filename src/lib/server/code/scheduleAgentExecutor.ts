@@ -63,6 +63,7 @@ import { isListingIncomplete } from "#lib/server/code/sessionRemoval.ts";
 import { ownerFilterValue, userIdOfOwner } from "#lib/server/identity/personKey.ts";
 import { safeSlice } from "#lib/utils/cutText.ts";
 import { hasCustomAgents } from "#lib/utils/engineModes.ts";
+import { backendOf } from "#lib/utils/computerAgents.ts";
 
 /** Cut, not refused: these are names of chats and folders, and a long one must not stop a schedule. */
 const label = z
@@ -296,7 +297,8 @@ registerExecutor({
 
 		// Only opencode has a plan agent to default to. Elsewhere a schedule with no stored mode
 		// runs on its step: the editor offered no mode and said nothing about reading only.
-		const engineDefault = !hasCustomAgents(device.backends?.[0]?.id);
+		const agent = backendOf(device, existing?.backend);
+		const engineDefault = !hasCustomAgents(agent?.id);
 		let session: Session;
 		try {
 			session = await createOrReuseSession(link, {
@@ -363,7 +365,7 @@ registerExecutor({
 					now,
 					extra: trigger === "again",
 					// An older galopin has no tool for it.
-					canCheckAgain: device.backends?.some((b) => b.capabilities.scheduleAgain) ?? false,
+					canCheckAgain: backendOf(device, session.backend)?.capabilities.scheduleAgain ?? false,
 				})}\n\n${schedule.prompt}${note ? `\n\n${noteLine(note, "agent")}` : ""}`,
 				{
 					userId,
