@@ -7,6 +7,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **Check this before updating: web search now follows each billing group's own choice.** Chats search with the backend set for the user's billing group on the console's **Web search** page. A backend chosen in Cerea under **Administration** > **Web**, or in `WEB_SEARCH_MODEL`, is no longer used. A group that is **Off** there has no web search in chats, including users with only a personal grant to a backend. Before updating, open **Web search** in the console and check what each group searches with, and remove `WEB_SEARCH_MODEL` from `.env` if it is set. This needs the Pystino release after 0.52.0, which this release pins.
+
 ## v0.107.0 — 2026-12-30
 
 Pins: Cerea `0.107.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.52.0`, other images unchanged.
