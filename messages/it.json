@@ -5425,5 +5425,32 @@
 			}
 		}
 	],
-	"code.auto.reason.fixed": "Fisso in Auto"
+	"code.auto.reason.fixed": "Fisso in Auto",
+	"code.agents.agent_actions": "Azioni per {name}",
+	"code.agents.agents": "Agenti",
+	"code.agents.default": "Predefinito",
+	"code.agents.edit": "Modifica",
+	"code.agents.failed": "Non avviato",
+	"code.agents.make_default": "Imposta come predefinito",
+	"code.agents.new_profile": "Nuovo profilo",
+	"code.agents.no_profiles": "Nessun profilo.",
+	"code.agents.profile_actions": "Azioni per il profilo {name}",
+	"code.agents.profile_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} profilo",
+				"countPlural=other": "{count} profili"
+			}
+		}
+	],
+	"code.agents.profiles": "Profili",
+	"code.agents.remove": "Rimuovi",
+	"code.agents.remove_message": "Le sessioni già avviate con questo profilo non cambiano.",
+	"code.agents.remove_title": "Rimuovi questo profilo",
+	"code.agents.set_up_by_cerea": "Configurato da Cerea, chiede come scegli in ogni sessione",
+	"code.agents.skill": "Skill di delega",
+	"code.agents.starting": "In avvio",
+	"code.agents.title": "Agenti e profili"
 }

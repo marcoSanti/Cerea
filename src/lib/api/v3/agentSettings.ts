@@ -306,7 +306,52 @@ export const setAgentProfilesEndpoint = defineEndpoint({
 	response: profiles,
 });
 
+// -- the agents a computer has -------------------------------------------------------------------
+
+const installedAgents = z.object({
+	items: z.array(
+		z
+			.object({
+				engine: z.string().describe("`opencode`, `vibe` or `goose`."),
+				name: z.string(),
+				engineId: z.string().optional().describe("Its id in `GET /agents/engines`, when it runs."),
+				version: z.string().optional(),
+				default: z.boolean().describe("A session that names no engine runs on it."),
+				state: openEnum(["ready", "starting", "failed"]),
+				detail: z.string().optional().describe("One sentence for the user."),
+				skill: z.boolean().describe("The delegation skill is in place for it."),
+			})
+			.meta({ id: "InstalledAgent" })
+	),
+});
+
+export const listInstalledAgentsEndpoint = defineEndpoint({
+	...common,
+	name: "listInstalledAgents",
+	method: "GET",
+	path: "/api/v3/agents/installed",
+	summary:
+		"The agents found on a computer, running or not. `not_supported_by_computer` unless its `capabilities.agents` is true.",
+	query: z.object({ computerId }),
+	errors: COMPUTER_CALL_ERRORS,
+	response: installedAgents,
+});
+
+export const setDefaultAgentEndpoint = defineEndpoint({
+	...common,
+	name: "setDefaultAgent",
+	method: "PUT",
+	path: "/api/v3/agents/installed",
+	summary:
+		"Make an agent the computer's default. It must be ready. The computer connects again to report it, so it is offline for a moment.",
+	body: z.object({ computerId, engine: z.string().min(1).max(32) }),
+	errors: COMPUTER_CALL_ERRORS,
+	response: installedAgents,
+});
+
 export const agentSettingsEndpoints: readonly Endpoint[] = [
+	listInstalledAgentsEndpoint,
+	setDefaultAgentEndpoint,
 	getAgentConnectorsEndpoint,
 	updateAgentConnectorsEndpoint,
 	getSessionConnectorsEndpoint,

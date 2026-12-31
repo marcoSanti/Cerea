@@ -71,10 +71,11 @@
 	let defaultKey = $state<number | null>(null);
 	// A galopin with several agents keeps one per profile, and each offers its own models.
 	// svelte-ignore state_referenced_locally
-	const agents = device.machine?.capabilities?.agents ? device.backends : [];
+	const backends = device.backends ?? [];
+	const agents = device.machine?.capabilities?.agents ? backends : [];
 	const choosesAgent = agents.length > 1;
 	// svelte-ignore state_referenced_locally
-	const defaultAgent = engineLabel(device.backends[0]?.id) ?? "opencode";
+	const defaultAgent = engineLabel(backends[0]?.id) ?? "opencode";
 	/** By backend id. */
 	let offered = $state<Record<string, CodeProviderModel[]>>({});
 	let loading = $state(support.ok);
@@ -95,7 +96,7 @@
 	onMount(async () => {
 		if (!support.ok) return;
 		try {
-			const ids = choosesAgent ? agents.map((a) => a.id) : [device.backends[0]?.id ?? "opencode"];
+			const ids = choosesAgent ? agents.map((a) => a.id) : [backends[0]?.id ?? "opencode"];
 			const [set, ...listed] = await Promise.all([
 				getDelegateProfiles(device.id),
 				...ids.map((id) => listProviderModels(device.id, id)),
@@ -125,7 +126,7 @@
 
 	/** The models of the agent that runs a row; none when that agent is not running. */
 	function modelsOf(engine: string): CodeProviderModel[] {
-		const backend = choosesAgent ? backendForEngine(device, engine) : device.backends[0];
+		const backend = choosesAgent ? backendForEngine(device, engine) : backends[0];
 		return offered[backend?.id ?? "opencode"] ?? [];
 	}
 

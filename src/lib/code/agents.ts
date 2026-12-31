@@ -53,7 +53,10 @@ import type {
 	AgentModelItem,
 } from "#lib/api/v3/agentSessions.ts";
 import type { AgentMessage } from "#lib/api/v3/agentTimeline.ts";
-import type { getAgentProfilesEndpoint } from "#lib/api/v3/agentSettings.ts";
+import type {
+	getAgentProfilesEndpoint,
+	listInstalledAgentsEndpoint,
+} from "#lib/api/v3/agentSettings.ts";
 import type { getAgentRulesEndpoint } from "#lib/api/v3/agentApprovals.ts";
 import type {
 	AgentStreamUpdate,
@@ -396,6 +399,21 @@ export async function listProviderModels(
 		...(efforts.length ? { efforts } : {}),
 	}));
 	return { models, hidden };
+}
+
+export type InstalledAgent = z.output<typeof listInstalledAgentsEndpoint.response>["items"][number];
+
+/** The agents galopin found on the computer. An older galopin answers 404. */
+export async function getInstalledAgents(deviceId: string): Promise<InstalledAgent[]> {
+	return (await agentV3<{ items: InstalledAgent[] }>(`/agents/installed?${where(deviceId)}`)).items;
+}
+
+export async function setDefaultAgent(deviceId: string, engine: string): Promise<InstalledAgent[]> {
+	const set = await agentV3<{ items: InstalledAgent[] }>("/agents/installed", {
+		method: "PUT",
+		body: { computerId: deviceId, engine },
+	});
+	return set.items;
 }
 
 /** The machine's delegate profiles (a name and a model each, one default). A

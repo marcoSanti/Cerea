@@ -5358,5 +5358,32 @@
 			}
 		}
 	],
-	"code.auto.reason.fixed": "Fixed on Auto"
+	"code.auto.reason.fixed": "Fixed on Auto",
+	"code.agents.agent_actions": "Actions for {name}",
+	"code.agents.agents": "Agents",
+	"code.agents.default": "Default",
+	"code.agents.edit": "Edit",
+	"code.agents.failed": "Failed",
+	"code.agents.make_default": "Make default",
+	"code.agents.new_profile": "New profile",
+	"code.agents.no_profiles": "No profiles.",
+	"code.agents.profile_actions": "Actions for profile {name}",
+	"code.agents.profile_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} profile",
+				"countPlural=other": "{count} profiles"
+			}
+		}
+	],
+	"code.agents.profiles": "Profiles",
+	"code.agents.remove": "Remove",
+	"code.agents.remove_message": "Sessions already started with it are not changed.",
+	"code.agents.remove_title": "Remove this profile",
+	"code.agents.set_up_by_cerea": "Set up by Cerea, asks as you choose in each session",
+	"code.agents.skill": "Delegation skill",
+	"code.agents.starting": "Starting",
+	"code.agents.title": "Agents and profiles"
 }
