@@ -40,7 +40,7 @@ Both need browser use turned on by your administrator, and permission to use
 
 ### Your own Chrome or Edge
 
-In Cerea, open **Resources**, **Connectors**. The **Let the assistant use your browser** card has
+In Cerea, open **Resources → Local connectors**. The **Let the assistant use your browser** card has
 **Download the extension** and the install steps ([Cerea browser extension](browser-extension.md)).
 Load it, then sign in from its side panel. The assistant can use only the tabs in one tab group,
 called **Cerea**.
@@ -54,17 +54,17 @@ assistant.
 
 ## Use it in a chat
 
-1. In **Resources**, **Connectors**, check that **Use in my chats** is on for the browser. It is called
+1. In **Resources → Local connectors**, check that **Use in my chats** is on for the browser. It is called
    **Browser · on** followed by the computer or browser name. A newly connected one is on already.
 2. Ask for the task, for example "Find the cheapest train to Milan on Friday on this site".
 
-![Resources, Connectors, with a connected browser listed.](assets/screenshots/connectors-browser.webp){ loading=lazy }
+![Resources, Local connectors, with a connected browser listed.](assets/screenshots/connectors-browser.webp){ loading=lazy }
 
 Each step the assistant takes shows in the chat. If several browsers are on, it uses the one marked
 **Use for browsing by default** when that one is ready, otherwise another ready one.
 
 **Open browser** lets you sign in or look at a page yourself, with no task. It is in the composer's
-**+** menu (**Open browser…**, with an optional address) and on the computer's card in Connectors. It
+**+** menu (**Open browser…**, with an optional address) and on the computer's card in Local connectors. It
 needs no approval. It is refused while a task holds the browser. A computer whose galopin is not yet
 updated may still have a browser without a window: there it says **This computer's browser runs without
 a window.**

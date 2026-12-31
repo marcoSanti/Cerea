@@ -774,7 +774,7 @@ describe("signing in to a local http connector from the chat", () => {
 		const machine = connectorsMachine([crm]);
 		const deviceId = await pair(machine);
 
-		const res = await start(user, deviceId, "/resources?tab=mcp");
+		const res = await start(user, deviceId, "/resources?tab=local");
 		expect(res.status).toBe(200);
 		const { authorizeUrl } = await res.json();
 		const url = new URL(authorizeUrl);
@@ -792,6 +792,7 @@ describe("signing in to a local http connector from the chat", () => {
 		expect(back.status).toBe(303);
 		const location = new URL(back.headers.get("location") as string, "http://x");
 		expect(location.pathname).toBe("/resources");
+		expect(location.searchParams.get("tab")).toBe("local");
 		expect(location.searchParams.get("mcp")).toBe("connected");
 		expect(location.searchParams.get("mcpConnector")).toBe(`local:${deviceId}:crm`);
 		expect(machine.mcpLogins).toEqual([{ server: "crm", code: "zcode-9q", state }]);
@@ -802,6 +803,14 @@ describe("signing in to a local http connector from the chat", () => {
 		expect(JSON.stringify(await collections.codeDevices.find({}).toArray())).not.toContain(
 			"zcode-9q"
 		);
+	});
+
+	it("brings a failed sign-in back to Local connectors", async () => {
+		const refused = await callback(user, { state: "never-issued", error: "access_denied" });
+		const location = new URL(refused.headers.get("location") as string, "http://x");
+		expect(location.pathname).toBe("/resources");
+		expect(location.searchParams.get("tab")).toBe("local");
+		expect(location.searchParams.get("mcpDetail")).toBe("declined");
 	});
 
 	it("does not send the browser to another server through dot segments", async () => {

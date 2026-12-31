@@ -142,7 +142,7 @@ function mapFailure(err: unknown, name: string): CallError {
 	if (/\b(401|403)\b|unauthori[sz]ed|forbidden/.test(message)) {
 		return new CallError(
 			"forbidden",
-			`${name} refused the user's sign-in or key. They need to reconnect it under Resources, Connectors.`
+			`${name} refused the user's sign-in or key. They need to reconnect it under Resources, Remote connectors.`
 		);
 	}
 	if (/abort|timed? ?out|timeout|without a response/.test(message)) {
@@ -219,7 +219,7 @@ export async function callConnector(
 	if (!("server" in opened)) {
 		throw new CallError(
 			"forbidden",
-			`${connector.name} is not usable: ${opened.unavailable}. The user can fix it under Resources, Connectors.`
+			`${connector.name} is not usable: ${opened.unavailable}. The user can fix it under Resources, Remote connectors.`
 		);
 	}
 	try {

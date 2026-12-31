@@ -1,7 +1,7 @@
 /**
  * The Resources panel: a list, and one screen per topic.
  *
- * The screen and the item are the address (`?tab=models|mcp|kb`, an `?id=`
+ * The screen and the item are the address (`?tab=models|mcp|local|kb`, an `?id=`
  * opening one item's own view), so these checks pin what each address renders
  * and which rows the list offers. The managers themselves
  * have their own cover; here it is the addressing that is under test.
@@ -91,13 +91,15 @@ describe("the Resources panel", () => {
 		);
 	});
 
-	it("renders the MCP and Knowledge managers on their tab param", async () => {
+	it("renders the connectors and Knowledge managers on their tab param", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
 		const mcp = await mountWorkspace("?tab=mcp");
-		expect(mcp.getByRole("heading", { name: "Connectors", exact: true })).toBeInTheDocument();
+		expect(
+			mcp.getByRole("heading", { name: "Remote connectors", exact: true })
+		).toBeInTheDocument();
 		mcp.unmount();
 		document.getElementById("app")?.remove();
 
@@ -105,43 +107,70 @@ describe("the Resources panel", () => {
 		expect(kb.getByRole("heading", { name: "Knowledge", exact: true })).toBeInTheDocument();
 	});
 
-	it("draws the On your machines section under Connectors only when LOCAL_CONNECTORS_ENABLED is on (ADR 0102)", async () => {
+	it("keeps remote and local connectors on two screens (ADR 0102)", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ items: [], nextCursor: null, data: [] }))
 		);
-		const off = await mountWorkspace("?tab=mcp", { localConnectorsEnabled: false });
-		expect(off.baseElement.textContent).not.toContain("On your computers");
-		expect(off.baseElement.querySelector("#on-your-machines")).toBeNull();
-		off.unmount();
+		const remote = await mountWorkspace("?tab=mcp", { localConnectorsEnabled: true });
+		await expect
+			.element(remote.getByRole("button", { name: "Add your first connector" }))
+			.toBeInTheDocument();
+		expect(remote.baseElement.querySelector('[data-testid="local-connectors"]')).toBeNull();
+		remote.unmount();
 		document.getElementById("app")?.remove();
 
-		const on = await mountWorkspace("?tab=mcp", { localConnectorsEnabled: true });
+		const local = await mountWorkspace("?tab=local", { localConnectorsEnabled: true });
 		await expect
-			.element(on.getByRole("heading", { name: "On your computers", level: 2 }))
+			.element(local.getByRole("heading", { name: "Local connectors", level: 1 }))
 			.toBeInTheDocument();
 		await expect
-			.element(on.getByRole("heading", { name: "Connect a computer" }))
+			.element(local.getByRole("heading", { name: "Connect a computer" }))
 			.toBeInTheDocument();
-		// Under the connectors, in the same tab, addressable.
-		const connectors = on.getByRole("heading", { name: "Connectors", exact: true }).element();
-		const machines = on.baseElement.querySelector("#on-your-machines") as HTMLElement;
-		expect(
-			connectors.compareDocumentPosition(machines) & Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy();
+		expect(local.baseElement.textContent).not.toContain("Add your first connector");
 	});
 
-	it("the old ?tab=local and ?tab=custom addresses land on Models when they reach the panel", async () => {
+	it("has no Local connectors where the server or the user has none, and opens Remote instead", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json({ items: [], nextCursor: null, data: [] }))
+		);
+		for (const data of [
+			{ localConnectorsEnabled: false },
+			{ localConnectorsEnabled: true, localConnectorsDenied: "not_granted" },
+			{ localConnectorsEnabled: true, localConnectorsDenied: "not_configured" },
+		]) {
+			const screen = await mountWorkspace("?tab=local", data);
+			await expect
+				.element(screen.getByRole("heading", { name: "Remote connectors", level: 1 }))
+				.toBeInTheDocument();
+			expect(screen.baseElement.querySelector('nav a[href$="tab=local"]')).toBeNull();
+			expect(screen.baseElement.querySelector('[data-testid="local-connectors"]')).toBeNull();
+			screen.unmount();
+			document.getElementById("app")?.remove();
+		}
+	});
+
+	it("sends the old address of the local section to Local connectors", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json({ items: [], nextCursor: null, data: [] }))
+		);
+		const { goto } = appNavigation();
+		goto.mockClear();
+		await mountWorkspace("?tab=mcp#on-your-machines", { localConnectorsEnabled: true });
+		await vi.waitFor(() =>
+			expect(goto).toHaveBeenCalledWith("/resources?tab=local", { replaceState: true })
+		);
+	});
+
+	it("an old ?tab=custom address lands on Models when it reaches the panel", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => Response.json({ data: [] }))
 		);
-		for (const tab of ["local", "custom"]) {
-			const screen = await mountWorkspace(`?tab=${tab}`, { localConnectorsEnabled: true });
-			expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
-			screen.unmount();
-			document.getElementById("app")?.remove();
-		}
+		const screen = await mountWorkspace("?tab=custom");
+		expect(screen.getByRole("heading", { name: "Models", exact: true })).toBeInTheDocument();
 	});
 
 	it("offers the agents' screens (the user's own auto-approval, ADR 0109) only for a signed-in user where coding agents exist", async () => {
@@ -239,6 +268,7 @@ describe("the Resources panel", () => {
 			"/resources?tab=kb",
 			"/resources?tab=skills",
 			"/resources?tab=mcp",
+			"/resources?tab=local",
 			"/resources?tab=agents&topic=sessions",
 			"/resources?tab=agents&topic=rules",
 			"/resources?tab=agents&topic=reviewer",

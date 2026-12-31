@@ -88,12 +88,12 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		// How long files the assistant produces are kept (Administration → Storage), 0 for no
 		// expiry: the files pane says it rather than a fixed number.
 		fileRetentionDays: fileRetentionDays(),
-		// Local MCP connectors (ADR 0102): the workspace's Local connectors tab. A deployment
+		// Local MCP connectors (ADR 0102): Resources > Local connectors. A deployment
 		// switch of its own, independent of the Agents panel's per-person one.
 		localConnectorsEnabled: localConnectorsEnabled(),
 		// Per person (Pystino's `local_connectors` capability): null when granted, else why not,
-		// so the tab says so instead of showing a how-to that cannot work for them.
-		// Browser use (ADR 0116) is switched on: the Connectors tab then offers the browser extension.
+		// and then Resources does not offer the Local connectors screen.
+		// Browser use (ADR 0116) is switched on: Local connectors then offers the browser extension.
 		browserUseEnabled: browserEnabled(),
 		localConnectorsDenied: await localConnectorsAccessFor(locals).then((a) =>
 			a === "ok" ? null : a

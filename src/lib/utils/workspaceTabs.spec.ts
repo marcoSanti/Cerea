@@ -4,10 +4,6 @@ import { legacyWorkspaceTarget, workspaceRedirect } from "./workspaceTabs";
 const redirect = (query: string) => workspaceRedirect(new URL(`http://x/resources${query}`));
 
 describe("workspaceRedirect", () => {
-	it("sends the Local connectors tab to the machines section of Connectors", () => {
-		expect(redirect("?tab=local")).toBe("?tab=mcp#on-your-machines");
-	});
-
 	it("sends the Custom models tab to its section of Models", () => {
 		expect(redirect("?tab=custom")).toBe("?tab=models#custom-models");
 	});
@@ -22,6 +18,7 @@ describe("workspaceRedirect", () => {
 		expect(redirect("")).toBeNull();
 		expect(redirect("?tab=models&id=a%2Fb")).toBeNull();
 		expect(redirect("?tab=mcp")).toBeNull();
+		expect(redirect("?tab=local")).toBeNull();
 		expect(redirect("?tab=kb&id=x")).toBeNull();
 		expect(redirect("?tab=nonsense")).toBeNull();
 	});
@@ -45,7 +42,7 @@ describe("legacyWorkspaceTarget (the page was /workspace, now /resources)", () =
 	});
 
 	it("sends an old tab address straight to its section in one hop", () => {
-		expect(old("?tab=local")).toBe("/resources?tab=mcp#on-your-machines");
+		expect(old("?tab=local")).toBe("/resources?tab=local");
 		expect(old("?tab=custom&id=c1")).toBe("/resources?tab=models&custom=c1#custom-models");
 	});
 

@@ -88,9 +88,9 @@ the request.
 before anything that commits (paying, sending, deleting, downloading, leaving the
 site). Two ways: the Chrome or Edge they use now, through the Cerea browser
 extension (only tabs in the group called Cerea; no uploads or downloads into the
-chat), downloaded from Resources → Connectors; or the desktop app's browser panel.
+chat), downloaded from Resources → Local connectors; or the desktop app's browser panel.
 A computer without a screen, Firefox and Safari have none. The browser's **Use in my
-chats** switch is under Resources → Connectors. Never claim it without `browser_*` tools.
+chats** switch is under Resources → Local connectors. Never claim it without `browser_*` tools.
 
 **Skills.** Instructions the assistant loads when a task matches; the user can
 force one by writing `@skill-name`, and can add their own under Resources →

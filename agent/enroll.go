@@ -1701,7 +1701,7 @@ func finishConnectorsEnroll(opts *enrollOptions) error {
 	dir := filepath.Dir(opts.creds)
 	fmt.Fprintf(os.Stderr, "enrolled as a connectors machine: credentials %s; no opencode config was written.\n", opts.creds)
 	fmt.Fprintf(os.Stderr, "next: put your MCP servers in %s (the format Claude Desktop and Claude Code use),\n", filepath.Join(dir, mcpConfigFileName))
-	fmt.Fprintf(os.Stderr, "      run 'galopin run'. There is nothing to confirm: this machine appears under Resources > Connectors in the chat once galopin runs.\n")
+	fmt.Fprintf(os.Stderr, "      run 'galopin run'. There is nothing to confirm: this machine appears under Resources > Local connectors in the chat once galopin runs.\n")
 	return nil
 }
 

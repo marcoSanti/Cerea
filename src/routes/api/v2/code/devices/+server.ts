@@ -12,7 +12,7 @@
  * row's `status` becomes `revoked` so a re-connect with the same
  * `machineId` is refused at `onHello`, and the live socket (if any) is
  * closed 4403.
- * The removal itself (`code/removeDevice.ts`) is shared with Resources > Connectors.
+ * The removal itself (`code/removeDevice.ts`) is shared with Resources > Local connectors.
  */
 
 import { error, json, type RequestHandler } from "@sveltejs/kit";

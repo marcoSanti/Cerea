@@ -1,6 +1,6 @@
 <!--
-	The "On your machines" section of the workspace's Connectors tab (ADR 0102): MCP servers that run on the
-	person's own machines, offered to their chat over the machine link.
+	Resources > Local connectors (ADR 0102): MCP servers that run on the person's own machines,
+	offered to their chat over the machine link. Not shown to a user who may not use them.
 
 	Three jobs, in the order a user meets them. **Connect a machine**: the complete how-to
 	(install galopin from this deployment, enroll it as a connectors machine, run it, write
@@ -35,7 +35,8 @@
 	import { browser } from "$app/env";
 	import { isHandheld } from "#lib/utils/isHandheld.ts";
 	import { ROWS } from "#lib/components/settings/ItemRow.svelte";
-	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
+	import { offerOpenConnector, openConnector } from "#lib/settings/openConnector.svelte.ts";
+	import SignInOutcome from "#lib/components/mcp/SignInOutcome.svelte";
 	import LocalConnectorCard from "#lib/components/mcp/LocalConnectorCard.svelte";
 	import { connectors, refreshConnectors } from "#lib/stores/mcpConnectors.ts";
 	import CopyToClipBoardBtn from "#lib/components/CopyToClipBoardBtn.svelte";
@@ -81,13 +82,8 @@
 		})
 	);
 
-	/** Pystino's `local_connectors` capability, per person (layout data): null when granted. */
-	const denied = $derived<"not_granted" | "not_configured" | null>(
-		page.data.localConnectorsDenied ?? null
-	);
-
 	/** Browser use (ADR 0116): the card that offers the browser extension (ADR 0149). */
-	const showBrowserCard = $derived(Boolean(page.data.browserUseEnabled) && !denied);
+	const showBrowserCard = $derived(Boolean(page.data.browserUseEnabled));
 	const EXTENSION_DOCS_URL = "https://paoloviviani.github.io/Cerea/docs/browser-extension/";
 	const EXTENSION_DOWNLOAD = `${base}/api/v2/browser-extension/download`;
 	/** A phone or a tablet cannot load an extension, so the download is no use there. */
@@ -243,7 +239,7 @@
 		}
 	}
 
-	const reauthHref = $derived(`${base}/login?reauth=1&next=${base}/resources?tab=mcp`);
+	const reauthHref = $derived(`${base}/login?reauth=1&next=${base}/resources?tab=local`);
 
 	// i18n: literal (sample files and commands the person copies: not words to translate)
 	const MCP_JSON = `{
@@ -286,6 +282,7 @@ WantedBy=default.target`;
 systemctl --user daemon-reload
 systemctl --user enable --now galopin
 loginctl enable-linger "$USER"`;
+	offerOpenConnector();
 	/** The connector of a computer whose own screen is open. */
 	const opened = $derived(
 		openConnector.current?.local
@@ -508,14 +505,10 @@ loginctl enable-linger "$USER"`;
 	<LocalConnectorCard connector={opened} local={opened.local} screen />
 {:else}
 	<div class="space-y-5 pb-6" data-testid="local-connectors">
-		<header class="flex flex-wrap items-start justify-between gap-2">
-			<div class="min-w-0">
-				<h2 class={s.TITLE}>{m["workspace.local.title"]()}</h2>
-				<p class="{s.SUBTITLE} max-w-2xl">
-					<Rich parts={m["workspace.local.subtitle"].parts()} tags={{ link: docsLink }} />
-				</p>
-			</div>
-		</header>
+		<p class="{s.SUBTITLE} max-w-2xl">
+			<Rich parts={m["workspace.local.subtitle"].parts()} tags={{ link: docsLink }} />
+		</p>
+		<SignInOutcome />
 
 		{#if failure}
 			<div class={s.ERROR}>
@@ -543,19 +536,7 @@ loginctl enable-linger "$USER"`;
 			</div>
 		{/if}
 
-		{#if denied}
-			<!-- Not the how-to: a machine enrolled now would be refused, so say why instead. -->
-			<div
-				class="rounded-lg border border-line bg-surface p-4 text-sm sm:p-6"
-				data-testid="local-denied"
-			>
-				{#if denied === "not_configured"}
-					{m["workspace.local.denied_not_configured"]()}
-				{:else}
-					{m["workspace.local.denied_not_granted"]()}
-				{/if}
-			</div>
-		{:else if loading}
+		{#if loading}
 			<p class="text-sm text-ink-muted">{m["workspace.local.loading"]()}</p>
 		{:else}
 			{#if !hasMachine}

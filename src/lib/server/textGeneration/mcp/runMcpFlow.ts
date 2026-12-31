@@ -870,7 +870,7 @@ async function* runMcpFlowInner({
 			);
 			if (off) {
 				prepromptPieces.push(
-					'BROWSER: the user\'s browser is connected, but it is switched off for chats, so you cannot use it. If they ask for something that needs it, do not say that there is no browser: tell them to turn on "Use in my chats" on its card under Resources, Connectors, then ask again. Otherwise do not mention it.'
+					'BROWSER: the user\'s browser is connected, but it is switched off for chats, so you cannot use it. If they ask for something that needs it, do not say that there is no browser: tell them to turn on "Use in my chats" on its card under Resources, Local connectors, then ask again. Otherwise do not mention it.'
 				);
 			}
 		}

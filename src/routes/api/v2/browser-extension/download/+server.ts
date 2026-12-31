@@ -1,5 +1,5 @@
 /**
- * The browser extension as a zip (ADR 0149), for a signed-in user: Resources, Connectors links
+ * The browser extension as a zip (ADR 0149), for a signed-in user: Resources, Local connectors links
  * here. The login wall refuses a signed-out request before it arrives.
  */
 import { error, type RequestHandler } from "@sveltejs/kit";

@@ -42,6 +42,7 @@
 	import Switch from "#lib/components/Switch.svelte";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import ConnectorItem from "./ConnectorItem.svelte";
+	import SignInOutcome from "./SignInOutcome.svelte";
 	import { ROWS } from "#lib/components/settings/ItemRow.svelte";
 	import { openConnector } from "#lib/settings/openConnector.svelte.ts";
 	import ConnectorTools from "./ConnectorTools.svelte";
@@ -178,12 +179,6 @@
 		typeof window === "undefined" ? "" : `${window.location.origin}${base}/mcp/callback`
 	);
 
-	// The callback comes back with `?mcp=connected|failed`, so a person who has
-	// just approved a consent screen is told it worked rather than having to
-	// infer it from a pill.
-	const outcome = $derived(page.url.searchParams.get("mcp"));
-	const outcomeDetail = $derived(page.url.searchParams.get("mcpDetail"));
-
 	const update = (connector: McpConnectorView, changes: Omit<ConnectorUpdate, "id">) =>
 		apiV3("/connectors", { method: "PATCH", body: { id: connector.key, ...changes } });
 	const post = (path: string, connector: McpConnectorView) =>
@@ -269,7 +264,8 @@
 		try {
 			const { authorizeUrl } = await apiV3<{ authorizeUrl: string }>("/connectors/sign-in", {
 				method: "POST",
-				body: { id: connector.key, next: page.url.pathname },
+				// Back to this screen: the bare page would open its list.
+				body: { id: connector.key, next: `${page.url.pathname}?tab=mcp` },
 			});
 			// A full navigation, not a fetch: this is a consent screen on
 			// another origin and it has to be the browser that goes there.
@@ -277,30 +273,6 @@
 		} catch (err) {
 			failure = connectorSentence(err, m["mcp.connectors.error.sign_in_start"]());
 			busy = false;
-		}
-	}
-
-	/** What a failed callback tells the person, by the short code it came back with. */
-	function outcomeMessage(detail: string | null): string {
-		switch (detail) {
-			case "declined":
-				return m["mcp.connectors.outcome.declined"]();
-			case "expired":
-				return m["mcp.connectors.outcome.expired"]();
-			case "offline":
-				return m["mcp.connectors.outcome.offline"]();
-			case "machine":
-				return m["mcp.connectors.outcome.machine"]();
-			case "refused":
-				return m["mcp.connectors.outcome.refused"]();
-			case "wrong-user":
-				return m["mcp.connectors.outcome.wrong_user"]();
-			case "no-session":
-				return m["mcp.connectors.outcome.signed_out"]();
-			default:
-				return detail
-					? m["mcp.connectors.outcome.incomplete_detail"]({ detail })
-					: m["mcp.connectors.outcome.incomplete"]();
 		}
 	}
 
@@ -1100,17 +1072,7 @@
 				</button>
 			</div>
 
-			{#if outcome === "connected"}
-				<p class="mt-3 rounded-lg bg-ok-subtle px-3 py-2 text-xs text-ok">
-					{m["mcp.connectors.outcome_connected"]()}
-				</p>
-			{:else if outcome === "failed"}
-				<p
-					class="mt-3 rounded-lg border border-danger/25 bg-danger-subtle px-3 py-2 text-xs text-danger"
-				>
-					{outcomeMessage(outcomeDetail)}
-				</p>
-			{/if}
+			<SignInOutcome class="mt-3" />
 
 			{#if own.length === 0}
 				<div class="mt-3 flex flex-col items-center justify-center rounded-lg bg-sunken p-6">
