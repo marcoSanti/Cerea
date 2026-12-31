@@ -15,7 +15,7 @@ Accents are ignored. Only what you may read is searched.
 
 ## Knowledge bases
 
-![The Knowledge tab of the Resources page.](assets/screenshots/workspace-knowledge.webp)
+![Resources, Knowledge: your knowledge bases and the ones shared with you.](assets/screenshots/workspace-knowledge.webp)
 
 Create and fill a base under **Resources → Knowledge**. Upload PDFs, Office documents, e-books or text
 files (Markdown, CSV, JSON, plain text). The type is decided from the contents, not the name. Images,

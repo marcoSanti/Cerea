@@ -141,8 +141,8 @@ Every call adds a line to `audit.log` in galopin's config folder: when, server, 
 
 ## Coding agents on the same computer
 
-A session on the computer can use its connectors too: switch them on under **Resources**, **Agents**,
-**Connectors your agents may use**. galopin runs the call itself, with the same `allowedTools` ceiling
+A session on the computer can use its connectors too: switch them on under
+**Resources → Connectors for agents**. galopin runs the call itself, with the same `allowedTools` ceiling
 and audit line. A server that needs a sign-in is refused until you sign in. Listing a server for agents
 is separate from its chat switch. The session's [permissions](agent-permissions.md)
 apply as well.

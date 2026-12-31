@@ -60,7 +60,7 @@ environment** (where your deployment offers it) and **New session**, then:
 
 - **Waiting for you**: the sessions that wait for an answer.
 - One block per computer, with its state and its **⋯** menu (the same as in the sidebar). Under it,
-  each workspace with a **+** for a new session, its own **⋯** menu (also the same as in the sidebar)
+  each workspace with a new-session button (a terminal icon), its own **⋯** menu (also the same as in the sidebar)
   and its three latest sessions; **All sessions** opens the workspace. Each session has its **⋯** menu
   here too, also under **Waiting for you**. A computer used only for [connectors](local-connectors.md) has one line.
 - Offline computers come last, dimmed.

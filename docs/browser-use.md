@@ -54,7 +54,7 @@ assistant.
 
 ## Use it in a chat
 
-1. In **Resources → Local connectors**, check that **Use in my chats** is on for the browser. It is called
+1. In **Resources → Local connectors**, check that the browser's switch (**Use in my chats**) is on. The browser is called
    **Browser · on** followed by the computer or browser name. A newly connected one is on already.
 2. Ask for the task, for example "Find the cheapest train to Milan on Friday on this site".
 

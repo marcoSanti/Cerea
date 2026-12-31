@@ -442,7 +442,7 @@ the in-sandbox helpers. Decks can have slide backgrounds and up to 30 shapes per
 slide; a person who explicitly asks for a custom deck design gets one built in
 the browser sandbox instead (the PowerPoint skill's one exception). What users
 can ask for, and the limits, are on [Word, Excel, PowerPoint and PDF
-files](office.md).
+files](https://paoloviviani.github.io/Cerea/docs/office/).
 
 `./configure` mints `CHAT_DOCUMENTS_SECRET`, which the chat sends and the
 service requires; an install from before 0.30.0 needs `./configure` run once more
@@ -1625,8 +1625,8 @@ feature off: connectors machines are then refused and the tab is hidden. See
 [Local connectors](https://paoloviviani.github.io/Cerea/docs/local-connectors/).
 
 **Auto in the composer** can have an approval model (a decision model) behind it: an
-administrator chooses one under Administration → Auto-approval, and it stays off
-until then. `CHAT_AUTO_PERMISSIONS='false'` is the kill switch (on otherwise); then the
+administrator switches approval models on under Administration → Agents, and each user
+then chooses their own under Resources → Approval model. `CHAT_AUTO_PERMISSIONS='false'` is the kill switch (on otherwise); then the
 third step reads Allow and no approval model runs.
 
 **Scheduled actions** come with `--agents`: users can have a prompt sent to a

@@ -39,7 +39,7 @@ Changes apply to the next message anyone sends, except where noted.
 
 ## Knowledge
 
-Hidden when `CHAT_KNOWLEDGE_ENABLED=false` (on by default), which also removes the Knowledge tab and
+Hidden when `CHAT_KNOWLEDGE_ENABLED=false` (on by default), which also removes the Knowledge screen and
 the project and composer features.
 
 **Default embedding model.** Used for new knowledge bases. Users may choose another for each base.

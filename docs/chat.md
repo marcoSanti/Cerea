@@ -158,7 +158,7 @@ limits, and only you see their usage.
 
 ![The user menu shows your allowance for the period.](assets/screenshots/user-menu-quota.webp)
 
-![Settings, Usage tab: your allowance, quotas and spending.](assets/screenshots/settings-usage.webp)
+![Settings, Usage: your allowance, quotas and spending.](assets/screenshots/settings-usage.webp)
 
 Every request is billed to one of your groups, and the group decides which models you are offered.
 Choose it under **Settings → Usage**, in **Billing group**. The model list follows at once, and a
@@ -272,7 +272,7 @@ to following the browser. The assistant answers in whatever language you write i
 
 ## Appearance
 
-![Settings: Appearance.](assets/screenshots/settings-appearance.webp)
+![Settings, Appearance: theme, accent colour, sidebar and background pattern.](assets/screenshots/settings-appearance.webp)
 
 **Settings → Appearance**:
 
