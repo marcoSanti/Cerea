@@ -1,6 +1,10 @@
 package main
 
 import (
+	"errors"
+	"galopin/internal/decide"
+	"galopin/internal/filesconn"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -38,4 +42,21 @@ func ownPaths(stateDir, credsPath, mcpPath string) []string {
 		out = append(out, filepath.Join(d, "galopin"))
 	}
 	return out
+}
+
+// ownFile reports whether abs is one of galopin's own files (its state, credentials and
+// sign-ins), also through a link. These are never shown, diffed or copied to Cerea, whatever
+// else the user may see (ADR 0180).
+func (mc *machine) ownFile(workspace, abs string) bool {
+	// A link to nothing has nothing to read; IsOwn would count it, unable to say where it leads.
+	if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	if filesconn.IsOwn(mc.ownPaths, abs) {
+		return true
+	}
+	_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
+	return hit
 }

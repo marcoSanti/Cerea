@@ -31,6 +31,11 @@ export interface BillingGroup {
 	isDefault: boolean;
 }
 
+/** Several groups and no default: `--default-group` would be refused, so a group must be chosen. */
+export function groupMustBeChosen(groups: BillingGroup[], group: string): boolean {
+	return groups.length > 1 && !groups.some((g) => g.isDefault) && !group;
+}
+
 /** Everything the dialog lets a person choose about the machine's policy (ADR 0180). What
  * pairing always turns on (terminals, the command shell, agent tools, background subagents,
  * a project's own setup) has no choice here. */

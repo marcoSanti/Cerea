@@ -303,8 +303,8 @@ an ACP agent.
 An agent can show you what it made: a page, slide deck, report, table, diagram, drawing, component,
 source file, image, PDF or Office file. It appears as a card in the conversation and opens beside it,
 like the chat's own [artifacts](artifacts.md). Showing a file never needs approval: it changes
-nothing, and it can show only what the Files view could open. A secret file or a path outside the
-workspace is refused. An older galopin cannot show files.
+nothing, and it can show only what the Files view could open. A path outside the
+workspace, a file hidden with **Hide files** and galopin's own files are refused. An older galopin cannot show files.
 
 ![A report an agent showed, open beside its session.](assets/screenshots/agent-shown-file.webp){ loading=lazy }
 
@@ -316,7 +316,8 @@ workspace is refused. An older galopin cannot show files.
 - **Copies.** Opening a card keeps a copy in Cerea, so it opens with the computer offline and appears
   in the [Artifacts tab](artifacts.md). Images, PDFs and Office files over 8 or 30 MiB are not copied,
   and each session keeps at most **200 copies and 250 MiB**. Copies go when you delete or archive the
-  session, when the computer is removed, and with your account. Secret files are never copied.
+  session, when the computer is removed, and with your account. A `.env` or credential file is copied
+  only when it is the file you open, never as part of a page.
 - **All of them in one place.** The **Artifacts** button, beside Files and Terminal, lists every file
   the session showed, newest first. Click one to open it, or download it from its row; a file
   no viewer knows, such as an archive, can only be downloaded. In a long

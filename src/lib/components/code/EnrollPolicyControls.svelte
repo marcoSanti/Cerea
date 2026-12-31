@@ -51,7 +51,10 @@
 	const defaultGroup = $derived(groups.find((group) => group.isDefault));
 	const otherGroups = $derived(groups.filter((group) => !group.isDefault));
 
-	let advancedCount = $derived(advancedChangedCount(choices));
+	// A group chosen outside Advanced, because it had to be, is not an Advanced change.
+	let advancedCount = $derived(
+		advancedChangedCount(choices) - (groups.length > 1 && !defaultGroup && choices.group ? 1 : 0)
+	);
 
 	const FIELD =
 		"rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-accent focus:outline-hidden";
@@ -60,6 +63,24 @@
 </script>
 
 {#snippet plainCode(text: string)}<code class="font-mono">{text}</code>{/snippet}
+
+<!-- Outside Advanced when there is no default group: a choice is then required. -->
+{#snippet groupSelector()}
+	<label class="mb-3 flex flex-col gap-1 text-xs text-ink-muted">
+		<span class="font-medium text-ink">{m["code.enroll.group_label"]()}</span>
+		<select class="{FIELD} w-full sm:w-72" data-testid="enroll-group" bind:value={choices.group}>
+			{#if defaultGroup}
+				<option value="">{m["code.enroll.group_default_named"]({ name: defaultGroup.id })}</option>
+			{:else}
+				<option value="" disabled>{m["code.enroll.group_choose"]()}</option>
+			{/if}
+			{#each otherGroups as group (group.id)}
+				<option value={group.id}>{group.id}</option>
+			{/each}
+		</select>
+		<span>{m["code.enroll.group_text"]()}</span>
+	</label>
+{/snippet}
 
 <!-- A repeatable list: one text field per entry, Add and Remove. -->
 {#snippet listField(
@@ -117,6 +138,10 @@
 		</label>
 	{/if}
 
+	{#if groups.length > 1 && !defaultGroup}
+		{@render groupSelector()}
+	{/if}
+
 	<details class="mb-3 rounded-lg border border-line p-3" data-testid="enroll-advanced">
 		<summary class="cursor-pointer text-xs font-medium text-ink">
 			{m["code.enroll.advanced"]()}
@@ -127,25 +152,8 @@
 			{/if}
 		</summary>
 		<div class="mt-3">
-			{#if groups.length > 1}
-				<label class="mb-3 flex flex-col gap-1 text-xs text-ink-muted">
-					<span class="font-medium text-ink">{m["code.enroll.group_label"]()}</span>
-					<select
-						class="{FIELD} w-full sm:w-72"
-						data-testid="enroll-group"
-						bind:value={choices.group}
-					>
-						<option value="">
-							{defaultGroup
-								? m["code.enroll.group_default_named"]({ name: defaultGroup.id })
-								: m["code.enroll.group_default"]()}
-						</option>
-						{#each otherGroups as group (group.id)}
-							<option value={group.id}>{group.id}</option>
-						{/each}
-					</select>
-					<span>{m["code.enroll.group_text"]()}</span>
-				</label>
+			{#if groups.length > 1 && defaultGroup}
+				{@render groupSelector()}
 			{/if}
 			<!-- goose has no providers of its own to keep. -->
 			{#if choices.engine !== "goose"}

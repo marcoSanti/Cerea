@@ -387,18 +387,15 @@ func TestShowUserBigSourceByExtensionIsADownload(t *testing.T) {
 	}
 }
 
-func TestShowUserSecretFilesAreRefusedByName(t *testing.T) {
+// Showing is for the user alone, so secret files are shown too (ADR 0180).
+func TestShowUserShowsSecretFiles(t *testing.T) {
 	at, tc, root := showRig(t, permrules.Ask, policy.Default())
-	for _, name := range []string{".env", ".env.local", ".envrc", ".env.production"} {
+	for _, name := range []string{".env", ".env.local", ".envrc", "id_rsa", "server.pem"} {
 		at.sendLog = map[string][]time.Time{}
 		writeSized(t, filepath.Join(root, name), 5)
-		_, err := at.showUser(context.Background(), tc, showCall(`{"path":"`+name+`"}`))
-		showRefusedWith(t, err, "holds secrets")
-	}
-	at.sendLog = map[string][]time.Time{}
-	writeSized(t, filepath.Join(root, ".env.example"), 5)
-	if _, err := at.showUser(context.Background(), tc, showCall(`{"path":".env.example"}`)); err != nil {
-		t.Errorf("an example env file shows: %v", err)
+		if _, err := at.showUser(context.Background(), tc, showCall(`{"path":"`+name+`"}`)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

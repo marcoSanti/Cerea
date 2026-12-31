@@ -6,6 +6,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	backendacp "galopin/internal/backend/acp"
+	"galopin/internal/terminal"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,4 +258,95 @@ func TestSecretListForSentAndShownFiles(t *testing.T) {
 	r.ok("show_user", map[string]any{"path": "id_rsa.pdf"})
 	r.ok("show_user", map[string]any{"path": "server.pem"})
 	r.refused("show_user", map[string]any{"path": "notes.secret"}, "protected")
+}
+
+// What `run` does with a policy.json from before: a cap below 8 holds until the computer is
+// paired again, and Vibe's web search stays off where it was off or models are forced.
+func TestUpgradeKeepsTerminalCapAndVibeSearchOff(t *testing.T) {
+	stubVibeSignIn(t, vibeSignIn{ok: true})
+	for body, searchOff := range map[string]bool{
+		`{"terminal":"allowed","maxTerminals":1,"allowEngineProviders":true,"noVibeSearch":true}`: true,
+		`{"terminal":"allowed","maxTerminals":1,"allowEngineProviders":false}`:                    true,
+		`{"terminal":"allowed","maxTerminals":1,"allowEngineProviders":true}`:                     false,
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, policyFileName), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		pol, err := loadMachinePolicy(dir, &credentials{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// the config an earlier start left with the search on
+		home := filepath.Join(t.TempDir(), "vibe")
+		if err := writeVibeEngineConfigWith(home, &credentials{ShimPort: 1, ShimSecret: "s"}, []gatewayModel{{ID: "a", ContextWindow: 50000}}, usualVibeOwn(true), true); err != nil {
+			t.Fatal(err)
+		}
+		var cfg backendacp.Config
+		if err := vibeManifest.prepare(&cfg, home, pol, nil, t.Logf); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+		if off := strings.Contains(string(b), "[tools.web_search]\npermission = \"never\""); off != searchOff {
+			t.Errorf("%s: search off = %v, want %v", body, off, searchOff)
+		}
+		if !terminal.Supported {
+			continue
+		}
+		mc, wsID := terminalMachine(t, pol)
+		open := json.RawMessage(`{"workspaceId":"` + wsID + `","cols":80,"rows":24}`)
+		if _, operr := mc.Handle(context.Background(), "terminal.open", open); operr != nil {
+			t.Fatalf("first terminal.open: %+v", operr)
+		}
+		if _, operr := mc.Handle(context.Background(), "terminal.open", open); operr == nil {
+			t.Errorf("%s: a second terminal opened over the old cap of 1", body)
+		}
+	}
+}
+
+// galopin's own files are not shown, diffed or copied, although secret files are.
+func TestOwnFilesStayOutOfShowChangesAndPush(t *testing.T) {
+	r := newGwRig(t, permrules.Allow, nil)
+	own := filepath.Join(r.root, "state")
+	r.mc.ownPaths = []string{own}
+	writeSized(t, filepath.Join(own, "credentials.json"), 5)
+	if err := os.Symlink(filepath.Join(own, "credentials.json"), filepath.Join(r.root, "link.json")); err != nil {
+		t.Fatal(err)
+	}
+	r.refused("show_user", map[string]any{"path": "state/credentials.json"}, "galopin's own")
+	r.refused("show_user", map[string]any{"path": "link.json"}, "galopin's own")
+
+	f := newFakeTransferCerea(t)
+	mc, wsID, dir, _ := transferMachine(t, policy.Default(), f)
+	mc.ownPaths = []string{filepath.Join(dir, "state")}
+	writeSized(t, filepath.Join(dir, "state", "credentials.json"), 5)
+	if _, operr := mc.Handle(context.Background(), "files.push", pushArgs(wsID, "state/credentials.json", f.ticket, 0)); operr == nil || operr.Code != "forbidden" {
+		t.Errorf("push of galopin's own file = %+v, want forbidden", operr)
+	}
+
+	changes := newTestMachine(t, &fakeBackend{})
+	repo := gitWorkspaceSession(t, changes, "s1")
+	changes.ownPaths = []string{filepath.Join(repo, "state")}
+	if err := os.MkdirAll(filepath.Join(repo, "state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".env", "state/credentials.json"} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("TOKEN=1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := changesFor(t, changes, `{"sessionId":"s1","messageId":"unseen"}`)
+	for name, shown := range map[string]bool{".env": true, "state/credentials.json": false} {
+		file := fileNamed(res, name)
+		if file == nil {
+			// an uncommitted folder may be listed as one entry: it is then not read
+			if shown {
+				t.Errorf("%s is missing from %v", name, res)
+			}
+			continue
+		}
+		if got := file["after"] == "TOKEN=1\n"; got != shown {
+			t.Errorf("%s shown = %v, want %v (%v)", name, got, shown, file)
+		}
+	}
 }

@@ -55,7 +55,9 @@ func (mc *machine) observeTurn(sessionID string, ev backend.Event) {
 // A workspace outside git answers from the engine's own file-edit record
 // (`source: "events"`, always session-wide); a turn galopin has no snapshot for
 // (it restarted since) answers the checkout's uncommitted changes
-// (`source: "uncommitted"`). Content of denied and protected paths is never read.
+// (`source: "uncommitted"`). Content the user hid (FileDeny) and of galopin's own files is
+// never answered; secret files are the user's to read (ADR 0180). The engine's record
+// ("events") leaves out what its tracker never captured (diffProtect).
 func (mc *machine) opSessionChanges(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		SessionID string `json:"sessionId"`
@@ -69,7 +71,7 @@ func (mc *machine) opSessionChanges(ctx context.Context, args json.RawMessage) (
 		return nil, operr
 	}
 	hide := func(rel string) bool {
-		return mc.files.Redacted(rel) || diffProtect(mc.protected)(dir, filepath.Join(dir, filepath.FromSlash(rel)))
+		return mc.files.Redacted(rel) || mc.ownFile(dir, filepath.Join(dir, filepath.FromSlash(rel)))
 	}
 	res, err := mc.turns().Changes(ctx, a.SessionID, dir, a.MessageID, hide)
 	switch {

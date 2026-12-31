@@ -297,6 +297,27 @@ describe("Bill to group", () => {
 		await select.selectOptions("");
 		expect(command(screen)).toBe(PLAIN);
 	});
+
+	it("with several and no default, asks outside Advanced and offers no command until chosen", async () => {
+		accounts.list = [
+			{ id: "alpha", isDefault: false },
+			{ id: "zeta", isDefault: false },
+		];
+		codes.next = [`cerea_pc_${"a".repeat(43)}`];
+		const screen = await mount();
+		await expect.element(screen.getByTestId("pair-choose-group")).toBeVisible();
+		for (const testid of ["galopin-enroll-command", "galopin-enroll-command-explicit"]) {
+			expect(screen.getByTestId(testid).elements(), testid).toHaveLength(0);
+		}
+		const select = screen.getByTestId("enroll-group");
+		await expect.element(select).toBeVisible();
+		expect(screen.getByTestId("enroll-advanced").element().contains(select.element())).toBe(false);
+		await select.selectOptions("zeta");
+		expect(screen.getByTestId("pair-choose-group").elements()).toHaveLength(0);
+		expect(policyPart(screen)).toBe("--engine opencode --group 'zeta'");
+		expect(command(screen)).not.toContain("--default-group");
+		expect(screen.getByTestId("enroll-advanced-count").elements()).toHaveLength(0);
+	});
 });
 
 describe("Force Pystino models", () => {
