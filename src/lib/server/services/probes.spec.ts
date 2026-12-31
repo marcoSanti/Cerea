@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
 		imageEnv: null as string | null,
 		voice: null as string | null,
 		voiceEnv: null as string | null,
-		searchEnv: null as string | null,
 		docsConfigured: false,
 		caps: null as unknown,
 		gotenberg: "",
@@ -44,7 +43,6 @@ vi.mock("#lib/server/database.ts", () => ({
 	},
 }));
 vi.mock("#lib/server/knowledgeEnabled.ts", () => ({ knowledgeEnabled: () => h.state.knowledgeOn }));
-vi.mock("#lib/server/webSearch/config.ts", () => ({ envWebSearchModel: () => h.state.searchEnv }));
 vi.mock("#lib/server/imageGeneration.ts", async () => {
 	const real = await vi
 		.importActual<typeof import("#lib/server/imageGeneration.ts")>("#lib/server/imageGeneration.ts")
@@ -105,9 +103,6 @@ vi.mock("#lib/server/galopinDist.ts", () => ({
 vi.mock("#lib/codeEnrollCommand.ts", () => ({ OPENCODE_VERSION: "1.2.3" }));
 vi.mock("#lib/server/knowledge/extractorResolution.ts", async () =>
 	vi.importActual("#lib/server/knowledge/extractorResolution.ts")
-);
-vi.mock("#lib/server/webSearch/resolution.ts", async () =>
-	vi.importActual("#lib/server/webSearch/resolution.ts")
 );
 
 import * as probes from "./probes";
@@ -264,23 +259,42 @@ describe("catalogue-backed services", () => {
 		});
 	});
 
-	it("search: none, policy, named, stale", async () => {
+	it("search: none, off for the group, the group's backend, an older gateway", async () => {
+		const search = (id: string, searchDefault: boolean | null) => ({
+			id,
+			kind: "search",
+			local: false,
+			searchDefault,
+		});
 		expect(await probes.probeSearch(ctx([]))).toMatchObject({ health: "off", note: "search_none" });
-		expect(await probes.probeSearch(ctx(cards("search", "s1")))).toMatchObject({
+		expect(await probes.probeSearch(ctx([search("s1", false), search("s2", false)]))).toMatchObject(
+			{ health: "off", note: "search_off" }
+		);
+		expect(await probes.probeSearch(ctx([search("s1", false), search("s2", true)]))).toMatchObject({
+			health: "ok",
+			note: "search_ok",
+			param: "s2",
+		});
+		expect(await probes.probeSearch(ctx([search("s1", null)]))).toMatchObject({
 			health: "ok",
 			note: "search_policy",
 		});
-		h.state.searchEnv = "s1";
-		expect(await probes.probeSearch(ctx(cards("search", "s1")))).toMatchObject({
-			health: "ok",
-			note: "search_ok",
-			param: "s1",
-		});
-		h.state.searchEnv = "s9";
-		expect(await probes.probeSearch(ctx(cards("search", "s1")))).toMatchObject({
-			health: "degraded",
-			note: "search_stale",
-		});
+	});
+
+	it("catalogue: reads a search card's default", async () => {
+		h.cfg.OPENAI_BASE_URL = "http://gateway/v1";
+		fetchMock.mockResolvedValue(
+			json({
+				data: [
+					{ id: "jina", kind: "search", search: { default: true } },
+					{ id: "old", kind: "search" },
+				],
+			})
+		);
+		expect(await probes.fetchCatalogue("t")).toEqual([
+			{ id: "jina", kind: "search", local: false, searchDefault: true },
+			{ id: "old", kind: "search", local: false, searchDefault: null },
+		]);
 	});
 
 	it("image and transcription: first available, none, or a named one that is not listed", async () => {

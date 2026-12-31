@@ -70,8 +70,10 @@ const mocks = vi.hoisted(() => ({
 	// The models the signed-in person may pick for a sub-agent.
 	visible: [] as Array<Record<string, unknown>>,
 	useUserToken: "false",
-	// Web search grants, as `resolveWebSearchFor` reports them.
+	// Web search as `resolveWebSearchFor` reports it: the granted backends, and whether the
+	// user's group has web search off.
 	searchGranted: [] as string[],
+	searchOff: false,
 	// What the document service reports (`getCapabilities`); null is "not configured".
 	documentCaps: null as unknown,
 	// Browser use (ADR 0122): the deployment switch, the replica count, and what the flow asked the
@@ -193,7 +195,15 @@ vi.mock("#lib/server/urlSafety.ts", () => ({ isValidUrl: () => true }));
 vi.mock("#lib/server/visibleModels.ts", () => ({ visibleModels: async () => mocks.visible }));
 
 vi.mock("#lib/server/webSearch/config.ts", () => ({
-	resolveWebSearchFor: async () => ({ granted: mocks.searchGranted, model: null }),
+	resolveWebSearchFor: async () => ({
+		backends: mocks.searchGranted.map((id) => ({
+			id,
+			options: null,
+			isDefault: mocks.searchOff ? false : null,
+		})),
+		defaultBackend: null,
+		available: !mocks.searchOff && mocks.searchGranted.length > 0,
+	}),
 }));
 
 vi.mock("#lib/server/mcp/tools.ts", () => ({
@@ -450,6 +460,7 @@ beforeEach(async () => {
 	mocks.delegation = "false";
 	mocks.visible = [];
 	mocks.searchGranted = [];
+	mocks.searchOff = false;
 	mocks.documentCaps = null;
 	mocks.useUserToken = "false";
 	mocks.builtinParams = [];
@@ -2329,6 +2340,19 @@ describe("runMcpFlow and sub-agents", () => {
 		scriptRounds([{ content: "the answer" }]);
 		const { result } = await runFlow({ forceTools: false });
 		expect(result).toBe("not_applicable");
+	});
+
+	it("offers no search to a group with web search off, though backends are granted", async () => {
+		mocks.delegation = undefined;
+		mocks.searchGranted = ["exa"];
+		mocks.searchOff = true;
+		scriptRounds([{ content: "the answer" }]);
+		await runFlow({ conv: { _id: new ObjectId(), webSearch: true } } as Partial<
+			Parameters<typeof runMcpFlow>[0]
+		>);
+		expect(offered()).toContain("delegate");
+		expect(offered()).not.toContain("web_search");
+		expect(offered()).not.toContain("research");
 	});
 
 	it("adds research wherever web search is available", async () => {

@@ -5,23 +5,20 @@ import type { BuiltinTool } from "./types";
 import { tokenNow } from "../utils/freshAuth";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { safeSlice } from "#lib/utils/cutText.ts";
+import { cardDefault } from "#lib/server/webSearch/availability.ts";
 
 /**
  * The gateway's unified search, as a builtin (`POST /v1/search`).
  *
- * One shape in, one shape out: the gateway picks the backend — the one the
- * administrator chose on Administration → Web when the caller is granted it,
- * otherwise the caller's billing-group policy — and translates both ways, always at the
- * vendor's default depth. The per-vendor adapters this file used to carry —
- * Linkup's `q`/`depth`, Exa's `query`/`type` — are deleted, not moved: a
- * caller that speaks the dialect chooses the backend, and choosing backends
- * is exactly what the group policy takes away from it.
+ * One shape in, one shape out: the gateway picks the backend, the one set for
+ * the caller's billing group, and translates both ways, always at the vendor's
+ * default depth. The request never names a backend.
  *
- * **Gated on a search grant** (`/v1/models ?include=search`): a tool that is
- * offered and always fails costs the model a turn to discover that. The grant is the feature
- * switch and the permission in one. A group with no search policy answers
- * the unified route with a 404 naming the missing configuration, which
- * arrives here as a model-readable error, not an exception.
+ * **Offered only where it can work** (`webSearch/availability.ts`): a tool that
+ * is offered and always fails costs the model a turn to discover that. A group
+ * with no backend set answers the unified route with a 404 naming the missing
+ * configuration, which arrives here as a model-readable error, not an
+ * exception.
  */
 
 export const WEB_SEARCH_TOOL_NAME = "web_search";
@@ -45,6 +42,8 @@ export type SearchBackend = {
 	 * `search` object; send the basic request only.
 	 */
 	options: UnifiedOption[] | null;
+	/** The backend the caller's billing group searches with; null on an older gateway. */
+	isDefault: boolean | null;
 };
 
 export async function findSearchBackends(bearer: string): Promise<SearchBackend[]> {
@@ -61,7 +60,13 @@ export async function findSearchBackends(bearer: string): Promise<SearchBackend[
 		};
 		return (json.data ?? []).flatMap((entry) => {
 			if (!entry || typeof entry.id !== "string" || entry.kind !== "search") return [];
-			return [{ id: entry.id, options: cardOptions(entry.search) }];
+			return [
+				{
+					id: entry.id,
+					options: cardOptions(entry.search),
+					isDefault: cardDefault(entry.search),
+				},
+			];
 		});
 	} catch {
 		return [];
@@ -101,12 +106,13 @@ function cardOptions(search: unknown): UnifiedOption[] | null {
 }
 
 /**
- * The options safe to offer for this caller's search. With a named backend,
- * that card's; without one the group policy picks the backend, so only what
- * every granted backend supports (and none if any is an older card).
+ * The options safe to offer for this caller's search: those of the group's
+ * default backend. An older gateway does not say which one runs, so there only
+ * what every granted backend supports (and none if any is an older card).
  */
-export function offeredSearchOptions(backends: SearchBackend[], chosen?: string): UnifiedOption[] {
-	const pool = chosen ? backends.filter((backend) => backend.id === chosen) : backends;
+export function offeredSearchOptions(backends: SearchBackend[]): UnifiedOption[] {
+	const known = backends.some((backend) => backend.isDefault !== null);
+	const pool = known ? backends.filter((backend) => backend.isDefault) : backends;
 	if (pool.length === 0 || pool.some((backend) => backend.options === null)) return [];
 	return UNIFIED_OPTIONS.filter((option) =>
 		pool.every((backend) => backend.options?.includes(option))
@@ -213,14 +219,8 @@ const optionSchemas: Record<UnifiedOption, Record<string, unknown>> = {
 
 export function createGatewaySearchBuiltins(params: {
 	token?: string;
-	/** The search backends this caller is granted, by name. */
+	/** The search backends this caller can search with; empty when web search is off for them. */
 	searchModelIds: string[];
-	/**
-	 * The backend the administrator chose (Administration → Web), named in the
-	 * request. The gateway accepts it only among this caller's grants; absent,
-	 * the billing-group policy decides.
-	 */
-	backend?: string;
 	/**
 	 * The caller's granted backends with their unified-option cards
 	 * (`findSearchBackends`). Absent or without cards: the basic request only.
@@ -232,7 +232,7 @@ export function createGatewaySearchBuiltins(params: {
 	rememberAddresses?: (addresses: string[]) => Promise<void>;
 }): BuiltinTool[] {
 	if (params.searchModelIds.length === 0) return [];
-	const offered = offeredSearchOptions(params.searchBackends ?? [], params.backend);
+	const offered = offeredSearchOptions(params.searchBackends ?? []);
 	return [
 		{
 			name: WEB_SEARCH_TOOL_NAME,
@@ -294,7 +294,6 @@ export function createGatewaySearchBuiltins(params: {
 					const answer = await gateway.post<Answer>(token, "search", {
 						query,
 						max_results: max,
-						...(params.backend ? { backend: params.backend } : {}),
 						...asked,
 					});
 					const results = Array.isArray(answer.results)

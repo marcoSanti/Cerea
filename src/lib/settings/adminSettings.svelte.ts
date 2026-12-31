@@ -85,13 +85,10 @@ export interface HiddenModelsSetting extends EnvAware {
 }
 
 export interface WebSearchSetting {
-	available_backends: string[];
+	/** The backend the administrator's billing group searches with, when the gateway says. */
 	backend: string | null;
-	/** The administrator's own choice; null leaves it to the billing group's policy. */
-	stored_backend: string | null;
-	source: "env" | "stored" | "policy";
-	/** The stored backend is not offered to this administrator. */
-	stale: boolean;
+	/** Web search can work for the administrator's billing group. */
+	available: boolean;
 }
 export interface AgentReviewSwitch {
 	enabled: boolean;
@@ -170,7 +167,8 @@ const build = () => ({
 	slides: at<SlidesSetting, SlidesSetting["defaults"]>("slides"),
 	titleModel: at<TitleModelSetting, { model: string | null }>("title-model"),
 	hiddenModels: at<HiddenModelsSetting, { model: string; hidden: boolean }>("hidden-models"),
-	webSearch: at<WebSearchSetting, { backend: string | null }>("web-search"),
+	// Read only: there is nothing to save.
+	webSearch: at<WebSearchSetting, never>("web-search"),
 	agentReview: at<AgentReviewSwitch, { enabled: boolean }>("agent-review"),
 	knowledge: at<KnowledgeSetting, Partial<KnowledgeChange>>("knowledge"),
 	storage: new RemoteSetting<

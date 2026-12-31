@@ -7,11 +7,12 @@ vi.mock("#lib/server/textGeneration/builtinTools/gatewaySearchTool.ts", () => ({
 	findSearchBackends: findMock,
 }));
 
-const { cachedSearchModelIds, clearSearchModelCache } = await import("./config");
+const { cachedSearchModelIds, clearSearchModelCache, resolveWebSearchFor } =
+	await import("./config");
 
 beforeEach(() => {
 	findMock.mockReset();
-	findMock.mockResolvedValue([{ id: "exa", options: null }]);
+	findMock.mockResolvedValue([{ id: "exa", options: null, isDefault: null }]);
 	clearSearchModelCache();
 });
 
@@ -27,5 +28,38 @@ describe("cachedSearchModelIds", () => {
 		await cachedSearchModelIds("b", 1_000);
 		await cachedSearchModelIds("a", 40_000);
 		expect(findMock).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe("resolveWebSearchFor", () => {
+	const card = (id: string, isDefault: boolean | null) => ({ id, options: null, isDefault });
+
+	it("names the default of the caller's billing group", async () => {
+		findMock.mockResolvedValue([card("exa", false), card("jina", true)]);
+		expect(await resolveWebSearchFor("a")).toMatchObject({
+			defaultBackend: "jina",
+			available: true,
+		});
+	});
+
+	it("is unavailable where the group is off, whatever else is granted", async () => {
+		findMock.mockResolvedValue([card("exa", false)]);
+		expect(await resolveWebSearchFor("a")).toMatchObject({
+			defaultBackend: null,
+			available: false,
+		});
+	});
+
+	it("needs only a grant on an older gateway", async () => {
+		findMock.mockResolvedValue([card("exa", null)]);
+		expect(await resolveWebSearchFor("a")).toMatchObject({
+			defaultBackend: null,
+			available: true,
+		});
+	});
+
+	it("asks nothing without a token", async () => {
+		expect(await resolveWebSearchFor(undefined)).toMatchObject({ backends: [], available: false });
+		expect(findMock).not.toHaveBeenCalled();
 	});
 });

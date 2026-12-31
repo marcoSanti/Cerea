@@ -69,7 +69,7 @@ export const NOTE_CODES = [
 	"fetch_down",
 	"search_ok",
 	"search_policy",
-	"search_stale",
+	"search_off",
 	"search_none",
 	"image_ok",
 	"image_none",

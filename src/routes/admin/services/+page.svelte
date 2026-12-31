@@ -85,7 +85,7 @@
 		fetch_down: (v) => m["admin.services.note.fetch_down"]({ value: v }),
 		search_ok: (v) => m["admin.services.note.search_ok"]({ value: v }),
 		search_policy: (v) => m["admin.services.note.search_policy"]({ value: v }),
-		search_stale: (v) => m["admin.services.note.search_stale"]({ value: v }),
+		search_off: (v) => m["admin.services.note.search_off"]({ value: v }),
 		search_none: (v) => m["admin.services.note.search_none"]({ value: v }),
 		image_ok: (v) => m["admin.services.note.image_ok"]({ value: v }),
 		image_none: (v) => m["admin.services.note.image_none"]({ value: v }),
