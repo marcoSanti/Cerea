@@ -13,9 +13,19 @@
 	import TopicBody from "#lib/components/settings/TopicBody.svelte";
 	import SettingsCard from "#lib/components/settings/SettingsCard.svelte";
 	import SettingRow from "#lib/components/settings/SettingRow.svelte";
-	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
+	import { adminSettings, type WebSearchSetting } from "#lib/settings/adminSettings.svelte.ts";
 
 	const setting = adminSettings().webSearch;
+	function groupLabel({ state, backend }: WebSearchSetting): string {
+		if (state === "none") return m["admin.web_search.group.none"]();
+		if (state === "unknown") return m["admin.web_search.group.unknown"]();
+		if (state === "off") return m["admin.web_search.group.off"]();
+		// An older gateway does not name the backend.
+		return backend
+			? m["admin.web_search.group.backend"]({ backend })
+			: m["admin.web_search.group.available"]();
+	}
+
 	const hasConsole = $derived((page.data as { consoleEnabled?: boolean }).consoleEnabled === true);
 </script>
 
@@ -26,14 +36,7 @@
 				title={m["admin.web_search.title"]()}
 				note={m["admin.web_search.description"]()}
 			>
-				<SettingRow
-					label={status.backend
-						? m["admin.web_search.group.backend"]({ backend: status.backend })
-						: status.available
-							? m["admin.web_search.group.available"]()
-							: m["admin.web_search.group.off"]()}
-					testid="web-search-group"
-				>
+				<SettingRow label={groupLabel(status)} testid="web-search-group">
 					{#if hasConsole}
 						<a href="/console/admin/search" class="{SECONDARY} self-start sm:self-auto">
 							<LucideExternalLink class="size-4" />

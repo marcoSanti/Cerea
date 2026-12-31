@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
 const gatewayPostMock: ReturnType<typeof vi.fn> = vi.fn();
 
@@ -23,12 +23,8 @@ vi.mock("#lib/server/config.ts", () => ({
 	config: { OPENAI_BASE_URL: "https://gateway.example/v1" },
 }));
 
-const {
-	createGatewaySearchBuiltins,
-	findSearchModelIds,
-	findSearchBackends,
-	WEB_SEARCH_TOOL_NAME,
-} = await import("./gatewaySearchTool");
+const { createGatewaySearchBuiltins, findSearchBackends, WEB_SEARCH_TOOL_NAME } =
+	await import("./gatewaySearchTool");
 type BuiltinTool = import("./types").BuiltinTool;
 
 const CTX = { uuid: "call-1" } as Parameters<BuiltinTool["execute"]>[1];
@@ -360,9 +356,17 @@ describe("findSearchBackends cards", () => {
 	});
 });
 
-describe("findSearchModelIds", () => {
+describe("findSearchBackends listing", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const answer = (response: () => Response) =>
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => response())
+		);
+
 	it("keeps only kind search backends", async () => {
-		const fetchMock = vi.fn(async () =>
+		answer(() =>
 			Response.json({
 				data: [
 					{ id: "exa", kind: "search" },
@@ -371,20 +375,22 @@ describe("findSearchModelIds", () => {
 				],
 			})
 		);
-		vi.stubGlobal("fetch", fetchMock);
-
-		expect(await findSearchModelIds("bearer-token")).toEqual(["exa"]);
-		vi.unstubAllGlobals();
+		expect((await findSearchBackends("bearer-token"))?.map((b) => b.id)).toEqual(["exa"]);
 	});
 
-	it("yields none when the gateway cannot be asked", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () => {
-				throw new Error("down");
-			})
-		);
-		expect(await findSearchModelIds("bearer-token")).toEqual([]);
-		vi.unstubAllGlobals();
+	it("is empty for a listing with no search backend", async () => {
+		answer(() => Response.json({ data: [] }));
+		expect(await findSearchBackends("bearer-token")).toEqual([]);
+	});
+
+	it("is null when the list cannot be read", async () => {
+		answer(() => new Response("", { status: 502 }));
+		expect(await findSearchBackends("bearer-token")).toBeNull();
+		answer(() => Response.json({}));
+		expect(await findSearchBackends("bearer-token")).toBeNull();
+		answer(() => {
+			throw new Error("down");
+		});
+		expect(await findSearchBackends("bearer-token")).toBeNull();
 	});
 });

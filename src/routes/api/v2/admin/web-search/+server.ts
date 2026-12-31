@@ -10,6 +10,6 @@ import { resolveWebSearchFor } from "#lib/server/webSearch/config.ts";
 
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireAdmin(locals);
-	const { defaultBackend, available } = await resolveWebSearchFor(locals.token);
-	return json({ backend: defaultBackend, available });
+	const { state, defaultBackend } = await resolveWebSearchFor(locals.token);
+	return json({ state, backend: defaultBackend });
 };

@@ -91,7 +91,7 @@ export function getEnabledBuiltinTools(params: {
 	namespace?: string;
 	/** The turn's OIDC token; the gateway search tool meters the search to its owner. */
 	token?: string;
-	/** Ids of the `kind: "search"` models this caller may use; absent means none. */
+	/** The search backends' ids; empty or absent where web search is off for the caller. */
 	searchModelIds?: string[];
 	/** Those backends' unified-search cards; absent means the basic request only. */
 	searchBackends?: import("./gatewaySearchTool").SearchBackend[];
@@ -403,10 +403,10 @@ export function getEnabledBuiltinTools(params: {
 			})
 		);
 	}
-	// Fetch needs the same consent as search. Offer it with a granted search
-	// backend even when the user supplied no URL: search can add safe targets
+	// Fetch needs the same consent as search. Offer it where search works
+	// even when the user supplied no URL: search can add safe targets
 	// during this run, and the tool list cannot change between model rounds.
-	// A direct user URL does not require a granted search backend to be read.
+	// A direct user URL does not require web search to be read.
 	if (
 		webAccessEnabled &&
 		params.allowedFetchUrls &&

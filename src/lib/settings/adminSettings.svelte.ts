@@ -85,10 +85,10 @@ export interface HiddenModelsSetting extends EnvAware {
 }
 
 export interface WebSearchSetting {
-	/** The backend the administrator's billing group searches with, when the gateway says. */
+	/** Web search for the administrator's billing group; `unknown` when the gateway did not answer. */
+	state: "on" | "off" | "none" | "unknown";
+	/** The backend that group searches with, when the gateway says. */
 	backend: string | null;
-	/** Web search can work for the administrator's billing group. */
-	available: boolean;
 }
 export interface AgentReviewSwitch {
 	enabled: boolean;

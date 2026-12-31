@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cardDefault, searchDefault } from "./availability";
+import { cardDefault, searchDefault, searchState } from "./availability";
 
 describe("cardDefault", () => {
 	it("reads the card's default, and null when an older gateway sends none", () => {
@@ -37,5 +37,15 @@ describe("searchDefault", () => {
 			available: true,
 		});
 		expect(searchDefault([])).toEqual({ defaultBackend: null, available: false });
+	});
+});
+
+describe("searchState", () => {
+	it("tells a failed listing from an empty one, and off from on", () => {
+		expect(searchState(null)).toBe("unknown");
+		expect(searchState([])).toBe("none");
+		expect(searchState([{ id: "exa", isDefault: false }])).toBe("off");
+		expect(searchState([{ id: "exa", isDefault: true }])).toBe("on");
+		expect(searchState([{ id: "exa", isDefault: null }])).toBe("on");
 	});
 });

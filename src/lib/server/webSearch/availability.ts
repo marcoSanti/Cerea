@@ -30,3 +30,16 @@ export function searchDefault(
 	const chosen = backends.find((backend) => backend.isDefault === true);
 	return { defaultBackend: chosen?.id ?? null, available: Boolean(chosen) };
 }
+
+/**
+ * What the Web screen and the Services page say: `unknown` when the model list
+ * could not be read (`null`), `none` when it holds no search backend for the
+ * caller, else on or off for their billing group.
+ */
+export type SearchState = "on" | "off" | "none" | "unknown";
+
+export function searchState(backends: Parameters<typeof searchDefault>[0] | null): SearchState {
+	if (!backends) return "unknown";
+	if (backends.length === 0) return "none";
+	return searchDefault(backends).available ? "on" : "off";
+}

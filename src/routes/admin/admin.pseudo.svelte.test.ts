@@ -167,7 +167,7 @@ describe("Administration, in the pseudo-locale", () => {
 	it("renders Web: web search and fetching", async () => {
 		usePseudoLocale();
 		stub({
-			"/admin/web-search": { backend: "jina", available: true },
+			"/admin/web-search": { state: "on", backend: "jina" },
 			"/admin/fetching": {
 				renderer: { configured: true, reachable: false, reason: "refused" },
 				retiredSetting: true,

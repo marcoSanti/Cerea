@@ -24,14 +24,14 @@ import { cardDefault } from "#lib/server/webSearch/availability.ts";
 export const WEB_SEARCH_TOOL_NAME = "web_search";
 
 /**
- * The search backends this caller may use, or none.
+ * The search backends this caller may use; null when the list could not be read.
  *
  * Read from `/v1/models?include=search` with the caller's token: search
  * backends are absent from the default list (ADR 0071) — an
  * OpenAI-compatible client reading /v1/models would present one as a chat
  * model — and asking for them by name is the opt-in. The caller's grants
  * bound what comes back, so this is per-caller by construction. A gateway
- * that cannot be asked yields none — the turn loses the tool and keeps the
+ * that cannot be asked yields null — the turn loses the tool and keeps the
  * answer, the same direction every degradation in this pipeline takes.
  */
 export type SearchBackend = {
@@ -46,19 +46,20 @@ export type SearchBackend = {
 	isDefault: boolean | null;
 };
 
-export async function findSearchBackends(bearer: string): Promise<SearchBackend[]> {
+export async function findSearchBackends(bearer: string): Promise<SearchBackend[] | null> {
 	const base = appConfig.OPENAI_BASE_URL?.replace(/\/$/, "");
-	if (!base) return [];
+	if (!base) return null;
 	try {
 		const response = await gatewayFetch(`${base}/models?include=search`, {
 			headers: { Authorization: `Bearer ${bearer}` },
 			signal: AbortSignal.timeout(5_000),
 		});
-		if (!response.ok) return [];
+		if (!response.ok) return null;
 		const json = (await response.json()) as {
-			data?: { id?: unknown; kind?: unknown; search?: unknown }[] | null;
+			data?: ({ id?: unknown; kind?: unknown; search?: unknown } | null)[] | null;
 		};
-		return (json.data ?? []).flatMap((entry) => {
+		if (!Array.isArray(json.data)) return null;
+		return json.data.flatMap((entry) => {
 			if (!entry || typeof entry.id !== "string" || entry.kind !== "search") return [];
 			return [
 				{
@@ -69,12 +70,8 @@ export async function findSearchBackends(bearer: string): Promise<SearchBackend[
 			];
 		});
 	} catch {
-		return [];
+		return null;
 	}
-}
-
-export async function findSearchModelIds(bearer: string): Promise<string[]> {
-	return (await findSearchBackends(bearer)).map((backend) => backend.id);
 }
 
 /**
@@ -84,7 +81,7 @@ export async function findSearchModelIds(bearer: string): Promise<string[]> {
  * `search: {unified, options}`: the unified options that backend acts on. The
  * field is absent on an older gateway, which answers 400 to unknown fields, so
  * an absent or null `search` means the basic request only (`query`,
- * `max_results`, `backend`) and none of these options are offered to the model.
+ * `max_results`) and none of these options are offered to the model.
  * Never probe by refusal: the card decides, up front.
  */
 const UNIFIED_OPTIONS = [
@@ -353,8 +350,8 @@ export function createGatewaySearchBuiltins(params: {
 						resultText: `${rendered}\n\n(${results.length} results via ${backend})${noteText}`,
 					};
 				} catch (err) {
-					// Model-readable failure: a refused ceiling, a group with no
-					// search policy, or a degraded backend is information the
+					// Model-readable failure: a refused ceiling, a group with web
+					// search off, or a degraded backend is information the
 					// model can act on ("say you could not search"), not an
 					// exception to end the turn on. A gateway with unified
 					// search names the backend's refusal by code; an older one

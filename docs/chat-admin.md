@@ -100,7 +100,8 @@ v2. Documents of any other wide model fail with a message naming the width: pick
 ### Web search
 
 Which search backend a chat uses is set for each billing group on the gateway console's **Web search**
-page, not in Cerea. The card shows what your own billing group uses and links to that page. Users in a
+page, not in Cerea. The card shows what your own billing group uses and, where this server has the
+console, links to that page. Users in a
 group with web search off have no web search in chats, even with a personal grant to a backend, and see
 the setting greyed out. Each search is metered to the user.
 

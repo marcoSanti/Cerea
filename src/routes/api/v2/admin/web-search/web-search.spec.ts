@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { state } = vi.hoisted(() => ({
-	state: { defaultBackend: null as string | null, available: false },
+	state: { defaultBackend: null as string | null, state: "off" },
 }));
 const requireAdminMock = vi.hoisted(() => vi.fn(async () => ({ isAdmin: true })));
 
@@ -17,18 +17,19 @@ const event = () => ({ locals: { token: "t" } }) as unknown as Parameters<typeof
 beforeEach(() => {
 	vi.clearAllMocks();
 	state.defaultBackend = null;
-	state.available = false;
+	state.state = "off";
 });
 
 describe("admin web search", () => {
 	it("reports the backend of the administrator's group", async () => {
 		state.defaultBackend = "jina";
-		state.available = true;
-		expect(await (await route.GET(event())).json()).toEqual({ backend: "jina", available: true });
+		state.state = "on";
+		expect(await (await route.GET(event())).json()).toEqual({ state: "on", backend: "jina" });
 	});
 
-	it("reports web search off for the group", async () => {
-		expect(await (await route.GET(event())).json()).toEqual({ backend: null, available: false });
+	it.each(["off", "none", "unknown"])("reports %s", async (value) => {
+		state.state = value;
+		expect(await (await route.GET(event())).json()).toEqual({ state: value, backend: null });
 	});
 
 	it("is for administrators, and read only", async () => {

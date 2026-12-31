@@ -7,7 +7,7 @@ vi.mock("#lib/server/textGeneration/builtinTools/gatewaySearchTool.ts", () => ({
 	findSearchBackends: findMock,
 }));
 
-const { cachedSearchModelIds, clearSearchModelCache, resolveWebSearchFor } =
+const { cachedSearchBackends, clearSearchModelCache, resolveWebSearchFor } =
 	await import("./config");
 
 beforeEach(() => {
@@ -16,18 +16,26 @@ beforeEach(() => {
 	clearSearchModelCache();
 });
 
-describe("cachedSearchModelIds", () => {
+describe("cachedSearchBackends", () => {
 	it("asks the gateway once per caller within the window", async () => {
-		expect(await cachedSearchModelIds("a", 1_000)).toEqual(["exa"]);
-		await cachedSearchModelIds("a", 20_000);
+		expect(await cachedSearchBackends("a", 1_000)).toMatchObject([{ id: "exa" }]);
+		await cachedSearchBackends("a", 20_000);
 		expect(findMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps callers apart and asks again after the window", async () => {
-		await cachedSearchModelIds("a", 1_000);
-		await cachedSearchModelIds("b", 1_000);
-		await cachedSearchModelIds("a", 40_000);
+		await cachedSearchBackends("a", 1_000);
+		await cachedSearchBackends("b", 1_000);
+		await cachedSearchBackends("a", 40_000);
 		expect(findMock).toHaveBeenCalledTimes(3);
+	});
+
+	it("does not remember a failed listing, but does remember an empty one", async () => {
+		findMock.mockResolvedValueOnce(null).mockResolvedValue([]);
+		expect(await cachedSearchBackends("a", 1_000)).toBeNull();
+		expect(await cachedSearchBackends("a", 2_000)).toEqual([]);
+		await cachedSearchBackends("a", 3_000);
+		expect(findMock).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -39,6 +47,7 @@ describe("resolveWebSearchFor", () => {
 		expect(await resolveWebSearchFor("a")).toMatchObject({
 			defaultBackend: "jina",
 			available: true,
+			state: "on",
 		});
 	});
 
@@ -47,6 +56,7 @@ describe("resolveWebSearchFor", () => {
 		expect(await resolveWebSearchFor("a")).toMatchObject({
 			defaultBackend: null,
 			available: false,
+			state: "off",
 		});
 	});
 
@@ -56,6 +66,14 @@ describe("resolveWebSearchFor", () => {
 			defaultBackend: null,
 			available: true,
 		});
+	});
+
+	it("tells an empty listing from a failed one", async () => {
+		findMock.mockResolvedValue([]);
+		expect(await resolveWebSearchFor("a")).toMatchObject({ state: "none", available: false });
+		clearSearchModelCache();
+		findMock.mockResolvedValue(null);
+		expect(await resolveWebSearchFor("a")).toMatchObject({ state: "unknown", available: false });
 	});
 
 	it("asks nothing without a token", async () => {

@@ -266,6 +266,10 @@ describe("catalogue-backed services", () => {
 			local: false,
 			searchDefault,
 		});
+		expect(await probes.probeSearch(ctx(null))).toMatchObject({
+			health: "degraded",
+			note: "catalogue_down",
+		});
 		expect(await probes.probeSearch(ctx([]))).toMatchObject({ health: "off", note: "search_none" });
 		expect(await probes.probeSearch(ctx([search("s1", false), search("s2", false)]))).toMatchObject(
 			{ health: "off", note: "search_off" }

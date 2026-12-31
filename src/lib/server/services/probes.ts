@@ -17,7 +17,7 @@ import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { knowledgeEnabled } from "#lib/server/knowledgeEnabled.ts";
 import { resolveExtractor } from "#lib/server/knowledge/extractorResolution.ts";
-import { cardDefault, searchDefault } from "#lib/server/webSearch/availability.ts";
+import { cardDefault, searchDefault, searchState } from "#lib/server/webSearch/availability.ts";
 import { envImageModel, resolveImage, storedImageModel } from "#lib/server/imageGeneration.ts";
 import {
 	envTranscriptionModel,
@@ -291,13 +291,16 @@ export async function probeFetch(): Promise<ProbeResult> {
 
 export async function probeSearch(ctx: ProbeContext): Promise<ProbeResult> {
 	const cards = await ctx.catalogue();
-	if (!cards) return { health: "degraded", note: "catalogue_down" };
-	const backends = cards
-		.filter((c) => c.kind === "search")
-		.map((c) => ({ id: c.id, isDefault: c.searchDefault ?? null }));
-	const { defaultBackend, available } = searchDefault(backends);
-	if (backends.length === 0) return { health: "off", note: "search_none" };
-	if (!available) return { health: "off", note: "search_off" };
+	const backends =
+		cards
+			?.filter((c) => c.kind === "search")
+			.map((c) => ({ id: c.id, isDefault: c.searchDefault ?? null })) ?? null;
+	// The same rule as the Web screen's card.
+	const state = searchState(backends);
+	if (!backends || state === "unknown") return { health: "degraded", note: "catalogue_down" };
+	if (state === "none") return { health: "off", note: "search_none" };
+	if (state === "off") return { health: "off", note: "search_off" };
+	const { defaultBackend } = searchDefault(backends);
 	return defaultBackend
 		? { health: "ok", note: "search_ok", param: shortParam(defaultBackend) }
 		: { health: "ok", note: "search_policy" };
