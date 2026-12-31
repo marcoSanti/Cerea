@@ -96,6 +96,9 @@ func (g *guard) reaches(p string) bool {
 // folders and files in own, by the same comparison the shared folders use.
 func IsOwn(own []string, p string) bool { return newGuard(own).reaches(p) }
 
+// Matcher is IsOwn for many paths: own is looked up on disk once.
+func Matcher(own []string) func(string) bool { return newGuard(own).reaches }
+
 // spellings is an item's path as given and with its links resolved.
 func (it ownItem) spellings() []string {
 	if real, err := filepath.EvalSymlinks(it.path); err == nil && real != it.path {

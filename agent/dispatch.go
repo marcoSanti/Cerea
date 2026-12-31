@@ -131,6 +131,7 @@ func newMachine(reg *workspaces.Registry, back backend.Backend, mat *sessions.Ma
 		sessionWorkspaceID: map[string]string{},
 		channelTerminal:    map[string]string{},
 	}
+	mc.files.Own, mc.modelFiles.Own = mc.ownIn, mc.ownIn
 	mc.watcher = files.NewWatcher(mc.files, mc.filesChanged)
 	mc.installAgentTools()
 	mc.installPermissions()
@@ -1949,8 +1950,8 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 	// screen: what lands there reaches the model) — checked whether or not the
 	// shell policy allowed the run.
 	for _, ref := range gateRefs {
-		if files.MatchDeny(policy.PromptSecretDeny, ref) || mc.modelFiles.Redacted(ref) {
-			return refuse("forbidden", "this command reads %q, which this machine's file deny list refuses", ref)
+		if refusedRef(mc, dir, ref) {
+			return refuse("forbidden", "this command reads %q, which this computer does not put into a prompt", ref)
 		}
 	}
 

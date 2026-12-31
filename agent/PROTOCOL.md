@@ -427,11 +427,12 @@ Notice   = {kind: "files.changed", paths: string[], overflow?: bool}   // scope.
 The built-in list below keeps secret files from going to a model that the user did not point at
 them. It always applies, with no switch (an old `noDefaultFileDeny` is ignored and dropped), to:
 shared folders (§ connectors), a command's `@file` reference (where `.env`, `.env.*` except the
-example/sample/template files, and `.envrc` are refused too) and files an agent sends to be read
+example/sample/template files, and `.envrc` are refused too), checked where it leads, and files an agent sends to be read
 or transcribed (§ Gateway tools), and to the files a shown page brings with it (`files.push`
 with `bundled`). It does **not** apply to what the user picks or reads: `files.*`, `git.*`,
 `session.changes`, downloads, zips, `files.push`/`files.pull` and `show_user` use only the
-owner's `fileDeny`, and always refuse galopin's own state and sign-in files. The agent's own ask
+owner's `fileDeny`. galopin's own state and sign-in files are refused in every file operation (a listing
+may name them), and search, zips and staging leave them out or refuse. The agent's own ask
 before reading a `*.env` file is unchanged. File content answers carry
 `Cache-Control: private, no-store`.
 

@@ -46,6 +46,9 @@ func (s *Service) openForPush(root, rel string) (*os.File, string, int64, error)
 	if s.Redacted(rel) {
 		return nil, "", 0, fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
 	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return nil, "", 0, err
+	}
 	r, err := openRoot(root)
 	if err != nil {
 		return nil, "", 0, err

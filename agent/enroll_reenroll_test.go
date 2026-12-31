@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -267,6 +268,31 @@ func TestLaunchIgnoresProjectConfigBesideOwnProviders(t *testing.T) {
 		}
 		if off := strings.Contains(r.recorded(t), "OPENCODE_DISABLE_PROJECT_CONFIG=1"); off != c.off {
 			t.Errorf("own providers %v, pairing rules %d: project config off = %v, want %v", c.kept, c.rules, off, c.off)
+		}
+	}
+}
+
+// The panel's enroll-again command names no billing flag: the recorded payer stays.
+func TestReEnrollWithoutABillingFlagKeepsTheRecordedPayer(t *testing.T) {
+	for name, rec := range map[string]credentials{
+		"a named group":     {Group: "lab"},
+		"the default group": {BillToDefault: true},
+	} {
+		path := filepath.Join(t.TempDir(), "credentials.json")
+		body, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		opts := &enrollOptions{creds: path}
+		applyRecordedDefaults(opts, map[string]bool{})
+		if err := reconcileBillingMode(opts, map[string]bool{}); err != nil {
+			t.Fatal(err)
+		}
+		if opts.group != rec.Group || opts.defaultGroup != rec.BillToDefault || opts.groupRecorded != (rec.Group != "") {
+			t.Errorf("%s: group %q default %v", name, opts.group, opts.defaultGroup)
 		}
 	}
 }

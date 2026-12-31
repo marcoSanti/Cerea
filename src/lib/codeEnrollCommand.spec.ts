@@ -117,6 +117,12 @@ describe("buildEnrollCommand", () => {
 		expect(command).not.toContain("--client-id");
 	});
 
+	it("with keepBilling names no payer, so a computer paired before keeps its own", () => {
+		const command = buildEnrollCommand({ ...BASE_OPTIONS, keepBilling: true });
+		expect(command).not.toContain("group");
+		expect(command).toContain("--cerea");
+	});
+
 	it("a named group prints --group for it, on its own line, in place of --default-group", () => {
 		const command = buildEnrollCommand({ ...BASE_OPTIONS, group: "lab" });
 		expect(command).toContain(

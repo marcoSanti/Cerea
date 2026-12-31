@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"galopin/internal/files"
 	"galopin/internal/policy"
 )
 
@@ -34,6 +35,16 @@ func ownWorkspace(t *testing.T, f *fakeTransferCerea) (*machine, string, string,
 	}
 	mc.ownPaths = ownPaths(state, filepath.Join(state, "credentials.json"), filepath.Join(state, "mcp.json"))
 	return mc, wsID, dir, audit
+}
+
+// ownRevision is a file's revision as the computer has it: files.stat refuses galopin's own.
+func ownRevision(t *testing.T, dir, rel string) string {
+	t.Helper()
+	e, err := files.New(nil).Stat(dir, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.Revision
 }
 
 // ownSpellings are the ways the tests name the state folder.
@@ -80,7 +91,7 @@ func uploadArgs(wsID, dir, path string) map[string]any {
 
 func TestFilesWriteRefusesGalopinsOwnFiles(t *testing.T) {
 	mc, wsID, dir, audit := ownWorkspace(t, newFakeTransferCerea(t))
-	base := revisionOf(t, mc, wsID, "state/policy.json")
+	base := ownRevision(t, dir, "state/policy.json")
 	for _, name := range ownSpellings(dir) {
 		wantForbidden(t, mc, "files.write", writeArgs(wsID, name+"/policy.json", "x", &base))
 		wantForbidden(t, mc, "files.write", writeArgs(wsID, name+"/new.json", "x", nil))
@@ -97,7 +108,7 @@ func TestFilesWriteRefusesGalopinsOwnFiles(t *testing.T) {
 
 func TestFilesDeleteRefusesGalopinsOwnFiles(t *testing.T) {
 	mc, wsID, dir, audit := ownWorkspace(t, newFakeTransferCerea(t))
-	base := revisionOf(t, mc, wsID, "state/policy.json")
+	base := ownRevision(t, dir, "state/policy.json")
 	for _, name := range ownSpellings(dir) {
 		wantForbidden(t, mc, "files.delete", deleteArgs(wsID, name+"/policy.json", &base))
 	}

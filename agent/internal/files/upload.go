@@ -136,6 +136,7 @@ func (s *Service) UploadBegin(root, dir, rel string, size int64, overwrite, mkdi
 	// deny list before anything is touched.
 	prefix := dir
 	var folders []string
+	own := s.ownIn(root)
 	for i, seg := range segs {
 		prefix = path.Join(prefix, seg)
 		if isGitDir(prefix) {
@@ -143,6 +144,9 @@ func (s *Service) UploadBegin(root, dir, rel string, size int64, overwrite, mkdi
 		}
 		if s.Redacted(prefix) {
 			return "", fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
+		}
+		if own(prefix) {
+			return "", errOwn
 		}
 		if i < len(segs)-1 {
 			folders = append(folders, prefix)
@@ -347,6 +351,10 @@ func (s *Service) UploadCommit(id string) (Entry, error) {
 
 	if u.received != u.size {
 		return Entry{}, fmt.Errorf("%w: %d of %d bytes received", ErrInvalid, u.received, u.size)
+	}
+	// A name on the way may have become a link since the upload began.
+	if err := s.refuseOwn(u.root, u.rel); err != nil {
+		return Entry{}, err
 	}
 	// The folder must still be where the upload was allowed to write.
 	if err := s.sameFolder(u); err != nil {

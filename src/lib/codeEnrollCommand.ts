@@ -69,6 +69,9 @@ export interface EnrollCommandOptions extends Partial<EnrollPolicyChoices> {
 	/** A one-time code from `POST /api/v3/computers/pairing-code`: the computer then needs no
 	 * Confirm. Handed to `enroll` alone, in the environment, never as a flag. */
 	pairingCode?: string;
+	/** Name no payer: for a computer paired before, which keeps the group it recorded, or
+	 * follows the default group as it did (the panel's enroll-again card). */
+	keepBilling?: boolean;
 }
 
 /** The variable galopin reads the pairing code from (`agent/pair_code.go`). */
@@ -124,7 +127,12 @@ function enrollFlagLines(opts: EnrollCommandOptions): string[] {
 	if (opts.explicit && (opts.flow === "device" || opts.flow === "loopback")) {
 		push(`--${opts.flow}`);
 	}
-	push(...policyFlagArgs({ ...policyChoicesOf(opts), engine: opts.engine }));
+	push(
+		...policyFlagArgs(
+			{ ...policyChoicesOf(opts), engine: opts.engine },
+			{ keepBilling: opts.keepBilling }
+		)
+	);
 	return flags;
 }
 

@@ -14,7 +14,6 @@ import (
 
 	"galopin/internal/backend"
 	backendopencode "galopin/internal/backend/opencode"
-	"galopin/internal/files"
 	"galopin/internal/link"
 	"galopin/internal/policy"
 	"galopin/internal/sessions"
@@ -475,13 +474,11 @@ func TestCommandsIntegration(t *testing.T) {
 		// applies first: a permission ask means @ expansion honours the read
 		// permission; .env's content in the prompt means it does not.
 		machine.pol.CommandShell = policy.TerminalAllowed
-		modelFiles := machine.modelFiles
-		machine.modelFiles = files.New(nil)
-		secretDeny := policy.PromptSecretDeny
-		policy.PromptSecretDeny = nil
+		gate := refusedRef
+		refusedRef = refuseNoRef
 		defer func() {
 			machine.pol.CommandShell = policy.TerminalDenied
-			machine.modelFiles, policy.PromptSecretDeny = modelFiles, secretDeny
+			refusedRef = gate
 		}()
 		if _, err := http.Post(mockOrigin+"/__control/reset-requests", "application/json", nil); err != nil {
 			t.Fatal(err)
@@ -971,3 +968,6 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// refuseNoRef sets the @file gate aside.
+func refuseNoRef(*machine, string, string) bool { return false }

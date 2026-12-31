@@ -45,18 +45,31 @@ func ownPaths(stateDir, credsPath, mcpPath string) []string {
 }
 
 // ownFile reports whether abs is one of galopin's own files (its state, credentials and
-// sign-ins), also through a link. These are never shown, diffed or copied to Cerea, whatever
-// else the user may see (ADR 0180).
+// sign-ins), also through a link. These are refused in every file operation, whatever else
+// the user may see (ADR 0180).
 func (mc *machine) ownFile(workspace, abs string) bool {
-	// A link to nothing has nothing to read; IsOwn would count it, unable to say where it leads.
-	if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
-			return false
+	return mc.ownMatcher(workspace)(abs)
+}
+
+// ownIn is ownFile for the workspace-relative paths of one file operation.
+func (mc *machine) ownIn(workspace string) func(rel string) bool {
+	own := mc.ownMatcher(workspace)
+	return func(rel string) bool { return own(filepath.Join(workspace, filepath.FromSlash(rel))) }
+}
+
+func (mc *machine) ownMatcher(workspace string) func(abs string) bool {
+	reaches := filesconn.Matcher(mc.ownPaths)
+	return func(abs string) bool {
+		// A link to nothing has nothing to read; reaches would count it, unable to say where it leads.
+		if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
 		}
+		if reaches(abs) {
+			return true
+		}
+		_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
+		return hit
 	}
-	if filesconn.IsOwn(mc.ownPaths, abs) {
-		return true
-	}
-	_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
-	return hit
 }

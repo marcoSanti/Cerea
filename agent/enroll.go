@@ -394,7 +394,7 @@ func runEnroll(args []string) error {
 	if err := refusedEnrollFlags(&opts); err != nil {
 		return err
 	}
-	for _, n := range ignoredEnrollFlags(set) {
+	for _, n := range ignoredEnrollFlags(set, opts.connectorsOnly) {
 		fmt.Fprintln(os.Stderr, "note: "+n)
 	}
 	// Here and not in enrollPolicy, which runs twice.
@@ -1036,7 +1036,7 @@ func finishEnroll(ctx context.Context, opts *enrollOptions, issuer, gateway stri
 	if !connectors {
 		applyProjectRules(&pol, opts.engine)
 	}
-	fmt.Fprintln(os.Stderr, projectConfigPolicySummary(pol))
+	printLine(os.Stderr, projectConfigPolicySummary(pol, opts.engine))
 	fmt.Fprintln(os.Stderr, backgroundSubagentsPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, remoteUpgradePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, permissionPolicySummary(pol))
@@ -1433,9 +1433,19 @@ func relayedCoordinationPolicySummary(pol policy.Policy) string {
 	return "Relayed coordination: ON — the owner's other computers can list this machine's sessions, and read, message or start one here through Cerea, after the owner approved it there or the permissions they set allowed it. A message arrives marked as a peer's, and a session started this way begins on Ask."
 }
 
+// printLine writes a summary line that may not apply.
+func printLine(w io.Writer, line string) {
+	if line != "" {
+		fmt.Fprintln(w, line)
+	}
+}
+
 // projectConfigPolicySummary says, in plain words, what a workspace's own
-// opencode config may do on this machine.
-func projectConfigPolicySummary(pol policy.Policy) string {
+// opencode config may do on this machine. goose and Vibe have no such line.
+func projectConfigPolicySummary(pol policy.Policy, engine string) string {
+	if engine == engineGoose || engine == engineVibe {
+		return ""
+	}
 	if !pol.ProjectConfigAllowed() {
 		return "Project config: IGNORED — a repo's opencode.json, .opencode/ and AGENTS.md/CLAUDE.md are not loaded on this computer."
 	}
@@ -1618,6 +1628,10 @@ func refusedEnrollFlags(opts *enrollOptions) error {
 		}
 		return errors.New(msg)
 	}
+	// A connectors-only pairing turns none of these on, so there is nothing to open.
+	if opts.connectorsOnly {
+		return nil
+	}
 	switch {
 	case opts.noTerminal || (given("allow-terminal") && !opts.allowTerminal):
 		return off("--no-terminal", "--no-terminal")
@@ -1643,7 +1657,7 @@ func refusedEnrollFlags(opts *enrollOptions) error {
 
 // ignoredEnrollFlags is one note per option that only restated a default or opened
 // something, and now does nothing. Call it after refusedEnrollFlags.
-func ignoredEnrollFlags(set map[string]bool) []string {
+func ignoredEnrollFlags(set map[string]bool, connectorsOnly bool) []string {
 	var out []string
 	for _, name := range []string{
 		"allow-terminal", "allow-command-shell", "allow-background-subagents", "allow-project-config",
@@ -1654,6 +1668,9 @@ func ignoredEnrollFlags(set map[string]bool) []string {
 			continue
 		}
 		why := "pairing sets this by itself."
+		if connectorsOnly {
+			why = "a connectors-only pairing turns none of these on."
+		}
 		if name == "no-default-file-deny" {
 			why = "secret files are no longer hidden from you, and never go to a model by themselves."
 		}

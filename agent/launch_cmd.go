@@ -110,7 +110,7 @@ exit, so Vibe's sessions are not kept and each project's trust prompt appears
 afresh. VIBE_* and provider keys are stripped from the environment. On a computer
 enrolled with --engine vibe --allow-opencode-provider, the models of your own
 Mistral plan are offered too, marked (your Mistral account), and Vibe's web search is on (unless
---no-vibe-search), once you are signed in to Mistral: in Vibe itself, or with 'galopin
+turned off with 'galopin policy set --no-vibe-search'), once you are signed in to Mistral: in Vibe itself, or with 'galopin
 launch vibe -- --setup'. Both are billed to that account. The sign-in is the one agent
 sessions use, in the system keyring or, on a Linux computer without one, in ~/.vibe
 (mode 600). The other providers in your own Vibe config (~/.vibe/config.toml) are

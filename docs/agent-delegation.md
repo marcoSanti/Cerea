@@ -13,8 +13,8 @@
 | [Handoff, second opinion, committee](#handoff-second-opinion-and-committee) | Ready-made ways to use delegates                             |
 | [From a chat](#starting-agents-from-the-chat)                               | The chat starts or prompts a session on your computer        |
 
-The session tools are on by default. A computer set up with `--no-agent-tools` (or
-`galopin policy set --no-agent-tools`) has none of them.
+The session tools are on once a computer is paired. After
+`galopin policy set --no-agent-tools` on the computer, it has none of them.
 
 ## Subagents
 
@@ -24,7 +24,7 @@ own transcript.
 With opencode, subagents run in the background: the parent's turn can end while they work, and the panel
 shows each as running, waiting for you or done. When one finishes it reports to the parent in a marked
 automatic message, which starts a new turn if the parent is idle. **Stop** interrupts the parent only;
-stop a child from its own row. A computer set up with `--no-background-subagents` has no subagents at all.
+stop a child from its own row. After `galopin policy set --no-background-subagents`, a computer has no subagents at all.
 
 A subagent has no permission selector of its own: it follows the main session's step from its first
 call. Its selector is shown disabled.

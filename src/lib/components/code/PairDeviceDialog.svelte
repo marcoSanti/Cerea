@@ -84,6 +84,8 @@
 	/** The groups to choose a payer from. Left empty when they cannot be read: the command then
 	 * bills the default group. */
 	let groups = $state<BillingGroup[]>([]);
+	// Until they are read, or could not be, the command's billing flag is a guess: none is shown.
+	let groupsRead = $state(false);
 	// No command to copy while enroll would refuse it: it has no group to bill.
 	const needsGroup = $derived(groupMustBeChosen(groups, policyChoices.group));
 	// Where the agent runs. Always opens on this computer: the choice is not
@@ -253,10 +255,10 @@
 		const stopPoll = useCodeDevicePoll({ fast: true });
 		// Read now, not from the cache: what is already paired must not look new.
 		void refreshCodeDevices();
-		apiV3All<BillingGroup>("/billing-accounts", 200).then(
-			(list) => (groups = list),
-			() => {}
-		);
+		apiV3All<BillingGroup>("/billing-accounts", 200)
+			.then((list) => (groups = list))
+			.catch(() => {})
+			.finally(() => (groupsRead = true));
 		const stopCodes = keepCodeFresh();
 		return () => {
 			stopPoll();
@@ -292,7 +294,11 @@
 		<p class="{s.LABEL} mb-2">
 			{docker ? m["code.pair.docker_label"]() : m["code.pair.install_label"]()}
 		</p>
-		{#if needsGroup}
+		{#if !groupsRead}
+			<p class="mb-3 text-xs text-ink-muted" data-testid="pair-reading-groups">
+				{m["code.pair.reading_groups"]()}
+			</p>
+		{:else if needsGroup}
 			<p class="mb-3 text-xs text-warn" data-testid="pair-choose-group">
 				{m["code.pair.choose_group"]()}
 			</p>
@@ -405,6 +411,9 @@
 
 		<p class="mb-3 text-xs text-ink-muted" data-testid="pair-allows">
 			<Rich parts={m["code.pair.allows"].parts()} tags={{ code: inlineCode }} />
+			{#if policyChoices.engine === "opencode"}
+				{m["code.pair.allows_project"]()}
+			{/if}
 		</p>
 		<EnrollPolicyControls bind:choices={policyChoices} bind:installOpencode {docker} {groups} />
 

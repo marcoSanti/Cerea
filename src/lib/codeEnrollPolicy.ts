@@ -97,14 +97,16 @@ export function keepsOwnProviders(
 
 /** The enroll flags the choices turn into, already shell-quoted, in a fixed
  * order. Defaults contribute nothing, except billing and the engine. Without an
- * engine none is named, and a computer paired before keeps its own. */
+ * engine none is named, and a computer paired before keeps its own; with
+ * `keepBilling`, the same goes for who pays. */
 export function policyFlagArgs(
-	choices: Omit<EnrollPolicyChoices, "engine"> & { engine?: EnrollEngine }
+	choices: Omit<EnrollPolicyChoices, "engine"> & { engine?: EnrollEngine },
+	{ keepBilling = false }: { keepBilling?: boolean } = {}
 ): string[] {
 	const args: string[] = [];
 	if (choices.engine) args.push("--engine", choices.engine);
 	if (choices.group) args.push("--group", quoteShellArg(choices.group));
-	else args.push("--default-group");
+	else if (!keepBilling) args.push("--default-group");
 	if (keepsOwnProviders(choices)) args.push("--allow-opencode-provider");
 	for (const root of listed(choices.workspaceRoots)) {
 		args.push("--workspace-root", quoteShellArg(root));

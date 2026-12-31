@@ -24,6 +24,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -107,6 +108,8 @@ func (s *Service) candidates(ctx context.Context, root string) (fileList, error)
 		l = s.walkFiles(ctx, r)
 	}
 	l.paths = s.filterPaths(l.paths)
+	own := s.ownIn(root)
+	l.paths = slices.DeleteFunc(l.paths, own)
 	sort.Strings(l.paths)
 	l.at = time.Now()
 

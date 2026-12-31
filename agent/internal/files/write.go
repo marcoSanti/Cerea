@@ -95,6 +95,9 @@ func (s *Service) write(root, rel string, body []byte, baseRevision *string, lim
 	if s.Redacted(rel) {
 		return Entry{}, fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
 	}
+	if err := s.refuseOwn(root, rel); err != nil {
+		return Entry{}, err
+	}
 	if len(body) > limit {
 		return Entry{}, fmt.Errorf("%w: a file is saved up to %d bytes", ErrTooLarge, limit)
 	}

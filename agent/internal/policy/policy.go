@@ -40,7 +40,7 @@ type Policy struct {
 	// file does not say (paired before this was recorded): `run` then reads the choice from
 	// opencode.json. Never true for goose.
 	AllowEngineProviders *bool `json:"allowEngineProviders,omitempty"`
-	// NoVibeSearch (`--no-vibe-search`) keeps Vibe's web search off although its own
+	// NoVibeSearch (an older pairing, or `policy set --no-vibe-search`) keeps Vibe's web search off although its own
 	// providers are kept. It has no effect on anything else.
 	NoVibeSearch bool `json:"noVibeSearch,omitempty"`
 	// FileDeny is the owner's own list of files to hide (`--file-deny`): hidden
@@ -60,26 +60,25 @@ type Policy struct {
 	// under the current rules. Never stored; `run` derives it.
 	UnpinnedProject bool `json:"-"`
 	// Terminal gates every terminal.* op: "allowed" or "denied" (the
-	// default; `enroll --allow-terminal` opens it). ADR 0090: a terminal is
-	// a remote shell with no model and no permission rules in the way, so
-	// it stays off unless the owner explicitly opts in.
+	// reading of an absent field; pairing writes allowed). ADR 0090: a terminal
+	// is a remote shell with no model and no permission rules in the way. A
+	// local `galopin policy set` can only turn it off.
 	Terminal string `json:"terminal,omitempty"`
 	// MaxTerminals caps concurrently open terminals per machine (default 8).
 	// terminal.open beyond it answers invalid.
 	MaxTerminals int `json:"maxTerminals,omitempty"`
 	// CommandShell gates the shell expansion a slash command's template can
 	// do (PROTOCOL.md §6 session.command): "allowed" or "denied" (the
-	// default; `enroll --allow-command-shell` opens it). While denied,
+	// reading of an absent field; pairing writes allowed). While denied,
 	// session.command refuses a command whose template expands shell AND
 	// every command whose shell is unknown (an MCP prompt, an ACP command)
-	// — the expansion runs outside every permission rule, so it is off
-	// until an owner explicitly opts in. A local `galopin policy set` can
-	// only turn it off.
+	// — the expansion runs outside every permission rule. A local
+	// `galopin policy set` can only turn it off.
 	CommandShell string `json:"commandShell,omitempty"`
 	// AgentTools gates galopin's own agent-coordination tools
 	// (session_list/session_spawn/session_send, PROTOCOL.md §6 "Agent
-	// tools"): "allowed" (the default) or "denied" (`enroll --no-agent-tools`,
-	// `policy set --no-agent-tools`). Allowed adds nothing without a
+	// tools"): "allowed" (the default, written at pairing) or "denied"
+	// (`galopin policy set --no-agent-tools`). Allowed adds nothing without a
 	// per-call approval that auto-accept cannot reach, so it is on by
 	// default; denied installs no tool at all. A local `galopin policy set`
 	// can only turn it off.
@@ -94,8 +93,7 @@ type Policy struct {
 	// can only turn it off.
 	RelayedCoordination string `json:"relayedCoordination,omitempty"`
 	// BackgroundSubagents gates opencode's subagent tool: "allowed" or "denied". A
-	// policy.json without the field reads denied (`enroll` writes allowed unless
-	// --no-background-subagents). opencode 2 runs every subagent in the background and has
+	// policy.json without the field reads denied (pairing writes allowed). opencode 2 runs every subagent in the background and has
 	// no switch for it, so while denied the floor denies the tool outright. A local
 	// `galopin policy set` can only turn it off.
 	BackgroundSubagents string `json:"backgroundSubagents,omitempty"`
@@ -341,7 +339,7 @@ func (p Policy) TerminalAllowed() bool { return p.Terminal == TerminalAllowed }
 func (p Policy) CommandShellAllowed() bool { return p.CommandShell == TerminalAllowed }
 
 // AgentToolsAllowed reports whether galopin installs its agent-coordination
-// tools. Default allowed: an owner opts out with `enroll --no-agent-tools`.
+// tools. Default allowed: an owner opts out with `policy set --no-agent-tools`.
 func (p Policy) AgentToolsAllowed() bool { return p.AgentTools != TerminalDenied }
 
 // RelayedCoordinationAllowed reports whether this machine answers relayed

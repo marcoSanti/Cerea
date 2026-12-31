@@ -141,6 +141,7 @@
 			issuer: page.data.codeOidcIssuerUrl ?? "",
 			gatewayOrigin: page.data.codeGatewayOrigin || page.url.origin,
 			clientId: page.data.codeOidcClientId,
+			keepBilling: true,
 		})
 	);
 

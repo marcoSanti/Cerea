@@ -142,6 +142,17 @@ docker run -it --rm --hostname sandbox -v "$PWD":/workspace \
 Keep `-it` on the first run: it prints the sign-in code and may ask for a
 billing group.
 
+`enroll` refuses `--no-terminal` and the other options that turn something off,
+so a container started with one of them in `GALOPIN_ENROLL_ARGS` stops. Remove
+it there. To turn something off, pair with the `-v galopin-...:/home/galopin`
+volume, then change the policy on that volume and restart the container:
+
+```sh
+docker run --rm -v galopin-<name>:/home/galopin \
+  ghcr.io/paoloviviani/galopin:<version> galopin policy set --no-terminal
+docker restart <container>
+```
+
 ### Apple's container on a Mac
 
 On an Apple-silicon Mac with macOS 26, Apple's
@@ -170,9 +181,9 @@ holds the billing group (when you have several), **Force Pystino models**,
 **Workspace folders** and **Hide files**.
 
 Pairing a computer, and pairing it again, allows terminals (8 at once), slash
-commands that run shell snippets, agent tools and background subagents, and
-loads each project's own opencode setup. Pairing again says what it turned on.
-To turn one off, use `galopin policy set` on the computer: see
+commands that run shell snippets, agent tools and background subagents. Pairing
+again says what it turned on. Each project's own opencode setup is always loaded.
+To turn one of the others off, use `galopin policy set` on the computer: see
 [Changing the policy later](#changing-the-policy-later). What a session may do
 is its [Plan, Ask, Auto or Allow setting](agent-permissions.md).
 
@@ -194,7 +205,7 @@ is its [Plan, Ask, Auto or Allow setting](agent-permissions.md).
 `enroll` refuses the options that used to turn something off (`--no-terminal`,
 `--no-command-shell`, `--no-agent-tools`, `--no-background-subagents`,
 `--max-terminals` under 8, `--no-vibe-search`): pair first, then use
-`galopin policy set`.
+`galopin policy set`. With `--connectors-only` they are accepted and ignored.
 
 You can always browse and edit the workspaces of a computer that runs coding
 agents from Cerea (see [Files](agents-panel.md#files)). To keep its folders out

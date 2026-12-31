@@ -22,9 +22,12 @@ vi.mock("$env/dynamic/public", () => ({
 /** What `GET /api/v3/billing-accounts` answers; null: it fails. */
 const accounts = vi.hoisted(() => ({
 	list: [] as Array<{ id: string; isDefault: boolean }> | null,
+	/** Set to keep the answer waiting. */
+	wait: undefined as Promise<void> | undefined,
 }));
 vi.mock("#lib/utils/apiV3Pages.ts", () => ({
 	apiV3All: async (path: string) => {
+		await accounts.wait;
 		if (path !== "/billing-accounts" || !accounts.list) throw new Error("unavailable");
 		return accounts.list;
 	},
@@ -54,7 +57,7 @@ const ORIGIN = "https://chat.example";
 
 afterEach(async () => {
 	listed.devices = [];
-	accounts.list = [];
+	Object.assign(accounts, { list: [], wait: undefined });
 	Object.assign(codes, { next: [], asked: 0 });
 	await unmountRendered();
 	clearCodeDeviceList();
@@ -181,7 +184,28 @@ describe("PairDeviceDialog", () => {
 		const screen = await mount();
 		await expect
 			.element(screen.getByTestId("pair-allows"))
-			.toMatchTextContent(/terminals.*project's own opencode setup.*galopin policy set/);
+			.toMatchTextContent(/terminals.*galopin policy set.*own opencode setup is always loaded/);
+	});
+
+	it("says a project's own setup is loaded for opencode alone", async () => {
+		const screen = await mount();
+		const allows = screen.getByTestId("pair-allows");
+		await expect.element(allows).toMatchTextContent(/opencode setup is always loaded/);
+		for (const engine of ["vibe", "goose"]) {
+			await screen.getByTestId("enroll-install").selectOptions(engine);
+			expect(allows.element().textContent, engine).not.toContain("opencode setup");
+		}
+	});
+
+	it("offers no command to copy while the billing groups are being read", async () => {
+		let answer = () => {};
+		accounts.wait = new Promise<void>((resolve) => (answer = resolve));
+		accounts.list = [{ id: "only", isDefault: true }];
+		const screen = await mount();
+		await expect.element(screen.getByTestId("pair-reading-groups")).toBeVisible();
+		expect(screen.getByTestId("galopin-enroll-command").elements()).toHaveLength(0);
+		answer();
+		await expect.element(screen.getByTestId("galopin-enroll-command")).toBeVisible();
 	});
 });
 

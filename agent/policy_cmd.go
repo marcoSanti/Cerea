@@ -100,6 +100,14 @@ func policyStateDir(credsPath, stateDir string) (string, error) {
 	return resolveStateDir(stateDir, credsPath), nil
 }
 
+// engineOfCreds is the engine the pairing records ("" for opencode, or none).
+func engineOfCreds(creds *credentials) string {
+	if creds == nil {
+		return ""
+	}
+	return creds.Engine
+}
+
 // filesLine is what show and set say about files. A connectors-only computer
 // has no workspaces, so it also drops the note about an old file setting.
 func filesLine(pol *policy.Policy, creds *credentials) string {
@@ -143,7 +151,7 @@ func runPolicyShow(args []string) error {
 	fmt.Println(commandShellPolicySummary(pol))
 	fmt.Println(agentToolsPolicySummary(pol))
 	fmt.Println(relayedCoordinationPolicySummary(pol))
-	fmt.Println(projectConfigPolicySummary(pol))
+	printLine(os.Stdout, projectConfigPolicySummary(pol, engineOfCreds(creds)))
 	fmt.Println(backgroundSubagentsPolicySummary(pol))
 	fmt.Println(remoteUpgradePolicySummary(pol))
 	fmt.Println(permissionPolicySummary(pol))
@@ -330,7 +338,7 @@ func runPolicySet(args []string) error {
 	fmt.Fprintln(os.Stderr, terminalPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, commandShellPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, agentToolsPolicySummary(pol))
-	fmt.Fprintln(os.Stderr, projectConfigPolicySummary(pol))
+	printLine(os.Stderr, projectConfigPolicySummary(pol, engineOfCreds(creds)))
 	fmt.Fprintln(os.Stderr, backgroundSubagentsPolicySummary(pol))
 	fmt.Fprintln(os.Stderr, remoteUpgradePolicySummary(pol))
 	fmt.Fprintln(os.Stderr, permissionPolicySummary(pol))
