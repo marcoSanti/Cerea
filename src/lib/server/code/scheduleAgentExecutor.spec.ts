@@ -19,7 +19,7 @@ import {
 	PATCH as devicesPATCH,
 	DELETE as devicesDELETE,
 } from "../../../routes/api/v2/code/devices/+server";
-import { FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
+import { AGENT_IDS, FakeMachine, type FakeMachineOptions } from "../../../../tests/fake-machine";
 import { getExecutor } from "#lib/server/schedules/executors.ts";
 import { runDue, runNow } from "#lib/server/schedules/scheduler.ts";
 import {
@@ -472,6 +472,40 @@ describe("a session that came up on another model", () => {
 			"missed-offline"
 		);
 		expect(ops("session.prompt")).toHaveLength(0);
+	});
+});
+
+describe("a computer with several agents", () => {
+	async function onBoth() {
+		principal = { ...principal, machineId: randomUUID() };
+		machine = await connectAndPair({
+			agents: [{ engine: "opencode", default: true }, { engine: "goose" }],
+		});
+		deviceId = machine.deviceId as string;
+		addWorkspace(machine);
+	}
+
+	it("creates the run's session on the schedule's agent, in that agent's own mode", async () => {
+		await onBoth();
+		const row = await make({}, { backend: AGENT_IDS.goose, modeId: "approve" });
+		expect(row.target).toMatchObject({ backend: AGENT_IDS.goose });
+
+		await runNow(person.user._id, row._id.toString());
+		expect(ops("session.create")[0].args).toMatchObject({
+			backend: AGENT_IDS.goose,
+			modeId: "approve",
+		});
+	});
+
+	it("names no agent for a schedule without one", async () => {
+		await onBoth();
+		await runNow(person.user._id, (await make())._id.toString());
+		expect(ops("session.create")[0].args).not.toHaveProperty("backend");
+	});
+
+	it("refuses an agent the computer does not run", async () => {
+		await onBoth();
+		await expect(make({}, { backend: AGENT_IDS.vibe })).rejects.toThrow(/not running/);
 	});
 });
 

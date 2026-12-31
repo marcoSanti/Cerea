@@ -731,6 +731,7 @@
 	"code.schedule_created_by.fallback_chat": "a chat",
 	"code.schedule_created_by.fallback_title": "a session",
 	"code.schedule_created_by.text": "Created by an agent in",
+	"code.schedule_editor.agent": "Agent",
 	"code.schedule_editor.allow_hint": "Auto: most actions run. Commands, outside access and secrets go to your approval model if you chose one; without one, commands and secrets wait for you. Actions that are always refused stay refused.",
 	"code.schedule_editor.ask_warning": "Nobody is watching a scheduled run. On Ask it stops at its first approval and waits; the approval card appears in the Needs-you inbox at the top of this page. Choose Auto to wait less often: depending on your settings, some actions can still come to you.",
 	"code.schedule_editor.at": "At",

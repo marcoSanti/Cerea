@@ -736,6 +736,7 @@
 	"code.schedule_created_by.fallback_chat": "una chat",
 	"code.schedule_created_by.fallback_title": "una sessione",
 	"code.schedule_created_by.text": "Creata da un agente in",
+	"code.schedule_editor.agent": "Agente",
 	"code.schedule_editor.allow_hint": "Auto: la maggior parte delle azioni viene eseguita. Comandi, accesso esterno e segreti vanno al tuo modello di approvazione, se ne hai scelto uno; senza, comandi e segreti aspettano te. Le azioni sempre rifiutate restano rifiutate.",
 	"code.schedule_editor.ask_warning": "Nessuno guarda un'esecuzione pianificata. In modalità Chiedi si ferma alla prima approvazione e aspetta; la scheda di approvazione compare nella casella «Tocca a te» in cima a questa pagina. Scegli Auto per aspettare meno spesso: a seconda delle tue impostazioni, alcune azioni possono comunque arrivare a te.",
 	"code.schedule_editor.at": "Alle",

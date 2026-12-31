@@ -43,6 +43,8 @@
 	} from "#lib/codeApi.ts";
 	import { hasCustomAgents, inUnusualMode, isStepMode, usualMode } from "#lib/utils/engineModes.ts";
 	import { codeDeviceList } from "#lib/stores/codeDeviceList.svelte.ts";
+	import { backendOf } from "#lib/utils/computerAgents.ts";
+	import { engineLabel } from "#lib/utils/engineLabel.ts";
 	import type {
 		CodeAgentSession,
 		CodeProviderMode,
@@ -87,6 +89,7 @@
 		workspaceId?: string;
 		sessionMode?: "new" | "existing";
 		sessionId?: string;
+		backend?: string;
 		modeId?: string;
 		modelId?: string;
 		permissionMode?: "deny" | "ask" | "allow";
@@ -152,6 +155,8 @@
 	const storedOwnMode = stored.modeId && !isStepMode(stored.modeId) ? stored.modeId : "";
 	let modeId = $state(storedOwnMode);
 	let modelId = $state(stored.modelId ?? "");
+	// The agent of each new session; "" is whichever the computer has as its default.
+	let backend = $state(stored.backend ?? "");
 	// A stored Plan mode is the Plan step, whatever step was stored beside it.
 	let permissionMode = $state<"deny" | "ask" | "allow">(
 		stored.modeId === "plan" ? "deny" : (stored.permissionMode ?? "ask")
@@ -191,7 +196,8 @@
 	let sessions = $state<CodeAgentSession[]>([]);
 	let modes = $state<CodeProviderMode[]>([]);
 	let models = $state<CodeProviderModel[]>([]);
-	let provider = $state("opencode");
+	/** The agents that run on the chosen computer, its default first. */
+	let agents = $state<string[]>([]);
 	let loadingMachine = $state(false);
 	let machineNote = $state<string | null>(null);
 
@@ -212,9 +218,14 @@
 	const timezones = allTimezones();
 	/** The mode menu is for the user's own opencode agents. On other engines it shows only for a
 	 * mode that is not the usual one. */
-	const engine = $derived(
-		device?.backends?.find((b) => b.id === provider)?.id ?? device?.backends?.[0]?.id
+	const sessionAgent = $derived(
+		sessionChoice === NEW ? backend : (sessions.find((x) => x.id === sessionChoice)?.provider ?? "")
 	);
+	/** The agent this schedule would run, whose modes and models are offered. */
+	const provider = $derived(
+		agents.find((id) => id === sessionAgent) ?? agents[0] ?? "opencode"
+	);
+	const engine = $derived(backendOf(device, sessionAgent || agents[0])?.id);
 	const ownModes = $derived(modes.filter((x) => !isStepMode(x.id)));
 	const showMode = $derived(
 		hasCustomAgents(engine)
@@ -225,7 +236,11 @@
 	// Where a run goes now, against where the stored schedule sends it.
 	const sessionNow = $derived(makingWorkspace ? NEW : sessionChoice);
 	const storedSession = stored.sessionMode === "existing" ? stored.sessionId : NEW;
-	const moved = $derived(deviceId !== stored.deviceId || sessionNow !== storedSession);
+	const moved = $derived(
+		deviceId !== stored.deviceId ||
+			sessionNow !== storedSession ||
+			(sessionNow === NEW && backend !== (stored.backend ?? ""))
+	);
 
 	// Moving an old schedule must not loosen it. With no stored mode, only a fixed session left
 	// where it was has a mode of its own, and an agent of the user's own stays on its computer:
@@ -233,7 +248,10 @@
 	// is gone counts as opencode. The computer list may load after mount, so an unmoved schedule
 	// waits for the engine.
 	const storedEngine = $derived(
-		pairedDevices.find((d) => d.id === stored.deviceId)?.backends?.[0]?.id
+		backendOf(
+			pairedDevices.find((d) => d.id === stored.deviceId),
+			stored.backend
+		)?.id
 	);
 	$effect(() => {
 		if (!editing || kind !== "agent" || stepClicked || isStepMode(stored.modeId ?? "")) return;
@@ -258,6 +276,7 @@
 	/** Load what the chosen machine has. An offline one has nothing to load. */
 	async function loadMachine(id: string) {
 		workspaces = [];
+		agents = [];
 		modes = [];
 		models = [];
 		machineNote = null;
@@ -274,25 +293,34 @@
 			const [ws, providers] = await Promise.all([listWorkspaces(id), listProviders(id)]);
 			if (deviceId !== id) return;
 			workspaces = ws.workspaces;
-			provider = providers.providers.find((p) => p.available)?.id ?? "opencode";
-			const [modeList, modelList] = await Promise.all([
-				listProviderModes(id, provider).catch(() => ({ modes: [] })),
-				listProviderModels(id, provider).catch(() => ({ models: [] })),
-			]);
-			if (deviceId !== id) return;
-			modes = modeList.modes;
-			models = modelList.models;
-			applyModelDefault();
-			// Another engine's modes are its permission settings: its usual one, so the step below
-			// decides what a run may do.
-			if (!modeId && !hasCustomAgents(provider)) {
-				const usual = usualMode(provider);
-				modeId = modes.find((x) => x.id === usual)?.id ?? "";
-			}
+			agents = providers.providers.filter((p) => p.available).map((p) => p.id);
 		} catch (err) {
 			machineNote = err instanceof Error ? err.message : m["code.schedule_editor.could_not_read"]();
 		} finally {
 			loadingMachine = false;
+		}
+	}
+
+	// The mode filled in for an engine, dropped when another agent's modes are read.
+	let filledMode = "";
+
+	/** The modes and models of the agent this schedule would run. */
+	async function loadAgent(id: string, agent: string) {
+		const [modeList, modelList] = await Promise.all([
+			listProviderModes(id, agent).catch(() => ({ modes: [] })),
+			listProviderModels(id, agent).catch(() => ({ models: [] })),
+		]);
+		if (deviceId !== id || provider !== agent) return;
+		modes = modeList.modes;
+		models = modelList.models;
+		applyModelDefault();
+		if (filledMode && modeId === filledMode) modeId = "";
+		filledMode = "";
+		// Another engine's modes are its permission settings: its usual one, so the step below
+		// decides what a run may do.
+		if (!modeId && !hasCustomAgents(agent)) {
+			const usual = usualMode(agent);
+			filledMode = modeId = modes.find((x) => x.id === usual)?.id ?? "";
 		}
 	}
 
@@ -351,6 +379,13 @@
 
 	$effect(() => {
 		const id = deviceId;
+		const agent = provider;
+		if (agents.length === 0) return;
+		untrack(() => void loadAgent(id, agent));
+	});
+
+	$effect(() => {
+		const id = deviceId;
 		const ws = workspaceChoice;
 		void online;
 		untrack(() => void loadSessions(id, ws));
@@ -378,7 +413,15 @@
 		modeId = deviceId === stored.deviceId ? storedOwnMode : "";
 		modePicked = false;
 		modelId = "";
+		backend = deviceId === stored.deviceId ? (stored.backend ?? "") : "";
 		newPath = "";
+	}
+
+	/** A mode and a model are the previous agent's own. */
+	function onAgentChange() {
+		modeId = "";
+		modelId = "";
+		modePicked = false;
 	}
 
 	function onWorkspaceChange() {
@@ -471,11 +514,14 @@
 				modeId === usualMode(engine);
 			const own = usualOnPlan ? "" : modeId;
 			const mode = untouched ? "" : own || (permissionMode === "deny" ? "plan" : "build");
+			// A chosen model is kept with its agent, so a later change of default does not split them.
+			const pinned = backend || (modelId && agents.length > 1 ? provider : "");
 			const target = {
 				deviceId,
 				workspaceId,
 				sessionMode: existing ? "existing" : "new",
 				...(existing ? { sessionId: sessionChoice } : {}),
+				...(!existing && pinned ? { backend: pinned } : {}),
 				...(mode ? { modeId: mode } : {}),
 				...(modelId ? { modelId } : {}),
 				permissionMode,
@@ -806,6 +852,31 @@
 
 			<h3 class="{s.SECTION_TITLE} mt-6">{m["code.schedule_editor.how"]()}</h3>
 			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				{#if sessionNow === NEW && (agents.length > 1 || (backend && agents.length > 0 && !agents.includes(backend)))}
+					<div class="min-w-0">
+						<label class={s.LABEL} for="sched-agent">{m["code.schedule_editor.agent"]()}</label>
+						<select
+							id="sched-agent"
+							class={s.INPUT}
+							style="font-size: 16px;"
+							bind:value={backend}
+							onchange={onAgentChange}
+							disabled={busy}
+						>
+							<option value="">
+								{m["code.profiles.default_agent"]({ name: engineLabel(agents[0]) ?? "" })}
+							</option>
+							{#each agents as id (id)}
+								<option value={id}>{engineLabel(id)}</option>
+							{/each}
+							{#if backend && !agents.includes(backend)}
+								<option value={backend}>
+									{m["code.profiles.not_running"]({ name: engineLabel(backend) ?? backend })}
+								</option>
+							{/if}
+						</select>
+					</div>
+				{/if}
 				{#if showMode}<div class="min-w-0">
 						<label class={s.LABEL} for="sched-mode">{m["code.schedule_editor.mode"]()}</label>
 						<select

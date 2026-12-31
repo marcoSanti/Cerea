@@ -499,6 +499,41 @@ describe("ScheduleEditor permission step of a schedule that is moved or on anoth
 	});
 });
 
+describe("ScheduleEditor agent of a computer with several", () => {
+	beforeEach(() => {
+		api.listProviders.mockResolvedValue({
+			providers: [
+				{ id: "opencode", available: true },
+				{ id: "acp:goose", available: true },
+			],
+		});
+	});
+
+	it("saves the chosen agent, and reads that agent's models", async () => {
+		const { screen } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
+		const select = screen.getByLabelText("Agent", { exact: true });
+		await expect.element(select).toMatchTextContent("Default (opencode)");
+		await select.selectOptions("acp:goose");
+		await vi.waitFor(() =>
+			expect(api.listProviderModels).toHaveBeenLastCalledWith("d1", "acp:goose")
+		);
+		await screen.getByLabelText("Name").fill("Nightly");
+		await screen.getByLabelText("Prompt").fill("run the suite");
+		await screen.getByRole("button", { name: "Create schedule" }).click();
+		await vi.waitFor(() => expect(api.createSchedule).toHaveBeenCalled());
+		expect(api.createSchedule.mock.calls[0][0].target).toMatchObject({ backend: "acp:goose" });
+	});
+
+	it("offers no choice for a fixed session, which keeps its own agent", async () => {
+		const { screen } = await mount({
+			prefill: { deviceId: "d1", workspaceId: "w1", sessionId: "s1" },
+		});
+		await expect.element(screen.getByLabelText("Session")).toHaveValue("s1");
+		await vi.waitFor(() => expect(api.listProviderModels).toHaveBeenCalled());
+		expect(screen.getByLabelText("Agent", { exact: true }).elements()).toHaveLength(0);
+	});
+});
+
 describe("ScheduleEditor timetable", () => {
 	it("previews the next three runs, and shows why a recurrence is refused", async () => {
 		const { screen } = await mount();

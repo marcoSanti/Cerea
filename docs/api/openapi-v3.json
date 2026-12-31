@@ -50769,6 +50769,10 @@
 						"description": "With `existing`, and only then.",
 						"type": "string"
 					},
+					"engineId": {
+						"description": "With `new`: the coding agent of each session, by its id in the engines list. Absent, the computer's default.",
+						"type": "string"
+					},
 					"modeId": {
 						"type": "string"
 					},
@@ -52074,6 +52078,10 @@
 					},
 					"agentId": {
 						"description": "With `existing`: the session.",
+						"type": "string"
+					},
+					"engineId": {
+						"description": "With `new`: the coding agent of each session, by its id in the engines list. Absent, the computer's default.",
 						"type": "string"
 					},
 					"modeId": {

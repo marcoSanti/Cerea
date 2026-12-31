@@ -6,7 +6,8 @@
  *
  * **Target** (stored, validated by `validateTarget`):
  * `{ deviceId, workspaceId, sessionMode: "new" | "existing", sessionId?,
- *    modeId?, modelId?, permissionMode, labels }`.
+ *    backend?, modeId?, modelId?, permissionMode, labels }`. `backend` is the agent of each
+ * new session (absent, the computer's default); a fixed session keeps its own.
  * A device is the caller's own paired machine (any other id is refused as if
  * it did not exist). `labels` are the names shown in lists ("machine ›
  * workspace › session") so a list needs no live machine.
@@ -77,6 +78,7 @@ const targetSchema = z
 		workspaceId: z.string().min(1).max(256),
 		sessionMode: z.enum(["new", "existing"]),
 		sessionId: z.string().min(1).max(256).optional(),
+		backend: z.string().min(1).max(256).optional(),
 		modeId: z.string().min(1).max(64).optional(),
 		modelId: z.string().min(1).max(256).optional(),
 		permissionMode: z.enum(["deny", "ask", "allow"]),
@@ -95,6 +97,7 @@ export type AgentTarget = {
 	workspaceId: string;
 	sessionMode: "new" | "existing";
 	sessionId?: string;
+	backend?: string;
 	modeId?: string;
 	modelId?: string;
 	permissionMode: "deny" | "ask" | "allow";
@@ -110,6 +113,7 @@ export function parseTarget(target: unknown): AgentTarget | null {
 		workspaceId: t.workspaceId,
 		sessionMode: t.sessionMode,
 		...(t.sessionId ? { sessionId: t.sessionId } : {}),
+		...(t.backend && t.sessionMode === "new" ? { backend: t.backend } : {}),
 		...(t.modeId ? { modeId: t.modeId } : {}),
 		...(t.modelId ? { modelId: t.modelId } : {}),
 		// Plan only reads: one choice, though old rows and older apps may store another step.
@@ -159,10 +163,30 @@ registerExecutor({
 		// it again when it drives it); the run is recorded missed-offline if it is
 		// still away. A machine that answers still refuses policy or an unoffered id.
 		const online = isMachineOnline(target.deviceId);
-		const checked = await checkOwnedTarget(userId, target, { allowUnreachable: true });
+		// A fixed session's model is asked of that session's own agent.
+		const pinned =
+			online && target.modelId && target.sessionId
+				? await new MachineLink(target.deviceId)
+						.sessionGet({ sessionId: target.sessionId })
+						.then(({ session }) => session.backend)
+						.catch(() => undefined)
+				: undefined;
+		const checked = await checkOwnedTarget(
+			userId,
+			{ ...target, ...(pinned ? { backend: pinned } : {}) },
+			{ allowUnreachable: true }
+		);
 		if (!checked.ok) return checked;
 		const { device } = checked;
 		target.labels.machine = device.name;
+		if (
+			online &&
+			target.backend &&
+			device.backends?.length &&
+			!device.backends.some((b) => b.id === target.backend)
+		) {
+			return { ok: false, error: "That agent is not running on this computer." };
+		}
 
 		if (online) {
 			const link = new MachineLink(target.deviceId);
@@ -297,7 +321,7 @@ registerExecutor({
 
 		// Only opencode has a plan agent to default to. Elsewhere a schedule with no stored mode
 		// runs on its step: the editor offered no mode and said nothing about reading only.
-		const agent = backendOf(device, existing?.backend);
+		const agent = backendOf(device, existing?.backend ?? target.backend);
 		const engineDefault = !hasCustomAgents(agent?.id);
 		let session: Session;
 		try {
@@ -305,6 +329,7 @@ registerExecutor({
 				owner: { userId, deviceId: target.deviceId },
 				workspaceId: target.workspaceId,
 				title: sessionTitle(schedule, now),
+				backend: target.backend,
 				modeId: target.modeId,
 				modelId: target.modelId,
 				engineDefault,
