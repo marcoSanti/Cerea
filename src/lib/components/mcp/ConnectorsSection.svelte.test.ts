@@ -75,6 +75,8 @@ function stubApi(
 			if (url.includes(LIST_URL) && method === "GET") {
 				return connectorListing(list);
 			}
+			// The base servers are a list too, which Refresh reads.
+			if (url.includes("mcp/servers") && method === "GET") return Response.json([]);
 			seen.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
 			if (url.includes("/api/v3/connectors")) {
 				return Response.json(
