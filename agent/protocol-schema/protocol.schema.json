@@ -5198,6 +5198,12 @@
 											"string",
 											"null"
 										]
+									},
+									"engine": {
+										"type": [
+											"string",
+											"null"
+										]
 									}
 								}
 							}
@@ -5227,6 +5233,9 @@
 						"type": "object",
 						"properties": {
 							"model": {
+								"type": "string"
+							},
+							"engine": {
 								"type": "string"
 							}
 						},
@@ -5261,6 +5270,12 @@
 								"type": "object",
 								"properties": {
 									"model": {
+										"type": [
+											"string",
+											"null"
+										]
+									},
+									"engine": {
 										"type": [
 											"string",
 											"null"

@@ -520,6 +520,44 @@ func spawnMode(callerMode, requested string) (mode string, escalates bool) {
 	return requested, true
 }
 
+// crossMode is spawnMode for a child on another agent. Plan stays Plan; a
+// spawner in a mode of its own agent that the other has no equal of starts no
+// session, since what that mode forbids cannot be told. onPlan says the child
+// is held on Plan.
+func (at *agentTools) crossMode(tc *toolCaller, from, to backend.Backend, asked string) (mode string, escalates, onPlan bool, err error) {
+	rules, ok := from.(backend.RuleHost)
+	if _, takes := to.(backend.RuleHost); !ok || !takes {
+		return "", false, false, refuse("no session was created: what restricts this session cannot be carried to another agent")
+	}
+	current := tc.session.ModeID
+	if at.mc.rootState(rules, tc.session.ID).Mode == permrules.Deny || current == "plan" || asked == "plan" {
+		return "plan", false, true, nil
+	}
+	own, hasOwn := from.(backend.OwnModes)
+	if current != "" && current != "build" && !(hasOwn && current == own.SafeMode()) {
+		return "", false, false, refuse("no session was created: this session is in the mode %q, which %s has no equal of", current, agentName(at.mc.engineOf(to)))
+	}
+	if asked == "" || asked == "inherit" || asked == "build" {
+		return "", false, false, nil
+	}
+	return asked, true, false, nil // one of the other agent's modes: a person decides
+}
+
+// carryAuto puts a child on its spawner's Auto map, when the spawner is on Auto.
+// An agent with no Auto leaves the child on Ask, which is stricter.
+func (at *agentTools) carryAuto(ctx context.Context, tc *toolCaller, from, to backend.Backend, childID string) error {
+	source, ok := from.(backend.AutoHost)
+	target, takes := to.(backend.AutoHost)
+	if !ok || !takes {
+		return nil
+	}
+	classes, auto := source.AutoClasses(at.mc.mat.RootOf(tc.session.ID))
+	if !auto {
+		return nil
+	}
+	return target.SetAuto(ctx, tc.dir, childID, classes)
+}
+
 func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.SpawnedBy, byID map[string]backend.Session) int {
 	at.mu.Lock()
 	defer at.mu.Unlock()
@@ -648,7 +686,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		return "", "", refuse("this session's workspace is no longer registered")
 	}
 	// The named profile, else the machine's default one (none: the spawner's
-	// own model). A profile is a model and nothing else.
+	// own agent and model). A profile is a model and an agent and nothing else.
 	prof, profName, err := at.resolveProfile(spec.profile)
 	if err != nil {
 		return "", "", err
@@ -656,7 +694,16 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	// The machine's rules decide whether this needs a card at all: allow runs
 	// it unasked, deny refuses it (before it spends any of the rate budget),
 	// anything else is a gp_ card.
-	back := at.mc.backFor(tc.session.ID)
+	from := at.mc.backFor(tc.session.ID)
+	back := from
+	if profName != "" {
+		if back, err = at.mc.backForEngine(prof.Engine); err != nil {
+			return "", "", refuse("profile %q: %v", profName, err)
+		}
+	}
+	// A child on another agent: what restricts the spawner is carried over by
+	// galopin, since the two agents share nothing.
+	cross := back != from
 	grant, err := at.grant(ctx, tc, "session_spawn")
 	if err != nil {
 		return "", "", err
@@ -666,7 +713,13 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	// (modewords.go). Plan is never an escalation; build is one only from a mode of
 	// the engine's that asks for less than its safe one.
 	asked := strings.TrimSpace(args["mode"])
-	lacks, err := at.mc.selectorWord(ctx, tc.dir, tc.session.ID, asked)
+	lacks, err := false, error(nil)
+	onPlan := false
+	if cross {
+		childMode, escalates, onPlan, err = at.crossMode(tc, from, back, asked)
+	} else {
+		lacks, err = at.mc.selectorWord(ctx, tc.dir, tc.session.ID, asked)
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -675,7 +728,8 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		escalates = asked == "build" && caller != "" && caller != "build" && caller != back.(backend.OwnModes).SafeMode()
 		childMode = asked
 	}
-	if childMode != "" && !lacks {
+	// An agent with no plan mode of its own is held on Plan by createSession.
+	if childMode != "" && !lacks && !(cross && childMode == "plan") {
 		modes, merr := back.Modes(ctx, tc.dir)
 		if merr != nil {
 			return "", "", merr
@@ -691,6 +745,9 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	// The child runs on the caller's model (or its profile's), under the same
 	// model gate as session.setModel.
 	childModel := tc.session.ModelID
+	if cross {
+		childModel = "" // the spawner's model is another agent's id
+	}
 	if prof.Model != "" {
 		if err := at.checkProfileModel(ctx, back, tc.dir, prof.Model); err != nil {
 			return "", "", err
@@ -704,12 +761,13 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	// The child's starting word: the caller's. Backends without a selector
 	// (ACP) have no word to read — the child keeps the backend's default.
 	childWord := permrules.Ask
-	if rh, ok := back.(backend.RuleHost); ok {
-		if word := rh.PermissionMode(tc.session.ID); word.Valid() {
+	rules, ruled := from.(backend.RuleHost)
+	if ruled {
+		if word := rules.PermissionMode(tc.session.ID); word.Valid() {
 			childWord = word
 		}
 	}
-	if lacks && asked == "plan" {
+	if onPlan || lacks && asked == "plan" {
 		childWord = permrules.Deny
 	}
 
@@ -751,6 +809,9 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	if profName != "" {
 		meta["profile"] = profName
 	}
+	if cross {
+		meta["agent"] = agentName(at.mc.engineOf(back))
+	}
 	if spec.group != "" {
 		meta["committee"] = spec.group
 	}
@@ -783,6 +844,18 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	}
 	at.mc.trackNewSession(w, child)
 	at.mc.auditProjectConfig(w, child.ID)
+	// notCarried is a child that could not be given its spawner's restrictions.
+	// On the spawner's own agent it stays, idle, on the agent's own Ask; on
+	// another one there is to be no session.
+	notCarried := func(what string, err error) (string, string, error) {
+		if !cross {
+			return "", child.ID, refuse("the new session %q was created but %s: %v", child.ID, what, err)
+		}
+		if derr := back.DeleteSession(ctx, tc.dir, child.ID); derr != nil {
+			logf("warning: the session %s, which could not be restricted as its spawner is, was not deleted: %v", child.ID, derr)
+		}
+		return "", "", refuse("no session was created: %s: %v", what, err)
+	}
 	// createSession put a child that is not in the plan mode it was asked for on Deny:
 	// the inherited word must not lift that.
 	if _, own := back.(backend.OwnModes); own && childMode == "plan" && child.ModeID != "plan" {
@@ -793,13 +866,18 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	// spawner a child that asks, and the machine's ceiling caps both the
 	// same way it caps the caller (it is composed last when the rules are
 	// re-applied). Both stay unset for backends without a selector.
-	if rh, ok := back.(backend.RuleHost); ok {
+	if rh, ok := back.(backend.RuleHost); ok && ruled {
 		if childWord != permrules.Ask {
 			if err := rh.SetPermissionMode(ctx, tc.dir, child.ID, childWord); err != nil {
-				return "", child.ID, refuse("the new session %q was created but its permission word was not inherited: %v", child.ID, err)
+				return notCarried("its permission word was not inherited", err)
 			}
 		}
-		exceptions := rh.Exceptions(tc.session.ID)
+		if cross && childWord != permrules.Deny {
+			if err := at.carryAuto(ctx, tc, from, back, child.ID); err != nil {
+				return notCarried("its Auto map was not inherited", err)
+			}
+		}
+		exceptions := rules.Exceptions(tc.session.ID)
 		// The person's "always" answers ride along, exactly as the caller's
 		// root holds them — same permission, same patterns, same action —
 		// never more than the caller has (the ceiling caps them as it caps
@@ -809,7 +887,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 		// parent leaves the child's copy in place.
 		for _, e := range exceptions {
 			if _, err := rh.AddException(ctx, tc.dir, child.ID, e); err != nil {
-				return "", child.ID, refuse("the new session %q was created but its exceptions were not inherited: %v", child.ID, err)
+				return notCarried("its exceptions were not inherited", err)
 			}
 		}
 		if len(exceptions) > 0 {
@@ -839,6 +917,9 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	if profName != "" {
 		result["profile"] = profName
 		result["model"] = childModel
+	}
+	if cross {
+		result["agent"] = agentName(at.mc.engineOf(back))
 	}
 	if auto {
 		result["autoApproved"] = true
