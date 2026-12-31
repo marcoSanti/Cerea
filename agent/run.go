@@ -362,6 +362,9 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 	var back runningBackend
 	if discover {
+		if err := pinProfileEngines(stateDir, paired); err != nil {
+			logf("warning: the delegate profiles were left as they are: %v", err)
+		}
 		starter := &agentStarter{opts: *opts, creds: *creds, credsPath: credsPath, stateDir: stateDir, pol: pol, live: live, sh: sh, paired: paired}
 		agents.start = starter.start
 		if back = agents.boot(agentCtx); back == nil {
