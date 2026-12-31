@@ -819,7 +819,8 @@ export const agentsCreate = endpoint({
 	method: "POST",
 	template: "v1/agents",
 	body: z.object({
-		provider: z.string().trim().min(1).max(64).default("opencode"),
+		// Left out, the computer's default agent runs.
+		provider: z.string().trim().min(1).max(64).optional(),
 		posture: z.enum(["plan", "build"]).default("plan"),
 		modeId: z.string().trim().min(1).max(120).optional(),
 		modelId: z.string().trim().min(1).max(200).optional(),

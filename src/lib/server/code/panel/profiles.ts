@@ -13,9 +13,35 @@ import {
 import type { CodeDevice } from "#lib/types/CodeAgent.ts";
 import { callOp } from "./errors.ts";
 import { refuse } from "./refusal.ts";
+import { engineOf } from "#lib/utils/computerAgents.ts";
 
 export async function listProfiles(link: MachineLink): Promise<DelegateProfiles> {
 	return parseDelegateProfiles(await callOp(() => link.profilesList()));
+}
+
+/**
+ * A profile always names its agent. One sent without keeps the stored one while its model is
+ * unchanged (a client that does not know agents moves nothing), else takes the computer's default.
+ */
+async function withAgents(
+	link: MachineLink,
+	device: Pick<CodeDevice, "backends">,
+	set: DelegateProfiles
+): Promise<DelegateProfiles> {
+	if (set.profiles.every((p) => p.engine)) return set;
+	const stored = (await listProfiles(link)).profiles;
+	const preferred = device.backends?.[0];
+	const byDefault = preferred && engineOf(preferred);
+	return {
+		...set,
+		profiles: set.profiles.map((p) => {
+			const engine =
+				p.engine ??
+				stored.find((old) => old.name === p.name && old.model === p.model)?.engine ??
+				byDefault;
+			return engine ? { ...p, engine } : p;
+		}),
+	};
 }
 
 /**
@@ -33,7 +59,7 @@ export async function saveProfiles(
 		event: RequestEvent;
 		link: MachineLink;
 		deviceId: string;
-		device: Pick<CodeDevice, "machine">;
+		device: Pick<CodeDevice, "machine" | "backends">;
 	},
 	set: DelegateProfiles
 ): Promise<DelegateProfiles> {
@@ -50,7 +76,7 @@ export async function saveProfiles(
 	try {
 		// An older galopin refuses a field it does not know.
 		const sent = device.machine?.capabilities?.agents
-			? set
+			? await withAgents(link, device, set)
 			: { ...set, profiles: set.profiles.map(({ name, model }) => ({ name, model })) };
 		const stored = await callOp(() => link.profilesSet(delegateProfilesBody(sent)));
 		await recordCodeAudit(event, { ...audit, outcome: "sent" });

@@ -485,6 +485,24 @@ describe("installed agents and profiles that name one", () => {
 		several.m.model.models = [{ id: "pystino/m", label: "M", providerId: "pystino" }];
 		const res = await api(profiles.PUT, { computerId: several.deviceId, ...set }, token);
 		expect(res.body).toEqual(set);
+		// Sent without one, the stored agent stays; a new profile gets the default.
+		several.m.model.models = [{ id: "pystino/m", label: "M", providerId: "pystino" }];
+		const again = await api(
+			profiles.PUT,
+			{
+				computerId: several.deviceId,
+				defaultProfile: null,
+				profiles: [
+					{ name: "a", modelId: "pystino/m" },
+					{ name: "b", modelId: "pystino/m" },
+				],
+			},
+			token
+		);
+		expect(again.body.profiles).toEqual([
+			{ name: "a", modelId: "pystino/m", engine: "vibe" },
+			{ name: "b", modelId: "pystino/m", engine: "opencode" },
+		]);
 		const one = await computers.machine(owner);
 		one.m.onOp("profiles.set", () => ({ default: null, profiles: {} }));
 		await api(profiles.PUT, { computerId: one.deviceId, ...set }, token);

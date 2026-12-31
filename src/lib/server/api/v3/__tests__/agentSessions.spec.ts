@@ -369,8 +369,9 @@ describe("sessions", () => {
 		const base = { computerId: deviceId, workspaceId: "ws1" };
 		const res = await api(agents.POST, { ...base, title: "New" });
 		expect([res.status, res.body.agent.title]).toEqual([201, "New"]);
+		// No engine named: the computer's default runs.
 		expect(ops(m, "session.create")).toEqual([
-			{ workspaceId: "ws1", backend: "opencode", modeId: "plan", title: "New" },
+			{ workspaceId: "ws1", modeId: "plan", title: "New" },
 		]);
 		const refused = await api(agents.POST, { ...base, modelId: "other/model" });
 		expect([refused.status, refused.body.code]).toEqual([400, "invalid_request"]);

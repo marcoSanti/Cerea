@@ -87,7 +87,8 @@ export async function createSession(
 	device: CodeDevice,
 	input: {
 		workspaceId: string;
-		provider: string;
+		/** The agent; absent, the computer's default. */
+		provider?: string;
 		modeId: string;
 		modelId?: string;
 		title?: string;
@@ -107,7 +108,7 @@ export async function createSession(
 	const { session } = await callOp(() =>
 		link.sessionCreate({
 			workspaceId: input.workspaceId,
-			backend: input.provider,
+			...(input.provider ? { backend: input.provider } : {}),
 			modeId: input.modeId,
 			...(input.modelId ? { modelId: input.modelId } : {}),
 			...(input.title ? { title: input.title } : {}),

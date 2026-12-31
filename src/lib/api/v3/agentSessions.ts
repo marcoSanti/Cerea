@@ -272,7 +272,9 @@ export const startAgentEndpoint = defineEndpoint({
 	body: z.object({
 		...ofComputer,
 		workspaceId: agentsCreate.body.shape.workspaceId,
-		engineId: agentsCreate.body.shape.provider.describe("From `GET /agents/engines`."),
+		engineId: agentsCreate.body.shape.provider.describe(
+			"From `GET /agents/engines`. Left out, the computer's default agent runs."
+		),
 		modeId: agentsCreate.body.shape.modeId.describe(
 			"From `GET /agents/engines/modes`. Left out, the session starts in `plan`."
 		),
