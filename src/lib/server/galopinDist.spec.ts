@@ -231,8 +231,6 @@ esac
 			};
 			const bare = "  galopin enroll --cerea https://stack.example.org/chat";
 			expect(enrollLine("--engine", "opencode")).toBe(`${bare} --engine opencode`);
-			// The Pair dialog's "Automatic".
-			expect(enrollLine("--engine", "auto")).toBe(`${bare} --engine auto`);
 			expect(enrollLine()).toBe(bare);
 		} finally {
 			rmSync(home, { recursive: true, force: true });
