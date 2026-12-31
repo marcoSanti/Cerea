@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"galopin/internal/backend"
@@ -176,5 +177,25 @@ func TestADeletedSessionsAsksAreForgotten(t *testing.T) {
 	}
 	if n := len(mc.mat.PendingQuestionRequests("s1")); n != 0 {
 		t.Errorf("%d questions of a deleted session are still pending", n)
+	}
+}
+
+// An Auto session of an archived workspace keeps its map, so Cerea asks for
+// those too.
+func TestSessionListWithArchivedWorkspaces(t *testing.T) {
+	mc, back, _, old := newDeletingMachine(t)
+	back.sessions[old] = []backend.Session{{ID: "in-archived"}}
+	for args, want := range map[string]bool{`{}`: false, `{"includeArchived":true}`: true} {
+		res, operr := mc.Handle(context.Background(), "session.list", json.RawMessage(args))
+		if operr != nil {
+			t.Fatal(operr)
+		}
+		raw, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(raw), "in-archived"); got != want {
+			t.Errorf("%s: listed = %v, want %v", args, got, want)
+		}
 	}
 }

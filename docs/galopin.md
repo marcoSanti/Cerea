@@ -207,14 +207,18 @@ hooks); `--connectors-only` does.
 !!! warning
 
     `--no-default-file-deny` lets the file browser show private keys and
-    credential files, and lets a slash command's `@file` read `.env` files.
+    credential files. A slash command's `@file` (which ACP agents can expand,
+    and opencode 2.6.0 does not) still refuses only `.env` files, credential
+    stores in the home folder and galopin's own files, not a project's
+    `.npmrc` or keys.
     The file browser shows `.env` files by default: to hide them, add
     `--file-deny '.env' --file-deny '.env.*'`.
     The hidden list prevents accidents. It does not stop the agent, which can
     read files with a shell command.
 
-Cerea cannot save, delete or upload over galopin's own files (its settings and
-credentials), also when a workspace holds them.
+Every file operation from Cerea refuses galopin's own files (its settings,
+its credentials and the files holding a secret it issued), reading and
+downloading included, also when a workspace holds them.
 
 The `--deny` classes are `edit`, `command`, `web`, `outside`, `secrets`,
 `agents` and `tools`. A denied class is refused whatever the session's setting,
@@ -442,7 +446,7 @@ starts on the gateway's model; **Default** in its `/model` list is a model on yo
 !!! warning "Not supervised"
 
     A launched tool asks for approval in its own terminal, with its own rules.
-    galopin's protections, Plan, Ask and Auto, and the review log do not apply.
+    galopin's protections, Plan, Ask and Auto, and the approval model log do not apply.
 
 | Tool         | Your own settings                                            |
 | ------------ | ------------------------------------------------------------ |
@@ -474,7 +478,7 @@ the files it left; those made by the desktop app's switch are removed in the app
 ## Removing
 
 To remove one computer from Cerea: in the Agents panel, the computer's
-menu, **Remove computer**, or **Resources**, **Connectors**, **On your computers**,
+menu, **Remove computer**, or **Resources → Local connectors**,
 which lists every computer that offers connectors. A running galopin then revokes its
 own sign-in and stops. Cerea also asks the identity provider to end that sign-in, also when the
 computer is off; whether and when that ends it depends on the provider (one without a revocation

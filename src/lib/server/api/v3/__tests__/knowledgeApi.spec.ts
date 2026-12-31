@@ -36,6 +36,7 @@ vi.mock("#lib/server/gatewayServer.ts", async (original) => ({
 				data: [
 					{ id: "org/embed", kind: "embedding" },
 					{ id: "org/reader", kind: "ocr" },
+					{ id: "my/reader", kind: "ocr" },
 				],
 			};
 		},
@@ -281,7 +282,7 @@ describe("knowledge bases", () => {
 	});
 
 	it("creates, lists in pages, reads, changes the reader and removes", async () => {
-		const first = await makeBase(owner, { name: "First", documentReaderId: "org/reader" });
+		const first = await makeBase(owner, { name: "First", documentReaderId: "my/reader" });
 		await makeBase(owner, { name: "Second" });
 		const page = await ask(owner.app, list.GET, `${ROOT}?limit=1`);
 		expect(page.body.items).toHaveLength(1);
@@ -294,7 +295,7 @@ describe("knowledge bases", () => {
 		expect(read.body).toMatchObject({
 			name: "First",
 			embeddingModelId: "org/embed",
-			documentReaderId: "org/reader",
+			documentReaderId: "my/reader",
 			owned: true,
 			role: "owner",
 			project: null,
@@ -303,13 +304,21 @@ describe("knowledge bases", () => {
 		expect(read.body.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
 		const same = await ask(owner.app, one.PATCH, at(first), { method: "PATCH", params, body: {} });
-		expect(same.body.documentReaderId).toBe("org/reader");
+		expect(same.body.documentReaderId).toBe("my/reader");
 		const cleared = await ask(owner.app, one.PATCH, at(first), {
 			method: "PATCH",
 			params,
 			body: { documentReaderId: null },
 		});
 		expect(cleared.body.documentReaderId).toBeNull();
+		// An older client's choice of the deployment's reader is the default, not an error.
+		const older = await ask(owner.app, one.PATCH, at(first), {
+			method: "PATCH",
+			params,
+			body: { documentReaderId: "org/reader" },
+		});
+		expect(older.status).toBe(200);
+		expect(older.body.documentReaderId).toBeNull();
 		const wrong = await ask(owner.app, one.PATCH, at(first), {
 			method: "PATCH",
 			params,

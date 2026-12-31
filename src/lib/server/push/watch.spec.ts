@@ -331,7 +331,7 @@ describe("the reviewer interposes on permission asks (ADR 0107)", () => {
 		await flush();
 		expect(review).toHaveBeenCalledOnce();
 		expect(notify).not.toHaveBeenCalled();
-		push("The reviewer wasn't sure enough (51%; it allows at 90%)");
+		push("The approval model wasn't sure enough (51%; it allows at 90%)");
 		push("again");
 		expect(notify).toHaveBeenCalledOnce();
 		expect(firstCall()[2].body).toContain("wasn't sure enough (51%");

@@ -68,9 +68,7 @@ func (mc *machine) opSessionChanges(ctx context.Context, args json.RawMessage) (
 	if operr != nil {
 		return nil, operr
 	}
-	hide := func(rel string) bool {
-		return mc.files.Redacted(rel) || diffProtect(mc.protected)(dir, filepath.Join(dir, filepath.FromSlash(rel)))
-	}
+	hide := mc.hideIn(ctx, dir)
 	res, err := mc.turns().Changes(ctx, a.SessionID, dir, a.MessageID, hide)
 	switch {
 	case err == nil:
@@ -102,6 +100,39 @@ func (mc *machine) opSessionChanges(ctx context.Context, args json.RawMessage) (
 		}, nil
 	}
 	return nil, backendErr(err)
+}
+
+// hideIn says which paths of a session's changes are listed without their
+// content. git names a checkout's files from its top folder, so a session in a
+// subfolder has its paths judged from there too.
+func (mc *machine) hideIn(ctx context.Context, dir string) turnchanges.Hide {
+	bases := []string{dir}
+	if top := checkout.Top(ctx, dir); top != "" && top != dir {
+		bases = append(bases, top)
+	}
+	own := make([]func(string) bool, len(bases))
+	for i, base := range bases {
+		own[i] = mc.ownIn(base)
+	}
+	return func(rel string) bool {
+		if mc.files.Redacted(rel) {
+			return true
+		}
+		for i, base := range bases {
+			if diffProtect(mc.protected)(dir, filepath.Join(base, filepath.FromSlash(rel))) || own[i](rel) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// redactDiffs blanks, in place, what session.changes would not show.
+func redactDiffs(files []backend.FileDiff, hide turnchanges.Hide) []backend.FileDiff {
+	for i, c := range changesFromDiffs(files, hide) {
+		files[i].Before, files[i].After = c.Before, c.After
+	}
+	return files
 }
 
 // changesFromDiffs gives an engine's or the checkout's FileDiffs the result's

@@ -1,6 +1,6 @@
 /**
- * The user's own settings for coding agents (Resources → Agents, ADR 0109): how Auto decides and
- * how new sessions begin. One `RemoteSetting` behind four screens, and one for the connectors the
+ * The user's own settings for coding agents (Resources → Agents, ADR 0109): the approval model and
+ * how new sessions begin. One `RemoteSetting` behind two screens, and one for the connectors the
  * agents may use; the list reads both for its values.
  *
  * Browser only, like `adminSettings`.
@@ -9,16 +9,12 @@ import { m } from "#lib/paraglide/messages.js";
 import { apiV3 } from "#lib/utils/apiV3.ts";
 import { errorSentence } from "#lib/utils/apiV3Sentence.ts";
 import { RemoteSetting } from "#lib/settings/remoteSetting.svelte.ts";
-import type { PermissionClass, PermissionStep } from "#lib/types/machineProtocolConstants.ts";
-import type { ReviewAnswerer } from "#lib/types/AgentReview.ts";
+import type { PermissionStep } from "#lib/types/machineProtocolConstants.ts";
 
 export interface AgentReviewValues {
+	/** A model is chosen. */
 	enabled: boolean;
 	decisionModelId: string | null;
-	threshold: number;
-	/** "" is the default policy, which follows its updates. */
-	instructions: string;
-	perClass: Partial<Record<PermissionClass, ReviewAnswerer>>;
 	sessionStartStep?: PermissionStep | null;
 	/** Null is the computer's default. */
 	sessionStartModel?: string | null;
@@ -101,22 +97,10 @@ export function resetAgentSettings(): void {
 export function changeReview(patch: Partial<AgentReviewValues>): Promise<boolean> {
 	const { review } = settings;
 	const values = review.data?.settings;
-	return review.save(
-		patch,
-		values
-			? {
-					shown: {
-						settings: {
-							...values,
-							...patch,
-							perClass: { ...values.perClass, ...patch.perClass },
-						},
-					},
-				}
-			: {}
-	);
+	const on = patch.decisionModelId === undefined ? {} : { enabled: patch.decisionModelId !== null };
+	return review.save(patch, values ? { shown: { settings: { ...values, ...patch, ...on } } } : {});
 }
 
-/** No decision model to choose: Reviewer cannot be picked, and a saved Reviewer asks the user. */
+/** No decision model to choose: Auto has no approval model to give anything to. */
 export const noDecisionModel = (view: AgentReviewView): boolean =>
 	view.decisionModels.length === 0 && view.catalogue !== "unreachable";

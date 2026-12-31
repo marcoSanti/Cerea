@@ -129,6 +129,11 @@ describe("Administration, in the pseudo-locale", () => {
 				},
 				configurable: false,
 			},
+			"/admin/document-reader": {
+				extractor_model: "scan-1",
+				extractor_source: "stored",
+				available_extractor_models: [{ id: "scan-1", local: false }],
+			},
 			"/admin/dictation": {
 				mode: "browser",
 				transcriptionModel: "whisper",
@@ -156,6 +161,7 @@ describe("Administration, in the pseudo-locale", () => {
 					"whisper",
 					"research",
 					"delegate",
+					"scan-1",
 				]),
 				topic
 			).toEqual([]);

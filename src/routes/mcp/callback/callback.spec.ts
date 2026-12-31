@@ -62,6 +62,17 @@ describe("GET /mcp/callback", () => {
 		expect(params(res).get("mcpDetail")).toBe("wrong-user");
 	});
 
+	it("brings the web's own sign-in back to Remote connectors when it fails", async () => {
+		const res = await testRequest(GET, {
+			path: "/mcp/callback?state=a-state-we-issued&error=access_denied",
+			locals: owner.locals,
+		});
+		const location = new URL(res.headers.get("location") as string, "http://x");
+		expect(location.pathname).toBe("/resources");
+		expect(location.searchParams.get("tab")).toBe("mcp");
+		expect(location.searchParams.get("mcpDetail")).toBe("declined");
+	});
+
 	it("sends a request with nobody signed in back with no-session", async () => {
 		const res = await testRequest(GET, {
 			path: "/mcp/callback?state=a-state-we-issued&code=whatever",

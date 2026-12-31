@@ -35,6 +35,7 @@ vi.mock("#lib/server/agentReviewModels.ts", () => ({
 }));
 
 import { collections, ready } from "#lib/server/database.ts";
+import { autoPolicy } from "#lib/types/AgentReview.ts";
 import {
 	registerReviewTester,
 	saveUserReviewSettings,
@@ -205,23 +206,18 @@ describe("GET /api/v2/code/auto-approval", () => {
 		await setDeploymentReviewEnabled(true);
 		const now = await read(alice);
 		expect(now.available).toBe(true);
-		expect(now.perClass).toMatchObject({
-			command: "reviewer",
-			edit: "run",
-			secrets: "you",
-			loop: "you",
-		});
+		expect(now.perClass).toEqual(autoPolicy(true));
 		// Bob never inherits alice's.
 		expect((await read(bob)).available).toBe(false);
 	});
 
 	it("never carries the instructions or the model", async () => {
 		await setDeploymentReviewEnabled(true);
-		await saveUserReviewSettings(alice, {
-			enabled: true,
-			decisionModelId: "judge",
-			instructions: "secret policy",
-		});
+		await saveUserReviewSettings(alice, { enabled: true, decisionModelId: "judge" });
+		await collections.agentReviewUserSettings.updateOne(
+			{ userId: alice },
+			{ $set: { instructions: "secret policy" } }
+		);
 		const text = await (await GET(as(alice))).text();
 		expect(text).not.toContain("secret policy");
 		expect(text).not.toContain("judge");
@@ -236,7 +232,8 @@ describe("/api/v2/code/auto-approval/settings", () => {
 			decisionModels: string[];
 		};
 		expect(view.settings).toMatchObject({ decisionModelId: "judge" });
-		expect(view.settings.perClass).toMatchObject({ edit: "reviewer", command: "reviewer" });
+		// What an older page sends as its choices is not read: the fixed policy is answered.
+		expect(view.settings.perClass).toEqual(autoPolicy(false));
 		expect(view.decisionModels).toEqual(["judge"]);
 		const other = (await (await GET_SETTINGS(as(bob))).json()) as {
 			settings: { decisionModelId: string | null; enabled: boolean };
@@ -273,23 +270,27 @@ describe("/api/v2/code/auto-approval/settings", () => {
 		expect(view.frame.exampleWithContext.input).toContain("<<<ACTION");
 	});
 
-	it("keeps a custom policy unchanged, paragraphs included", async () => {
-		const custom = "Allow reads.\n\nRefuse the rest.";
-		await PUT_SETTINGS(as(alice, { ...mine, instructions: custom }));
+	it("ignores a threshold, a policy text and choices an older page sends, and keeps none", async () => {
+		const older = { threshold: 0.49, instructions: "Mine.", perClass: { secrets: "run" } };
+		expect(
+			await status(() => PUT_SETTINGS(as(alice, { ...mine, ...older })) as Promise<Response>)
+		).toBe(200);
 		const view = (await (await GET_SETTINGS(as(alice))).json()) as {
-			settings: { instructions: string };
+			settings: { instructions: string; threshold: number };
 		};
-		expect(view.settings.instructions).toBe(custom);
+		expect(view.settings).toMatchObject({ instructions: "", threshold: 0.85 });
+		const row = await collections.agentReviewUserSettings.findOne({});
+		for (const gone of ["threshold", "instructions", "perClass"]) {
+			expect(row).not.toHaveProperty(gone);
+		}
 	});
 
-	it("refuses a model the user may not use, a threshold below 0.50, loop off you, runs for secrets", async () => {
-		const put = (over: object) =>
-			status(() => PUT_SETTINGS(as(alice, { ...mine, ...over })) as Promise<Response>);
-		expect(await put({ decisionModelId: "other" })).toBe(400);
-		expect(await put({ threshold: 0.49 })).toBe(400);
-		expect(await put({ perClass: { loop: "reviewer" } })).toBe(400);
-		expect(await put({ perClass: { secrets: "run" } })).toBe(400);
-		expect(await put({ perClass: { edit: "run", command: "you" } })).toBe(200);
+	it("refuses a model the user may not use", async () => {
+		expect(
+			await status(
+				() => PUT_SETTINGS(as(alice, { ...mine, decisionModelId: "other" })) as Promise<Response>
+			)
+		).toBe(400);
 	});
 
 	it("reports the admin's switch so the page can say a reviewer is not switched on", async () => {

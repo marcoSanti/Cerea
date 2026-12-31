@@ -127,6 +127,7 @@ func newMachine(reg *workspaces.Registry, back backend.Backend, mat *sessions.Ma
 		sessionWorkspaceID: map[string]string{},
 		channelTerminal:    map[string]string{},
 	}
+	mc.files.Own = mc.ownIn
 	mc.watcher = files.NewWatcher(mc.files, mc.filesChanged)
 	mc.installAgentTools()
 	mc.installPermissions()
@@ -593,6 +594,9 @@ func (mc *machine) opWorkspaceArchive(ctx context.Context, args json.RawMessage)
 func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		WorkspaceID string `json:"workspaceId,omitempty"`
+		// IncludeArchived lists archived workspaces too: their sessions keep
+		// an Auto map that has to be brought up to date.
+		IncludeArchived bool `json:"includeArchived,omitempty"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -607,7 +611,7 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 		}
 		wsList = []workspaces.Workspace{w}
 	} else {
-		wsList = mc.workspaces.List(false)
+		wsList = mc.workspaces.List(a.IncludeArchived)
 	}
 	type listed struct {
 		s           backend.Session
@@ -1280,7 +1284,7 @@ func (mc *machine) opSessionDiff(ctx context.Context, args json.RawMessage) (any
 	// backend's own session diff misses files a shell command wrote. Only a
 	// workspace outside git falls back to the backend's notion of a diff.
 	if files, err := checkout.Diff(ctx, dir); err == nil {
-		return map[string]any{"files": orEmpty(files)}, nil
+		return map[string]any{"files": orEmpty(redactDiffs(files, mc.hideIn(ctx, dir)))}, nil
 	} else if !errors.Is(err, checkout.ErrNotARepo) {
 		return nil, backendErr(err)
 	}
@@ -1292,7 +1296,7 @@ func (mc *machine) opSessionDiff(ctx context.Context, args json.RawMessage) (any
 	if err != nil {
 		return nil, backendErr(err)
 	}
-	return map[string]any{"files": orEmpty(files)}, nil
+	return map[string]any{"files": orEmpty(redactDiffs(files, mc.hideIn(ctx, dir)))}, nil
 }
 
 func (mc *machine) opSessionChildren(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
@@ -1554,10 +1558,18 @@ func (mc *machine) opPermissionReply(ctx context.Context, args json.RawMessage) 
 		mc.audit.permissionReply(a.SessionID, a.RequestID, "", a.Decision, actor, false, false, "unknown request, not forwarded")
 		return map[string]any{"alreadyResolved": true}, nil
 	}
-	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !asked.OutsideListing && !mc.relayedByRule(a.SessionID, *asked))) {
-		// The rule exists for the machine's own read-only marks and for a relayed
-		// call this session's own word lets run.
-		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, or a call to another computer this session's permissions allow")
+	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !asked.OutsideListing &&
+		!mc.relayedByRule(a.SessionID, *asked) && !mc.secretRulesRun(a.SessionID, *asked))) {
+		// The rule exists for the machine's own read-only marks, for a relayed
+		// call this session's own word lets run, and for outside access Secret
+		// rules would have run.
+		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, outside access the secret rules would run, or a call to another computer this session's permissions allow")
+	}
+	// A write into a git directory is never the approval model's to allow, however the path
+	// reaches it: a link from outside the project can look like any other outside file.
+	if rh, ok := mc.ruleHost(); ok && actor.Kind == actorReviewModel && asked != nil &&
+		mc.decidePolicy(rh).Protected.GitHit(mc.askRequest(dir, *asked)) {
+		return nil, opErrf("invalid", "a write into a git directory is only the user's to allow")
 	}
 	tool := ""
 	if asked != nil {
@@ -1939,14 +1951,15 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 		return refuse("forbidden", "this command expands shell, and this machine denies command shell: re-enroll without --no-command-shell to allow it")
 	}
 
-	// @path references go into the prompt at expansion time, so a denied
-	// file would land in the transcript and the gateway's logs with no ask.
+	// An @path reference in an ACP engine's command arguments can put the file in
+	// the prompt, so a denied one would reach the transcript and the gateway's
+	// logs with no ask (opencode 2.6.0 does not expand @file).
 	// The explorer's deny list plus the .env files it shows (a prompt is not a
 	// screen: what lands there reaches the model) — checked whether or not the
 	// shell policy allowed the run.
 	for _, ref := range gateRefs {
-		if files.MatchDeny(mc.pol.EffectivePromptFileDeny(), ref) {
-			return refuse("forbidden", "this command reads %q, which this machine's file deny list refuses", ref)
+		if refusedRef(mc, dir, ref) {
+			return refuse("forbidden", "this command reads %q, which this computer does not put into a prompt", ref)
 		}
 	}
 

@@ -275,7 +275,7 @@ test.describe("the browser extension with the built app", () => {
 		// 2. Resources > Connectors lists it, with nothing to approve.
 		const resources = await context.newPage();
 		await resources.setViewportSize({ width: 1280, height: 800 });
-		await resources.goto(`${cerea}/resources?tab=mcp`);
+		await resources.goto(`${cerea}/resources?tab=local`);
 		const machine = resources.getByTestId("local-machine");
 		await expect(machine).toHaveCount(1);
 		await expect(machine).toContainText("Browser extension");
@@ -482,7 +482,7 @@ test.describe("the browser extension with the built app", () => {
 			},
 		});
 		expect(late.status()).toBe(409);
-		await elsewhere.goto(`${cerea}/resources?tab=mcp`);
+		await elsewhere.goto(`${cerea}/resources?tab=local`);
 		expect((await toolResults(mockOpenAI, conversation)).at(-1)?.content).toContain(STOPPED_DETAIL);
 		expect(target.posts).toEqual(["/save note=hello"]);
 
@@ -526,7 +526,7 @@ test.describe("the browser extension with the built app", () => {
 		);
 		await expect(chat.getByTestId("browse-approval")).toHaveCount(0);
 		expect(target.posts).toEqual(["/save note=hello", "/save note="]);
-		await elsewhere.goto(`${cerea}/resources?tab=mcp`);
+		await elsewhere.goto(`${cerea}/resources?tab=local`);
 
 		// 6. Signing out and in again is the same browser in Cerea, its switch as the user left it.
 		const signOut = async () => {
@@ -614,7 +614,7 @@ test.describe("the browser extension downloaded from Cerea", () => {
 			.addCookies([
 				{ name: SESSION_COOKIE_NAME, value: secret, url: app.url, httpOnly: true, sameSite: "Lax" },
 			]);
-		await page.goto(`${app.url}/resources?tab=mcp`);
+		await page.goto(`${app.url}/resources?tab=local`);
 		const downloading = page.waitForEvent("download");
 		await page.getByRole("link", { name: "Download the extension" }).click();
 		const download = await downloading;

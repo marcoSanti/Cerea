@@ -1,6 +1,6 @@
 /**
  * Removing one of a person's own computers, the same way from the sidebar (Computers)
- * (`/api/v2/code/devices`) and from Resources > Connectors
+ * (`/api/v2/code/devices`) and from Resources > Local connectors
  * (`/api/v2/local-connectors/machines/[id]`). Each route keeps its own gate and decides what it
  * may remove; this does the removing.
  */

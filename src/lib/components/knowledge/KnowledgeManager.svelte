@@ -135,6 +135,8 @@
 	let embeddingChoice = $state("");
 	// The reader chosen on the create form: "" is the deployment's default.
 	let readerChoice = $state("");
+	// Only a user with a reader of their own has a choice to make (ids from `/document-readers`).
+	const ownReaders = $derived((status?.readerIds.length ?? 0) > 0);
 	let loading = $state(true);
 	const sk = delayedLoading(() => loading);
 	// The detail view's first load (a base opened from the list, or arrived on by address): its
@@ -325,6 +327,8 @@
 
 	let current = $state<KnowledgeBase | null>(null);
 	let documents = $state<KnowledgeDocument[]>([]);
+	// A base already read by its owner's own reader shows it, and can be set back to the default.
+	const offersReaders = $derived(ownReaders || Boolean(current?.documentReaderId));
 	// A reindex answers when every document is done, so the list is polled
 	// meanwhile: pending, then ready or failed, document by document.
 	let reindexing = $state(false);
@@ -628,14 +632,15 @@
 		rereadChoice = current?.documentReaderId ?? "";
 	}
 
-	async function rereadDocument(id: string) {
+	/** `choice` "" reads the file with the default reader. */
+	async function rereadDocument(id: string, choice: string) {
 		if (!current) return;
 		busy = true;
 		failure = null;
 		try {
 			await apiV3(`${documentPath(current.id, id)}/reread`, {
 				method: "POST",
-				body: { documentReaderId: rereadChoice },
+				body: { documentReaderId: choice },
 			});
 			rereading = null;
 			await openDetail(current.id);
@@ -872,13 +877,15 @@
 					disabled={busy}
 				/>
 
-				<DocumentReaderPicker
-					id="kb-reader"
-					models={status?.readerIds ?? []}
-					defaultReader={status?.defaultDocumentReaderId ?? null}
-					bind:value={readerChoice}
-					disabled={busy}
-				/>
+				{#if ownReaders}
+					<DocumentReaderPicker
+						id="kb-reader"
+						models={status?.readerIds ?? []}
+						defaultReader={status?.defaultDocumentReaderId ?? null}
+						bind:value={readerChoice}
+						disabled={busy}
+					/>
+				{/if}
 
 				<div>
 					<span class={s.LABEL}>{m["knowledge.manager.form.documents"]()}</span>
@@ -1140,12 +1147,15 @@
 													{m["knowledge.manager.docs.retry"]()}
 												</button>
 											{/if}
-											{#if canEdit && document.hasFile && (document.status === "ready" || document.status === "failed")}
+											{#if canEdit && document.hasFile && (document.status === "ready" || (offersReaders && document.status === "failed"))}
 												<button
-													onclick={() => startReread(document)}
+													onclick={() =>
+														offersReaders ? startReread(document) : rereadDocument(document.id, "")}
 													disabled={busy}
 													class={s.CARD_ACTION}
-													aria-label={m["knowledge.reader.reread_label"]({
+													aria-label={(offersReaders
+														? m["knowledge.reader.reread_label"]
+														: m["knowledge.reader.read_again_label"])({
 														name:
 															document.title ||
 															document.filename ||
@@ -1153,7 +1163,9 @@
 													})}
 												>
 													<LucideRefreshCw class="size-3" />
-													{m["knowledge.reader.reread"]()}
+													{offersReaders
+														? m["knowledge.reader.reread"]()
+														: m["knowledge.reader.read_again"]()}
 												</button>
 											{/if}
 											{#if canEdit}
@@ -1192,7 +1204,7 @@
 												type="button"
 												class={s.PRIMARY}
 												disabled={busy}
-												onclick={() => rereadDocument(document.id)}
+												onclick={() => rereadDocument(document.id, rereadChoice)}
 											>
 												{m["knowledge.reader.reread_go"]()}
 											</button>
@@ -1309,16 +1321,18 @@
 							onconfirm={(choice) => void reindex(choice)}
 						/>
 
-						<DocumentReaderPicker
-							id="kb-reader-current"
-							models={status?.readerIds ?? []}
-							defaultReader={status?.defaultDocumentReaderId ?? null}
-							value={current.documentReaderId ?? ""}
-							readonly={!canEdit}
-							disabled={busy}
-							hint={m["knowledge.reader.base_hint"]()}
-							onchange={(choice) => void saveReader(choice)}
-						/>
+						{#if offersReaders}
+							<DocumentReaderPicker
+								id="kb-reader-current"
+								models={status?.readerIds ?? []}
+								defaultReader={status?.defaultDocumentReaderId ?? null}
+								value={current.documentReaderId ?? ""}
+								readonly={!canEdit}
+								disabled={busy}
+								hint={m["knowledge.reader.base_hint"]()}
+								onchange={(choice) => void saveReader(choice)}
+							/>
+						{/if}
 					</div>
 				</details>
 			</div>

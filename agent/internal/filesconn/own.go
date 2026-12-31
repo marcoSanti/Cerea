@@ -6,10 +6,13 @@ package filesconn
 // exist, so case, links and short names make no difference.
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"galopin/internal/foldname"
 )
@@ -95,6 +98,100 @@ func (g *guard) reaches(p string) bool {
 // IsOwn reports whether the absolute path p is, or lies inside, one of the
 // folders and files in own, by the same comparison the shared folders use.
 func IsOwn(own []string, p string) bool { return newGuard(own).reaches(p) }
+
+// Matcher is IsOwn for the many paths of one file operation under base: own is
+// looked up on disk once and each folder is judged once. A file is looked at
+// itself only in a folder that directly holds one of own, or when it is a link.
+// A link loop, or a path below a link to nothing, leads to no file of galopin's.
+// The function is not safe for concurrent use.
+func Matcher(own []string, base string) func(abs string) bool {
+	g := newGuard(own)
+	base = filepath.Clean(base)
+	// holders are the folders directly holding one of own. A file of galopin's
+	// with a second name (a hard link) can be anywhere.
+	var holders []os.FileInfo
+	anywhere := false
+	for _, it := range g.items {
+		switch len(it.missing) {
+		case 0:
+			for _, p := range it.spellings() {
+				if info, err := os.Stat(filepath.Dir(p)); err == nil {
+					holders = append(holders, info)
+				}
+			}
+			anywhere = anywhere || (it.info.Mode().IsRegular() && hasOtherNames(it.path, it.info))
+		case 1:
+			holders = append(holders, it.info)
+		}
+	}
+	full := func(p string) bool {
+		return g.covers(p) || (!leadsNowhere(p) && g.reaches(p))
+	}
+
+	type folder struct {
+		own bool
+		// plain are the entries that are neither links nor anything unusual;
+		// empty when every entry has to be looked at.
+		plain map[string]bool
+	}
+	folders := map[string]*folder{}
+	var judge func(dir string) *folder
+	one := func(p string) bool {
+		d := judge(filepath.Dir(p))
+		if d.own {
+			return true
+		}
+		return !d.plain[filepath.Base(p)] && full(p)
+	}
+	judge = func(dir string) *folder {
+		if d, ok := folders[dir]; ok {
+			return d
+		}
+		d := &folder{}
+		if strings.HasPrefix(dir, strings.TrimSuffix(base, string(filepath.Separator))+string(filepath.Separator)) {
+			d.own = one(dir)
+		} else {
+			d.own = full(dir)
+		}
+		folders[dir] = d
+		if d.own || anywhere {
+			return d
+		}
+		info, err := os.Stat(dir)
+		if err != nil || slices.ContainsFunc(holders, func(h os.FileInfo) bool { return os.SameFile(h, info) }) {
+			return d
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return d
+		}
+		d.plain = make(map[string]bool, len(entries))
+		for _, e := range entries {
+			if e.Type().IsRegular() || e.IsDir() {
+				d.plain[e.Name()] = true
+			}
+		}
+		return d
+	}
+	return one
+}
+
+// leadsNowhere reports whether p is, or lies below, a link that leads to
+// nothing or back to itself.
+func leadsNowhere(p string) bool {
+	for at := p; filepath.Dir(at) != at; at = filepath.Dir(at) {
+		info, err := os.Lstat(at)
+		if err != nil {
+			continue
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+		_, err = os.Stat(at)
+		return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP)
+	}
+	return false
+}
 
 // spellings is an item's path as given and with its links resolved.
 func (it ownItem) spellings() []string {

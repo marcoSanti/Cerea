@@ -805,7 +805,7 @@
 		"/api/v3/agents/approvals": {
 			"get": {
 				"operationId": "listAgentApprovals",
-				"summary": "What the sessions of one computer wait for the user to answer: tool approvals and questions. It asks the computer, so it can take a while or fail when the computer is offline. An ask an automatic reviewer is still deciding is not listed. When `complete` is false the computer could not list all its sessions: an ask missing from the pages is not known to be gone. Texts are in the user's language.",
+				"summary": "What the sessions of one computer wait for the user to answer: tool approvals and questions. It asks the computer, so it can take a while or fail when the computer is offline. An ask the approval model is still deciding is not listed. When `complete` is false the computer could not list all its sessions: an ask missing from the pages is not known to be gone. Texts are in the user's language.",
 				"tags": [
 					"agents"
 				],
@@ -2314,7 +2314,7 @@
 			},
 			"patch": {
 				"operationId": "updateAutoApproval",
-				"summary": "Change the settings sent; the rest stay. `perClass` changes the kinds sent. A change that lets more run without asking takes effect on sessions on Auto at once: confirm it with the user.",
+				"summary": "Change the settings sent; the rest stay. A model turns the approval model on, `null` turns it off. It takes effect on sessions on Auto at once: confirm it with the user.",
 				"tags": [
 					"agents"
 				],
@@ -2332,6 +2332,7 @@
 								"type": "object",
 								"properties": {
 									"enabled": {
+										"description": "`false` clears the model.",
 										"type": "boolean"
 									},
 									"decisionModelId": {
@@ -2340,15 +2341,6 @@
 											"null"
 										],
 										"maxLength": 200
-									},
-									"threshold": {
-										"description": "0.5 to 0.99.",
-										"type": "number"
-									},
-									"instructions": {
-										"description": "At most 4000 characters.",
-										"type": "string",
-										"maxLength": 4200
 									},
 									"sessionStartStep": {
 										"type": "string",
@@ -2366,83 +2358,6 @@
 										],
 										"minLength": 1,
 										"maxLength": 200
-									},
-									"perClass": {
-										"type": "object",
-										"properties": {
-											"edit": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"command": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"web": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"outside": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"secrets": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"agents": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"tools": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"loop": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											}
-										}
 									}
 								}
 							}
@@ -2572,7 +2487,7 @@
 									"properties": {
 										"available": {
 											"type": "boolean",
-											"description": "Auto has a reviewer behind it for this user."
+											"description": "Auto has an approval model behind it for this user."
 										},
 										"perClass": {
 											"type": "object",
@@ -2589,15 +2504,15 @@
 												],
 												"description": "Known values: run, reviewer, you, rules. More may be added."
 											},
-											"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Kinds: edit, command, web, outside, secrets, agents, tools, loop."
+											"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Fixed: it depends only on whether there is an approval model. Kinds: edit, command, web, outside, secrets, agents, tools, loop."
 										},
 										"degraded": {
 											"type": "boolean",
-											"description": "The reviewer keeps failing: requests come to the user for now."
+											"description": "The approval model keeps failing: requests come to the user for now."
 										},
 										"noDecisionModel": {
 											"type": "boolean",
-											"description": "No model can review: Auto behaves as Ask."
+											"description": "No decision model can act as the approval model: Auto behaves as Ask."
 										},
 										"sessionStart": {
 											"type": "object",
@@ -2688,7 +2603,7 @@
 		"/api/v3/agents/auto-approval/test": {
 			"post": {
 				"operationId": "testAutoApproval",
-				"summary": "Try a model, threshold and instructions on the standard cases. It uses the model as the user, records nothing and saves nothing.",
+				"summary": "Try a model on the standard cases, with the fixed threshold and policy text. It uses the model as the user, records nothing and saves nothing.",
 				"tags": [
 					"agents"
 				],
@@ -2709,21 +2624,10 @@
 										"type": "string",
 										"minLength": 1,
 										"maxLength": 200
-									},
-									"threshold": {
-										"type": "number",
-										"minimum": 0.5,
-										"maximum": 0.99
-									},
-									"instructions": {
-										"type": "string",
-										"maxLength": 4000
 									}
 								},
 								"required": [
-									"decisionModelId",
-									"threshold",
-									"instructions"
+									"decisionModelId"
 								]
 							}
 						}
@@ -5062,7 +4966,7 @@
 										"type": "boolean"
 									},
 									"pasted": {
-										"description": "`true` when any of the text was pasted or quoted: the reviewer of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
+										"description": "`true` when any of the text was pasted or quoted: the approval model of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
 										"type": "boolean"
 									}
 								},
@@ -5483,7 +5387,7 @@
 										"pattern": "^[A-Za-z0-9_.:~-]+$"
 									},
 									"pasted": {
-										"description": "`true` when any of the text was pasted or quoted: the reviewer of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
+										"description": "`true` when any of the text was pasted or quoted: the approval model of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.",
 										"type": "boolean"
 									},
 									"uploads": {
@@ -6847,7 +6751,7 @@
 		"/api/v3/agents/review-log": {
 			"get": {
 				"operationId": "listReviewLog",
-				"summary": "What the reviewer decided about the user's own computers, newest first. Kept 90 days.",
+				"summary": "What the approval model decided about the user's own computers, newest first. Kept 90 days.",
 				"tags": [
 					"agents"
 				],
@@ -22789,7 +22693,7 @@
 		"/api/v3/document-readers": {
 			"get": {
 				"operationId": "listDocumentReaders",
-				"summary": "The models that can read an uploaded document, for `documentReaderId`.",
+				"summary": "The document readers the user may choose for `documentReaderId`: only those of their own providers. Empty when they have none, and then only the server's default reads, so a client offers no choice. `/tools` lists every reader for a standalone extraction.",
 				"tags": [
 					"settings"
 				],
@@ -23231,7 +23135,7 @@
 										"maxLength": 300
 									},
 									"documentReaderId": {
-										"description": "Null or empty: the server's default.",
+										"description": "One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null or empty: the server's default.",
 										"type": [
 											"string",
 											"null"
@@ -23647,7 +23551,7 @@
 								"type": "object",
 								"properties": {
 									"documentReaderId": {
-										"description": "Null or empty: the server's default.",
+										"description": "One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null or empty: the server's default.",
 										"type": [
 											"string",
 											"null"
@@ -24716,7 +24620,7 @@
 								"type": "object",
 								"properties": {
 									"documentReaderId": {
-										"description": "Absent: the base's reader. Null or empty: the server's default.",
+										"description": "Absent: the base's reader. Null or empty: the server's default. A reader that is not one of the user's own (`listDocumentReaders`) counts as the default.",
 										"type": [
 											"string",
 											"null"
@@ -31667,6 +31571,7 @@
 										"maxLength": 200
 									},
 									"documentReaderId": {
+										"description": "One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null follows the default.",
 										"type": [
 											"string",
 											"null"
@@ -42782,7 +42687,7 @@
 							"open",
 							"closed"
 						],
-						"description": "`checking`: the reviewer is looking at it, nothing to answer yet. `open`: show it and answer it. Known values: checking, open, closed. More may be added."
+						"description": "`checking`: the approval model is looking at it, nothing to answer yet. `open`: show it and answer it. Known values: checking, open, closed. More may be added."
 					},
 					"agentId": {
 						"description": "The session that asks: a sub-agent's id when it is not this one.",
@@ -42797,7 +42702,7 @@
 						"description": "Of a closed one, when known. Known values: accept, decline. More may be added."
 					},
 					"note": {
-						"description": "What the reviewer said about it.",
+						"description": "What the approval model said about it.",
 						"type": "string"
 					}
 				},
@@ -44324,7 +44229,7 @@
 						"properties": {
 							"enabled": {
 								"type": "boolean",
-								"description": "The reviewer is on."
+								"description": "The approval model is on: a model is chosen."
 							},
 							"decisionModelId": {
 								"type": [
@@ -44333,11 +44238,12 @@
 								]
 							},
 							"threshold": {
-								"type": "number"
+								"type": "number",
+								"description": "Fixed."
 							},
 							"instructions": {
 								"type": "string",
-								"description": "The user's own policy text."
+								"description": "Always empty: the policy text is the default one."
 							},
 							"perClass": {
 								"type": "object",
@@ -44354,7 +44260,7 @@
 									],
 									"description": "Known values: run, reviewer, you, rules. More may be added."
 								},
-								"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Kinds: edit, command, web, outside, secrets, agents, tools, loop."
+								"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Fixed: it depends only on whether there is an approval model. Kinds: edit, command, web, outside, secrets, agents, tools, loop."
 							},
 							"sessionStartStep": {
 								"type": "string",
@@ -44437,15 +44343,15 @@
 							"bottom",
 							"exampleWithContext"
 						],
-						"description": "The fixed text around `instructions`, to show the user."
+						"description": "The policy text and the fixed text around it, to show the user."
 					},
 					"deploymentEnabled": {
 						"type": "boolean",
-						"description": "The administrator allows a reviewer."
+						"description": "The administrator allows an approval model."
 					},
 					"killSwitchOn": {
 						"type": "boolean",
-						"description": "The deployment has switched the reviewer off."
+						"description": "The deployment has switched the approval model off."
 					},
 					"decisionModels": {
 						"type": "array",
@@ -45326,7 +45232,7 @@
 					},
 					"neverReview": {
 						"type": "boolean",
-						"description": "The automatic reviewer never answers this computer's requests."
+						"description": "The approval model never answers this computer's requests."
 					},
 					"detail": {
 						"description": "With `include=agents`, for a computer that runs coding agents, when they are available to the user.",
@@ -48344,7 +48250,7 @@
 					"agentId",
 					"state"
 				],
-				"description": "An agent session asks, or no longer does: read `GET /agents/approvals`. When a computer's connection drops and returns, its asks are closed and then open again: know an ask by `computerId`, `agentId` and `id` together, and do not notify twice for one. An ask an automatic reviewer is deciding is not reported. Only for a sign-in from the last 7 days."
+				"description": "An agent session asks, or no longer does: read `GET /agents/approvals`. When a computer's connection drops and returns, its asks are closed and then open again: know an ask by `computerId`, `agentId` and `id` together, and do not notify twice for one. An ask the approval model is deciding is not reported. Only for a sign-in from the last 7 days."
 			},
 			"Event_streamEvents_approval": {
 				"type": "object",
@@ -49534,7 +49440,7 @@
 						"maximum": 9007199254740991
 					},
 					"documentReaderId": {
-						"description": "Reads files added from now on. Null: the server's default.",
+						"description": "The owner's own reader, for files added from now on. Null: the server's default.",
 						"type": [
 							"string",
 							"null"
@@ -52347,7 +52253,7 @@
 							"manual",
 							"always-allow"
 						],
-						"description": "`manual` asks before a tool acts. `always-allow` does not, or lets a reviewer decide where `me` says `toolApprovalAuto`."
+						"description": "`manual` asks before a tool acts. `always-allow` does not, or lets an approval model decide where `me` says `toolApprovalAuto`."
 					},
 					"memoryEnabled": {
 						"type": "boolean"
@@ -52407,7 +52313,7 @@
 						]
 					},
 					"documentReaderId": {
-						"description": "From `listDocumentReaders`. Null follows the server's default.",
+						"description": "From `listDocumentReaders`, one of the user's own. Null follows the server's default.",
 						"type": [
 							"string",
 							"null"

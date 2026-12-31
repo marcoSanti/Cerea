@@ -13,6 +13,7 @@
 	import CompactionSection from "#lib/components/admin/CompactionSection.svelte";
 	import BrowserSection from "#lib/components/admin/BrowserSection.svelte";
 	import SlidesSection from "#lib/components/admin/SlidesSection.svelte";
+	import DocumentReaderSection from "#lib/components/admin/DocumentReaderSection.svelte";
 	import VoiceSection from "#lib/components/admin/VoiceSection.svelte";
 	import ChatToolApprovalSection from "#lib/components/admin/ChatToolApprovalSection.svelte";
 	import ImagesSection from "#lib/components/admin/ImagesSection.svelte";
@@ -33,6 +34,7 @@
 		starters: StartersSection,
 		titles: TitleModelSection,
 		"hidden-models": HiddenModelsSection,
+		"document-reader": DocumentReaderSection,
 		voice: VoiceSection,
 		images: ImagesSection,
 		slides: SlidesSection,

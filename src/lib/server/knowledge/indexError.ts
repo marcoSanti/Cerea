@@ -60,7 +60,18 @@ const [A, B] = ["«0»", "«1»"];
 
 const CLOSED_READER = pattern(readerClosedSentence(A), MODEL);
 
+/** Sentences stored on documents before they were reworded: still Cerea's own. */
+const EARLIER_NO_READER =
+	"No document reader is set up yet, so PDFs and Office files cannot be read. An administrator can pick one on the Knowledge screen.";
+const earlierNoLocalReader = (label: string) =>
+	`No reader for ${label} is configured: this deployment has no local document reader, and an OCR model cannot read them. An administrator needs to enable the local reader on the Knowledge screen.`;
+const earlierEmptyOcr = (model: string) =>
+	`The OCR model ${model} returned no text for this document. Try again, or pick another reader on the Knowledge screen.`;
+
 const PATTERNS = [
+	escaped(EARLIER_NO_READER),
+	...Object.values(FORMAT_LABELS).map((label) => escaped(earlierNoLocalReader(label))),
+	pattern(earlierEmptyOcr(A), MODEL),
 	...[...Object.values(INDEX_SENTENCES), QUOTA_SENTENCE].map((sentence) => escaped(sentence)),
 	...Object.values(FORMAT_LABELS).map((label) => escaped(noLocalReaderSentence(label))),
 	CLOSED_READER,

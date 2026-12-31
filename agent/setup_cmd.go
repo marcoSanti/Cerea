@@ -62,7 +62,7 @@ setup TOOL --desktop
 
 Calls the tool makes through the Cerea connectors are governed by the tool's own
 approval rules (convenience, not enforcement): galopin's Plan/Ask/Allow modes and
-review log do not apply to a tool you start yourself.
+approval model log do not apply to a tool you start yourself.
 `
 
 const setupMarker = "# galopin-setup:"

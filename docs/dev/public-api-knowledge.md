@@ -21,7 +21,7 @@ this is what it cannot say.
   `failed`. A reindex is the same.
 - **What a share dialog offers:** groups are `GET /billing-accounts` (`id` is the group's name, which
   is what `principal` takes), models `GET /models`, document readers `GET /document-readers`
-  (`documentReaderId`).
+  (`documentReaderId`: only the user's own; empty means no choice).
 
 ## Memory
 

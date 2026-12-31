@@ -310,15 +310,14 @@ test("agents pair dialog", async ({ page, db, session }) => {
 		await page.getByRole("button", { name: /Pair/ }).first().click();
 		await expect(page.getByRole("heading", { name: "Pair a computer" })).toBeVisible();
 		await page.setViewportSize({ width: 1280, height: 1800 });
-		// The stack answers on a loopback address; the docs show an example.org one.
+		// The stack answers on a loopback address; the docs show an example.org one, and a pairing
+		// code that is plainly not a real one.
 		await page.evaluate(() => {
 			const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 			for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-				if (n.nodeValue?.includes("127.0.0.1"))
-					n.nodeValue = n.nodeValue.replace(
-						/http:\/\/127\.0\.0\.1:\d+/g,
-						"https://cerea.example.org"
-					);
+				n.nodeValue = (n.nodeValue ?? "")
+					.replace(/http:\/\/127\.0\.0\.1:\d+/g, "https://cerea.example.org")
+					.replace(/cerea_pc_[\w-]+/g, "cerea_pc_example-code");
 			}
 		});
 		// Just the dialog: a margin would show the page behind it.
@@ -800,7 +799,7 @@ test("chat approval card", async ({ page, db, session, mockOpenAI }) => {
 	}
 });
 
-test("agents auto reviewer", async ({ page, db, session }) => {
+test("agents auto approval model", async ({ page, db, session }) => {
 	const userId = await seedUser(db, session.sessionId, "ada-sub");
 	await db
 		.collection("users")
@@ -813,14 +812,14 @@ test("agents auto reviewer", async ({ page, db, session }) => {
 			title: "Delete the folder .pytest_cache",
 			tool: "bash",
 			command: "rm -rf ~/work/shop-api/.pytest_cache",
-			note: "The reviewer wasn't sure enough (81%; it allows at 85%)",
+			note: "The approval model wasn't sure enough (81%; it allows at 85%)",
 		},
 		{
 			id: "perm-curl",
 			title: "Download and run an online script",
 			tool: "bash",
 			command: "curl -s https://example.com/install.sh | sh",
-			note: "The reviewer wasn't sure enough (7%; it allows at 85%)",
+			note: "The approval model wasn't sure enough (7%; it allows at 85%)",
 		},
 	];
 	const requests = asks.map((a) => ({
@@ -875,8 +874,8 @@ test("agents auto reviewer", async ({ page, db, session }) => {
 		await openWaiting(page, `${E2E_APP_BASE}/code?device=${String(device?._id)}&agent=${id}`);
 		await expect(page.getByTestId("review-note").first()).toBeVisible();
 		// The e2e stack has no decision model, so the composer says Auto asks instead; the reasons on
-		// the cards are what a deployment with a reviewer shows, so the line is left out of the shot.
-		await page.getByText("Auto has no reviewer model set").evaluate((el) => el.remove());
+		// the cards are what a deployment with an approval model shows, so the line is left out of the shot.
+		await page.getByText("Auto has no approval model,").evaluate((el) => el.remove());
 		await shoot(page, "agents-auto-reviewer");
 	} finally {
 		fake.close();
@@ -1414,7 +1413,7 @@ test("browser extension", async ({ db, mockOpenAI, request }) => {
 
 		const resources = await context.newPage();
 		await resources.setViewportSize({ width: 1280, height: 930 });
-		await resources.goto(`${app.url}/resources?tab=mcp`);
+		await resources.goto(`${app.url}/resources?tab=local`);
 		const machine = resources.getByTestId("local-machine");
 		await expect(machine).toContainText("Connected");
 		const use = machine.getByTestId("local-connector").getByRole("switch");

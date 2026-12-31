@@ -81,6 +81,7 @@ type zipSkip struct{ rel, why string }
 // as soon as a cap is passed.
 func (s *Service) walkZip(r *os.Root, dir string) (items []zipItem, skipped []zipSkip, total int64, err error) {
 	var walk func(d string) error
+	own := s.ownIn(r.Name())
 	walk = func(d string) error {
 		dirRoot, real, err := s.openDir(r, d)
 		if err != nil {
@@ -107,6 +108,8 @@ func (s *Service) walkZip(r *os.Root, dir string) (items []zipItem, skipped []zi
 				skipped = append(skipped, zipSkip{rel, "git internals are never shown"})
 			case s.Redacted(rel):
 				skipped = append(skipped, zipSkip{rel, "hidden by this machine's policy"})
+			case own(rel):
+				skipped = append(skipped, zipSkip{rel, "one of galopin's own files"})
 			case e.Type()&fs.ModeSymlink != 0:
 				skipped = append(skipped, zipSkip{rel, "symlink, not followed"})
 			case e.IsDir():
@@ -150,6 +153,11 @@ func (s *Service) ZipBegin(root, rel string) (ZipInfo, error) {
 	}
 	if rel != "." && s.Redacted(rel) {
 		return ZipInfo{}, fmt.Errorf("%w: hidden by this machine's policy", ErrForbidden)
+	}
+	if rel != "." {
+		if err := s.refuseOwn(root, rel); err != nil {
+			return ZipInfo{}, err
+		}
 	}
 	r, err := openRoot(root)
 	if err != nil {

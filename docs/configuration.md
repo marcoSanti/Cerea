@@ -281,26 +281,26 @@ described in [Server sandboxes](sandboxes.md). `CLOUD_ENVIRONMENTS`, `CLOUD_MANA
 
 What these do in the [`/code` panel](code-panel.md):
 
-| Variable                            | Default               | What it does                                                                                                               |
-| ----------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `CODE_AGENTS_ENABLED`               | off                   | `true` shows the Agents panel.                                                                                             |
-| `LOCAL_CONNECTORS_ENABLED`          | off (kit: `true`)     | `true` lets users connect [MCP servers on their own computer](local-connectors.md).                                        |
-| `CODE_FILES_ENABLED`                | on                    | `false` turns the file explorer off.                                                                                       |
-| `CODE_FILE_WRITE_ENABLED`           | on                    | `false` turns saving files from the explorer off. A computer can also refuse it.                                           |
-| `CODE_TERMINAL_ENABLED`             | off                   | `true` allows browser terminals, on computers that permit them.                                                            |
-| `CODE_RELAYED_COORDINATION_ENABLED` | on                    | `false` stops agents on one computer reaching sessions on another. Needs one chat replica.                                 |
-| `CHAT_SCHEDULES_ENABLED`            | on                    | `false` stops all scheduled chats, agent schedules and background tasks. Schedules are kept.                               |
-| `CHAT_SCHEDULES_MAX_PER_USER`       | `20`                  | Schedules one user may have.                                                                                               |
-| `BACKGROUND_TASKS_MAX_PER_USER`     | `3`                   | Background tasks one user may run at once.                                                                                 |
-| `CHAT_AUTO_PERMISSIONS`             | on                    | `false` disables agent auto-approval. Auto-approval also needs an administrator to choose a model and turn it on.          |
-| `AUTO_REVIEW_TIMEOUT_SECONDS`       | `20`                  | Time for the reviewing model before the request goes to the user.                                                          |
-| `AUTO_REVIEW_WATCHDOG_SECONDS`      | `60`                  | When a held "needs you" notification is sent anyway. Keep above the timeout.                                               |
-| `CODE_MACHINE_ISSUER`               | `OPENID_PROVIDER_URL` | Issuer a computer's token must come from.                                                                                  |
-| `CODE_MACHINE_AUDIENCE`             | `pystino-api`         | Audience the token must carry.                                                                                             |
-| `CODE_MACHINE_CLIENT_ID`            | `opencode-enrollment` | Client the token must be issued to. Kit: `OIDC_MACHINE_CLIENT_ID` (`--machine-client-id`); `./configure --check` tests it. |
-| `CODE_MACHINE_FLOW`                 | `auto`                | How a computer signs in: `device`, `loopback` or `auto`.                                                                   |
-| `CODE_GATEWAY_ORIGIN`               | the browser's         | Gateway address shown in the command that connects a computer.                                                             |
-| `GALOPIN_DIST_DIR`                  | `/app/galopin-dist`   | Where the downloadable galopin programs are.                                                                               |
+| Variable                            | Default               | What it does                                                                                                                    |
+| ----------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `CODE_AGENTS_ENABLED`               | off                   | `true` shows the Agents panel.                                                                                                  |
+| `LOCAL_CONNECTORS_ENABLED`          | off (kit: `true`)     | `true` lets users connect [MCP servers on their own computer](local-connectors.md).                                             |
+| `CODE_FILES_ENABLED`                | on                    | `false` turns the file explorer off.                                                                                            |
+| `CODE_FILE_WRITE_ENABLED`           | on                    | `false` turns saving files from the explorer off. A computer can also refuse it.                                                |
+| `CODE_TERMINAL_ENABLED`             | off                   | `true` allows browser terminals, on computers that permit them.                                                                 |
+| `CODE_RELAYED_COORDINATION_ENABLED` | on                    | `false` stops agents on one computer reaching sessions on another. Needs one chat replica.                                      |
+| `CHAT_SCHEDULES_ENABLED`            | on                    | `false` stops all scheduled chats, agent schedules and background tasks. Schedules are kept.                                    |
+| `CHAT_SCHEDULES_MAX_PER_USER`       | `20`                  | Schedules one user may have.                                                                                                    |
+| `BACKGROUND_TASKS_MAX_PER_USER`     | `3`                   | Background tasks one user may run at once.                                                                                      |
+| `CHAT_AUTO_PERMISSIONS`             | on                    | `false` disables agent auto-approval. It also needs an administrator to switch approval models on; each user chooses their own. |
+| `AUTO_REVIEW_TIMEOUT_SECONDS`       | `20`                  | Time for the approval model before the request goes to the user.                                                                |
+| `AUTO_REVIEW_WATCHDOG_SECONDS`      | `60`                  | When a held "needs you" notification is sent anyway. Keep above the timeout.                                                    |
+| `CODE_MACHINE_ISSUER`               | `OPENID_PROVIDER_URL` | Issuer a computer's token must come from.                                                                                       |
+| `CODE_MACHINE_AUDIENCE`             | `pystino-api`         | Audience the token must carry.                                                                                                  |
+| `CODE_MACHINE_CLIENT_ID`            | `opencode-enrollment` | Client the token must be issued to. Kit: `OIDC_MACHINE_CLIENT_ID` (`--machine-client-id`); `./configure --check` tests it.      |
+| `CODE_MACHINE_FLOW`                 | `auto`                | How a computer signs in: `device`, `loopback` or `auto`.                                                                        |
+| `CODE_GATEWAY_ORIGIN`               | the browser's         | Gateway address shown in the command that connects a computer.                                                                  |
+| `GALOPIN_DIST_DIR`                  | `/app/galopin-dist`   | Where the downloadable galopin programs are.                                                                                    |
 
 ## Server, database and appearance
 

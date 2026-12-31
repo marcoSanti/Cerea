@@ -443,10 +443,9 @@ describe("agent_start", () => {
 		]);
 	});
 
-	it("starts on the user's Begin in: Auto carries their class map", async () => {
+	it("starts on the user's Begin in: Auto carries its map", async () => {
 		await saveUserReviewSettings(person.user._id, {
 			sessionStartStep: "auto",
-			perClass: { edit: "run", web: "you" },
 		});
 		const out = parse(
 			await run(AGENT_START_TOOL_NAME, { deviceId, workspaceId: "ws1", prompt: "x" })
@@ -455,7 +454,7 @@ describe("agent_start", () => {
 		const created = ops("session.setPermissionMode")[0].args as {
 			autoClasses?: Record<string, string>;
 		};
-		expect(created.autoClasses).toMatchObject({ edit: "run", web: "ask" });
+		expect(created.autoClasses).toMatchObject({ edit: "run", web: "run", command: "ask" });
 	});
 
 	it("starts on Plan, then Allow, as the user's Begin in says", async () => {

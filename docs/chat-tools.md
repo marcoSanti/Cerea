@@ -57,12 +57,12 @@ to chats only.
 ## Memory
 
 Memory keeps short **facts about you** ("I reply in Italian") and gives them to every chat. It is
-**off until you turn it on**, in **Resources → Memory**. If there is no such tab, your administrator has
+**off until you turn it on**, in **Resources → Memory**. If there is no **Memory** entry, your administrator has
 switched memory off.
 
 - With it on, just say "remember that…" or "forget that…". You see the change in the chat and can
   undo it.
-- The **Memory** tab shows exactly what the model sees. Add, edit and delete facts there.
+- **Resources → Memory** shows exactly what the model sees. Add, edit and delete facts there.
 - A fact is at most 400 characters and you can keep 200. If they do not all fit (1,500 characters),
   the oldest stop being sent, and the tab marks them.
 - Turning memory off stops it being used and written, but keeps the facts. Delete them on the tab.

@@ -176,7 +176,7 @@ export async function setPermissionMode(
 	};
 	const owner = event.locals.user;
 	if (auto && !owner) error(401, "Login required");
-	const autoClasses = auto && owner ? await autoClassesFor(owner._id) : undefined;
+	const autoClasses = auto && owner ? await autoClassesFor(owner._id, link.deviceId) : undefined;
 	try {
 		await callOp(() =>
 			link.sessionSetPermissionMode({

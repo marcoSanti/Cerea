@@ -18,6 +18,8 @@ import {
 } from "#lib/server/identity/personKey.ts";
 import type { OwnerKey } from "#lib/types/OwnerKey.ts";
 import { readerModelsFor } from "./readers";
+import { isOwnModelId } from "#lib/utils/ownModel.ts";
+import { ownReader } from "#lib/server/files/chosenOwnReader.ts";
 import { sharingEmailFor } from "#lib/server/identity/sharingEmail.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { ObjectId } from "bson";
@@ -167,8 +169,10 @@ export async function embeddingModelsFor(token: string | undefined): Promise<str
 /**
  * A document reader a user asked to save, checked against what they may use.
  * `""`, null or absent means the deployment's default reader (returned as
- * null). A name outside their list is a 400, and so is a catalogue that cannot
- * be read: a name nobody could check would be refused or replaced at use.
+ * null), and so does a reader they may use that is not their own provider's
+ * (older clients still offer those). A name outside their list is a 400, and so
+ * is a catalogue that cannot be read: a name nobody could check would be
+ * refused or replaced at use.
  */
 export async function validateReaderChoice(
 	requested: unknown,
@@ -192,7 +196,7 @@ export async function validateReader(
 	if (!found) {
 		throw new KnowledgeError(400, `“${name}” is not a document reader you can use.`);
 	}
-	return { model: found.id, local: found.local };
+	return ownReader(found.id) ? { model: found.id, local: found.local } : null;
 }
 
 /**
@@ -439,7 +443,7 @@ export async function storeObject(
 		dimensions: base.dimensions ?? null,
 		embedding_model: base.embeddingModel ?? null,
 		embedding_chosen: base.embeddingChosen === true,
-		reader_model: base.readerModel ?? null,
+		reader_model: ownReader(base.readerModel),
 		// The admin screen's rule: a base with nothing indexed is not stale.
 		stale:
 			!base.embeddingChosen &&
@@ -521,7 +525,7 @@ export async function statusObject(
 		ready: !detail,
 		embedding_model: config.embeddingModel,
 		embedding_models: mine ?? [],
-		reader_models: (readers ?? []).map((model) => model.id),
+		reader_models: (readers ?? []).map((model) => model.id).filter((id) => ownReader(id)),
 		reader_default: readerDefault,
 		max_upload_bytes: MAX_UPLOAD_BYTES,
 		detail,
@@ -529,6 +533,33 @@ export async function statusObject(
 }
 
 // -- the administration screen ------------------------------------------------
+
+function adminExtractor(config: KnowledgeConfig, candidates: ExtractorCandidate[]) {
+	return resolveExtractor({
+		envModel: appConfig.CHAT_OCR_MODEL?.trim() || null,
+		storedModel: config.extractorModel?.trim() || null,
+		candidates,
+	});
+}
+
+/**
+ * The deployment's default reader and the ones to choose among, for the Default reader screen.
+ * Chat uploads are read with it too, so it does not depend on the knowledge pipeline's switch.
+ */
+export async function adminReader(token: string | undefined): Promise<{
+	extractor_model: string | null;
+	extractor_source: ExtractorSource;
+	available_extractor_models: ExtractorCandidate[];
+}> {
+	const listed = (await readerModelsFor(token)) ?? [];
+	const candidates = listed.filter((model) => !isOwnModelId(model.id));
+	const resolution = adminExtractor(await readConfig(), candidates);
+	return {
+		extractor_model: resolution.model,
+		extractor_source: resolution.source,
+		available_extractor_models: candidates,
+	};
+}
 
 /**
  * The whole of what the admin Knowledge screen renders, in the shape its page
@@ -621,10 +652,12 @@ export async function adminStatus(token: string | undefined): Promise<{
 				data: { id: string; kind?: string; local?: boolean }[];
 			}>(token, "models?include=chat,embedding,image,ocr");
 			const ids = models.data.map((model) => model.id);
-			embeddingModels = models.data
+			// The administrator's own models work for them alone: never a default.
+			const shared = models.data.filter((model) => !isOwnModelId(model.id));
+			embeddingModels = shared
 				.filter((model) => model.kind === "embedding")
 				.map((model) => model.id);
-			extractorCandidates = models.data
+			extractorCandidates = shared
 				.filter((model) => model.kind === "ocr")
 				.map((model) => ({ id: model.id, local: model.local === true }));
 			if (pipeline.embeddingModel && !ids.includes(pipeline.embeddingModel)) {
@@ -635,12 +668,7 @@ export async function adminStatus(token: string | undefined): Promise<{
 		}
 	}
 
-	const envExtractorModel = appConfig.CHAT_OCR_MODEL?.trim() || null;
-	const extractorResolution = resolveExtractor({
-		envModel: envExtractorModel,
-		storedModel: pipeline.extractorModel?.trim() || null,
-		candidates: extractorCandidates,
-	});
+	const extractorResolution = adminExtractor(pipeline, extractorCandidates);
 
 	// Every base, not the caller's: this is the deployment's administrator
 	// looking at the deployment's pipeline. One aggregate over the documents
@@ -1097,8 +1125,13 @@ export async function ingestDocument(
 					token,
 					// The reader asked for (a re-read, where null is the explicit
 					// default), else the base's own choice; none means the default.
-					readerModel: opts.reader !== undefined ? opts.reader : (base.readerModel ?? null),
-					readerLocal: opts.reader !== undefined ? opts.readerLocal : base.readerLocal,
+					readerModel: opts.reader !== undefined ? opts.reader : ownReader(base.readerModel),
+					readerLocal:
+						opts.reader !== undefined
+							? opts.readerLocal
+							: ownReader(base.readerModel)
+								? base.readerLocal
+								: undefined,
 				});
 				// The reason travels verbatim: "no reader configured" and "this is
 				// a scan" are different problems with different fixes, and the row

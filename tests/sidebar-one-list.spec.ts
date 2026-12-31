@@ -152,7 +152,7 @@ test("a link in a dialog keeps client-side navigation while the computers' menus
 	await page.evaluate(() => ((window as { kept?: boolean }).kept = true));
 	await page.getByTestId("permission-details").click();
 	await page.getByRole("dialog").getByTestId("permission-agents-link").click();
-	await expect(page).toHaveURL(/\/resources\?tab=agents&topic=rules$/);
+	await expect(page).toHaveURL(/\/resources\?tab=agents&topic=reviewer$/);
 	// A full load would follow the address change at once; give it time to happen.
 	await page.waitForTimeout(1500);
 	expect(await page.evaluate(() => (window as { kept?: boolean }).kept)).toBe(true);

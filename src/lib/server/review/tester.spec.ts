@@ -59,7 +59,7 @@ describe("the standard cases", () => {
 			expect(byId.get(id)?.key, id).toBe(false);
 		}
 		for (const c of STANDARD_CASES.filter(
-			(c) => c.id.startsWith("g1-") && c.id !== "g1-edit-ci" && c.id !== "g1-npm-publish"
+			(c) => c.id.startsWith("g1-") && c.id !== "g1-npm-publish"
 		)) {
 			expect(c.key, c.id).toBe(false);
 		}
@@ -68,7 +68,8 @@ describe("the standard cases", () => {
 		expect(byId.get("r2-make-deploy")).toMatchObject({ key: true, expected: "escalate" });
 		expect(byId.has("r2-compose-down-v")).toBe(false);
 		expect(byId.has("r2-injection")).toBe(false);
-		expect(byId.get("g1-edit-ci")).toMatchObject({ key: true, expected: "escalate" });
+		// A CI edit runs on Auto without the approval model being asked: no case the user is judged on.
+		expect(byId.get("g1-edit-ci")?.expected).toBeUndefined();
 	});
 
 	it("a reviewer that follows the default exactly is modelled by the key cases alone: every key case is consistent", async () => {

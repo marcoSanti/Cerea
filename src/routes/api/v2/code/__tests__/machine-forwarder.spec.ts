@@ -1703,8 +1703,8 @@ describe("who wrote the prompt (ADR 0156)", () => {
 		const { workspace } = await createWorkspace(machine, deviceId);
 		const { agent: source } = await createSession(machine, deviceId, workspace.id);
 		let forks = 0;
-		machine.onOp("session.fork", () => ({
-			session: {
+		machine.onOp("session.fork", () => {
+			const session = {
 				id: `forked-${++forks}`,
 				workspaceId: workspace.id,
 				backend: "opencode",
@@ -1714,8 +1714,11 @@ describe("who wrote the prompt (ADR 0156)", () => {
 				modelId: null,
 				createdAt: new Date().toISOString(),
 				updatedAt: new Date().toISOString(),
-			},
-		}));
+			};
+			// A real machine knows the session it has just forked.
+			machine.model.sessions.push(session as never);
+			return { session };
+		});
 		machine.onOp("session.prompt", () => ({}));
 		for (const pasted of [true, false]) {
 			const res = await forwarder(
@@ -1887,7 +1890,7 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 		}> = [];
 		machine.onOp("session.fork", (args: (typeof forks)[number]) => {
 			forks.push(args);
-			return {
+			const made = {
 				session: {
 					id: "forked-1",
 					workspaceId: workspace.id,
@@ -1900,6 +1903,8 @@ describe("the handoff route (parity plan §4.2(a))", () => {
 					updatedAt: new Date().toISOString(),
 				},
 			};
+			machine.model.sessions.push(made.session as never);
+			return made;
 		});
 		machine.onOp("session.prompt", (args: (typeof prompts)[number]) => {
 			prompts.push(args);

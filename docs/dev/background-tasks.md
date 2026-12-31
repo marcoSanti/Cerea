@@ -20,7 +20,7 @@ durable record. Files:
   heartbeat, takes messages queued for it (`pullMessages`), and on its end writes
   the outcome and calls `onBackgroundTaskEnded`. A run asks the background grant
   for a fresh token first (the turn's may expire), and during the run its requests, tools and
-  reviewer ask for a current one from the same grant ([plan-and-subagents.md](plan-and-subagents.md)). `BackgroundTaskRunner` (in
+  approval model ask for a current one from the same grant ([plan-and-subagents.md](plan-and-subagents.md)). `BackgroundTaskRunner` (in
   `hooks/init.ts`) marks every running task interrupted at start-up and sweeps
   those whose heartbeat stopped (another instance died).
   Every run, a resumed one included, has the sub-agent's current limits

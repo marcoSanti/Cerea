@@ -31,7 +31,7 @@ import { askDecisionModel } from "./call";
 import { askFieldsFor, ARGS_SHOWN_MAX } from "./askFields";
 import { chatDecisionBody, tooLong } from "./frame";
 import { bodyBytes, trimChatContext } from "./narrow";
-import { mayCall, noteCallFailed, noteCallOk } from "./health";
+import { mayCall, noteCallFailed, noteCallOk, routeKey } from "./health";
 import { storedChatPolicy } from "./policyText";
 
 export function defaultChatToolAutoConfig(): ChatToolAutoConfig {
@@ -209,20 +209,22 @@ export function chatToolReviewer(
 					})
 					.catch((err) => logger.warn({ err }, "chat_tool_review_log_failed"));
 			};
-			if (!autoUsable(cfg) || !cfg.decisionModelId) return escalate("Auto has no reviewer to ask.");
+			if (!autoUsable(cfg) || !cfg.decisionModelId)
+				return escalate("Auto has no approval model to ask.");
 			if (signal?.aborted) return { allow: false, reason: "Aborted." };
 			const now = deps.now();
 			const fields = askFieldsFor(ask, input.conversationTitle);
 			if (tooLong(fields) || (fields.command?.length ?? 0) > ARGS_SHOWN_MAX) {
-				return escalate("The call is too long to review.");
+				return escalate("The call is too long for the approval model.");
 			}
-			if (!mayCall(now)) return escalate("The reviewer is unavailable.", "error");
+			const route = routeKey(input.userId.toString(), cfg.decisionModelId ?? "");
+			if (!mayCall(route, now)) return escalate("The approval model is unavailable.", "error");
 			if (!underCap(input.userId.toString(), MAX_PER_HOUR_DEFAULT, now)) {
-				return escalate("The hourly limit of reviews was reached.");
+				return escalate("The approval model has reached its hourly limit.");
 			}
 			const held = await deps.token(input.userId, input.turnToken);
 			const token = held && ask.freshToken ? await ask.freshToken(held) : held;
-			if (!token) return escalate("There is no sign-in to ask the reviewer with.", "error");
+			if (!token) return escalate("There is no sign-in to ask the approval model with.", "error");
 			const modelId = cfg.decisionModelId;
 			const call = (context: typeof ask.context) =>
 				deps.call({
@@ -243,18 +245,18 @@ export function chatToolReviewer(
 			}
 			if (!result.ok) {
 				// Too large is the request's fault: it says nothing about the route either way.
-				if (result.kind === "unreachable") noteCallFailed();
-				else if (result.kind !== "too-large") noteCallOk();
-				return escalate(`The reviewer could not decide (${result.detail}).`, "error");
+				if (result.kind === "unreachable") noteCallFailed(route);
+				else if (result.kind !== "too-large") noteCallOk(route);
+				return escalate(`The approval model could not decide (${result.detail}).`, "error");
 			}
-			noteCallOk();
+			noteCallOk(route);
 			const pct = Math.round(result.probability * 100);
 			if (result.probability >= cfg.threshold) {
-				await logIt("allowed", `Reviewed as safe (${pct}%).`, result.probability);
-				return { allow: true, reason: `Reviewed as safe (${pct}%).` };
+				await logIt("allowed", `Judged safe by the approval model (${pct}%).`, result.probability);
+				return { allow: true, reason: `Judged safe by the approval model (${pct}%).` };
 			}
 			return escalate(
-				`The reviewer was not sure enough (${pct}%).`,
+				`The approval model was not sure enough (${pct}%).`,
 				"escalated",
 				result.probability
 			);

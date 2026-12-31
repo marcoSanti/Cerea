@@ -1,6 +1,6 @@
 /**
- * Whether a relayed call needs a card (ADR 0121): the caller session's step and the user's
- * "agents (coordination)" row decide it, and every read failure or doubt is a card.
+ * Whether a relayed call needs a card (ADR 0121): the caller session's step decides it (Auto and
+ * Allow run it), and every read failure or doubt is a card.
  *
  * The step is never the caller computer's word alone. Cerea also needs its own record that the user
  * put that session on the step, and takes the stricter of the two. The record is the /code audit
@@ -10,25 +10,19 @@
  * computer refused still counts: the user chose it, and the computer must not keep the looser one.
  */
 import { ObjectId } from "mongodb";
-import { getUserReviewSettings } from "#lib/server/agentReview.ts";
 import { collections } from "#lib/server/database.ts";
 import { logger } from "#lib/server/logger.ts";
 import { MachineLink, deviceMachineCapabilities } from "#lib/server/code/machines.ts";
 import { createdAt } from "#lib/server/code/startingChat.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
-import type { ReviewAnswerer } from "#lib/types/AgentReview.ts";
 import type { Session } from "#lib/types/machineProtocol.ts";
 import { looser, wordOf, type Word } from "./facts";
 
-export type RelayRoute = "run" | "review" | "card";
+export type RelayRoute = "run" | "card";
 
-/** What a call from a session on `step` gets. `row` is the user's own agents row. */
-export function routeFor(input: { step: Word | null; row: ReviewAnswerer | null }): RelayRoute {
-	const { step, row } = input;
-	if (step === "allow") return "run";
-	if (step !== "auto") return "card";
-	if (row === "run") return "run";
-	return row === "reviewer" ? "review" : "card";
+/** What a call from a session on `step` gets. */
+export function routeFor(step: Word | null): RelayRoute {
+	return step === "allow" || step === "auto" ? "run" : "card";
 }
 
 /** How far the computer's clock may run behind Cerea's before an old session's row could count. */
@@ -129,9 +123,7 @@ export async function relayRoute(
 	sessionId: string
 ): Promise<RelayRoute> {
 	try {
-		const step = await callerStep(userId, deviceId, sessionId);
-		const row = step === "auto" ? (await getUserReviewSettings(userId)).perClass.agents : null;
-		return routeFor({ step, row });
+		return routeFor(await callerStep(userId, deviceId, sessionId));
 	} catch (err) {
 		logger.warn({ err: String(err), deviceId }, "relay: could not decide, asking the user");
 		return "card";

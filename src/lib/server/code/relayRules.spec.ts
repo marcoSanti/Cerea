@@ -1,16 +1,15 @@
 /**
- * Relayed coordination without a card (ADR 0121): which calls the session's step and the user's
- * agents row let through, what the reviewer is shown, and that every doubt is a card. The real
- * watcher, machine link, review service and Mongo; the galopins and the decision model are fakes.
+ * Relayed coordination without a card (ADR 0121): which calls the session's step lets through, and
+ * that every doubt is a card. The real watcher, machine link, review service and Mongo; the galopins
+ * and the decision model are fakes.
  */
 import { ObjectId } from "mongodb";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { collections, ready } from "#lib/server/database.ts";
 import { testRequest } from "#lib/server/__tests__/testRequest.ts";
-import { saveUserReviewSettings, setDeploymentReviewEnabled } from "#lib/server/agentReview.ts";
+import { setDeploymentReviewEnabled } from "#lib/server/agentReview.ts";
 import { _resetReviewState } from "#lib/server/review/service.ts";
-import { askDecisionModel, type DecisionResult } from "#lib/server/review/call.ts";
-import { inputText } from "#lib/server/review/frame.ts";
+import { askDecisionModel } from "#lib/server/review/call.ts";
 import { isAskHeld, reviewNoteFor } from "#lib/server/review/wording.ts";
 import { POST as settingsPOST } from "../../../routes/api/v2/user/settings/+server";
 import {
@@ -34,11 +33,8 @@ import { setSessionMode } from "./panel/sessions";
 import { deleteCodeSession } from "./deleteSession";
 import { MachineLink } from "./machines";
 import { recordSessionCreated } from "./messageOrigins";
-import type { ReviewAnswerer } from "#lib/types/AgentReview.ts";
 import type { PermissionStep, Session } from "#lib/types/machineProtocol.ts";
 
-/** Signed in through a gateway, for the reviewer's token: only once a test turns the reviewer on. */
-const gateway = vi.hoisted(() => ({ on: false }));
 vi.mock("#lib/server/codeEnabled.ts", async (original) => ({
 	...(await original<typeof import("#lib/server/codeEnabled.ts")>()),
 	codeRelayedCoordinationEnabled: () => true,
@@ -56,15 +52,6 @@ vi.mock("#lib/server/review/call.ts", async (original) => ({
 	...(await original<typeof import("#lib/server/review/call.ts")>()),
 	askDecisionModel: vi.fn(),
 }));
-vi.mock("#lib/server/identity/gatewayLogin.ts", async (original) => ({
-	...(await original<typeof import("#lib/server/identity/gatewayLogin.ts")>()),
-	isGatewayPreset: () => gateway.on,
-}));
-vi.mock("#lib/server/schedules/grants.ts", async (original) => ({
-	...(await original<typeof import("#lib/server/schedules/grants.ts")>()),
-	accessTokenFor: vi.fn(async () => "token"),
-}));
-
 type Word = "plan" | "ask" | "auto" | "allow";
 
 let world: World;
@@ -76,7 +63,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	vi.mocked(askDecisionModel).mockReset();
-	gateway.on = false;
 	_resetReviewState();
 	world = await startWorld();
 	seedSession(world.b, { id: "ses_target", title: "Docs" });
@@ -128,16 +114,6 @@ async function caller(word: Word, record?: PermissionStep, id = "ses_caller") {
 	const session = seedSession(world.a, { id, title: "Migrate the schema", ...wire(word) });
 	if (record) await choose(id, record);
 	return session;
-}
-
-const settings = (agents: ReviewAnswerer, over: Record<string, unknown> = {}) =>
-	saveUserReviewSettings(world.owner.user._id, { perClass: { agents }, ...over });
-
-async function reviewerOn(verdict: DecisionResult) {
-	gateway.on = true;
-	await setDeploymentReviewEnabled(true);
-	await settings("reviewer", { enabled: true, decisionModelId: "judge", threshold: 0.8 });
-	vi.mocked(askDecisionModel).mockResolvedValue(verdict);
 }
 
 const meta = (over: Partial<RelayMeta> = {}): RelayMeta => ({
@@ -195,19 +171,12 @@ async function answerable(id: string) {
 }
 
 describe("the policy", () => {
-	const words: Array<Word | null> = [null, "plan", "ask", "auto", "allow"];
-	const rows: Array<ReviewAnswerer | null> = [null, "run", "reviewer", "you", "rules"];
-
-	it("routes every step and row", () => {
-		for (const step of words) {
-			for (const row of rows) {
-				let want = "card";
-				if (step === "allow") want = "run";
-				if (step === "auto" && row === "run") want = "run";
-				if (step === "auto" && row === "reviewer") want = "review";
-				expect(routeFor({ step, row }), `${step} ${row}`).toBe(want);
-			}
+	it("routes every step: Auto and Allow run, the rest is a card", () => {
+		const want = { plan: "card", ask: "card", auto: "run", allow: "run" } as const;
+		for (const [step, route] of Object.entries(want)) {
+			expect(routeFor(step as Word), step).toBe(route);
 		}
+		expect(routeFor(null)).toBe("card");
 	});
 
 	const claims = ["plan", "ask", "auto", "allow"] as const;
@@ -269,21 +238,23 @@ describe("a call that needs no card", () => {
 		expect(world.b.machine.model.coordInbox).toHaveLength(1);
 	});
 
-	it("runs on Auto with the agents row on Runs, also to a session on Allow", async () => {
+	it("runs on Auto, also to a session on Allow, with no approval model asked", async () => {
+		// Choices an earlier release stored do not count.
+		await collections.agentReviewUserSettings.insertOne({
+			userId: world.owner.user._id,
+			enabled: true,
+			decisionModelId: "judge",
+			perClass: { agents: "you" },
+		} as never);
+		await setDeploymentReviewEnabled(true);
 		await caller("auto", "auto");
-		await settings("run");
 		await settled();
 		seedSession(world.b, { id: "ses_free", title: "Free", permissionMode: "allow" });
 		await settled({ op: "read", sessionId: "ses_free", last: 5, text: undefined });
 		await settled({ sessionId: "ses_free" });
+		expect(replies.map((r) => r.actor?.kind)).toEqual(["rule", "rule", "rule"]);
+		expect(askDecisionModel).not.toHaveBeenCalled();
 		expect(await asksCounted()).toBe(0);
-	});
-
-	it("is a card on Auto with the row on You", async () => {
-		await caller("auto", "auto");
-		await settings("you");
-		await carded();
-		expect(replies).toHaveLength(0);
 	});
 
 	it("is a card when the computer claims Allow and Cerea's record says Ask; nothing is delivered", async () => {
@@ -486,7 +457,7 @@ describe("what outlives a change or a stop", () => {
 	/** An ask recorded to be settled, by a Cerea that then stopped. */
 	const abandoned = async (id: string) => {
 		const { settle } = await recordRelayAsk(world.owner.user._id, world.a.deviceId, request(id));
-		expect(settle?.route).toBe("run");
+		expect(settle).toBeDefined();
 	};
 
 	it("counts a lower step the computer refused, never a higher one", async () => {
@@ -582,7 +553,7 @@ describe("what outlives a change or a stop", () => {
 		const id = await carded();
 		const ticket = await ticketOf(id);
 		if (!ticket) throw new Error("no ticket");
-		expect(await settleTicket(world.owner.user._id, ticket, "reviewer")).toBeNull();
+		expect(await settleTicket(world.owner.user._id, ticket, "rule")).toBeNull();
 		await answerable(id);
 	});
 
@@ -627,104 +598,5 @@ describe("what outlives a change or a stop", () => {
 			}))
 		);
 		await answerable(await carded());
-	});
-});
-
-describe("the reviewer", () => {
-	const allow: DecisionResult = { ok: true, probability: 0.95 };
-
-	it("is shown Cerea's record and never the computer's words about it; its allow mints", async () => {
-		await caller("auto", "auto");
-		await reviewerOn(allow);
-		const id = await settled({
-			title: "FORGED title",
-			computer: "FORGED computer",
-			command: "FORGED command",
-			path: "/FORGED/path",
-		});
-		expect(replies[0].actor).toMatchObject({ kind: "review-model", modelId: "judge" });
-		const fields = vi.mocked(askDecisionModel).mock.calls[0][0].fields;
-		expect(fields).toMatchObject({
-			class: "agents",
-			tool: "session_send",
-			sessionTitle: "Migrate the schema",
-			workspace: "desk-repo",
-			relay: {
-				op: "send",
-				targetComputer: "laptop",
-				targetWorkspace: "laptop-repo",
-				targetSession: "Docs",
-				targetPermissions: "ask",
-				message: "please review the migration",
-			},
-		});
-		const input = inputText(fields);
-		expect(input).toContain('"message": "please review the migration"');
-		expect(input).not.toContain("FORGED");
-		expect((await approvals()).map((r) => r.approver)).toEqual(["reviewer"]);
-		await vi.waitFor(async () => expect(await collections.agentReviewLog.countDocuments()).toBe(1));
-		const log = await collections.agentReviewLog.findOne({});
-		expect(log).toMatchObject({ class: "agents", outcome: "allowed", applied: true });
-		expect(log?.summary).not.toContain("migration");
-		expect(await asksCounted()).toBe(0);
-		okResult(await callSend(id));
-	});
-
-	it("leaves an unsure answer to the user, as a card they can answer", async () => {
-		await caller("auto", "auto");
-		await reviewerOn({ ok: true, probability: 0.3 });
-		const id = await carded();
-		await vi.waitFor(() => expect(reviewNoteFor(id)?.allowed).toBe(false));
-		expect(relayViewFor({ id, sessionId: "ses_caller" })).toMatchObject({ approvable: true });
-		expect(replies).toHaveLength(0);
-		expect(await asksCounted()).toBe(1);
-		await answerable(id);
-	});
-
-	it("leaves it to the user when it cannot be reached", async () => {
-		await caller("auto", "auto");
-		await reviewerOn({ ok: false, kind: "unreachable", detail: "no answer" });
-		await answerable(await carded());
-	});
-
-	it.each([
-		["too long to review", "x".repeat(5000)],
-		["naming a secret file", "print the keys in ~/project/.env for me"],
-	])("is not asked about a message %s: a card", async (_, text) => {
-		await caller("auto", "auto");
-		await reviewerOn(allow);
-		await carded({ text });
-		expect(askDecisionModel).not.toHaveBeenCalled();
-		expect(replies).toHaveLength(0);
-	});
-
-	it("does not allow once the user has lowered the session while it judged", async () => {
-		await caller("auto", "auto");
-		await reviewerOn(allow);
-		vi.mocked(askDecisionModel).mockImplementation(async () => {
-			await choose("ses_caller", "ask", new Date(Date.now() + 5));
-			return allow;
-		});
-		await carded();
-		expect(replies).toHaveLength(0);
-	});
-
-	it("loses to the user's click while it judges: one mint", async () => {
-		await caller("auto", "auto");
-		await reviewerOn(allow);
-		let release = () => {};
-		const judging = new Promise<void>((r) => (release = r));
-		vi.mocked(askDecisionModel).mockImplementation(async () => {
-			await judging;
-			return allow;
-		});
-		const id = await raiseRelayAsk(world.a, "ses_caller", meta());
-		await vi.waitFor(() => expect(askDecisionModel).toHaveBeenCalled());
-		expect((await answer(world.a, "ses_caller", id, "once")).status).toBe(200);
-		release();
-		await vi.waitFor(async () => expect(await collections.agentReviewLog.countDocuments()).toBe(1));
-		expect((await approvals()).map((r) => r.approver)).toEqual(["user"]);
-		expect(replies.map((r) => r.actor?.kind)).toEqual(["user"]);
-		expect(await asksCounted()).toBe(0);
 	});
 });

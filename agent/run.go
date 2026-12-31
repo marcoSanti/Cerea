@@ -332,7 +332,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 
 	if opts.backendKind == backendNone {
-		return runConnectorsOnly(ctx, opts, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
+		return runConnectorsOnly(ctx, opts, creds, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
 	}
 
 	// The permission policy as the running agent holds it: loaded from
@@ -351,7 +351,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		warning := "agent sessions unavailable: " + err.Error() + ". Install opencode (https://opencode.ai/install) or run 'galopin run --connectors-only' to silence this"
 		logf("warning: %s", warning)
 		opts.agentUnavailable = warning
-		return runConnectorsOnly(ctx, opts, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
+		return runConnectorsOnly(ctx, opts, creds, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
 	}
 	logf("%s started (backend %s %s)", opts.backendKind, back.ID(), back.Version())
 
@@ -377,7 +377,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
 	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
-	mc.ownPaths = ownPaths(stateDir, credsPath, mcpPath)
+	mc.ownPaths = append(ownPaths(stateDir, credsPath, mcpPath), issuedSecretFiles(creds)...)
 	auditLog, err := newAuditLogger(stateDir)
 	if err != nil {
 		return err
@@ -684,6 +684,10 @@ func buildHello(back backend.Backend, pol policy.Policy) link.Hello {
 		// the outside class of an Auto map. An older galopin reads any unknown word
 		// as "ask", so Cerea sends "rules" only where this is true.
 		"secretRules": true,
+		// A `rule` reply to an outside-access card that Secret rules would have run
+		// (PROTOCOL.md §6): Cerea sends one when there is no approval model, or
+		// it did not answer, only where this is true.
+		"outsideByRule": true,
 		// Run tools (PROTOCOL.md §5, ADR 0166): this build calls a session's Cerea
 		// connectors on the run's MCP endpoint with a tools.token bearer.
 		"runTools": true,
@@ -957,7 +961,7 @@ func waitForLink(ctx context.Context, linkErr <-chan error, stateDir, machineID 
 // Cerea with no coding agent behind it. Nothing of opencode is started; the
 // machine answers the connector ops and the mcp frames, and every other op
 // unsupported.
-func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName string, sh *shim, pol policy.Policy) error {
+func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName string, sh *shim, pol policy.Policy) error {
 	auditLog, err := newAuditLogger(stateDir)
 	if err != nil {
 		return err
@@ -967,6 +971,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, credsPath, stateDi
 	mc.upgradeSelf = selfUpgrade(credsPath)
 	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
+	mc.ownPaths = append(ownPaths(stateDir, credsPath, mcpPath), issuedSecretFiles(creds)...)
 	mc.AttachAudit(auditLog)
 	if err := mc.AttachBrowserStage(stateDir); err != nil {
 		logf("browser staging is off: %v", err)

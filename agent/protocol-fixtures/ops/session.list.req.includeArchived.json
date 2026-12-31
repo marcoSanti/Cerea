@@ -1,0 +1,16 @@
+{
+	"_meta": {
+		"spec": "\u00a76",
+		"direction": "C\u2192M",
+		"op": "session.list",
+		"variant": "includeArchived"
+	},
+	"frame": {
+		"type": "req",
+		"id": "r1",
+		"op": "session.list",
+		"args": {
+			"includeArchived": true
+		}
+	}
+}

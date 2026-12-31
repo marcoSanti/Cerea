@@ -34,9 +34,8 @@ import { userIdOfOwner } from "#lib/server/identity/personKey.ts";
 /**
  * A relay ask, from arrival to card or no card (ADR 0121 sections 4 and 5). What a person reads
  * before approving a call to another computer is Cerea's own record, never what the asking galopin
- * wrote. When the session's step and the user's agents row allow the call, or their reviewer does,
- * Cerea answers the held ask itself (`policy.ts`); anything else, and any failure on the way, is
- * the card.
+ * wrote. When the session's step allows the call (Auto or Allow), Cerea answers the held ask
+ * itself (`policy.ts`); anything else, and any failure on the way, is the card.
  *
  * A relay ask is a `permission.asked` whose metadata says `relay: true`. At that moment Cerea
  * holds the ask (it draws as a quiet line, uncounted and unpushed), resolves every name itself,
@@ -77,7 +76,6 @@ export class RelayAskRefused extends Error {}
 
 /** A recorded ask that may be answered without a card. */
 export interface Settling {
-	route: Exclude<RelayRoute, "card">;
 	ticket: CodeRelayTicket;
 	computerId: string;
 }
@@ -217,7 +215,7 @@ export async function recordRelayAsk(
 			await noteAsk(userId, deviceId);
 			return { view };
 		}
-		return { view, settle: { route, ticket, computerId: m.computerId } };
+		return { view, settle: { ticket, computerId: m.computerId } };
 	});
 }
 
@@ -326,17 +324,16 @@ async function answerAsk(
 	userId: ObjectId,
 	deviceId: string,
 	ticket: CodeRelayTicket,
-	by: "rule" | "reviewer",
 	reply: () => Promise<{ alreadyResolved?: boolean }>
 ): Promise<Settled> {
 	if (!(await relayedCoordinationOn(userId))) return "taken";
-	if (!(await settleTicket(userId, ticket, by))) return "taken";
+	if (!(await settleTicket(userId, ticket, "rule"))) return "taken";
 	let replied: { alreadyResolved?: boolean };
 	try {
 		replied = await reply();
 	} catch (err) {
 		// Gone already means the call used it: the reply did arrive.
-		if (!(await returnTicket(userId, deviceId, ticket.requestId, by))) return "sent";
+		if (!(await returnTicket(userId, deviceId, ticket.requestId, "rule"))) return "sent";
 		throw err;
 	}
 	if (replied.alreadyResolved) {
@@ -368,52 +365,35 @@ function asCard(
 }
 
 /**
- * Answer a held ask by the rule or the reviewer; `toUser(note)` is called instead (at most once)
- * when it is the user's to answer. Releases the ask only on the paths that do not call it.
+ * Answer a held ask by the rule; `toUser()` is called instead (at most once) when it is the user's
+ * to answer. Releases the ask only on the paths that do not call it.
  */
 async function settleAsk(
 	userId: ObjectId,
 	deviceId: string,
-	envelope: Envelope,
 	request: PermissionRequest & { sessionId: string },
-	{ route, ticket, computerId }: Settling,
-	toUser: (note?: string) => void
+	{ ticket, computerId }: Settling,
+	toUser: () => void
 ): Promise<void> {
 	const link = new MachineLink(deviceId);
 	const ask = { sessionId: request.sessionId, requestId: request.id, decision: "once" as const };
-	/** Read again right before an answer goes out: the step, the row or a computer may have changed. */
-	const stillSo = async () =>
-		bothSettleByRule(deviceId, computerId) &&
-		(await relayRoute(userId, deviceId, request.sessionId)) === route;
-	if (route === "run") {
-		if (!(await stillSo())) return toUser();
-		const settled = await answerAsk(userId, deviceId, ticket, "rule", () => {
-			// Before the reply, so the computer's `permission.replied` finds the line to draw.
-			setReviewNote(request.id, { text: relayRuleNote(), allowed: true });
-			return link.permissionReply({
-				...ask,
-				actor: { kind: "rule", reason: "the permissions the user set for this session" },
-			});
-		});
-		if (settled !== "sent") clearReviewNote(request.id);
-		if (settled === "taken") toUser();
-		return;
+	// Read again right before the answer goes out: the step or a computer may have changed.
+	if (
+		!bothSettleByRule(deviceId, computerId) ||
+		(await relayRoute(userId, deviceId, request.sessionId)) !== "run"
+	) {
+		return toUser();
 	}
-	// Loaded when used: the review service reaches the machine link, which reaches this module.
-	const { reviewPermissionAsk } = await import("#lib/server/review/service.ts");
-	let taken = false;
-	await reviewPermissionAsk(userId, deviceId, envelope, toUser, undefined, {
-		facts: ticket.facts,
-		stillSo,
-		reply: async (actor) => {
-			const settled = await answerAsk(userId, deviceId, ticket, "reviewer", () =>
-				link.permissionReply({ ...ask, actor })
-			);
-			taken = settled === "taken";
-			return { alreadyResolved: settled !== "sent" };
-		},
+	const settled = await answerAsk(userId, deviceId, ticket, () => {
+		// Before the reply, so the computer's `permission.replied` finds the line to draw.
+		setReviewNote(request.id, { text: relayRuleNote(), allowed: true });
+		return link.permissionReply({
+			...ask,
+			actor: { kind: "rule", reason: "the permissions the user set for this session" },
+		});
 	});
-	if (taken) toUser();
+	if (settled !== "sent") clearReviewNote(request.id);
+	if (settled === "taken") toUser();
 }
 
 /**
@@ -438,10 +418,10 @@ export function observeRelayAsk(
 	inProgress.add(progress);
 	holdAsk(request.id, [request.sessionId, envelope.sessionId, envelope.rootSessionId]);
 	/** Show the card; one that cannot be approved needs no one's attention. */
-	const show = (view: RelayCardView, note?: string) => {
+	const show = (view: RelayCardView) => {
 		setView(request, view);
 		releaseAsk(request.id);
-		if (view.approvable) send(pushBody(view) + (note ? ` ${note}.` : ""));
+		if (view.approvable) send(pushBody(view));
 	};
 	void (async () => {
 		let recorded: Awaited<ReturnType<typeof recordRelayAsk>>;
@@ -463,20 +443,19 @@ export function observeRelayAsk(
 		if (!settle || !request.sessionId) return show(view);
 		setView(request, view);
 		let handedOver: Promise<void> | undefined;
-		const toUser = (note?: string) => {
+		const toUser = () => {
 			handedOver ??= asCard(userId, deviceId, request.id)
-				.then((card) => (card ? show(card, note) : releaseAsk(request.id)))
+				.then((card) => (card ? show(card) : releaseAsk(request.id)))
 				.catch((err) => {
 					// The ticket is as it was, so the card stays answerable.
 					logger.warn({ err: String(err), requestId: request.id }, "relay: could not hand over");
-					show(view, note);
+					show(view);
 				});
 		};
 		try {
 			await settleAsk(
 				userId,
 				deviceId,
-				envelope,
 				{ ...request, sessionId: request.sessionId },
 				settle,
 				toUser

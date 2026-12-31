@@ -262,7 +262,7 @@ describe("consumeAgentUpdates", () => {
 				...(reviewNote ? { reviewNote } : {}),
 			},
 		});
-		const note = "The reviewer wasn't sure enough (77%; it allows at 90%)";
+		const note = "The approval model wasn't sure enough (77%; it allows at 90%)";
 		// Same turn (buffered) and after the turn closed (committed).
 		for (const frames of [
 			[user("go"), running(), ask(), ask(note)],

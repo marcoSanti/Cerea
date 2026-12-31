@@ -48,7 +48,7 @@ The proxy must be running for goose to reach it: keep 'galopin run' (or
 
 One driver at a time: goose Desktop and the editor extensions share their sessions
 with galopin's (the same goose session store), but a turn you drive there bypasses
-Cerea's Plan / Ask / Allow, its review log and its machine rules. goose's own
+Cerea's Plan / Ask / Allow, its approval model log and its machine rules. goose's own
 approval mode applies there, and calls to the "Cerea connectors" extension are
 never governed by Cerea's modes either.
 `
@@ -174,7 +174,7 @@ func gooseSetup(ctx context.Context, creds *credentials, credsPath, stateDir, cf
 	if connectors {
 		fmt.Fprintln(os.Stderr, "note: the \"Cerea connectors\" endpoint is served by 'galopin run'; without a Cerea link it offers only this machine's connectors.")
 	}
-	fmt.Fprintln(os.Stderr, "note: one driver at a time. A turn driven from goose bypasses Cerea's Plan / Ask / Allow and its review log; goose's own approval applies.")
+	fmt.Fprintln(os.Stderr, "note: one driver at a time. A turn driven from goose bypasses Cerea's Plan / Ask / Allow and its approval model log; goose's own approval applies.")
 	return nil
 }
 

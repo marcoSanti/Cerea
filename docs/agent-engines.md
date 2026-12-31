@@ -99,7 +99,7 @@ next turn.
 
 Sessions go into your normal goose store, so goose Desktop and the editor
 extension show them. **Drive a session from one place at a time:** a turn you run
-in goose Desktop skips Cerea's rules and review log. Sessions cannot read your own
+in goose Desktop skips Cerea's rules and approval model log. Sessions cannot read your own
 goose settings.
 
 ## Your own goose
@@ -119,7 +119,7 @@ its model list current. Comments in your goose config are not kept.
 Unless you pass `--no-connectors`, it also adds a **Cerea connectors** extension:
 the computer's own connectors, and those in **Resources → Connectors for agents** while **Apps on my computers may use these connectors too** is
 on. goose approves these calls itself; Plan, Ask and Allow do not apply. Each is
-recorded in the review log.
+recorded in the approval model log.
 
 For a goose in a terminal that needs nothing running, use
 [`galopin launch goose`](galopin.md#galopin-launch).
@@ -277,7 +277,7 @@ turned on pay-as-you-go.
 - **Web search.** With your own providers kept, Vibe can search the web with your Mistral
   account, whichever model the session uses. Each search follows the
   [**Fetch or search the web**](agent-permissions.md) rule: Plan refuses it, Ask shows you the
-  query, Allow runs it, and Auto does what that row says. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
+  query, Allow runs it, and Auto runs it. It needs the sign-in above. To turn it off, tick **Disable Vibe's web search**, or
   enroll with `--no-vibe-search`.
 
 ## Claude Code with your own subscription

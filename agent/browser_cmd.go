@@ -38,12 +38,12 @@ func isBrowserConnector(name string) bool {
 }
 
 // noOwnBrowser is what setup and enable say without the desktop app's connect file.
-const noOwnBrowser = "this galopin no longer runs a browser of its own: use the Cerea browser extension (Resources, Connectors) or the Cerea desktop app"
+const noOwnBrowser = "this galopin no longer runs a browser of its own: use the Cerea browser extension (Resources, Local connectors) or the Cerea desktop app"
 
 const browserUsage = `galopin browser: the Cerea desktop app's browser, offered to the chat (Playwright MCP).
 
 galopin no longer runs a browser of its own. To let Cerea browse in your own Chrome or Edge, use
-the Cerea browser extension (Resources, Connectors); or use the Cerea desktop app, which runs these
+the Cerea browser extension (Resources, Local connectors); or use the Cerea desktop app, which runs these
 commands by itself.
 
 Usage:

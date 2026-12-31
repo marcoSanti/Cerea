@@ -248,13 +248,9 @@ export async function setSessionConnectors(
 	});
 }
 
-/** Whether a reviewer stands behind Auto here, and the user's own rows. */
+/** Whether an approval model stands behind Auto here. */
 export async function getAutoApproval(): Promise<{
 	available: boolean;
-	perClass: Record<
-		import("#lib/types/machineProtocol.ts").PermissionClass,
-		import("#lib/types/AgentReview.ts").ReviewAnswerer
-	>;
 	degraded?: boolean;
 	noDecisionModel?: boolean;
 	/** "New coding sessions" in Settings: where a new session begins and with which model (null: the computer's default). */

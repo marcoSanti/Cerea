@@ -225,6 +225,16 @@ func (b *Backend) SetAuto(_ context.Context, _, sessionID string, classes map[st
 		return s
 	})
 }
+func (b *Backend) RefreshAuto(_ context.Context, _, sessionID string, classes map[string]string) (bool, error) {
+	applied := false
+	err := b.sels.update(sessionID, func(s permrules.Selector) permrules.Selector {
+		if applied = s.Auto && s.Effective() == permrules.Ask; applied {
+			s.AutoClasses = classes
+		}
+		return s
+	})
+	return applied && err == nil, err
+}
 func (b *Backend) Exceptions(sessionID string) []permrules.Exception {
 	return append([]permrules.Exception(nil), b.sels.get(sessionID).Exceptions...)
 }

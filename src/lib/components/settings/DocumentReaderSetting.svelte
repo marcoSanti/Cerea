@@ -1,8 +1,8 @@
 <!--
-	A user's default document reader for chat uploads, in their settings. It
-	starts as the administrator's default; the list is the gateway's OCR models
-	this user may use. Saved as it is chosen (its own route validates it), shown
-	only when the deployment offers a reader at all.
+	A user's document reader for chat uploads, in their settings. It starts as the
+	administrator's default; the list is the readers of the user's own providers.
+	Saved as it is chosen (its own route validates it), shown only when the user
+	has such a reader, or has one stored that can then be cleared.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
@@ -19,7 +19,7 @@
 	let defaultReader = $state<string | null>(null);
 	let value = $state("");
 	// What the server has, to put the select back when a save fails.
-	let saved = "";
+	let saved = $state("");
 	let loaded = $state(false);
 	let saving = $state(false);
 	let failure = $state<string | null>(null);
@@ -73,7 +73,7 @@
 	}
 </script>
 
-{#if loaded && (models.length > 0 || defaultReader)}
+{#if loaded && (models.length > 0 || saved !== "")}
 	<div class="p-4" data-testid="document-reader-setting">
 		<div class="text-sm font-medium text-ink">
 			{m["settings.application.reader.title"]()}

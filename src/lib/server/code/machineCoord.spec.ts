@@ -751,6 +751,23 @@ describe("the target", () => {
 		expect(back.machine.opLog.filter((o) => o.op.startsWith("coord."))).toEqual([]);
 	});
 
+	it("says nothing was sent when Auto's rules cannot be brought up to date", async () => {
+		Object.assign(targetOnB(), {
+			permissionMode: "ask",
+			autoClasses: { edit: "run", command: "run" },
+		});
+		const id = await approved(sendMeta());
+		world.b.machine.onOp("session.setPermissionMode", () => {
+			throw new Error("disk full");
+		});
+		expect(errOf(await callSend(id))).toEqual({
+			code: "unavailable",
+			message:
+				"laptop: Auto's current rules could not be applied to this session, so nothing was sent. Try again, or switch the session to Ask.",
+		});
+		expect(sends).toHaveLength(0);
+	});
+
 	it("refuses a target that runs an older galopin, and one whose owner vetoed it", async () => {
 		const older = await world.connect(world.owner, "oldbox", { relay: false });
 		const e1 = errOf(

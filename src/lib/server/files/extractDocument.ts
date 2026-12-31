@@ -56,6 +56,7 @@ import { logger } from "#lib/server/logger.ts";
 import { gateway, GatewayCallFailed, GatewayTimeout } from "#lib/server/gatewayServer.ts";
 import { readConfig } from "#lib/server/knowledge/service.ts";
 import { readerModelsFor } from "#lib/server/knowledge/readers.ts";
+import { isOwnModelId } from "#lib/utils/ownModel.ts";
 import {
 	resolveExtractor,
 	type ExtractorCandidate,
@@ -595,7 +596,8 @@ export async function resolveExtractorModel(token: string): Promise<string | nul
 
 	const knowledge = await readConfig();
 	const storedModel = knowledge.extractorModel?.trim() || null;
-	if (storedModel) return storedModel;
+	// A model of the administrator's own provider would fail for everyone else.
+	if (storedModel && !isOwnModelId(storedModel)) return storedModel;
 
 	// Neither named one: this deployment's own local extractor, when the
 	// gateway has one (`?include=ocr`'s `local: true`), else the first

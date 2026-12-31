@@ -4,6 +4,8 @@ vi.mock("#lib/server/knowledge/readers.ts", () => ({
 	readerModelsFor: async () => [
 		{ id: "markitdown", local: true },
 		{ id: "mistral-ocr", local: false },
+		{ id: "my/ocr", local: false },
+		{ id: "my/other", local: false },
 	],
 }));
 vi.mock("#lib/server/files/extractDocument.ts", () => ({
@@ -35,42 +37,52 @@ const put = (locals: App.Locals, body: unknown) =>
 	});
 
 describe("/api/v2/user/document-reader", () => {
-	it("starts as the deployment's default, listing the readers the user may use", async () => {
+	it("starts as the deployment's default, listing only the user's own readers", async () => {
 		const user = await createTestUser();
 		const locals = { ...user.locals, token: "tok" };
 		const res = await testRequest(GET, { path: "/api/v2/user/document-reader", locals });
 		expect(await res.json()).toEqual({
 			reader_model: null,
-			reader_models: ["markitdown", "mistral-ocr"],
+			reader_models: ["my/ocr", "my/other"],
 			reader_default: "markitdown",
 		});
 		expect(await userDocumentReader(locals)).toBeUndefined();
 	});
 
-	it("saves a reader the user may use, and chat uploads resolve it", async () => {
+	it("saves an own reader, and chat uploads resolve it", async () => {
 		const user = await createTestUser();
 		const locals = { ...user.locals, token: "tok" };
-		expect((await put(locals, { reader_model: "mistral-ocr" })).status).toBe(200);
-		expect(await userDocumentReader(locals)).toEqual({ model: "mistral-ocr", local: false });
+		expect((await put(locals, { reader_model: "my/ocr" })).status).toBe(200);
+		expect(await userDocumentReader(locals)).toEqual({ model: "my/ocr", local: false });
 		const res = await testRequest(GET, { path: "/api/v2/user/document-reader", locals });
-		expect(((await res.json()) as { reader_model: string }).reader_model).toBe("mistral-ocr");
+		expect(((await res.json()) as { reader_model: string }).reader_model).toBe("my/ocr");
 	});
 
 	it("refuses a model the user may not use with a 400, and keeps what was saved", async () => {
 		const user = await createTestUser();
 		const locals = { ...user.locals, token: "tok" };
-		await put(locals, { reader_model: "markitdown" });
+		await put(locals, { reader_model: "my/other" });
 		const res = await put(locals, { reader_model: "someone-elses-ocr" });
 		expect(res.status).toBe(400);
-		expect(await userDocumentReader(locals)).toEqual({ model: "markitdown", local: true });
+		expect(await userDocumentReader(locals)).toEqual({ model: "my/other", local: false });
 	});
 
 	it("null goes back to the deployment's default", async () => {
 		const user = await createTestUser();
 		const locals = { ...user.locals, token: "tok" };
-		await put(locals, { reader_model: "markitdown" });
+		await put(locals, { reader_model: "my/other" });
 		expect((await put(locals, { reader_model: null })).status).toBe(200);
 		expect(await userDocumentReader(locals)).toBeUndefined();
+	});
+
+	it("takes another reader they may use as the default (older clients), not as an error", async () => {
+		const user = await createTestUser();
+		const locals = { ...user.locals, token: "tok" };
+		await put(locals, { reader_model: "my/ocr" });
+		const res = await put(locals, { reader_model: "markitdown" });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ reader_model: null });
+		expect((await collections.settings.findOne({}))?.documentReader).toBeUndefined();
 	});
 
 	it("a body that is not an object, or a non-string reader, is a 400, not a 500", async () => {

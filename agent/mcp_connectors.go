@@ -263,6 +263,8 @@ func (mc *machine) filesBuiltin(stateDir string, own []string) *mcpconn.Builtin 
 		UndoDir: filepath.Join(stateDir, "undo"),
 		// Never part of a shared folder.
 		Own: own,
+		// The secrets galopin issued into other programs' files, as they are now.
+		OwnNow: mc.ownNow,
 		// The Playwright engine's download folder, read only, for read_download (ADR 0144).
 		Downloads: func() string {
 			out := pathsFor(stateDir).pwOut

@@ -16,7 +16,8 @@
 				"edit": "run",
 				"command": "ask",
 				"web": "rules"
-			}
+			},
+			"onlyIfAuto": true
 		}
 	}
 }

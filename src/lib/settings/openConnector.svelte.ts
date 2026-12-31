@@ -1,9 +1,11 @@
 /**
- * The connector whose own screen is open in Resources > Connectors, whichever list it comes from
- * (the user's, the built-in ones, a computer's). One that is gone from the lists, removed here or
+ * The connector whose own screen is open in Resources > Remote connectors (the user's and the
+ * built-in ones) or Local connectors (a computer's). One that is gone from the lists, removed here or
  * with its computer, is closed.
  */
+import { onDestroy, untrack } from "svelte";
 import { fromStore } from "svelte/store";
+import { offerItem } from "#lib/settings/topicItem.svelte.ts";
 import { connectors } from "#lib/stores/mcpConnectors.ts";
 import { allMcpServers } from "#lib/stores/mcpServers.ts";
 import { localConnectorText } from "#lib/localConnectorText.ts";
@@ -38,3 +40,22 @@ export const openConnector = {
 		dirty = false;
 	},
 };
+
+/** Call while a connectors screen is being set up: an open connector is a level of its own. */
+export function offerOpenConnector(): void {
+	offerItem(() =>
+		openConnector.current
+			? {
+					key: "connector",
+					title: openConnector.current.name,
+					close: openConnector.close,
+					dirty: openConnector.dirty,
+				}
+			: null
+	);
+	// One that is gone stays closed, also if a later list has it again.
+	$effect(() => {
+		if (!openConnector.current) untrack(openConnector.close);
+	});
+	onDestroy(openConnector.close);
+}

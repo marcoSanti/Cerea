@@ -442,7 +442,7 @@ the in-sandbox helpers. Decks can have slide backgrounds and up to 30 shapes per
 slide; a person who explicitly asks for a custom deck design gets one built in
 the browser sandbox instead (the PowerPoint skill's one exception). What users
 can ask for, and the limits, are on [Word, Excel, PowerPoint and PDF
-files](office.md).
+files](https://paoloviviani.github.io/Cerea/docs/office/).
 
 `./configure` mints `CHAT_DOCUMENTS_SECRET`, which the chat sends and the
 service requires; an install from before 0.30.0 needs `./configure` run once more
@@ -1046,7 +1046,7 @@ nothing to back up.
   yes or no to a question about a text, served from a community INT8 (W8A8)
   build because the BF16 model does not leave room for Voxtral. About 9 GB. It is
   the *decision model* behind Pystino's `/v1/decisions` route, for instance as the
-  reviewer of a coding agent's tool calls.
+  approval model of a coding agent's tool calls.
 
 Both are pinned (vLLM `v0.35.0`, the INT8 build to a commit), reachable only on
 the stack's network (no host port, no API key), capped in CPU and memory and run
@@ -1616,7 +1616,7 @@ servers that run on their own machine to their chat, without the Agents panel
 and without a coding agent on the machine. The machine runs galopin in
 connectors mode (`galopin enroll --connectors-only`, then
 `galopin run`), dials out to the same machine link as an agent
-machine, and appears under **Resources → Connectors** by itself once galopin
+machine, and appears under **Resources → Local connectors** by itself once galopin
 runs (there is nothing to approve; it can offer MCP servers and nothing else),
 which also prints the whole how-to filled in with this deployment's address. The
 servers are listed in the machine's own `mcp.json`; nothing on the link starts a
@@ -1624,10 +1624,10 @@ command that is not in that file. Set the variable to anything else to turn the
 feature off: connectors machines are then refused and the tab is hidden. See
 [Local connectors](https://paoloviviani.github.io/Cerea/docs/local-connectors/).
 
-**Auto in the composer** can have a decision-model reviewer behind it: an
-administrator chooses one under Administration → Auto-approval, and it stays off
-until then. `CHAT_AUTO_PERMISSIONS='false'` is the kill switch (on otherwise); then the
-third step reads Allow and no reviewer runs.
+**Auto in the composer** can have an approval model (a decision model) behind it: an
+administrator switches approval models on under Administration → Agents, and each user
+then chooses their own under Resources → Approval model. `CHAT_AUTO_PERMISSIONS='false'` is the kill switch (on otherwise); then the
+third step reads Allow and no approval model runs.
 
 **Scheduled actions** come with `--agents`: users can have a prompt sent to a
 session on one of their machines on a timetable, and agents can make schedules

@@ -9,7 +9,7 @@ import {
 	withReviewNote,
 } from "#lib/server/code/machineTimeline.ts";
 import type { PermissionRequest } from "#lib/types/machineProtocol.ts";
-import { _resetHealth, noteCallFailed, noteCallOk } from "./health";
+import { _resetHealth, noteCallFailed, noteCallOk, routeKey } from "./health";
 import {
 	allowedNote,
 	belowNote,
@@ -41,12 +41,14 @@ afterEach(async () => {
 
 describe("the wording", () => {
 	it("is exactly the sentences the ADR gives", () => {
-		expect(allowedNote()).toBe("Auto-allowed by reviewer model");
-		expect(belowNote(0.51, 0.9)).toBe("The reviewer wasn't sure enough (51%; it allows at 90%)");
+		expect(allowedNote()).toBe("Auto-allowed by the approval model");
+		expect(belowNote(0.51, 0.9)).toBe(
+			"The approval model wasn't sure enough (51%; it allows at 90%)"
+		);
 		expect(ruleNote("it touches credentials or a secrets file")).toBe(
 			"This kind of request always comes to you: it touches credentials or a secrets file"
 		);
-		expect(unavailableNote()).toBe("The reviewer couldn't be reached, so this comes to you");
+		expect(unavailableNote()).toBe("The approval model couldn't be reached, so this comes to you");
 		expect(cappedNote()).toMatch(/hourly limit/);
 	});
 });
@@ -57,7 +59,7 @@ describe("on the card", () => {
 		expect(permissionResolvedToUpdate("n1", "once")).toMatchObject({
 			resolution: "user",
 			action: "accept",
-			note: "Auto-allowed by reviewer model",
+			note: "Auto-allowed by the approval model",
 		});
 		// the user's own rejection is never labelled as the reviewer's
 		expect(permissionResolvedToUpdate("n1", "reject").note).toBeUndefined();
@@ -67,7 +69,7 @@ describe("on the card", () => {
 		const ask = { ...req, id: "n2" };
 		const update = permissionRequestToUpdate(ask);
 		expect(update.request.reviewNote).toBe(
-			"The reviewer wasn't sure enough (51%; it allows at 90%)"
+			"The approval model wasn't sure enough (51%; it allows at 90%)"
 		);
 		expect(withReviewNote(ask).reviewNote).toContain("51%");
 		expect(permissionResolvedToUpdate("n2", "once").note).toBeUndefined();
@@ -92,12 +94,17 @@ describe("availability: the reviewer keeps failing", () => {
 			decisionModelId: "m",
 		} as never);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(false);
-		noteCallFailed();
-		noteCallFailed();
+		const route = routeKey(uid.toHexString(), "m");
+		// Another user's failures, and another model's, are not this one's.
+		for (const other of [routeKey("someone-else", "m"), routeKey(uid.toHexString(), "n")]) {
+			for (let i = 0; i < 3; i++) noteCallFailed(other);
+		}
+		noteCallFailed(route);
+		noteCallFailed(route);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(false);
-		noteCallFailed();
+		noteCallFailed(route);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(true);
-		noteCallOk();
+		noteCallOk(route);
 		expect((await autoApprovalAvailability(uid)).degraded).toBe(false);
 	});
 });
@@ -109,6 +116,6 @@ describe("a note set after the card was announced", () => {
 		setReviewNote("late1", { text: belowNote(0.77, 0.9), allowed: false });
 		off();
 		setReviewNote("late2", { text: "x", allowed: false });
-		expect(seen).toEqual(["late1:The reviewer wasn't sure enough (77%; it allows at 90%)"]);
+		expect(seen).toEqual(["late1:The approval model wasn't sure enough (77%; it allows at 90%)"]);
 	});
 });

@@ -139,18 +139,6 @@ export function isDefaultPolicy(text: string): boolean {
 	);
 }
 
-/** What is stored for a policy text: the default (current or legacy) is stored as empty, so users
- * who never wrote their own follow future updates of the default. Anything else is stored trimmed. */
-export function storedPolicy(text: string): string {
-	return isDefaultPolicy(text) ? "" : text.trim();
-}
-
-/** What the box shows: when nothing custom is stored, the default for a request with everything the
- * user wrote. */
-export function shownPolicy(stored: string): string {
-	return isDefaultPolicy(stored) ? DEFAULT_INSTRUCTIONS_WITH_CONTEXT : stored.trim();
-}
-
 /** The fixed text before the user's policy, exactly as the model receives it. */
 export const FRAME_TOP = `${OUTPUT_CONTRACT}\n\n${POLICY_LABEL}`;
 

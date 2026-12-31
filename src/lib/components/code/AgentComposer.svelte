@@ -132,7 +132,6 @@
 		 * (ADR 0107); null while unknown, which reads as no reviewer: the step says Allow. */
 		autoApproval?: {
 			available: boolean;
-			perClass: AutoSetup["perClass"];
 			degraded?: boolean;
 			noDecisionModel?: boolean;
 		} | null;
@@ -896,7 +895,6 @@
 		autoApproval
 			? {
 					reviewerAvailable: autoApproval.available,
-					perClass: autoApproval.perClass,
 					neverReview: device?.neverReview === true,
 					degraded: autoApproval.degraded === true,
 					noDecisionModel: autoApproval.noDecisionModel === true,

@@ -22,6 +22,7 @@ import LucideLink from "~icons/lucide/link";
 import LucideMic from "~icons/lucide/mic";
 import LucidePlug from "~icons/lucide/plug";
 import LucidePresentation from "~icons/lucide/presentation";
+import LucideScanText from "~icons/lucide/scan-text";
 import LucideShield from "~icons/lucide/shield";
 import LucideShieldCheck from "~icons/lucide/shield-check";
 import LucideTerminal from "~icons/lucide/terminal";
@@ -38,6 +39,7 @@ export const ASSISTANT_TOPICS = [
 	"starters",
 	"titles",
 	"hidden-models",
+	"document-reader",
 	"voice",
 	"images",
 	"slides",
@@ -59,6 +61,7 @@ export const assistantLabel: Record<AssistantTopic, () => string> = {
 	starters: m["admin.starters.title"],
 	titles: m["admin.titles.title"],
 	"hidden-models": m["admin.hidden_models.title"],
+	"document-reader": m["admin.knowledge.extractor.label"],
 	voice: m["admin.voice.title"],
 	images: m["admin.images.title"],
 	slides: m["admin.slides.title"],
@@ -74,6 +77,7 @@ const ICONS: Record<AssistantTopic, SettingsTopic["icon"]> = {
 	starters: LucideLightbulb,
 	titles: LucideCaptions,
 	"hidden-models": LucideEyeOff,
+	"document-reader": LucideScanText,
 	voice: LucideMic,
 	images: LucideImage,
 	slides: LucidePresentation,
@@ -128,6 +132,12 @@ function valueOf(topic: AssistantTopic): string | null {
 			if (!data) return null;
 			const hidden = data.models.filter((model) => model.hidden || model.env_unlisted).length;
 			return hidden ? String(hidden) : m["settings.value.none"]();
+		}
+		case "document-reader": {
+			const { data } = settings.reader;
+			return (
+				data && (data.extractor_model ? short(data.extractor_model) : m["settings.value.none"]())
+			);
 		}
 		case "voice": {
 			const mode = settings.dictation.data?.mode;
@@ -193,7 +203,7 @@ export function adminMenu(options: { knowledge: boolean }): SettingsMenuGroup[] 
 		},
 		{
 			label: m["admin.menu.models"](),
-			topics: [assistant("titles"), assistant("hidden-models")],
+			topics: [assistant("titles"), assistant("hidden-models"), assistant("document-reader")],
 		},
 		{
 			label: m["admin.menu.media"](),
@@ -241,6 +251,7 @@ export function loadAdminMenu(): void {
 		s.starters,
 		s.titleModel,
 		s.hiddenModels,
+		s.reader,
 		s.dictation,
 		s.images,
 		s.slides,

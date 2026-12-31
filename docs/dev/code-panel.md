@@ -325,14 +325,14 @@ through Cerea. The wire contract is `agent/PROTOCOL.md` section 11; this is the 
 - **The ticket is the enforcement.** Cerea, not the asking galopin, decides that a call may happen: the ticket
   is written when the relay `permission.asked` arrives (`push/watch.ts` holds the ask, `relay/cards.ts` records
   it) and consumed once by the call (`consumeTicket`, an atomic delete). It is minted by the HTTP
-  `permission.reply` route (`approveTicket`) or, with no card, by `settleTicket` for a rule or the reviewer;
+  `permission.reply` route (`approveTicket`) or, with no card, by `settleTicket` for a rule or the approval model;
   either way before forwarding, and revoked or returned when forwarding fails. Never mint in
   `MachineLink.permissionReply`: every reply goes through it. A test that fails without each guard is in
   `machineCoord.spec.ts`, `relayTickets.spec.ts` and `relayRules.spec.ts`.
-- **Who answers** is `relay/policy.ts`, from Cerea's own `codeAudit` rows and the user's `perClass.agents`
-  row, never the computer's report: a step with no record that the user chose it is a card. A scheduled run
-  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The reviewer is shown the call
-  from the ticket's record (`review/frame.ts`, `RelayFields`), and both computers need `relayedByRule`.
+- **Who answers** is `relay/policy.ts`, from Cerea's own `codeAudit` rows, never the computer's report
+  (Allow and Auto run, anything else is a card): a step with no record that the user chose it is a card. A scheduled run
+  writes that record only for a step a person saved (`Schedule.permissionWrittenBy`). The approval model does
+  not judge these calls, and both computers need `relayedByRule`.
 - **The card is Cerea's record.** `withReviewNote` (the one place every card, inbox row and re-sent ask passes
   through) replaces a relay ask's title and metadata with `relayRequest`'s; a relay ask with no record draws as
   "cannot be approved from here". Do not render a relay ask from request metadata anywhere new.
@@ -384,7 +384,7 @@ On Ask and Auto, reading a `.env` is not the problem, secrets going out are.
   card, `bashSensitive`; `isSensitive` is case-insensitive), has no `SecretHit` (credential store, `/proc/*/environ`,
   overflow, `CDPATH`) and no leak, and the session is on Auto, the secrets class is dropped for the mode
   answer and the label (`without`) and `sensitive` is cleared, so the request is judged by its other classes: Auto
-  runs it when their rows run, an in-project read is an ordinary read. The deny check still sees the
+  runs it when the map runs them, an in-project read is an ordinary read. The deny check still sees the
   full class list (`--deny secrets` refuses a `.env` read), and Ask and Plan are untouched (card, refusal). The file
   explorer's and `@file` lists (`policy.DefaultFileDeny`, `PromptSecretDeny`, `--file-deny`) are not asks and were not
   touched. `AskAlwaysOK` and `exception-ask` are unchanged.
@@ -404,14 +404,14 @@ On Ask and Auto, reading a `.env` is not the problem, secrets going out are.
   every `gh`/`glab` command and the mail, sync and deploy tools; `python -c`/`node -e` text is not scanned (a documented limit). `Decide` makes any leak
   a `secret-value` card in every mode but Plan/deny/floor (which refuse first). The card's wording is the existing
   "contains the value of {key} from {file}"; no UI change. Who answers that card on Auto
-  is Cerea's choice, not galopin's: the user's rows, and always the user with the outside row on Secret rules
+  is Cerea's choice, not galopin's: the approval model if the user has one, else the user
   (`docs/dev/reviewer-context.md`). On a root on Secret rules the card is stamped with the class and leak `Decide`
   found (`cardFinding`, `permissions.go`); otherwise with `ClassOf` and the value guard. A credential store in an outbound line is already a card
   through `SecretHit`. Known gap, stated in the user docs: a program that reads the file and sends it itself.
 - **Secret rules (C175, ADR 0107 amendment).** The outside-access row of the Auto map has a fourth word, `rules`
   (`decide.AutoRules`; `sanitizeAutoClasses` keeps it for the `outside` class only, any other word or class is `ask`;
   `hello.machine.capabilities.secretRules`). `AutoRunSet` counts it as running the outside class and
-  `AutoSecretRules` sets `State.SecretRules`. **The rules run only with that value**: with Reviewer, You (`ask`) or Runs
+  `AutoSecretRules` sets `State.SecretRules`. **The rules run only with that value**: with Approval model, You (`ask`) or Runs
   (`run`) on the row nothing below applies and the row behaves as before (`TestOtherRowValuesDoNotApplySecretRules`).
   With it, `Decide` (1) sets `Request.SecretRules`, so the computed-word narrowing above applies; (2) drops the secrets
   class for a credential store (`credentialHit`: `~/.ssh`, `~/.aws`, gcloud, kube, `/proc/*/environ`) exactly as it

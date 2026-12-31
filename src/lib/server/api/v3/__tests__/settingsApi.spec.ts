@@ -59,6 +59,7 @@ vi.mock("#lib/server/knowledge/readers.ts", () => ({
 			? [
 					{ id: "markitdown", local: true },
 					{ id: "mistral-ocr", local: false },
+					{ id: "my/ocr", local: false },
 				]
 			: null,
 }));
@@ -275,18 +276,31 @@ describe("PATCH /api/v3/settings", () => {
 		const res = await patch(who.app, {
 			defaultModelId: "test-org/text-only",
 			billingAccountId: "lab",
-			documentReaderId: "mistral-ocr",
+			documentReaderId: "my/ocr",
 		});
 		expect(res.status).toBe(200);
 		expect(await rowOf(who)).toMatchObject({
 			activeModel: "test-org/text-only",
 			billingOrganization: "lab",
-			documentReader: "mistral-ocr",
+			documentReader: "my/ocr",
 			documentReaderLocal: false,
 		});
 		expect((await patch(who.web, { memoryEnabled: true })).status).toBe(200);
 		await patch(who.app, { billingAccountId: null, documentReaderId: null });
 		expect(await read(who)).toMatchObject({ billingAccountId: null, documentReaderId: null });
+	});
+
+	it("takes an older client's reader that is not the user's own as the default", async () => {
+		const who = await testCaller();
+		expect((await patch(who.app, { documentReaderId: "my/ocr" })).status).toBe(200);
+		expect((await patch(who.app, { documentReaderId: "mistral-ocr" })).status).toBe(200);
+		expect((await rowOf(who))?.documentReader).toBeUndefined();
+		expect((await read(who)).documentReaderId).toBeNull();
+
+		// Stored before the rule: read as the default, without being rewritten.
+		await collections.settings.updateOne({}, { $set: { documentReader: "mistral-ocr" } });
+		expect((await read(who)).documentReaderId).toBeNull();
+		expect((await rowOf(who))?.documentReader).toBe("mistral-ocr");
 	});
 
 	it("touches only the caller's row, and refuses another user's custom model", async () => {
@@ -531,12 +545,11 @@ describe("GET /api/v3/billing-accounts and /document-readers", () => {
 		expect((await rowOf(who))?.billingOrganization).toBe("lab");
 	});
 
-	it("lists the readers and the server's default", async () => {
+	it("lists only the user's own readers", async () => {
 		const who = await testCaller();
 		const res = await who.app(readers.GET, "/api/v3/document-readers");
 		expect(listDocumentReadersEndpoint.response.parse(await res.json()).items).toEqual([
-			{ id: "markitdown", isDefault: true },
-			{ id: "mistral-ocr", isDefault: false },
+			{ id: "my/ocr", isDefault: false },
 		]);
 	});
 

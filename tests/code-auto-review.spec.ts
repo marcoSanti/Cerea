@@ -174,7 +174,8 @@ test.describe("Auto with a reviewer", () => {
 			createdAt: now,
 			updatedAt: now,
 		});
-		// The administrator's one switch, and the user's own reviewer (Workspace, Agents).
+		// The administrator's one switch, and the user's approval model. The stored threshold of an
+		// earlier release is not read: it acts at 85%.
 		await db
 			.collection("agentReviewConfig")
 			.updateOne({}, { $set: { enabled: true } }, { upsert: true });
@@ -244,7 +245,7 @@ test.describe("Auto with a reviewer", () => {
 		const out = join(workspaceOf(), "out.txt");
 		await expect.poll(() => existsSync(out), { timeout: 90_000 }).toBe(true);
 		expect(readFileSync(out, "utf8").trim()).toBe("reviewed");
-		await expect(page.getByText("Auto-allowed by reviewer model")).toBeVisible({
+		await expect(page.getByText("Auto-allowed by the approval model")).toBeVisible({
 			timeout: 30_000,
 		});
 
@@ -295,7 +296,7 @@ test.describe("Auto with a reviewer", () => {
 		// The card carries the reviewer's words once the view reads the ask again.
 		await page.reload();
 		await expect(page.getByTestId("review-note").first()).toHaveText(
-			"The reviewer wasn't sure enough (51%; it allows at 90%)"
+			"The approval model wasn't sure enough (51%; it allows at 85%)"
 		);
 		await page.getByLabel("Chat messages").getByRole("button", { name: "Allow once" }).click();
 		await expect

@@ -191,12 +191,17 @@ func TestWritesIntoDotGitAreAlwaysACard(t *testing.T) {
 	pl := Policy{Protected: pr}
 	const w = "/work/proj"
 	cards := []string{".git/config", ".git/hooks/pre-commit", ".git/info/attributes", ".git", "sub/.git/config",
-		w + "/.git/config", w + "/.git/worktrees/x/config.worktree"}
+		w + "/.git/config", w + "/.git/worktrees/x/config.worktree",
+		// a repository anywhere, a safe directory included
+		"/tmp/.git/config", "../main/.git/config"}
 	free := []string{".gitignore", ".github/CODEOWNERS", ".husky/pre-commit", ".gitattributes", ".pre-commit-config.yaml",
-		"src/dot.git/x", "src/a.go", "/tmp/.git/config"}
+		"src/dot.git/x", "src/a.go", "/tmp/x.git/config"}
 	for _, mode := range []permrules.Action{permrules.Ask} {
 		for _, f := range cards {
 			r := Request{Key: "edit", Patterns: []string{f}, Workspace: w}
+			if got := Decide(Policy{Protected: pr, SafeDirs: []string{"/tmp"}}, autoAll(), r); got.Verdict != Card {
+				t.Errorf("auto, safe /tmp, %q: %v, want card", f, got.Verdict)
+			}
 			got := Decide(pl, State{Mode: mode, Exceptions: []permrules.Exception{{Permission: "edit", Patterns: []string{"*"}}}}, r)
 			if got.Verdict != Card {
 				t.Errorf("%v %q: %v, want card", mode, f, got.Verdict)

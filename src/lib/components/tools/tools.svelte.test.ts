@@ -302,7 +302,7 @@ describe("Document extraction", () => {
 	it("explains itself, with no form, when no reader is set up", async () => {
 		const view = await mount({ ...extraction, available: false, readers: [], default: null });
 		await expect.element(view.getByTestId("extraction-unavailable")).toBeVisible();
-		await expect.element(view.getByText(/Knowledge screen/)).toBeVisible();
+		await expect.element(view.getByText(/under Administration, Default reader/)).toBeVisible();
 		expect(view.getByTestId("extraction-form").elements()).toHaveLength(0);
 	});
 

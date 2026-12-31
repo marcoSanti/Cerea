@@ -429,7 +429,7 @@ export const listStartedAgentsEndpoint = defineEndpoint({
 // -- messages and turns -------------------------------------------------------------------------
 
 const PASTED =
-	"`true` when any of the text was pasted or quoted: the reviewer of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.";
+	"`true` when any of the text was pasted or quoted: the approval model of Auto mode then does not count requests in it. `false` only when your app watched the input and nothing was. Leave it out when you do not track it: a message of more than one line is then taken as possibly pasted.";
 
 export const sendAgentMessageEndpoint = defineEndpoint({
 	...common,

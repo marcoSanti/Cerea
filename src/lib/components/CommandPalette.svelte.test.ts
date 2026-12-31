@@ -146,6 +146,30 @@ describe("CommandPalette", () => {
 		await vi.waitFor(() => expect(options()).toEqual([]));
 	});
 
+	it("finds both connectors pages, and only the remote one without local connectors", async () => {
+		for (const [data, expected] of [
+			[{ localConnectorsEnabled: true }, ["Remote connectors", "Local connectors"]],
+			[
+				{ localConnectorsEnabled: true, localConnectorsDenied: "not_granted" },
+				["Remote connectors"],
+			],
+			[{ localConnectorsEnabled: false }, ["Remote connectors"]],
+		] as const) {
+			const screen = await mount({ ...data });
+			press("k", { ctrlKey: true });
+			const input = (await vi.waitFor(() => {
+				const el = document.querySelector('[data-testid="palette-input"]');
+				expect(el).not.toBeNull();
+				return el;
+			})) as HTMLInputElement;
+			await userEvent.type(input, "connectors");
+			await vi.waitFor(() =>
+				expect(options().map((o) => o.text)).toEqual(expected.map((name) => `${name} Resources`))
+			);
+			await screen.unmount();
+		}
+	});
+
 	it("finds the Speech page under Tools", async () => {
 		await mount();
 		press("k", { ctrlKey: true });

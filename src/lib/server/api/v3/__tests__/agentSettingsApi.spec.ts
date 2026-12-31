@@ -2,7 +2,7 @@
  * The settings of agents in `/api/v3`: who gets through, that a change does what the code panel's
  * does, and that the review log shows only the user's own computers.
  */
-import { INSTRUCTIONS_MAX } from "#lib/types/AgentReview.ts";
+import { autoPolicy, INSTRUCTIONS_MAX } from "#lib/types/AgentReview.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const flags = vi.hoisted(() => ({ access: true }));
@@ -44,8 +44,13 @@ const { signIn } = await import("#lib/server/appSignIn/testSignIn.ts");
 const { twoUsers } = await import("./apiHarness.ts");
 const { api, appToken, fakeComputers } = await import("./fakeComputers.ts");
 const { OpError } = await import("#lib/types/machineProtocol.ts");
-const { appendReviewLog, getUserReviewSettings, registerReviewTester, reviewTester } =
-	await import("#lib/server/agentReview.ts");
+const {
+	appendReviewLog,
+	getUserReviewSettings,
+	registerReviewTester,
+	reviewTester,
+	setDeploymentReviewEnabled,
+} = await import("#lib/server/agentReview.ts");
 const old = await import("../../../../../routes/api/v2/code/__tests__/forwarder.ts");
 const oldSettings =
 	await import("../../../../../routes/api/v2/code/auto-approval/settings/+server.ts");
@@ -86,6 +91,7 @@ afterEach(async () => {
 	await db().codeAudit.deleteMany({});
 	await db().agentReviewLog.deleteMany({});
 	await db().agentReviewUserSettings.deleteMany({});
+	await db().agentReviewConfig.deleteMany({});
 	await db().codeSessionConnectors.deleteMany({});
 	await cleanupTestData();
 });
@@ -101,7 +107,7 @@ const OPERATIONS = [
 	["session connectors", session.GET, {}, true],
 	["set session connectors", session.PUT, { agentId: "a", keys: [] }, true],
 	["auto-approval", auto.GET, {}, false],
-	["set auto-approval", auto.PATCH, { threshold: 0.9 }, false],
+	["set auto-approval", auto.PATCH, { sessionStartStep: "ask" }, false],
 	["auto status", status.GET, {}, false],
 	["auto test", trial.POST, trialBody, false],
 	["review log", log.GET, {}, false],
@@ -175,50 +181,99 @@ describe("auto-approval", () => {
 			headers: { ...web(), "content-type": "application/json" },
 			body: JSON.stringify(body),
 		});
-	const base = { enabled: false, decisionModelId: null, threshold: 0.9, instructions: "Mine." };
+	/** What an older client sends along: not read, whatever it holds. */
+	const IGNORED = {
+		threshold: 0.1,
+		instructions: "x".repeat(INSTRUCTIONS_MAX + 1),
+		perClass: { loop: "run", secrets: "run", command: "nonsense" },
+	};
+	const base = { enabled: true, decisionModelId: "judge", threshold: 0.9, instructions: "Mine." };
 
-	it.each([{ enabled: false }, { perClass: { edit: "you" } }])(
-		"saves %j when the stored model has left the catalogue",
-		async (change) => {
-			await webSave({ ...base, enabled: true, decisionModelId: "judge" });
-			gateway.models = ["other"];
-			const res = await api(auto.PATCH, change, token);
-			expect(res.status).toBe(200);
-			expect(res.body.settings).toMatchObject({ decisionModelId: "judge", ...change });
-			// A new model is still checked, and the web still checks the one it sends.
-			expect(code(await api(auto.PATCH, { decisionModelId: "gone" }, token))).toEqual([
-				400,
-				"invalid_request",
-			]);
-			expect((await webSave({ ...base, decisionModelId: "judge" })).status).toBe(400);
+	it("answers the fixed values beside the model", async () => {
+		await setDeploymentReviewEnabled(true);
+		const off = await api(auto.GET, {}, token);
+		expect(off.body.settings).toMatchObject({
+			enabled: false,
+			decisionModelId: null,
+			threshold: 0.85,
+			instructions: "",
+			perClass: autoPolicy(false),
+		});
+		const on = await api(auto.PATCH, { decisionModelId: "judge" }, token);
+		expect(on.body.settings).toMatchObject({
+			enabled: true,
+			decisionModelId: "judge",
+			threshold: 0.85,
+			instructions: "",
+			perClass: autoPolicy(true),
+		});
+	});
+
+	it.each(["web", "app"])(
+		"saves what an older client sends and reads only the model and session fields (%s)",
+		async (through) => {
+			const change = { ...IGNORED, decisionModelId: "judge", sessionStartStep: "auto" };
+			const status =
+				through === "web"
+					? (await webSave(change)).status
+					: (await api(auto.PATCH, change, token)).status;
+			expect(status).toBe(200);
+			expect(await stored()).toMatchObject({
+				enabled: true,
+				decisionModelId: "judge",
+				sessionStartStep: "auto",
+			});
+			const row = await db().agentReviewUserSettings.findOne({});
+			for (const gone of ["threshold", "instructions", "perClass"]) {
+				expect(row).not.toHaveProperty(gone);
+			}
 		}
 	);
 
-	it("checks the model the reviewer will use when it is turned on", async () => {
-		await webSave({ ...base, decisionModelId: "judge" });
+	it("changes nothing for a save that holds only ignored fields", async () => {
+		await webSave(base);
+		const before = await stored();
+		expect((await api(auto.PATCH, IGNORED, token)).status).toBe(200);
+		expect(await stored()).toEqual(before);
+	});
+
+	it("clears the model on enabled: false, also when it has left the catalogue", async () => {
+		await webSave(base);
 		gateway.models = ["other"];
-		for (const change of [{ enabled: true }, { enabled: true, decisionModelId: "judge" }]) {
-			expect([change, ...code(await api(auto.PATCH, change, token))]).toEqual([
-				change,
+		const res = await api(auto.PATCH, { enabled: false }, token);
+		expect(res.status).toBe(200);
+		expect(res.body.settings).toMatchObject({ enabled: false, decisionModelId: null });
+		// A new model is still checked, on both.
+		expect(code(await api(auto.PATCH, { decisionModelId: "gone" }, token))).toEqual([
+			400,
+			"invalid_request",
+		]);
+		expect((await webSave({ decisionModelId: "judge" })).status).toBe(400);
+	});
+
+	it("refuses enabled: true with no model, and a model that is not the user's", async () => {
+		for (const bad of [{ enabled: true }, { enabled: true, decisionModelId: null }]) {
+			expect([bad, ...code(await api(auto.PATCH, bad, token))]).toEqual([
+				bad,
 				400,
 				"invalid_request",
 			]);
 		}
 		expect(await stored()).toMatchObject({ enabled: false });
-		const picked = await api(auto.PATCH, { enabled: true, decisionModelId: "other" }, token);
-		expect(picked.status).toBe(200);
-		// Already on: saying so again asks nothing, and nor does turning it off.
+		await webSave(base);
+		// Already on: saying so again asks the gateway nothing, and nor does turning it off.
 		gateway.models = [];
-		for (const change of [{ enabled: true }, { enabled: false }]) {
+		for (const change of [{ enabled: true }, base, { enabled: false }]) {
 			expect((await api(auto.PATCH, change, token)).status).toBe(200);
 		}
 	});
 
 	it.each(["web", "app"])(
-		"ends a computer on the newest rows, and stores them while it is slow (%s)",
+		"ends a computer on the newest map, and stores it while the computer is slow (%s)",
 		async (through) => {
+			await setDeploymentReviewEnabled(true);
 			const c = await computers.machine(owner);
-			Object.assign(c.m.model.sessions[0], { autoClasses: { edit: "ask" } });
+			Object.assign(c.m.model.sessions[0], { autoClasses: { command: "run" } });
 			let release = () => {};
 			const slow = new Promise<void>((resolve) => (release = resolve));
 			let asked = 0;
@@ -229,98 +284,58 @@ describe("auto-approval", () => {
 			});
 			const sent: string[] = [];
 			c.m.onOp("session.setPermissionMode", (args: unknown) => {
-				sent.push((args as { autoClasses: { edit: string } }).autoClasses.edit);
+				sent.push((args as { autoClasses: { outside: string } }).autoClasses.outside);
 				return {};
 			});
-			const save = async (edit: "run" | "you") =>
+			const save = async (decisionModelId: string | null) =>
 				through === "web"
-					? (await webSave({ ...base, perClass: { edit } })).status
-					: (await api(auto.PATCH, { perClass: { edit } }, token)).status;
+					? (await webSave({ decisionModelId })).status
+					: (await api(auto.PATCH, { decisionModelId }, token)).status;
 
-			const older = save("run");
+			const older = save("judge");
 			await vi.waitFor(() => expect(asked).toBe(1));
-			const newer = save("you");
-			await vi.waitFor(async () => expect((await stored()).perClass.edit).toBe("you"));
+			const newer = save(null);
+			await vi.waitFor(async () => expect((await stored()).decisionModelId).toBeNull());
 			// Time for a resend that did not wait its turn to arrive first.
 			await new Promise((r) => setTimeout(r, 300));
 			expect([asked, sent]).toEqual([1, []]);
 			release();
 			expect(await Promise.all([older, newer])).toEqual([200, 200]);
-			// The map is read again for each session, so a save sends what is stored when its turn comes.
+			// The map is read again for each session, so a save sends what is stored when its turn
+			// comes: without a model, to a machine that does not read Secret rules, outside asks.
 			// (This computer goes on reporting its old map, so the newer save sends it too.)
 			expect(sent).toEqual(["ask", "ask"]);
 		}
 	);
 
 	it("keeps what is saved while the gateway is asked", async () => {
-		await webSave(base);
+		await webSave({ sessionStartStep: "ask" });
 		gateway.whileAsked = async () => {
-			const meanwhile = { ...base, threshold: 0.99, perClass: { edit: "you" } };
-			expect((await webSave(meanwhile)).status).toBe(200);
+			expect((await webSave({ sessionStartStep: "deny" })).status).toBe(200);
 		};
 		const res = await api(auto.PATCH, { decisionModelId: "other" }, token);
 		expect(res.status).toBe(200);
-		expect(await stored()).toMatchObject({
-			decisionModelId: "other",
-			threshold: 0.99,
-			perClass: { edit: "you" },
-		});
-	});
-
-	it("changes only what is sent, a kind of request included", async () => {
-		await webSave({ ...base, perClass: { edit: "you", web: "you" }, sessionStartStep: "deny" });
-		const res = await api(auto.PATCH, { perClass: { web: "run" } }, token);
-		expect(res.status).toBe(200);
-		expect(res.body.settings).toMatchObject({
-			threshold: 0.9,
-			instructions: "Mine.",
-			sessionStartStep: "deny",
-			perClass: { edit: "you", web: "run", command: "reviewer" },
-		});
-		expect(await stored()).toMatchObject({ threshold: 0.9, perClass: { edit: "you" } });
-	});
-
-	it("stores what the code panel stores, and refuses what it refuses", async () => {
-		const change = { ...base, perClass: { edit: "you" }, sessionStartStep: "auto" };
-		expect((await webSave(change)).status).toBe(200);
-		const web = await stored();
-		await db().agentReviewUserSettings.deleteMany({});
-		expect((await api(auto.PATCH, change, token)).status).toBe(200);
-		expect(await stored()).toEqual(web);
-
-		for (const bad of [
-			{ threshold: 0.1 },
-			{ enabled: true },
-			{ perClass: { loop: "run" } },
-			{ perClass: { secrets: "run" } },
-			{ perClass: { edit: "rules" } },
-			{ instructions: "x".repeat(INSTRUCTIONS_MAX + 1) },
-		]) {
-			expect([bad, ...code(await api(auto.PATCH, bad, token))]).toEqual([
-				bad,
-				400,
-				"invalid_request",
-			]);
-		}
-		expect(await stored()).toEqual(web);
+		expect(await stored()).toMatchObject({ decisionModelId: "other", sessionStartStep: "deny" });
 	});
 
 	it("keeps another user's settings apart", async () => {
-		await api(auto.PATCH, { instructions: "Mine." }, token);
+		await api(auto.PATCH, { decisionModelId: "judge" }, token);
 		const theirs = await api(auto.GET, {}, await appToken(stranger));
-		expect(theirs.body.settings.instructions).toBe("");
+		expect(theirs.body.settings.decisionModelId).toBeNull();
 		const mine = await api(status.GET, {}, token);
 		expect(mine.body).toMatchObject({ available: false, sessionStart: { step: "ask" } });
 	});
 
-	it("tries a candidate without saving it", async () => {
+	it("tries a candidate without saving it, with the fixed settings", async () => {
 		const run = vi.fn(async () => ({ passed: true, cases: [] }));
 		const before = reviewTester();
 		registerReviewTester(run);
 		try {
 			const res = await api(trial.POST, trialBody, token);
 			expect(res.body).toEqual({ passed: true, cases: [] });
-			expect(run).toHaveBeenCalledWith(expect.objectContaining(trialBody));
+			expect(run).toHaveBeenCalledWith(
+				expect.objectContaining({ decisionModelId: "m", threshold: 0.85, instructions: "" })
+			);
 			expect(await db().agentReviewUserSettings.countDocuments()).toBe(0);
 			registerReviewTester(null);
 			expect(code(await api(trial.POST, trialBody, token))).toEqual([503, "unavailable"]);

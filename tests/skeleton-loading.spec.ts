@@ -5,6 +5,7 @@
  * The slow endpoint is delayed with `page.route`; the app is reached by client navigation from `/`
  * so the sidebar stays on screen while the page under test loads.
  */
+import { MOCK_BYOK_TOKEN } from "./mock-openai.ts";
 import {
 	test,
 	expect,
@@ -388,6 +389,13 @@ for (const vp of VIEWPORTS) {
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
+			// The row is there only for a user with a reader of their own.
+			await db
+				.collection("sessions")
+				.updateOne(
+					{ sessionId: session.sessionId },
+					{ $set: { "oauth.token.value": MOCK_BYOK_TOKEN } }
+				);
 			// The document reader row comes from a request of its own.
 			await delay(page, /\/api\/v2\/user\/document-reader$/, 1500);
 			await page.goto(`${E2E_APP_BASE}/settings/chats`, { waitUntil: "domcontentloaded" });
@@ -450,6 +458,13 @@ for (const vp of VIEWPORTS) {
 			session,
 		}) => {
 			await installUserSession(db, session.sessionId);
+			// The row is there only for a user with a reader of their own.
+			await db
+				.collection("sessions")
+				.updateOne(
+					{ sessionId: session.sessionId },
+					{ $set: { "oauth.token.value": MOCK_BYOK_TOKEN } }
+				);
 			await page.addInitScript(() => {
 				const w = window as unknown as { __both: number };
 				w.__both = 0;

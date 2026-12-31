@@ -9,9 +9,9 @@ import { ObjectId } from "mongodb";
 
 vi.mock("./readers", () => ({
 	readerModelsFor: async () => [
-		{ id: "markitdown", local: true },
-		{ id: "docling", local: true },
-		{ id: "mistral-ocr", local: false },
+		{ id: "my/markitdown", local: true },
+		{ id: "my/docling", local: true },
+		{ id: "my/mistral-ocr", local: false },
 	],
 }));
 vi.mock("#lib/server/files/extractDocument.ts", () => ({
@@ -113,15 +113,15 @@ afterAll(async () => {
 describe("updateStoreReader", () => {
 	it('is allowed to the owner, and "" returns to the default', async () => {
 		const { storeId } = await seed();
-		expect((await svc.updateStoreReader(storeId, ownerCaller, "t", "docling")).reader_model).toBe(
-			"docling"
-		);
+		expect(
+			(await svc.updateStoreReader(storeId, ownerCaller, "t", "my/docling")).reader_model
+		).toBe("my/docling");
 		expect(
 			(await collections.vectorStores.findOne({ _id: new ObjectId(storeId) }))?.readerLocal
 		).toBe(true);
 		expect(
-			(await svc.updateStoreReader(storeId, ownerCaller, "t", "mistral-ocr")).reader_model
-		).toBe("mistral-ocr");
+			(await svc.updateStoreReader(storeId, ownerCaller, "t", "my/mistral-ocr")).reader_model
+		).toBe("my/mistral-ocr");
 		expect((await svc.updateStoreReader(storeId, ownerCaller, "t", "")).reader_model).toBeNull();
 		const row = await collections.vectorStores.findOne({ _id: new ObjectId(storeId) });
 		expect(row?.readerModel).toBeUndefined();
@@ -131,12 +131,14 @@ describe("updateStoreReader", () => {
 	// stranger gets the 404 of a base that does not exist (`reachableStore`).
 	it("refuses a viewer (403) and a stranger (404), changing nothing", async () => {
 		const { storeId } = await seed();
-		await expect(svc.updateStoreReader(storeId, viewer, "t", "docling")).rejects.toMatchObject({
+		await expect(svc.updateStoreReader(storeId, viewer, "t", "my/docling")).rejects.toMatchObject({
 			status: 403,
 		});
-		await expect(svc.updateStoreReader(storeId, stranger, "t", "docling")).rejects.toMatchObject({
-			status: 404,
-		});
+		await expect(svc.updateStoreReader(storeId, stranger, "t", "my/docling")).rejects.toMatchObject(
+			{
+				status: 404,
+			}
+		);
 		expect(
 			(await collections.vectorStores.findOne({ _id: new ObjectId(storeId) }))?.readerModel
 		).toBeUndefined();
@@ -144,7 +146,7 @@ describe("updateStoreReader", () => {
 
 	it("refuses a reader the user may not use, and a non-string, with 400", async () => {
 		const { storeId } = await seed();
-		for (const bad of ["not-mine", 7, { a: 1 }, ["docling"], true]) {
+		for (const bad of ["not-mine", 7, { a: 1 }, ["my/docling"], true]) {
 			await expect(svc.updateStoreReader(storeId, ownerCaller, "t", bad)).rejects.toMatchObject({
 				status: 400,
 			});
@@ -166,11 +168,11 @@ describe("rereadDocument, up to the queue", () => {
 			documentId.toString(),
 			ownerCaller,
 			"t",
-			"docling"
+			"my/docling"
 		);
 		expect(shown.status).toBe("pending");
 		expect(queued).toHaveLength(1);
-		expect(queued[0][3]).toEqual({ reread: true, reader: "docling", readerLocal: true });
+		expect(queued[0][3]).toEqual({ reread: true, reader: "my/docling", readerLocal: true });
 		expect((await collections.knowledgeDocuments.findOne({ _id: documentId }))?.status).toBe(
 			"pending"
 		);
@@ -191,10 +193,10 @@ describe("rereadDocument, up to the queue", () => {
 	it("refuses a viewer (403) and a stranger (404), queueing nothing", async () => {
 		const { storeId, documentId } = await seed();
 		await expect(
-			svc.rereadDocument(storeId, documentId.toString(), viewer, "t", "docling")
+			svc.rereadDocument(storeId, documentId.toString(), viewer, "t", "my/docling")
 		).rejects.toMatchObject({ status: 403 });
 		await expect(
-			svc.rereadDocument(storeId, documentId.toString(), stranger, "t", "docling")
+			svc.rereadDocument(storeId, documentId.toString(), stranger, "t", "my/docling")
 		).rejects.toMatchObject({ status: 404 });
 		expect(queued).toEqual([]);
 	});
@@ -203,7 +205,7 @@ describe("rereadDocument, up to the queue", () => {
 		const a = await seed();
 		const b = await seed();
 		await expect(
-			svc.rereadDocument(b.storeId, a.documentId.toString(), ownerCaller, "t", "docling")
+			svc.rereadDocument(b.storeId, a.documentId.toString(), ownerCaller, "t", "my/docling")
 		).rejects.toMatchObject({ status: 404 });
 		expect(queued).toEqual([]);
 	});
@@ -223,9 +225,9 @@ describe("rereadDocument, up to the queue", () => {
 
 	it("a second click while it is queued is a 409", async () => {
 		const { storeId, documentId } = await seed();
-		await svc.rereadDocument(storeId, documentId.toString(), ownerCaller, "t", "docling");
+		await svc.rereadDocument(storeId, documentId.toString(), ownerCaller, "t", "my/docling");
 		await expect(
-			svc.rereadDocument(storeId, documentId.toString(), ownerCaller, "t", "docling")
+			svc.rereadDocument(storeId, documentId.toString(), ownerCaller, "t", "my/docling")
 		).rejects.toMatchObject({ status: 409 });
 		expect(queued).toHaveLength(1);
 	});
@@ -233,7 +235,7 @@ describe("rereadDocument, up to the queue", () => {
 	it("a text-only document is refused with 400", async () => {
 		const { storeId, textId } = await seed();
 		await expect(
-			svc.rereadDocument(storeId, textId.toString(), ownerCaller, "t", "docling")
+			svc.rereadDocument(storeId, textId.toString(), ownerCaller, "t", "my/docling")
 		).rejects.toMatchObject({ status: 400 });
 		expect(queued).toEqual([]);
 	});
