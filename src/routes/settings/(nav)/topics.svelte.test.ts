@@ -158,7 +158,9 @@ describe("Settings > Chats, the PyPI install option", () => {
 	it("hides the whole row when the administrator switched it off", async () => {
 		page.data = { pyodidePyPiInstallAllowed: false };
 		const screen = await renderWithApp(Chats, {}, { context: stores(), page });
-		await expect.element(screen.getByText("How replies appear")).toBeVisible();
+		await expect
+			.element(screen.getByText("Use web search when available", { exact: true }))
+			.toBeVisible();
 		expect(row()).toBeNull();
 		expect(document.body.textContent).not.toContain("Let code install extra Python packages");
 	});
@@ -166,7 +168,9 @@ describe("Settings > Chats, the PyPI install option", () => {
 	it("hides the row when the model's code runs in the server sandbox", async () => {
 		page.data = { pyodidePyPiInstallAllowed: true, modelCodeOnServer: true };
 		const screen = await renderWithApp(Chats, {}, { context: stores(), page });
-		await expect.element(screen.getByText("How replies appear")).toBeVisible();
+		await expect
+			.element(screen.getByText("Use web search when available", { exact: true }))
+			.toBeVisible();
 		expect(row()).toBeNull();
 	});
 });
