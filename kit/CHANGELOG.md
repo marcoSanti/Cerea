@@ -7,6 +7,32 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+## v0.108.0 — 2026-12-31
+
+Pins: Cerea `0.108.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.53.0`, other images unchanged.
+**To update from v0.107.0:** back up first, then `cd ~/cerea/kit && sh get-kit.sh --upgrade --version v0.108.0` (or `git pull`), then `docker compose pull && docker compose up -d`. There is no new required setting. Pystino 0.53.0 runs two data migrations (`0102`, `0103`) when it starts. From an older version, read the notes of the versions in between too: v0.98.0 changes Pystino's database.
+**With several chat replicas,** stop all the old ones before you start the new ones.
+**Users with Cerea open** reload the page once after the update.
+**Update galopin** on every computer that runs coding agents, right after Cerea (the **Computers** page offers the update; with the desktop app, update the app). Restart running cloud environments. If the sandbox host is a separate machine, update it too.
+**The first Python sandbox after an update** downloads its image (`cerea-sandbox-python`, about 220 MB) because `docker compose pull` does not fetch it. To avoid the wait, run `docker pull ghcr.io/paoloviviani/cerea-sandbox-python:0.108.0` after the update.
+**Going back to v0.107.0 takes a step first**, because Pystino 0.53.0 changed its database (data only; nothing is lost). Before you put the v0.107.0 files back:
+
+```bash
+cd ~/cerea/kit
+docker compose stop gateway
+docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0101
+```
+
+Then put the v0.107.0 files back and run `docker compose pull && docker compose up -d`. Without that step Pystino 0.52.0 does not start on the new database.
+
+**Read these first. They change what users and administrators see:**
+- **Auto has one policy,** and the choices stored per kind of action no longer count. Without an approval model, commands and secrets come to the user, harmless listings too. File tools can still open credential files with no card, as with the old defaults.
+- **Edits to CI files run on Auto,** and writes into any `.git` folder ask. Agents reach the user's other computers with no card on Auto.
+- **Everyone gets the administrator's document reader.** Users who had chosen another one, a local reader included, now use it: administrators should check where it runs.
+- **Hidden values are stored with the answers for every user** (up to 500 per answer), and four settings are gone (how replies appear, paste text directly, showing hidden values, background access for schedules).
+- **Web search follows each billing group's own choice:** check the table on the console's **Web search** page after the update (see below).
+- **Computers need the new galopin.** **API revision 9:** `DELETE /api/v3/schedules/access` is gone.
+
 - **The administrator sets the document reader.** Users can no longer pick among the administrator's readers. Users and knowledge bases that had chosen another reader, a local one included, now use the default, so check where the default reader runs and that it handles scans. No database step, and files already read stay as they are.
 - **The default reader moved** from Administration → Knowledge to **Administration → Default reader**, under Models. Its value and `CHAT_OCR_MODEL` are unchanged, and it is there with knowledge off too.
 - **An administrator's own models are never a default.** A `my/` model can no longer be chosen as the default reader or the default search model, since it works only for its owner. A default reader already set to one is ignored.
