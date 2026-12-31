@@ -26,14 +26,13 @@
 
 	let { data, children }: { data: LayoutServerData; children: import("svelte").Snippet } = $props();
 
-	const groups = $derived(
-		adminMenu({
-			knowledge: (page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false,
-		})
+	const knowledge = $derived(
+		(page.data as { knowledgeEnabled?: boolean }).knowledgeEnabled !== false
 	);
+	const groups = $derived(adminMenu({ knowledge }));
 
 	onMount(() => {
-		if (data.identity?.isAdmin) loadAdminMenu();
+		if (data.identity?.isAdmin) loadAdminMenu({ knowledge });
 	});
 </script>
 

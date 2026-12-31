@@ -1,8 +1,8 @@
 <!--
-	A user's default document reader for chat uploads, in their settings. It
-	starts as the administrator's default; the list is the gateway's OCR models
-	this user may use. Saved as it is chosen (its own route validates it), shown
-	only when the deployment offers a reader at all.
+	A user's document reader for chat uploads, in their settings. It starts as the
+	administrator's default; the list is the readers of the user's own providers.
+	Saved as it is chosen (its own route validates it), shown only when the user
+	has such a reader.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
@@ -73,7 +73,7 @@
 	}
 </script>
 
-{#if loaded && (models.length > 0 || defaultReader)}
+{#if loaded && models.length > 0}
 	<div class="p-4" data-testid="document-reader-setting">
 		<div class="text-sm font-medium text-ink">
 			{m["settings.application.reader.title"]()}
