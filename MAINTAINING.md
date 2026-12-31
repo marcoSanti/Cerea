@@ -237,8 +237,8 @@ later"; `release.sh` reads it from there). Raise it when a change makes older in
 unupgradable (a removed migration path, say), in the same commit that says so in the
 CHANGELOG; do not lower it without a passing run from the older tag. `--skip-upgrade-check` (or
 `SKIP_UPGRADE_CHECK=1`) leaves it out. By hand, from any two releases, run the `upgrade-check`
-workflow (Actions, "Run workflow"), or the script on a machine with ports 38080, 38443 and
-38000 free; it uses its own compose project `upgchk-<pid>` and removes only that.
+workflow (Actions, "Run workflow"), or the script on a machine with Docker (it takes the first free
+ports from 38080, 38443, 38000 and 38900 upward); it uses its own compose project `upgchk-<pid>` and removes only that.
 
 The fresh-kit test needs Docker, `uv`, `gh`, and ports 80/443 free on the
 machine that runs it (or other free ports: set `HTTP_PORT`, `HTTPS_PORT` and `GATEWAY_PORT` (the
