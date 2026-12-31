@@ -27,6 +27,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 - **Sign-ins to connectors come back to their page**, with the result shown, also when a sign-in to a remote connector fails.
 - **New session has the terminal icon**, so it is not taken for a new chat.
 - **The "Learn more" text under Resources → Models is gone.**
+- **New, optional and off: users can see their own API keys again.** Set `GATEWAY_SHOW_API_KEYS='true'` in `.env` and run `docker compose up -d`. It only covers keys created afterwards, and it stores them encrypted. Read [Showing API keys again](https://paoloviviani.github.io/Pystino/deployment/#showing-api-keys-again) before you turn it on. Needs the Pystino version this release pins.
 
 ## v0.107.0 — 2026-12-30
 
