@@ -131,7 +131,7 @@ func newMachine(reg *workspaces.Registry, back backend.Backend, mat *sessions.Ma
 		sessionWorkspaceID: map[string]string{},
 		channelTerminal:    map[string]string{},
 	}
-	mc.files.Own, mc.modelFiles.Own = mc.ownIn, mc.ownIn
+	mc.files.Own, mc.modelFiles.Own = mc.ownIn, mc.protectedIn
 	mc.watcher = files.NewWatcher(mc.files, mc.filesChanged)
 	mc.installAgentTools()
 	mc.installPermissions()

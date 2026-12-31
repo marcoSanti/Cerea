@@ -181,3 +181,63 @@ func mustWorkspace(t *testing.T, mc *machine, id string) string {
 	}
 	return w.Path
 }
+
+// The user's own engine folders are theirs in Files; an agent's side keeps its wider rule,
+// and a file that holds a secret galopin issued stays refused.
+func TestFilesOpenTheUsersEngineConfigsAndNotGalopinsSecrets(t *testing.T) {
+	mc, wsID, home := homeWorkspace(t)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("GOOSE_PATH_ROOT", "")
+	state := filepath.Join(home, ".config", "galopin")
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(home, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := []string{".config/opencode/opencode.json", ".vibe/config.toml", ".config/goose/config.yaml"}
+	for _, rel := range open {
+		write(rel, "mine\n")
+	}
+	const provider = ".config/goose/custom_providers/galopin.json"
+	write(provider, "shim secret\n")
+	write("elsewhere/opencode.json", "shim secret\n")
+	mc.ownPaths = append(mc.ownPaths, issuedSecretFiles(&credentials{OpencodeConfig: filepath.Join(home, "elsewhere", "opencode.json")})...)
+
+	for _, rel := range open {
+		if _, code := handleJSON(t, mc, "files.read", map[string]any{"workspaceId": wsID, "path": rel}); code != "" {
+			t.Errorf("read %s = %q", rel, code)
+		}
+		base := ownRevision(t, home, rel)
+		if _, code := handleJSON(t, mc, "files.write", map[string]any{"workspaceId": wsID, "path": rel, "content": "edited\n", "encoding": "utf-8", "baseRevision": base}); code != "" {
+			t.Errorf("write %s = %q", rel, code)
+		}
+		if !mc.protectedFile(home, filepath.Join(home, filepath.FromSlash(rel))) {
+			t.Errorf("%s: the agent's side no longer protects it", rel)
+		}
+		if _, _, err := mc.modelFiles.OpenRegular(home, rel); err == nil {
+			t.Errorf("%s: can be sent to a model", rel)
+		}
+	}
+	refused := []string{".config/galopin/credentials.json", provider, "elsewhere/opencode.json"}
+	for _, rel := range refused {
+		if _, code := handleJSON(t, mc, "files.read", map[string]any{"workspaceId": wsID, "path": rel}); code != "forbidden" {
+			t.Errorf("read %s = %q, want forbidden", rel, code)
+		}
+		if _, code := handleJSON(t, mc, "files.write", map[string]any{"workspaceId": wsID, "path": rel, "content": "x", "encoding": "utf-8", "baseRevision": "x"}); code != "forbidden" {
+			t.Errorf("write %s = %q, want forbidden", rel, code)
+		}
+	}
+
+	// goose's config.yaml holds the local endpoint's secret once connectors are set up.
+	mc.policyPath = filepath.Join(state, policyFileName)
+	write(".config/galopin/"+localAgentsFileName, `{"port":1,"secret":"zz-local-secret"}`)
+	write(".config/goose/config.yaml", "Authorization: Bearer zz-local-secret\n")
+	if _, code := handleJSON(t, mc, "files.read", map[string]any{"workspaceId": wsID, "path": ".config/goose/config.yaml"}); code != "forbidden" {
+		t.Errorf("read goose config holding the secret = %q, want forbidden", code)
+	}
+}

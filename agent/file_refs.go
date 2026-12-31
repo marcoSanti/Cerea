@@ -28,7 +28,7 @@ var refusedRef = func(mc *machine, dir, ref string) bool {
 		if real, err := filepath.EvalSymlinks(abs); err == nil && named(filepath.ToSlash(real)) {
 			return true
 		}
-		if _, secret := mc.protected.SecretFile(dir, abs); secret || mc.ownFile(dir, abs) {
+		if _, secret := mc.protected.SecretFile(dir, abs); secret || mc.protectedFile(dir, abs) {
 			return true
 		}
 	}

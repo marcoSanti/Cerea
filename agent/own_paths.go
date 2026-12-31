@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"galopin/internal/decide"
 	"galopin/internal/filesconn"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // ownPaths is every folder and file of galopin's own that cerea-files must keep
@@ -44,21 +46,70 @@ func ownPaths(stateDir, credsPath, mcpPath string) []string {
 	return out
 }
 
+// issuedSecretFiles are the files outside galopin's folders that hold a secret it
+// issued: the opencode.json enroll wrote (with --output it can be anywhere) and the
+// provider 'galopin goose setup' adds to the user's own goose.
+func issuedSecretFiles(creds *credentials) []string {
+	var out []string
+	if creds != nil && creds.OpencodeConfig != "" {
+		out = append(out, creds.OpencodeConfig)
+	}
+	if dir, err := gooseUserConfigDir(); err == nil {
+		out = append(out, gooseProviderPath(dir))
+	}
+	return out
+}
+
+// ownNow is ownPaths plus the user's goose config.yaml while it holds the secret of
+// galopin's local endpoint ('goose setup --connectors').
+func (mc *machine) ownNow() []string {
+	if mc.policyPath == "" {
+		return mc.ownPaths
+	}
+	local, ok := readLocalAgentsConfig(filepath.Dir(mc.policyPath))
+	dir, err := gooseUserConfigDir()
+	if !ok || err != nil {
+		return mc.ownPaths
+	}
+	config := filepath.Join(dir, "config.yaml")
+	if body, err := os.ReadFile(config); err != nil || !bytes.Contains(body, []byte(local.Secret)) {
+		return mc.ownPaths
+	}
+	return append(slices.Clone(mc.ownPaths), config)
+}
+
 // ownFile reports whether abs is one of galopin's own files (its state, credentials and
-// sign-ins), also through a link. These are refused in every file operation, whatever else
-// the user may see (ADR 0180).
-func (mc *machine) ownFile(workspace, abs string) bool {
-	return mc.ownMatcher(workspace)(abs)
+// sign-ins, and the files holding a secret it issued), also through a link. The user's
+// own file operations refuse these and nothing else of the kind (ADR 0180).
+func (mc *machine) ownFile(abs string) bool {
+	return ownMatcher(mc.ownNow())(abs)
 }
 
 // ownIn is ownFile for the workspace-relative paths of one file operation.
 func (mc *machine) ownIn(workspace string) func(rel string) bool {
-	own := mc.ownMatcher(workspace)
+	own := ownMatcher(mc.ownNow())
 	return func(rel string) bool { return own(filepath.Join(workspace, filepath.FromSlash(rel))) }
 }
 
-func (mc *machine) ownMatcher(workspace string) func(abs string) bool {
-	reaches := filesconn.Matcher(mc.ownPaths)
+// protectedFile is the wider test for what goes to a model or goes unasked: ownFile,
+// and every configuration an agent may not touch (decide.Protected).
+func (mc *machine) protectedFile(workspace, abs string) bool {
+	if mc.ownFile(abs) {
+		return true
+	}
+	_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
+	return hit
+}
+
+// protectedIn is protectedFile for the workspace-relative paths of one operation.
+func (mc *machine) protectedIn(workspace string) func(rel string) bool {
+	return func(rel string) bool {
+		return mc.protectedFile(workspace, filepath.Join(workspace, filepath.FromSlash(rel)))
+	}
+}
+
+func ownMatcher(own []string) func(abs string) bool {
+	reaches := filesconn.Matcher(own)
 	return func(abs string) bool {
 		// A link to nothing has nothing to read; reaches would count it, unable to say where it leads.
 		if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
@@ -66,10 +117,6 @@ func (mc *machine) ownMatcher(workspace string) func(abs string) bool {
 				return false
 			}
 		}
-		if reaches(abs) {
-			return true
-		}
-		_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
-		return hit
+		return reaches(abs)
 	}
 }

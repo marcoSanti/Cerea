@@ -74,12 +74,12 @@ func (mc *machine) opFilesTransfer(ctx context.Context, op string, args json.Raw
 	}
 	abs := filepath.Join(w.Path, filepath.FromSlash(rel))
 	// galopin's own files never leave the computer (a pull's write is refused by refuseOwn).
-	if op == "files.push" && mc.ownFile(w.Path, abs) {
+	if op == "files.push" && mc.ownFile(abs) {
 		return refuse(rel, opErrf("forbidden", "%q is one of galopin's own files, so it is never copied to Cerea", rel))
 	}
 	// A page's own files are copied without the user choosing them: no secret goes that way.
 	if op == "files.push" && a.Bundled {
-		if _, secret := mc.protected.SecretFile(w.Path, abs); secret || mc.modelFiles.Redacted(rel) {
+		if _, secret := mc.protected.SecretFile(w.Path, abs); secret || mc.modelFiles.Redacted(rel) || mc.protectedFile(w.Path, abs) {
 			return refuse(rel, opErrf("forbidden", "%q holds secrets, so it is not copied along with a page", rel))
 		}
 	}

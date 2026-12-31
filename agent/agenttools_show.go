@@ -269,7 +269,7 @@ func (at *agentTools) showUser(_ context.Context, tc *toolCaller, call backend.T
 
 	// The user sees any file of theirs, secret files included: showing sends nothing to a
 	// model. galopin's own files stay out, and the files policy's deny list says the rest.
-	if at.mc.ownFile(ws.Path, filepath.Join(ws.Path, filepath.FromSlash(rel))) {
+	if at.mc.ownFile(filepath.Join(ws.Path, filepath.FromSlash(rel))) {
 		return "", refuse("%q is one of galopin's own files, so it cannot be shown", rel)
 	}
 
