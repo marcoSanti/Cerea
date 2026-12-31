@@ -49,7 +49,7 @@ export interface ExportApproval {
 		| "stopped"
 		| "withdrawn"
 		| "no answer";
-	/** Why a reviewer settled it, when one did ("Auto-allowed by reviewer model"). */
+	/** Why a reviewer settled it, when one did ("Auto-allowed by the approval model"). */
 	note?: string;
 }
 
