@@ -2,16 +2,19 @@
  * Action classes for browsing (ADR 0116 §4): a pure function from what Cerea knows of the
  * element (the runtime's snapshot metadata) and the action, to read, input or commit.
  *
- * - **read**: scroll, wait, open something on the current site, navigate within it.
+ * - **read**: scroll, wait, open something, navigate or follow a link to any web address.
  * - **input**: typing into a field, picking an option.
- * - **commit**: anything that submits, spends, sends, removes, publishes, signs or downloads, and
- *   leaving for another site. These are what the user is asked about.
+ * - **commit**: anything that submits, spends, sends, removes, publishes, signs or downloads, a
+ *   form sent to another site included. These are what the user is asked about.
+ *
+ * Opening another site is never asked about, whatever the address holds: the administrator's deny
+ * list (`policy.ts`, which reads `targetHost`) is what limits where the browser goes.
  *
  * It fails closed: a click on an element Cerea has no metadata for is a commit. The name rule is
  * deliberately broad (a "Remove filter" button asks too); asking is cheap, a wrong click is not.
  * A control with no name at all commits only when it submits a form.
  * Verbs are listed in English, Italian, Spanish, French and German; a name in another language
- * that is not matched still asks when the element submits a form or leaves the site.
+ * that is not matched still asks when the element submits a form or downloads.
  */
 
 import type { BrowserAction, SnapshotElement } from "./contract";
@@ -499,15 +502,10 @@ export interface ClassifyContext {
 	/** The page the action runs on. */
 	currentUrl: string;
 	/**
-	 * The host of the last real site the task was on. A page with no host (`about:blank`) is judged
-	 * against it, so a blank page is no stepping stone to another site.
+	 * The host of the last real site the task was on. A link on a page with no host
+	 * (`about:blank`) is compared with it, to tell whether it leads to another site.
 	 */
 	lastSite?: string;
-	/**
-	 * This is the task's first navigation, from a blank start page, to the address the chat asked
-	 * for (`start_url`): the one move that may leave a page with no site without asking.
-	 */
-	firstNavigation?: boolean;
 	/** For `use_tab`: the tab as `tabs()` listed it (id, address, title). */
 	tab?: { id: string; url: string; title: string };
 }
@@ -643,29 +641,18 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 		case "navigate": {
 			const target = resolveUrl(action.url, ctx.currentUrl);
 			if (!target || !isWebUrl(target)) {
-				// Not even about:blank: a blank page is a stepping stone, never a destination.
+				// Not even about:blank: a blank page is never a destination.
 				return { class: "commit", reason: "bad-url" };
 			}
-			const host = target.hostname.toLowerCase();
-			// A page with no host is judged against the last real site of the task; with none,
-			// anywhere is a new site, except the task's own first move to its start address.
-			const from = current ?? ctx.lastSite;
-			if (!from) {
-				return ctx.firstNavigation
-					? { class: "read", targetHost: host }
-					: { class: "commit", reason: "new-domain", targetHost: host };
-			}
-			if (!sameSite(host, from)) {
-				return { class: "commit", reason: "new-domain", targetHost: host };
-			}
-			return { class: "read", targetHost: host };
+			// Any web address is a read; the deny list is checked against the host.
+			return { class: "read", targetHost: target.hostname.toLowerCase() };
 		}
 		case "click": {
 			const el = ctx.element;
 			if (!el) return { class: "commit", reason: "unknown-element" };
-			// Where the element's link leads, when that is another site: named on the card and held
-			// against the site lists, whatever else makes the click a commit. A relative href resolves
-			// on the current site (`hrefUrl` is what the page itself resolves it to).
+			// Where the element's link leads, when that is another site: held against the site lists,
+			// and named on the card when something else makes the click a commit. A relative href
+			// resolves on the current site (`hrefUrl` is what the page itself resolves it to).
 			const link = el.hrefUrl || el.href;
 			const hrefHost = link ? resolveUrl(link, ctx.currentUrl)?.hostname.toLowerCase() : undefined;
 			const linkHost = el.linkDomain ? hostOf(el.linkDomain) : hrefHost && hostOf(hrefHost);
@@ -673,9 +660,10 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 			// Another site than the tab's: the deny list and the card see it.
 			const away =
 				linkHost && (!from || !sameSite(linkHost, from)) ? { targetHost: linkHost } : undefined;
-			// It only leaves when it is another site than the element's own document too (a frame of
-			// another site linking within itself), and is not just a place in that document; neither
-			// holds for a link that opens somewhere else (`_top`, `_blank`, a `<base target>`).
+			// For a click that does nothing by itself: it only leaves when it is another site than the
+			// element's own document too (a frame of another site linking within itself), and is not
+			// just a place in that document; neither holds for a link that opens somewhere else
+			// (`_top`, `_blank`, a `<base target>`).
 			const home = el.documentUrl ? hostOf(el.documentUrl) : undefined;
 			const inPlace = !el.linkTarget || el.linkTarget.toLowerCase() === "_self";
 			const within =
@@ -715,10 +703,8 @@ export function classifyAction(action: BrowserAction, ctx: ClassifyContext): Cla
 				return { class: "commit", reason: "submit", ...away };
 			}
 			// A symbol-only or unreadable name is not a reason to ask (owner decision, ADR 0131): a
-			// button with no verb in its name or hint that submits nothing, downloads nothing and
-			// leaves no site only changes what the page shows.
-			// Any element that leads away counts, not only a link: a menu item with an href too.
-			if (leaves) return { class: "commit", reason: "new-domain", ...away };
+			// button with no verb in its name or hint that submits nothing and downloads nothing
+			// only changes what the page shows, or follows a link, another site's included.
 			return { class: "read", ...away };
 		}
 	}

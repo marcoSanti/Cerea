@@ -28,7 +28,7 @@ type Row = {
 	action: BrowserAction;
 	element?: SnapshotElement;
 	url?: string;
-	ctx?: { lastSite?: string; firstNavigation?: boolean };
+	ctx?: { lastSite?: string };
 	expect: ActionClass;
 	reason?: CommitReason;
 };
@@ -54,36 +54,32 @@ const rows: Row[] = [
 		action: { type: "navigate", url: "/orders" },
 		expect: "read",
 	},
-	{
-		label: "the task's first navigation from a blank start page",
-		action: { type: "navigate", url: "https://shop.example.com/" },
-		url: "about:blank",
-		ctx: { firstNavigation: true },
+	// Opening another site never asks, whatever the address holds.
+	...(
+		[
+			["a bare address", "https://evil.example.net/", SHOP],
+			["a query", "https://evil.example.net/c?q=secret&d=1#x", SHOP],
+			["from about:blank", "https://evil.example.net/", "about:blank"],
+			["a port and plain http", "http://other.test:8080/a", SHOP],
+		] as const
+	).map(([what, address, url]): Row => ({
+		label: `navigate to another site (${what}) reads`,
+		action: { type: "navigate", url: address },
+		url,
 		expect: "read",
-	},
-	// N1: a blank page is not a stepping stone
-	{
-		label: "any other navigation from a blank page, with no site seen, is a new domain",
-		action: { type: "navigate", url: "https://evil.example.net/?q=secret" },
-		url: "about:blank",
-		expect: "commit",
-		reason: "new-domain",
-	},
-	{
-		label: "navigate from a blank page back to the last real site reads",
-		action: { type: "navigate", url: "https://shop.example.com/cart" },
-		url: "about:blank",
-		ctx: { lastSite: "shop.example.com" },
+	})),
+	...(
+		[
+			["a link", { href: "https://evil.example.net/" }],
+			["a link with a query", { href: "https://evil.example.net/c?q=secret" }],
+			["a link opening a new tab", { href: "https://evil.example.net/", linkTarget: "_blank" }],
+		] as const
+	).map(([what, over]): Row => ({
+		label: `${what} to another site reads`,
+		action: { type: "click", ref: "e1" },
+		element: el({ role: "link", name: "Elsewhere", ...over }),
 		expect: "read",
-	},
-	{
-		label: "navigate from a blank page to another site than the last real one",
-		action: { type: "navigate", url: "https://evil.example.net/?q=secret" },
-		url: "about:blank",
-		ctx: { lastSite: "shop.example.com" },
-		expect: "commit",
-		reason: "new-domain",
-	},
+	})),
 	{
 		label: "navigate to about:blank is refused",
 		action: { type: "navigate", url: "about:blank" },
@@ -91,22 +87,45 @@ const rows: Row[] = [
 		reason: "bad-url",
 	},
 	{
-		label: "the first-navigation exemption does not cover a second site after a blank",
-		action: { type: "navigate", url: "https://evil.example.net/" },
-		url: "about:blank",
-		ctx: { lastSite: "shop.example.com", firstNavigation: false },
+		label: "a link named with a commit word to another site asks",
+		action: { type: "click", ref: "e1" },
+		element: el({ role: "link", name: "Buy now", href: "https://evil.example.net/" }),
 		expect: "commit",
-		reason: "new-domain",
+		reason: "verb",
 	},
 	{
-		label: "a link followed from a blank page to another site",
+		label: "a download from another site asks",
 		action: { type: "click", ref: "e1" },
-		element: el({ role: "link", name: "Elsewhere", href: "https://evil.example.net/" }),
-		url: "about:blank",
-		ctx: { lastSite: "shop.example.com" },
+		element: el({ role: "link", name: "Report", href: "https://evil.test/r", download: true }),
+		expect: "commit",
+		reason: "download",
+	},
+	...(["get", "post"] as const).map((formMethod): Row => ({
+		label: `a ${formMethod} form sent to another site asks`,
+		action: { type: "click", ref: "e1" },
+		element: el({ name: "Next", submits: true, formMethod, formActionHost: "evil.test" }),
 		expect: "commit",
 		reason: "new-domain",
-	},
+	})),
+	...(
+		[
+			["within its frame's own site reads", "https://widgets.test/p2", "read", undefined],
+			["leaving both sites asks", "https://other.test/p2", "commit", "verb"],
+		] as const
+	).map(([what, href, expected, reason]): Row => ({
+		label: `a tab named with a commit word, ${what}`,
+		action: { type: "click", ref: "e1" },
+		element: el({
+			role: "tab",
+			name: "Delete",
+			clickOnly: "tab",
+			href,
+			hrefUrl: href,
+			documentUrl: "https://widgets.test/doc",
+		}),
+		expect: expected,
+		...(reason ? { reason } : {}),
+	})),
 	{
 		label: "plain link on the same site",
 		action: { type: "click", ref: "e1" },
@@ -265,27 +284,6 @@ const rows: Row[] = [
 		expect: "commit",
 		reason: "download",
 	},
-	// commit: new domain
-	{
-		label: "navigate to another site",
-		action: { type: "navigate", url: "https://other.example.org/" },
-		expect: "commit",
-		reason: "new-domain",
-	},
-	{
-		label: "a link that leaves the site",
-		action: { type: "click", ref: "e1" },
-		element: el({ role: "link", name: "Our partner", linkDomain: "partner.test" }),
-		expect: "commit",
-		reason: "new-domain",
-	},
-	{
-		label: "a link whose href leaves the site",
-		action: { type: "click", ref: "e1" },
-		element: el({ role: "link", name: "Docs", href: "https://docs.vendor.io/start" }),
-		expect: "commit",
-		reason: "new-domain",
-	},
 	{
 		label: "navigate to a javascript: address",
 		action: { type: "navigate", url: "javascript:alert(1)" },
@@ -342,11 +340,10 @@ const rows: Row[] = [
 		expect: "read",
 	},
 	{
-		label: "Space on a link follows the click rules (leaves the site)",
+		label: "Space on a link follows the click rules (another site)",
 		action: { type: "press", key: "Space", ref: "e1" },
 		element: el({ role: "link", name: "Partner", linkDomain: "partner.test" }),
-		expect: "commit",
-		reason: "new-domain",
+		expect: "read",
 	},
 	{
 		label: "Space in a text field is typing",
@@ -636,8 +633,7 @@ const rows: Row[] = [
 		label: "Enter on a menuitem with a cross-site href",
 		action: { type: "press", key: "Enter", ref: "e1" },
 		element: el({ role: "menuitem", name: "Partner", href: "https://evil.example.net/x" }),
-		expect: "commit",
-		reason: "new-domain",
+		expect: "read",
 	},
 	{
 		label: "Space on a tab that downloads",
@@ -822,7 +818,7 @@ const rows: Row[] = [
 		reason: "submit",
 	},
 	{
-		label: "a symbol-only link to another site still asks",
+		label: "a symbol-only link to another site reads",
 		action: { type: "click", ref: "e1" },
 		element: el({
 			role: "link",
@@ -830,8 +826,7 @@ const rows: Row[] = [
 			href: "https://elsewhere.example/",
 			linkDomain: "elsewhere.example",
 		}),
-		expect: "commit",
-		reason: "new-domain",
+		expect: "read",
 	},
 	{
 		label: "a symbol-only button whose metadata could not be read asks (fails closed)",
@@ -921,11 +916,10 @@ const rows: Row[] = [
 		reason: "download",
 	},
 	{
-		label: "an unlabelled link to another site still leaves",
+		label: "an unlabelled link to another site reads",
 		action: { type: "click", ref: "e1" },
 		element: el({ role: "link", name: "", href: "https://other.example.org/" }),
-		expect: "commit",
-		reason: "new-domain",
+		expect: "read",
 	},
 	{
 		label: "a button that is only a symbol reads (ADR 0131)",
@@ -986,10 +980,14 @@ describe("classifyAction", () => {
 		if (row.reason) expect(result.reason).toBe(row.reason);
 	});
 
-	it("reports where a leaving navigation goes", () => {
+	it("reports where a navigation and a link go, for the deny list", () => {
 		expect(
 			classifyAction({ type: "navigate", url: "https://other.example.org/x" }, { currentUrl: SHOP })
-		).toMatchObject({ class: "commit", reason: "new-domain", targetHost: "other.example.org" });
+		).toEqual({ class: "read", targetHost: "other.example.org" });
+		const link = el({ role: "link", name: "Docs", href: "https://other.example.org/x" });
+		expect(
+			classifyAction({ type: "click", ref: "e1" }, { element: link, currentUrl: SHOP })
+		).toEqual({ class: "read", targetHost: "other.example.org" });
 	});
 });
 
@@ -1250,7 +1248,7 @@ describe("actionDigest test vectors (the runtime must reproduce these)", () => {
 		).toBe("0ecbe3c8aa998d7f50d6f12fdc49ba51");
 		expect(
 			actionDigest({ type: "navigate", url: "https://other.example.org/x" }, { currentUrl: at })
-		).toBe("a6c7a2fae7c2c894dd073001020ab7da");
+		).toBe("30165ec226f0fe540371bf42f4a4895e");
 	});
 });
 

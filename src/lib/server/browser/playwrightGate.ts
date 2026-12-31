@@ -7,8 +7,8 @@
  * (`toolInvocation.ts`), and is judged from two sources:
  *
  * 1. **The last snapshot** the gate saw come back as a tool result: ref → role, name, `/url`, and
- *    the page's address (the `Page URL:` line). That gives the verb rule, the new-domain rule and
- *    the deny list.
+ *    the page's address (the `Page URL:` line). That gives the verb rule, the rule for a
+ *    form sent to another site and the deny list.
  * 2. **Element facts the snapshot lacks** (form membership, method, action host, `type=submit`,
  *    `download`, contenteditable, search): the gate asks the page itself with its own
  *    `browser_evaluate` on the same channel. Those calls never come from the model, are not
@@ -1441,23 +1441,12 @@ async function planFiles(
 	return { entries, names: fileNames(shown), from, stage };
 }
 
-/** A navigation to a port that is not the scheme's own: the card names it. */
-function portSite(url: string, base: string): { site?: string } {
-	try {
-		const target = new URL(url, base);
-		return target.port ? { site: target.host } : {};
-	} catch {
-		return {};
-	}
-}
-
 function navigateJudged(
 	state: PlaywrightState,
 	url: string,
 	baseCtx: (extra?: Partial<ClassifyContext>) => ClassifyContext
 ): Judged {
-	const firstNavigation = !hostOf(blankStart(state)) && !state.lastSite;
-	const ctx = baseCtx({ firstNavigation });
+	const ctx = baseCtx();
 	const action: BrowserAction = { type: "navigate", url };
 	return {
 		classification: classifyAction(action, ctx),
@@ -1465,7 +1454,6 @@ function navigateJudged(
 		action,
 		ctx,
 		escape: true,
-		...portSite(url, ctx.currentUrl),
 	};
 }
 
@@ -1488,7 +1476,7 @@ function tabsJudged(
 		case "new": {
 			const url = str(args.url);
 			if (!url) return read;
-			// A new tab starts blank: where it goes is judged against the last real site.
+			// A new tab starts blank: a relative address has nothing to resolve against.
 			const ctx = baseCtx({ currentUrl: "about:blank" });
 			const nav: BrowserAction = { type: "navigate", url };
 			return {
@@ -1497,7 +1485,6 @@ function tabsJudged(
 				action: nav,
 				ctx,
 				escape: true,
-				...portSite(url, ctx.currentUrl),
 			};
 		}
 		case "close": {

@@ -131,7 +131,7 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   never tokens, ids or typed text; capped), read from the element's own document
   (`location.href` in `FACTS_FUNCTION`); not offered or honoured when that is unknown, the element is not in
   the top frame, or its origin is not the page's, or for an element that may submit a form the facts
-  cannot name (a button in a shadow root). A navigation to a new site: the target's full origin. A
+  cannot name (a button in a shadow root). A
   dialog: the message, read whole (`parseDialog`), else no offer. It isn't offered when the button,
   question or page looks like it is about money (word lists in en, it, es, fr, de, so never complete:
   `mentionsMoney` on name, title or hint, form label and message; a checkout, payment or cart word in the host,
@@ -156,12 +156,17 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   as a search, and its button is judged. "Cancel" with a subscription, account, order, booking,
   contract, flight, meeting and the like still asks anywhere (`nameMeansCommit`). `browser-runtime/`
   keeps the old list, where "Cancel" and "Apply" ask anywhere too.
-- **Where a link leads.** A link leaves (`new-domain`) only when it is another site than both the tab's
-  and the element's own document's, and is not a plain `#anchor` of it; those two exceptions hold only
-  when the link opens in place (its `target`, else the `<base target>`, is empty or `_self`). The deny
-  list sees its host either way. A `verb`, `submit` or `download` click whose link goes to another site
-  carries it as `targetHost`: the deny list applies and the card names it, and an allow list must cover
-  both sites.
+- **Opening another site** is a read, whatever the address holds: a navigation, a new tab and a link,
+  in every approval mode and in scheduled runs. `targetHost` carries the host, so the deny list refuses
+  a listed one; nothing else limits where the browser goes, and an address can carry text from the chat
+  to another site with no card. Only a form sent to another site asks (`new-domain`), a search
+  included. A non-web address is `bad-url`.
+- **Where a link leads.** A click whose link goes to another site carries its host as `targetHost`. If
+  the click also commits (`verb`, `submit` or `download`), the card names it and an allow list must
+  cover both sites. A click that does nothing by itself (`clickOnly`) is judged by its name when its
+  link leaves: it leaves only when the link is another site than both the tab's and the element's own
+  document's, and is not a plain `#anchor` of it; those two exceptions hold only when the link opens in
+  place (its `target`, else the `<base target>`, is empty or `_self`).
 - **Uploads from the conversation (staging).** `browser_file_upload` and `browser_drop` take paths
   on the machine. Playwright MCP refuses any path outside its output folder (`--output-dir`), so it is only ever
   given a staged copy. An entry of `paths` is a path on the computer (it must be inside a folder the user

@@ -360,9 +360,6 @@ export type BrowserAction = z.infer<typeof browserActionSchema>;
  *     resolved it;
  *   - `url` is the page's URL when the action runs, **without its fragment** (`#...`);
  *   - `name` is the element's accessible name as the runtime reports it in the snapshot, or "";
- *     (A page with no host, `about:blank`, is judged against the task's last real site, and with
- *     none every site is "new": only the task's first navigation from a blank start page, to
- *     its start address, is exempt, and the runtime gets a grant for it as for any new site.)
  *   - `reason`, `targetHost` and `download` are the facts that decided the action's class:
  *     the classification's `reason` ("submit", "verb", "download", "new-domain",
  *     "unknown-element", "bad-url") or "", its `targetHost` or "", and "1" when the element is

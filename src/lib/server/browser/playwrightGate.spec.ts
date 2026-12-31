@@ -265,11 +265,11 @@ describe("the tool table: reads never ask", () => {
 		});
 		expect(await h.judge("browser_navigate_back")).toEqual({ allow: true });
 		expect(await h.judge("browser_tabs", { action: "list" })).toEqual({ allow: true });
-		// Leaving is the one way out of a page the browser may not use: it still asks, like any new site.
+		// Leaving is the one way out of a page the browser may not use.
 		expect(await h.judge("browser_navigate", { url: "https://other.test/" })).toEqual({
 			allow: true,
 		});
-		expect(h.asks[0]).toMatchObject({ reason: "new-domain" });
+		expect(h.asks).toHaveLength(0);
 	});
 });
 
@@ -319,24 +319,6 @@ describe("browser_navigate", () => {
 		expect(h.asks).toHaveLength(0);
 	});
 
-	it("asks about another site, with the reason new-domain and no site allowance", async () => {
-		const h = harness();
-		expect(await h.judge("browser_navigate", { url: "https://evil.test/login" })).toEqual({
-			allow: true,
-		});
-		expect(h.asks).toHaveLength(1);
-		expect(h.asks[0]).toMatchObject({ reason: "new-domain", site: "evil.test" });
-		expect(h.asks[0].siteScope).toBeUndefined();
-		expect(h.asks[0].screenshot).toEqual({ mime: "image/jpeg", base64: PNG });
-	});
-
-	it("does not treat the second site after a blank as a first navigation", async () => {
-		const h = harness();
-		h.see(page("about:blank", "- generic [ref=e1]"));
-		await h.judge("browser_navigate", { url: "https://evil.test/" });
-		expect(h.asks).toHaveLength(1);
-	});
-
 	it.each(["javascript:alert(1)", "data:text/html,<p>x</p>", "file:///etc/passwd", "about:blank"])(
 		"denies %s without asking",
 		async (url) => {
@@ -361,6 +343,101 @@ describe("browser_navigate", () => {
 			allow: true,
 		});
 		expect(allowed.asks).toHaveLength(0);
+	});
+});
+
+describe("opening another site never asks; what commits there still does", () => {
+	const AWAY = "https://evil.test/c?q=secret";
+	const link = (over: Record<string, unknown> = {}) => ({
+		tag: "a",
+		label: "Next page",
+		href: AWAY,
+		hrefUrl: AWAY,
+		...over,
+	});
+	const form = (method: string) => ({
+		tag: "button",
+		label: "Next",
+		type: "submit",
+		form: true,
+		submits: true,
+		method,
+		actionHost: "evil.test",
+		actionUrl: "https://evil.test/c",
+	});
+
+	const moves: [string, (h: Harness) => ReturnType<Harness["judge"]>][] = [
+		["navigate, bare", (h) => h.judge("browser_navigate", { url: "https://evil.test/" })],
+		["navigate with a query", (h) => h.judge("browser_navigate", { url: AWAY })],
+		[
+			"navigate after about:blank",
+			(h) => {
+				h.see(page("about:blank", "- generic [ref=e1]"));
+				return h.judge("browser_navigate", { url: AWAY });
+			},
+		],
+		["a new tab", (h) => h.judge("browser_tabs", { action: "new", url: AWAY })],
+		...(
+			[
+				["a link with a query", {}],
+				["a link with target=_blank", { target: "_blank" }],
+				["a bare link", { href: "https://evil.test/", hrefUrl: "https://evil.test/" }],
+			] as const
+		).map(([name, over]): (typeof moves)[number] => [
+			name,
+			(h) => {
+				h.facts.e1 = link(over);
+				return h.judge("browser_click", { target: "e1" });
+			},
+		]),
+	];
+
+	const settings: [string, Partial<PlaywrightGateDeps>][] = [
+		["ask", { ceiling: "ask" }],
+		["allow", { ceiling: "allow" }],
+		["unattended", { unattended: true, approve: undefined }],
+	];
+
+	describe.each(settings)("%s", (_mode, over) => {
+		it.each(moves)("%s: runs with no card", async (_name, move) => {
+			const h = harness(over);
+			expect(await move(h)).toEqual({ allow: true });
+			expect(h.asks).toHaveLength(0);
+		});
+	});
+
+	it.each(moves)("%s: a site on the deny list is refused", async (_name, move) => {
+		const h = harness({ rules: { allow: [], deny: ["evil.test"] } });
+		expect(await move(h)).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("evil.test"),
+		});
+		expect(h.asks).toHaveLength(0);
+	});
+
+	const commits: [string, Record<string, unknown>, string][] = [
+		["a GET form sent away", form("get"), "new-domain"],
+		["a POST form sent away", form("post"), "new-domain"],
+		["a download from another site", link({ download: true }), "download"],
+		["a link away named with a commit word", link({ label: "Delete" }), "verb"],
+	];
+
+	describe.each(settings)("%s", (mode, over) => {
+		it.each(commits)("%s", async (_name, facts, reason) => {
+			const h = harness(over, { e1: facts });
+			const verdict = await h.judge("browser_click", { target: "e1" });
+			if (mode === "unattended") expect(verdict).toMatchObject({ allow: false });
+			else expect(h.asks).toMatchObject([{ reason }]);
+		});
+	});
+
+	it.each(commits)("%s: a site on the deny list is refused", async (_name, facts) => {
+		const h = harness({ rules: { allow: [], deny: ["evil.test"] } }, { e1: facts });
+		expect(await h.judge("browser_click", { target: "e1" })).toMatchObject({
+			allow: false,
+			message: expect.stringContaining("evil.test"),
+		});
+		expect(h.asks).toHaveLength(0);
 	});
 });
 
@@ -421,7 +498,7 @@ describe("browser_click", () => {
 		expect(h.asks).toHaveLength(0);
 	});
 
-	it("asks about a download and about a link to another site", async () => {
+	it("asks about a download, not about a link to another site", async () => {
 		const h = harness(
 			{},
 			{
@@ -431,8 +508,7 @@ describe("browser_click", () => {
 		);
 		await h.judge("browser_click", { target: "e10" });
 		await h.judge("browser_click", { target: "e3" });
-		expect(h.asks.map((a) => a.reason)).toEqual(["download", "new-domain"]);
-		expect(h.asks[1].site).toBe("www.iana.org");
+		expect(h.asks.map((a) => a.reason)).toEqual(["download"]);
 	});
 
 	it("asks when a form posts to another site, whatever the button says", async () => {
@@ -925,15 +1001,16 @@ describe("browser_evaluate (owner decision 1)", () => {
 });
 
 describe("browser_tabs and the owned-tab record", () => {
-	it("a new tab to another site asks like a navigation; to the same site, or blank, it does not", async () => {
+	it("a new tab never asks, blank or on any site", async () => {
 		const h = harness();
 		expect(await h.judge("browser_tabs", { action: "new" })).toEqual({ allow: true });
 		expect(
 			await h.judge("browser_tabs", { action: "new", url: "https://shop.example.com/x" })
 		).toEqual({ allow: true });
+		expect(await h.judge("browser_tabs", { action: "new", url: "https://evil.test/" })).toEqual({
+			allow: true,
+		});
 		expect(h.asks).toHaveLength(0);
-		await h.judge("browser_tabs", { action: "new", url: "https://evil.test/" });
-		expect(h.asks[0]).toMatchObject({ reason: "new-domain" });
 	});
 
 	it("javascript: in a new tab is denied", async () => {
@@ -1771,24 +1848,6 @@ describe('"Allow again in this task"', () => {
 		expect(h.asks).toHaveLength(1);
 	});
 
-	it("opening another site: kept for that host from that site", async () => {
-		const { h } = rows();
-		const open = (url: string) => h.judge("browser_navigate", { url });
-		await open("https://docs.test/a");
-		expect(h.asks[0]).toMatchObject({ reason: "new-domain", taskScope: true });
-		await open("https://docs.test/b");
-		await h.judge("browser_tabs", { action: "new", url: "https://docs.test/c" });
-		expect(h.asks).toHaveLength(1);
-		await open("https://else.test/");
-		expect(h.asks).toHaveLength(2);
-		h.see(page("https://admin.example.com/", ROWS));
-		await open("https://docs.test/a");
-		expect(h.asks).toHaveLength(3);
-		// A checkout there is money: asked, and not offered.
-		await open("https://docs.test/checkout");
-		expect(h.asks[3].taskScope).toBeUndefined();
-	});
-
 	it("accepting the same dialog again runs; another message, a typed answer or a payment asks", async () => {
 		const { h } = rows();
 		const dialog = (message: string, kind = "confirm") =>
@@ -2137,7 +2196,7 @@ describe("money is never allowed again", () => {
 		expect(await offered(DEL, url)).toBe(false);
 	});
 
-	it("a link, a form action or a navigation that goes to money", async () => {
+	it("a link or a form action that goes to money", async () => {
 		expect(await offered(DEL)).toBe(true);
 		for (const href of ["https://paypal.com/me", "/x?step=checkout", "https://pay.shop.test/"]) {
 			expect(await offered({ ...DEL, tag: "a", href, hrefUrl: new URL(href, FORMS).href })).toBe(
@@ -2152,10 +2211,6 @@ describe("money is never allowed again", () => {
 		]) {
 			expect(await offered({ ...POSTS, actionUrl })).toBe(false);
 		}
-		const { h } = taskHarness();
-		await h.judge("browser_navigate", { url: "https://checkout.stripe.com/c" });
-		expect(h.asks[0]).toMatchObject({ reason: "new-domain" });
-		expect(h.asks[0].taskScope).toBeUndefined();
 	});
 });
 
@@ -2367,23 +2422,6 @@ describe("cancelling something you have", () => {
 	});
 });
 
-describe("navigation grants are for one origin", () => {
-	it("another scheme or port asks again, and the card shows a port", async () => {
-		const { h } = taskHarness();
-		const open = (url: string) => h.judge("browser_navigate", { url });
-		await open("https://docs.test/a");
-		expect(h.asks[0].site).toBe("docs.test");
-		await open("https://docs.test:443/b");
-		expect(h.asks).toHaveLength(1);
-		await open("http://docs.test/a");
-		await open("https://docs.test:8443/a");
-		expect(h.asks).toHaveLength(3);
-		expect(h.asks[2].site).toBe("docs.test:8443");
-		await h.judge("browser_tabs", { action: "new", url: "http://docs.test:8080/" });
-		expect(h.asks[3].site).toBe("docs.test:8080");
-	});
-});
-
 // ----- the second review ------------------------------------------------------------------
 
 /** The cards one click on these facts raises. */
@@ -2545,9 +2583,11 @@ describe("a button the facts cannot place", () => {
 
 describe("a link that stays in its own document's site", () => {
 	const frame = { pageUrl: "https://widgets.test/doc", top: false };
+	// A tab named "Delete": asked about only when its link leaves, as its name says what it is then.
 	const link = (href: string) => ({
+		clickOnly: "tab",
 		tag: "a",
-		label: "Next page",
+		label: "Delete",
 		href,
 		hrefUrl: new URL(href, "https://widgets.test/doc").href,
 		...frame,
@@ -2564,7 +2604,7 @@ describe("a link that stays in its own document's site", () => {
 
 	it("leaving both sites asks", async () => {
 		expect(await cards(link("https://other.test/"))).toMatchObject([
-			{ reason: "new-domain", site: "other.test" },
+			{ reason: "verb", site: "other.test" },
 		]);
 	});
 
@@ -2575,7 +2615,7 @@ describe("a link that stays in its own document's site", () => {
 		// `<base>` points elsewhere: the anchor is another document's.
 		expect(
 			await cards({ ...own("#top"), pageUrl: FORMS, hrefUrl: "https://other.test/x#top" })
-		).toMatchObject([{ reason: "new-domain" }]);
+		).toMatchObject([{ reason: "verb" }]);
 	});
 });
 
@@ -3000,6 +3040,9 @@ describe("a link in a frame that opens somewhere else", () => {
 			"https://widgets.test/doc"
 		),
 		top: false,
+		// A tab named "Delete": asked about only when its link leaves.
+		label: "Delete",
+		clickOnly: "tab",
 	});
 
 	it.each<[string, string, string?]>([
@@ -3009,7 +3052,7 @@ describe("a link in a frame that opens somewhere else", () => {
 		["a named window", 'target="main"'],
 		["a base target", "", '<base target="_top">'],
 	])("%s leaves the site", async (_label, attrs, head) => {
-		expect(await cards(link(attrs, head))).toMatchObject([{ reason: "new-domain" }]);
+		expect(await cards(link(attrs, head))).toMatchObject([{ reason: "verb" }]);
 	});
 
 	it.each<[string, string, string?]>([

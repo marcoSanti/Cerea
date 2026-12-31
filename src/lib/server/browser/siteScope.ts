@@ -4,12 +4,12 @@
  *
  * Only the asks that are about not knowing what a control does qualify: a button whose name the
  * browser cannot read, a key it does not know. A hard commit (submitting a form, a named pay, buy,
- * order, send, delete, remove, confirm, publish or sign control, a download, a new domain, a tab
- * of the user's, a page that is not a web page) is never allowed for a whole site. Pasting is left
- * out too, as it puts the user's clipboard into the page.
+ * order, send, delete, remove, confirm, publish or sign control, a download, a form sent to another
+ * site, a tab of the user's, a page that is not a web page) is never allowed for a whole site.
+ * Pasting is left out too, as it puts the user's clipboard into the page.
  *
  * Some of those can be allowed again until the task ends (`taskKey`, "Allow again in this task"):
- * the same control on the same kind of page, or the same site or question, never anything that
+ * the same control on the same kind of page, or the same question, never anything that
  * spends money, and nothing is stored.
  */
 
@@ -377,9 +377,9 @@ export interface TaskAsk {
  * the same control (role, name, form) on the same kind of page (`pageKind`) of the same site,
  * going to the same kind of place; it holds no ref and no item id, so the same button for another
  * item matches. It is judged from the element's own document, and only in the tab's top frame. A
- * navigation: the same origin, from the same origin. A dialog: the same question on the same
- * origin. Uploads, drags, scripts, key presses, typing with Enter, the user's tabs, elements that
- * could not be read and anything about money always ask again.
+ * dialog: the same question on the same origin. Uploads, drags, scripts, key presses, typing with
+ * Enter, the user's tabs, elements that could not be read and anything about money always ask
+ * again.
  */
 export function taskKey(ask: TaskAsk): string | undefined {
 	const { action, classification, element, dialog, pageUrl } = ask;
@@ -390,17 +390,6 @@ export function taskKey(ask: TaskAsk): string | undefined {
 		if (reason !== "dialog" || !origin || !dialog.message.trim()) return undefined;
 		if (mentionsMoney(dialog.message)) return undefined;
 		return JSON.stringify([origin, "dialog", dialog.kind, dialog.message]);
-	}
-	if (action?.type === "navigate") {
-		if (reason !== "new-domain" || !targetHost || isMoneyPage(action.url, pageUrl))
-			return undefined;
-		let target: string;
-		try {
-			target = new URL(action.url, pageUrl).origin;
-		} catch {
-			return undefined;
-		}
-		return JSON.stringify([origin ?? "blank", action.type, reason, target]);
 	}
 	if (action?.type !== "click" || !reason || !TASK_CLICK_REASONS.has(reason)) return undefined;
 	if (!element || element.metaUnknown) return undefined;

@@ -13,6 +13,8 @@
  * (always-allow). Commits ask under both, as the ADR says: Allow is for the user's own tools, a
  * purchase is not one. The administrator's site lists change that per site: a denied site refuses
  * everything on it (and leaving for it), an allow-listed site lets commits through without asking.
+ * Opening another site is a read and never asks, so the deny list is what limits where the browser
+ * goes.
  * Nobody to ask (a scheduled run) refuses a commit that no allow-list covers.
  */
 
