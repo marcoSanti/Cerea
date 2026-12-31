@@ -42,8 +42,8 @@ const realDeps: ResendDeps = {
 				.find({ userId: await ownerFilterValue(userId), status: "paired", ...AGENT_DEVICE_FILTER })
 				.toArray()
 		).map((d) => String(d._id)),
-	connected: connectedAgentMachines,
-	online: isMachineOnline,
+	connected: () => connectedAgentMachines(),
+	online: (id) => isMachineOnline(id),
 	link: (id) => new MachineLink(id),
 };
 
