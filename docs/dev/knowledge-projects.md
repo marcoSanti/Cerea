@@ -12,14 +12,23 @@ in-process by `src/lib/server/knowledge/`, behind the forwarder and its
 allowlist. Projects are **ours**
 because a project groups _conversations_, and those live in Mongo.
 
-Document reader choice (C97): the admin sets only the default
-(`knowledgeConfig.extractorModel`); a base carries `VectorStore.readerModel`
-and a user `Settings.documentReader` (own route `api/v2/user/document-reader`).
-The list is `readerModelsFor` (`knowledge/readers.ts`: `/v1/models?include=ocr`
-as given); a choice is validated at save (400) and re-checked at use in
-`extractDocument`'s `chosenReader` (fallback to the default with a
+Document reader choice (C97): the admin sets the default
+(`knowledgeConfig.extractorModel`, on Administration → Default reader, under
+Models); a base carries `VectorStore.readerModel` and a user
+`Settings.documentReader` (own route `api/v2/user/document-reader`). Only a
+reader of the user's own provider (a `my/` id) may be chosen. `ownReader`
+(`files/chosenOwnReader.ts`) is the one place that decides it: any other stored
+id counts as the default wherever a choice is read (no migration). A save that
+names another reader the user may use stores the default; one they may not use
+is a 400. The list is `readerModelsFor` (`knowledge/readers.ts`:
+`/v1/models?include=ocr`), filtered to own readers except for the Extraction
+tool (`tools/status.ts`), which offers all of them. A choice is re-checked at
+use in `extractDocument`'s `chosenReader` (fallback to the default with a
 `document_reader_fallback` log). `rereadDocument` re-extracts a file document
 from its GridFS original through the background queue (`IngestOptions.reread`).
+Nothing in the model list says whether a reader handles scans: the built-in
+`markitdown`, `markitdown-ocr` and `docling` cards differ only in name and free
+text.
 
 `src/lib/server/projects.ts` and `src/lib/server/knowledge/` are the whole of
 it. Read the header of `src/lib/types/Project.ts` first; the parts that will
@@ -303,8 +312,9 @@ it. The two things to know:
   omitted makes the assistant answer as though nothing was attached while the
   person watching sees their file in the transcript.
 
-Which model extracts is the Knowledge screen's choice, else `CHAT_OCR_MODEL`,
-else the first `kind: ocr` model the caller may use. **A deployment with no
+Which model extracts is `CHAT_OCR_MODEL`, else the administrator's default
+reader, else a local reader, else the first `kind: ocr` model the caller may
+use. **A deployment with no
 gateway at all skips that chain**: `CHAT_OCR_BASE_URL` (with
 `CHAT_OCR_API_KEY` and a required `CHAT_OCR_MODEL`) makes extraction post to
 `{base}/ocr` directly, which works because Pystino, Mistral and Cortecs serve

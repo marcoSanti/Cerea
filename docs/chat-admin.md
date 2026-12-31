@@ -17,12 +17,12 @@ change is checked again on the server.
 
 | Screen                                  | Sets                                                                                                                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Knowledge](#knowledge)                 | embedding model, document reader, passages, reindexing                                                                                                                       |
+| [Knowledge](#knowledge)                 | embedding model, passages, reindexing                                                                                                                                        |
 | [Web](#web)                             | search backend, how web pages are read                                                                                                                                       |
 | [Connectors](#connectors-for-everybody) | connectors for everyone                                                                                                                                                      |
 | [Skills](#skills)                       | skills for everyone                                                                                                                                                          |
 | [Assistant](#assistant)                 | one screen each: instructions, sub-agents, tool approvals, code mode, long chats, browser use, starter suggestions                                                           |
-| Models and media                        | one screen each: [model for titles](#model-for-titles), [hidden models](#hiding-a-model-from-the-chat-picker), [voice & audio](#voice), [images](#images), [slides](#slides) |
+| Models and media                        | one screen each: [model for titles](#model-for-titles), [hidden models](#hiding-a-model-from-the-chat-picker), [default reader](#default-reader), [voice & audio](#voice), [images](#images), [slides](#slides) |
 | [Agents](#agent-auto-approval)          | reviewers for coding agents                                                                                                                                                  |
 | [Storage](#storage)                     | how long produced files are kept, versions per artifact                                                                                                                      |
 | [Shared links](#shared-links)           | every shared artifact link, sharing on or off                                                                                                                                |
@@ -46,18 +46,6 @@ the project and composer features.
 Changing it touches **no existing base**: each keeps the model it was indexed with, is tagged **older
 model**, and **Reindex** beside it brings it up to date, billed to whoever presses it. If the gateway
 has no embedding model, create one in the console first.
-
-**Default reader.** Which model reads PDFs and images when a user or a base has not chosen one (else
-`CHAT_OCR_MODEL`). Users choose their own for chat uploads, and each base can choose. Users pick only
-readers they may use.
-
-- Word, Excel, PowerPoint, OpenDocument and e-book files always go to a **local reader** (a gateway
-  model flagged `local`), never to a remote OCR model. With none, those files fail with "No reader for
-  Word documents is configured".
-- A remote OCR model reads page pictures, so choosing one sends documents to it.
-- If a reader is restricted to a group, users outside it fall back to the local reader; with none,
-  their PDFs are stored without text.
-- With `CHAT_OCR_BASE_URL` and no gateway, only PDFs are read.
 
 **Characters per passage** and **Overlap** (capped at a third of the passage) apply to new bases only.
 **Changes** keeps a history of who moved the default.
@@ -295,6 +283,22 @@ Hides a model from users' pickers while it stays usable for tasks such as titles
 keep working; nobody can newly choose it. It is not access control: access is still granted per group,
 and the gateway's own model list still shows it. The default model cannot be hidden. Environment-only
 deployments set `HIDDEN_MODELS`.
+
+### Default reader
+
+**Administration → Default reader**, under **Models** (it needs knowledge on). It reads the PDFs and
+images that users attach, add to a chat or put in a knowledge base. Only users whose own provider has a
+document reader can choose another, for their chats and their knowledge bases; everyone else gets yours.
+**Choose one that handles scans.** `CHAT_OCR_MODEL` in the environment fixes it.
+
+- A reader that is not on this server sends every document it reads to its provider.
+- Word, Excel, PowerPoint, OpenDocument and e-book files always go to a **local reader** (a gateway
+  model flagged `local`), never to a remote OCR model. With none, those files fail with "No reader for
+  Word documents is configured".
+- If the reader is restricted to a group, users outside it fall back to the local reader; with none,
+  their PDFs are stored without text.
+- With `CHAT_OCR_BASE_URL` and no gateway, only PDFs are read.
+- The standalone **Extraction** tool still lets every user pick any reader they may use.
 
 ### Starter suggestions
 

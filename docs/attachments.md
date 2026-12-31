@@ -44,13 +44,14 @@ again at an image, or at one part of it at full resolution.
 ### PDFs and Office documents
 
 The text is read **once, when you attach the file**, and kept beside it. Word, Excel, PowerPoint,
-OpenDocument and EPUB files are read by Cerea's own reader; you can choose the reader for PDFs under
+OpenDocument and EPUB files are read by Cerea's own reader. PDFs are read by the reader your
+administrator chose; if your own providers have a document reader, you can choose it instead under
 **Settings → Chats → Document reader**.
 
 - A document with no readable text is not ignored: the assistant is told, and says so.
 - A **scanned PDF** (pictures of pages) is read by a model that sees images: the pages are attached as
   images, so longer scans are cut to the first 20. A model that cannot see images tells you the PDF is
-  a scan; pick another model, or ask your administrator for an OCR reader.
+  a scan; pick another model, or ask your administrator for a document reader that handles scans.
 
 ### Audio
 
