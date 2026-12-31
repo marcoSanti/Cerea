@@ -196,6 +196,13 @@ has "$t/out" "is newer than the $ocver this Cerea pins"
 [ "$("$HOME/.opencode/bin/opencode" --version)" = "opencode v99.0.0" ] || fail "opencode was downgraded"
 echo "ok 5b: no opencode downgrade"
 
+# 5c. --engine auto upgrades the engine the computer was paired with.
+fresh
+run --upgrade --engine auto
+[ "$rc" -eq 0 ] || fail "upgrade with --engine auto failed ($rc)"
+has "$t/out" "engine: opencode"
+echo "ok 5c: auto keeps the paired engine"
+
 # 6. A new galopin that does not run: the old one is put back at once, and the service restarted.
 fresh; broken_new
 run --upgrade

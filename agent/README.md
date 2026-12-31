@@ -85,6 +85,13 @@ galopin does not install it. The desktop app runs it before it enrols a goose or
 pairing and before it starts one. A change to the install steps in
 `src/lib/server/galopinInstall.sh` belongs here too.
 
+## `--engine auto`
+
+`galopin enroll --engine auto` pairs with the first installed of opencode, Vibe and goose
+(`discover.go`), else opencode. `install.sh -s -- --engine auto` installs opencode only when
+none of them is on the computer (`--with-opencode` installs it regardless), and its
+`--upgrade` upgrades the engine the computer was paired with.
+
 ## goose releases
 
 `galopin enroll --engine goose` runs goose (`goose acp`) instead of opencode

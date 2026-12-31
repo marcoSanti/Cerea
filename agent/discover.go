@@ -98,6 +98,31 @@ func findAgent(engine string) (agentFound, bool) {
 	return agentFound{engine: engine, cmd: cmd, own: true}, true
 }
 
+// engineAuto is `enroll --engine auto`: pair with what is installed.
+const engineAuto = "auto"
+
+// installedEngine is the first agent installed here, else opencode. In a
+// container 'run' looks for nothing, so the user's own goose or Vibe would not
+// be run there and does not count.
+func installedEngine() string {
+	for _, engine := range agentOrder {
+		f, ok := findAgent(engine)
+		if ok && !(f.own && engine != engineOpencode && inContainerForAgents()) {
+			return engine
+		}
+	}
+	return engineOpencode
+}
+
+// engineNote says which copy of the paired engine will run: the user's own
+// install, or what galopin's installer put here.
+func engineNote(engine, pinned string, installed func() string) string {
+	if f, ok := findAgent(engine); ok && f.own {
+		return fmt.Sprintf("engine: %s, your own install at %s (galopin never changes it; it is tested with %s).", agentName(engine), f.cmd[0], pinned)
+	}
+	return fmt.Sprintf("engine: %s %s. %s", agentName(engine), pinned, installed())
+}
+
 // vibeBin is the Vibe program this computer runs: galopin's own, else the user's.
 func vibeBin() string {
 	if cmd, err := vibeCommand(); err == nil {
