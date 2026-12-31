@@ -259,8 +259,9 @@ export class App {
 	/** Access was given (back): do now what was waiting for it. */
 	async #onAccessAdded() {
 		if (await this.auth.credential()) {
-			// The reason shown for waiting may no longer hold.
-			this.linkState = { state: this.linkState.state };
+			// The reason shown for waiting may no longer hold; one the link stopped with still does.
+			const { state } = this.linkState;
+			if (state === "waiting" || state === "connecting") this.linkState = { state };
 			await this.tick();
 			this.link?.retryNow();
 			await this.checkCereaSession();

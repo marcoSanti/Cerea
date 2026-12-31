@@ -276,7 +276,7 @@ test("missing access is reported to the panel; when it is back the sign-in is re
 		);
 	};
 	const expired = { issuedAt: Date.now() - 2000, expiresAt: Date.now() - 1000 };
-	const { app, sockets, view } = await start(api, { credential: expired, fetch });
+	const { app, sockets, port, view } = await start(api, { credential: expired, fetch });
 	const wait = async () => {
 		for (let i = 0; i < 20; i++) await settle();
 	};
@@ -299,7 +299,23 @@ test("missing access is reported to the panel; when it is back the sign-in is re
 	assert.equal(back.cereaSession, true);
 	assert.equal(back.link.detail, undefined);
 
+	// Not through view(), which broadcasts by itself: the panel is told without being asked.
+	const received = [];
+	port.postMessage = (message) => received.push(message.state);
 	api.permissions.take(CEREA);
 	await wait();
-	assert.deepEqual((await view()).needsAccess, [CEREA]);
+	assert.deepEqual(received.at(-1)?.needsAccess, [CEREA]);
+});
+
+test("access given back keeps the reason a stopped link shows", async () => {
+	const ID = "https://id.example.org/*";
+	const { api, socket, view } = await start();
+	socket.onclose({ code: 4409, reason: "" });
+	const before = (await view()).link;
+	assert.equal(before.state, "replaced");
+	assert.ok(before.detail);
+	api.permissions.take(ID);
+	api.permissions.give(ID);
+	for (let i = 0; i < 20; i++) await settle();
+	assert.deepEqual((await view()).link, before);
 });
