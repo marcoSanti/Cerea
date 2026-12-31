@@ -46,7 +46,7 @@ afterEach(async () => {
 });
 
 /** An earlier release's map: commands ran with nobody judging them. */
-const OLD = { edit: "run", command: "run" };
+const OLD = { edit: "run", command: "run" } as const;
 
 describe("the Auto map follows", () => {
 	it("a computer connecting, and then the administrator's switch", async () => {

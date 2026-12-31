@@ -15,7 +15,7 @@ import {
 	normalizeChatToolAuto,
 	type ChatReviewDeps,
 } from "./chatTools";
-import { _resetHealth, reviewerDegraded } from "./health";
+import { _resetHealth, reviewerDegraded, routeKey } from "./health";
 import { chatDecisionBody, chatPredicateInstructions, inputText } from "./frame";
 import { CHAT_DEFAULT_INSTRUCTIONS, TRAILER } from "./policyText";
 
@@ -197,6 +197,6 @@ describe("a call the model finds too large", () => {
 			expect((await reviewer(d).review({ ...ASK, context })).allow).toBe(false);
 		}
 		expect(call).toHaveBeenCalledTimes(8);
-		expect(reviewerDegraded()).toBe(false);
+		expect(reviewerDegraded(routeKey(userId.toString(), "judge"))).toBe(false);
 	});
 });
