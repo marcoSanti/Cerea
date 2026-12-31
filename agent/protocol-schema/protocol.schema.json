@@ -1242,6 +1242,9 @@
 						"secretRules": {
 							"type": "boolean"
 						},
+						"outsideByRule": {
+							"type": "boolean"
+						},
 						"runTools": {
 							"type": "boolean"
 						},

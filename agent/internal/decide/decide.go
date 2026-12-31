@@ -467,8 +467,8 @@ func primary(cs []Class) Class {
 // locally is refused; otherwise the session's word decides (Plan refuses, Ask
 // is a card, Allow runs, Auto runs the classes its map says run). On Allow
 // nothing else is ever a card. On Ask and Auto the floor lifts a run to a card:
-// credential paths, a secret leaving the machine, a write into .git or CI
-// config, and a repeating agent.
+// credential paths, a secret leaving the machine, a write into .git (on Ask,
+// into CI configuration too) and a repeating agent.
 func Decide(p Policy, s State, r Request) Result {
 	secretRules := s.Auto && s.SecretRules && s.Mode != permrules.Allow
 	r.SecretRules = secretRules
@@ -520,10 +520,13 @@ func Decide(p Policy, s State, r Request) Result {
 	}
 	// A secrets ask only stands on a human's "always" (Exception.OverAsk).
 	res := modeAnswer(p, s, r, cat, sensitive, classes, secret && !loop, loop)
-	// A write into a repository's .git (config, hooks, info) or CI config is
-	// never answered by the session's word or an exception: it is a card.
+	// A write into a repository's .git (config, hooks, info) is never answered by
+	// the session's word or an exception: it is a card. So is a write to CI
+	// configuration, except on an Auto session that runs edits, where it is an
+	// edit like any other.
 	if cat == Edit && res.Verdict == Once && res.Step != "plan-file" {
-		if _, hit := p.Protected.CIHit(r); hit {
+		_, hit := p.Protected.CIHit(r)
+		if p.Protected.GitHit(r) || hit && !(s.Auto && s.AutoRun[ClassEdit]) {
 			res.Verdict, res.Step = Card, "git-internals"
 		}
 	}

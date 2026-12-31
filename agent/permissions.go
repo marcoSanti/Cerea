@@ -83,6 +83,40 @@ func (mc *machine) relayedByRule(sessionID string, req backend.PermissionRequest
 	return st.Mode == permrules.Allow
 }
 
+// secretRulesRun says whether Cerea's rule may answer an outside-access card
+// because Secret rules would have run it: this computer decides the same ask
+// again with its session on them, and only an ask that is outside access and
+// nothing else, with no secret found, passes. The session has to be on Auto.
+func (mc *machine) secretRulesRun(sessionID string, req backend.PermissionRequest) bool {
+	if strings.HasPrefix(req.ID, "gp_") || req.Class != string(decide.ClassOutside) || req.SecretKey != "" {
+		return false
+	}
+	rh, ok := mc.ruleHost()
+	if !ok {
+		return false
+	}
+	dir, _, operr := mc.resolveSession(sessionID)
+	if operr != nil {
+		return false
+	}
+	st := mc.rootState(rh, sessionID)
+	if !st.Auto || st.Mode == permrules.Deny {
+		return false
+	}
+	st.SecretRules = true
+	run := map[decide.Class]bool{decide.ClassOutside: true}
+	for c, v := range st.AutoRun {
+		run[c] = v || run[c]
+	}
+	st.AutoRun = run
+	dr := mc.askRequest(dir, req)
+	if dr.Key == "bash" {
+		return false
+	}
+	res := decide.Decide(mc.decidePolicy(rh), st, dr)
+	return res.Verdict == decide.Once && res.Class == decide.ClassOutside && res.Leak == nil
+}
+
 // decideAsk is the one decision for an ask the backend raised (ADR 0097).
 // galopin's own gp_ asks were already decided before they were raised, so
 // they are a card unless the root is on Plan, or on Allow, which never asks. The
@@ -918,8 +952,9 @@ func watchPolicy(ctx context.Context, path string, live *policy.Live, every time
 const (
 	actorUser        = "user"
 	actorReviewModel = "review-model"
-	// actorRule is Cerea's fixed rule (a plain read, ADR 0107 amendment): once
-	// only, and only for an ask galopin itself marked readOnly.
+	// actorRule is Cerea's fixed rule: once only, and only for an ask galopin
+	// itself checks (a plain read, outside access Secret rules would run, or a
+	// relayed call this session lets run).
 	actorRule = "rule"
 	// maxActorReason caps the reason kept in the audit (display text that may
 	// quote the command the model judged).
