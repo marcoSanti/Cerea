@@ -286,9 +286,9 @@ deployments set `HIDDEN_MODELS`.
 
 ### Default reader
 
-**Administration → Default reader**, under **Models** (it needs knowledge on). It reads the PDFs and
-images that users attach, add to a chat or put in a knowledge base. Only users whose own provider has a
-document reader can choose another, for their chats and their knowledge bases; everyone else gets yours.
+**Administration → Default reader**, under **Models**, with knowledge on or off. It reads the PDFs and
+images that users attach to a chat or put in a knowledge base. You set the reader for everyone. A choice
+of another reader appears only for users whose own provider serves one, which Pystino does not offer yet.
 **Choose one that handles scans.** `CHAT_OCR_MODEL` in the environment fixes it.
 
 - A reader that is not on this server sends every document it reads to its provider.

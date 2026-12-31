@@ -14,7 +14,8 @@ because a project groups _conversations_, and those live in Mongo.
 
 Document reader choice (C97): the admin sets the default
 (`knowledgeConfig.extractorModel`, on Administration → Default reader, under
-Models); a base carries `VectorStore.readerModel` and a user
+Models, served by `api/v2/admin/document-reader` with knowledge on or off; a
+`my/` id is never the default, stored or listed); a base carries `VectorStore.readerModel` and a user
 `Settings.documentReader` (own route `api/v2/user/document-reader`). Only a
 reader of the user's own provider (a `my/` id) may be chosen. `ownReader`
 (`files/chosenOwnReader.ts`) is the one place that decides it: any other stored

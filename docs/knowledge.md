@@ -31,10 +31,7 @@ to you.
   chat, scans are handled by [the model](attachments.md#pdfs-and-office-documents).)
 - A file that cannot be read says why.
 - PDFs are read by the reader your administrator chose. **Read again** on a file reads it once more, for
-  example after a failed reading or a new default.
-- If your own providers have a document reader, you can choose it under **Read documents with** (when
-  creating a base, or under **Advanced**), for files added from then on. **Read again** is then
-  **Re-read with…**, which asks which reader to use.
+  example after your administrator changes the reader. A file that failed has **Retry** instead.
 - Your bases are yours. Sharing a base lets others read and search it; **only you can change it**.
 - **Search model** (under **Advanced**) is the embedding model. New bases use your administrator's
   default. Changing it reindexes all documents, charged to you, and the base searches as empty until the

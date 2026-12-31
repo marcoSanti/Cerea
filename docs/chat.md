@@ -151,8 +151,7 @@ If your group allows it, **Your providers and models** (in **Resources → Model
 where you add your own providers and models. They are private to you, say **Your key** in the list and
 ids starting with `my/`, and work like any other model in chats, projects and schedules. A custom
 model cannot be based on one. They use your own API key, so they are not counted against your group's
-limits, and only you see their usage. A document reader among them can be chosen for your attachments
-and knowledge bases; otherwise your administrator's reader is used.
+limits, and only you see their usage.
 [Bring your own key](https://paoloviviani.github.io/Pystino/byok/) has the details.
 
 ## Your billing group, usage and quotas { #your-billing-group }
@@ -290,8 +289,7 @@ Accent colour, sidebar and pattern follow you to every device. Long messages of 
 On a phone or tablet, **Settings → Appearance** also has **Vibration**.
 
 **Settings → Chats** has **Use web search when available**, **Asking before acting** and **Let code
-install extra Python packages**. It also has **Document reader** (for your attachments) if your
-[own providers](#your-own-keys) have one.
+install extra Python packages**.
 
 ## Finding a setting { #settings }
 
