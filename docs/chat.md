@@ -313,8 +313,9 @@ Your administrator may hide personal data from the model, or block messages that
 - The **i** under an answer turns **yellow** when values were hidden and **red** when the request was
   refused. The [turn details](chat-tools.md#turn-details) say what was hidden, by which rule, and
   whether each value was restored in the answer. **See all redactions** opens the console's page.
-- The turn details also list each hidden value. They are kept with the chat, and never go into a
-  Markdown or data export.
+- The turn details also list each hidden value, up to 500 per answer, long ones shortened. Values
+  from administrator instructions that are hidden from users are left out. The rest are kept with
+  the chat, and never go into a Markdown or data export.
 
 Coding agent sessions have no turn details.
 

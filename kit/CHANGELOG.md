@@ -12,10 +12,16 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 - **Read again.** In a knowledge base, a file can be read again with the default reader. **Re-read with…** appears only for users with a reader of their own.
 - **API:** `GET /api/v3/document-readers` lists only the user's own readers. Settings and knowledge bases answer no `documentReaderId` for a stored administrator's reader, and a request naming one is accepted as the default.
 - **Fewer settings under Settings → Chats.** **How replies appear**, **Paste text directly** and **Show hidden values in the turn details** are gone. Replies always appear smoothly, and a long paste is always attached as a file, also for users who had chosen otherwise. **Vibration** is now under **Settings → Appearance**.
-- **Hidden values are now kept with each answer, for every user.** Where redaction hides values from the model, the turn details list them, and they are stored with the chat (up to 500 per answer). They are still left out of Markdown and data exports. Administrators should know that this data is now stored for all users, not only those who had turned it on.
+- **Hidden values are now kept with each answer, for every user.** Where redaction hides values from the model, the turn details list them, and they are stored with the chat (up to 500 per answer, long ones shortened). Values from assistant instructions that you hide from users are left out. Values are still left out of Markdown and data exports. Administrators should know that this data is now stored for all users, not only those who had turned it on.
 - **Users can no longer stop background access for schedules.** **Background access for schedules** is gone from Settings, and scheduled chats run without any switch. Users who had stopped it have the access back. Their schedules that were switched off then stay off until they turn them on. No action needed, and no database step.
 - **The reviewer is now the approval model.** The model that judges agents' and tools' actions on **Auto** has this name everywhere, and its log is the **Approval model log**. **Never auto review requests** is now **Never use the approval model**. Only the names changed.
 - **API revision 9.** `showRedactionValues` left the settings, and `DELETE /api/v3/schedules/access` is removed (so is `DELETE /api/v2/user/schedule-grant`). Older clients that still send the removed settings are ignored.
+- **Check this before and after updating: web search now follows each billing group's own choice.** Chats search with the backend of the user's billing group, set on the console's **Web search** page. A backend chosen in Cerea under **Administration** > **Web**, or in `WEB_SEARCH_MODEL`, is no longer used.
+  - **Before updating** (the console is still the old one): open **Web search** and, under **Which backend each group searches through**, set a backend for every group that should search.
+  - **After updating:** check the table **Who searches with what**. A group with exactly one granted backend and none chosen gets it by itself. A group with several and none chosen is **Off**.
+  - A group that is **Off** has no web search in chats, including users with only a personal grant to a backend.
+  - Remove `WEB_SEARCH_MODEL` from `.env` if it is set.
+  - This needs the Pystino release after 0.52.0, which this release pins.
 
 ## v0.107.0 — 2026-12-30
 

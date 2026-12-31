@@ -212,7 +212,7 @@ describe("Settings > Chats, the web search opt-out", () => {
 		expect(row()?.disabled).toBe(true);
 		// Stored value defaults to on, but unavailable shows off.
 		expect(row()?.checked).toBe(false);
-		expect(document.body.textContent).toContain("Web search isn't set up here yet.");
+		expect(document.body.textContent).toContain("Web search isn't available for your account.");
 	});
 });
 

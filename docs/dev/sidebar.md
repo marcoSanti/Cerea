@@ -43,7 +43,7 @@ Its label's page is the **Computers page** (`code/AgentsStart.svelte`): the sess
 a block per computer. It takes the computers used only for connectors from the same read of
 `/api/v3/computers` (`codeDeviceList.connectorsOnly`). A computer's `⋯` menu there and in the tree
 is one: `code/DeviceMenuItems.svelte`, with `code/DeviceDialogs.svelte` for what it opens. So is a
-workspace's: `code/WorkspaceMenuItems.svelte`, with `code/WorkspaceDialogs.svelte`.
+workspace's: `code/WorkspaceMenuItems.svelte`, with `code/WorkspaceDialogs.svelte`. So is a session's (below).
 So is the update of an older galopin: `code/DeviceUpgrade.svelte`, or
 `code/CloudEnvironmentUpdate.svelte` for a cloud environment.
 A cloud create in progress on the first-run screen opens it once, without remembering that.
@@ -94,7 +94,7 @@ list is the drop target that takes a chat out of its project.
 
 A session row has the same ⋯ menu as under Computers. The items are `code/SessionMenuItems.svelte`
 and what they open is `code/SessionDialogs.svelte` (Permissions, Rename, the Archive and Delete
-confirmations and their after-effects); `CodeNavTree` and `SidebarList` each mount one of the
+confirmations and their after-effects); `CodeNavTree`, `SidebarList` and `AgentsStart` each mount one of the
 latter, outside their rows, so a dialog stays when its row moves or goes. In the list the button
 sits beside the link and uses the chat rows' trigger (`nav/rowTrigger.ts`), not the tree's
 `.nav-reveal` rules, which exist only while the tree is mounted. A touch long press opens it too.

@@ -2,7 +2,7 @@ import { m } from "#lib/paraglide/messages.js";
 /**
  * Whether the web-search switches should be offered as working, from the
  * root layout's data (`webSearchAvailable`, computed per caller on the server:
- * at least one search backend granted). Only an explicit `false` means
+ * the caller's billing group can search). Only an explicit `false` means
  * unavailable, so a page without the field (tests, a failed load) keeps the
  * switch. A model that cannot call tools cannot use search either (it is only
  * offered as a function call), so `modelSupportsTools: false` also reads as

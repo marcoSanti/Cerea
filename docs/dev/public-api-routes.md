@@ -565,7 +565,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v2/admin/storage`            | GET PATCH | how long files are kept          | outside: administration    |
 | `/api/v2/admin/title-model`        | GET PUT   | title model                      | outside: administration    |
 | `/api/v2/admin/transcription`      | GET PUT   | transcription model              | outside: administration    |
-| `/api/v2/admin/web-search`         | GET PUT   | search backend                   | outside: administration    |
+| `/api/v2/admin/web-search`         | GET       | search backend                   | outside: administration    |
 | `/api/v2/debug/config`             | GET       | configuration for debugging      | outside: debug information |
 | `/admin/stats/compute`             | POST      | start the statistics job         | outside: administration    |
 

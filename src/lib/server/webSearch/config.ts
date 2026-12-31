@@ -1,84 +1,48 @@
 /**
- * The deployment's web-search backend choice, set on the admin Web search
- * screen and kept in the chat's own Mongo (the `knowledgeConfig` document, as
- * `extractorModel` is). Written with a targeted `$set` rather than the
- * knowledge service's whole-document replace: web search must stay
- * configurable with the knowledge pipeline switched off.
+ * The caller's web search as the gateway sees it. Which backend runs is chosen
+ * in the gateway, per billing group; nothing is chosen or stored here.
  */
 import { createHash } from "node:crypto";
 
-import { collections } from "#lib/server/database.ts";
 import {
 	findSearchBackends,
 	type SearchBackend,
 } from "#lib/server/textGeneration/builtinTools/gatewaySearchTool.ts";
-import { resolveWebSearch, type WebSearchResolution } from "./resolution";
-import { appConfig } from "#lib/server/appConfig.ts";
-
-export function envWebSearchModel(): string | null {
-	return appConfig.WEB_SEARCH_MODEL?.trim() || null;
-}
-
-export async function storedWebSearchModel(): Promise<string | null> {
-	const row = await collections.knowledgeConfig.findOne({});
-	return row?.webSearchModel?.trim() || null;
-}
-
-export async function writeWebSearchModel(model: string | null): Promise<void> {
-	await collections.knowledgeConfig.updateOne(
-		{},
-		{
-			$set: { webSearchModel: model, updatedAt: new Date() },
-			$setOnInsert: { createdAt: new Date() },
-		},
-		{ upsert: true }
-	);
-}
+import { searchDefault, searchState, type SearchDefault, type SearchState } from "./availability";
 
 const CACHE_MS = 30_000;
-const granted = new Map<string, { at: number; backends: Promise<SearchBackend[]> }>();
+const cache = new Map<string, { at: number; backends: Promise<SearchBackend[] | null> }>();
 
-/** The caller's granted search backends with their cards, remembered briefly
- * per token so a navigation, a turn and the composer do not each ask the gateway. */
-export function cachedSearchBackends(token: string, now = Date.now()): Promise<SearchBackend[]> {
+/** The caller's search backends with their cards (null when the list could not be
+ * read), remembered briefly per token so a navigation, a turn and the composer do
+ * not each ask the gateway. A failed read is not remembered. */
+export function cachedSearchBackends(
+	token: string,
+	now = Date.now()
+): Promise<SearchBackend[] | null> {
 	const key = createHash("sha256").update(token).digest("hex");
-	const hit = granted.get(key);
+	const hit = cache.get(key);
 	if (hit && now - hit.at < CACHE_MS) return hit.backends;
-	const backends = findSearchBackends(token);
-	granted.set(key, { at: now, backends });
-	if (granted.size > 500) {
-		for (const [k, v] of granted) if (now - v.at >= CACHE_MS) granted.delete(k);
+	const entry = { at: now, backends: findSearchBackends(token) };
+	cache.set(key, entry);
+	void entry.backends.then((list) => {
+		if (list === null && cache.get(key) === entry) cache.delete(key);
+	});
+	if (cache.size > 500) {
+		for (const [k, v] of cache) if (now - v.at >= CACHE_MS) cache.delete(k);
 	}
-	return backends;
-}
-
-export async function cachedSearchModelIds(token: string, now = Date.now()): Promise<string[]> {
-	return (await cachedSearchBackends(token, now)).map((backend) => backend.id);
+	return entry.backends;
 }
 
 export function clearSearchModelCache(): void {
-	granted.clear();
+	cache.clear();
 }
 
-/** This caller's backend resolution: the choice, and whether search is usable at all. */
+/** This caller's search backends, their group's default, and whether search can work. */
 export async function resolveWebSearchFor(
 	token: string | undefined
-): Promise<WebSearchResolution & { granted: string[]; backends: SearchBackend[] }> {
-	const backends = token ? await cachedSearchBackends(token) : [];
-	const ids = backends.map((backend) => backend.id);
-	// A stored read only when no env value decides, and never fatal: a Mongo
-	// hiccup means "policy decides", not a failed turn.
-	let stored: string | null = null;
-	if (!envWebSearchModel()) {
-		try {
-			stored = await storedWebSearchModel();
-		} catch {
-			stored = null;
-		}
-	}
-	return {
-		...resolveWebSearch({ envModel: envWebSearchModel(), storedModel: stored, granted: ids }),
-		granted: ids,
-		backends,
-	};
+): Promise<SearchDefault & { backends: SearchBackend[]; state: SearchState }> {
+	const listed = token ? await cachedSearchBackends(token) : null;
+	const backends = listed ?? [];
+	return { ...searchDefault(backends), backends, state: searchState(listed) };
 }
