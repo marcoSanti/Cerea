@@ -76,7 +76,7 @@ const settings = z
 		languages: z.array(z.string()).describe("The language tags that can be chosen. Read only."),
 		webSearchEnabled: z.boolean(),
 		toolApprovalPolicy: openEnum(APPROVAL_POLICIES).describe(
-			"`manual` asks before a tool acts. `always-allow` does not, or lets a reviewer decide where `me` says `toolApprovalAuto`."
+			"`manual` asks before a tool acts. `always-allow` does not, or lets an approval model decide where `me` says `toolApprovalAuto`."
 		),
 		memoryEnabled: z.boolean(),
 		relayedCoordinationEnabled: z
@@ -96,7 +96,9 @@ const settings = z
 		documentReaderId: z
 			.string()
 			.nullable()
-			.describe("From `listDocumentReaders`. Null follows the server's default."),
+			.describe(
+				"From `listDocumentReaders`, one of the user's own. Null follows the server's default."
+			),
 	})
 	.meta({ id: "Settings" });
 
@@ -128,7 +130,14 @@ const patch = z.object({
 	locationPlace: z.string().max(LOCATION_PLACE_MAX).nullable().optional(),
 	notifications: events(z.boolean().optional()).optional(),
 	billingAccountId: z.string().max(200).nullable().optional(),
-	documentReaderId: z.string().max(300).nullable().optional(),
+	documentReaderId: z
+		.string()
+		.max(300)
+		.nullable()
+		.optional()
+		.describe(
+			"One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null follows the default."
+		),
 });
 
 export type SettingsPatch = z.output<typeof patch>;

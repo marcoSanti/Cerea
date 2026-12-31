@@ -753,6 +753,9 @@ const machineCapabilitiesSchema = z.object({
 	sessionChanges: z.boolean().optional(),
 	/** The Auto map's `outside` class accepts the word `rules` (Secret rules, C175). */
 	secretRules: z.boolean().optional(),
+	/** Takes Cerea's `rule` reply to an outside-access card that Secret rules would have run, after
+	 * checking it itself. Without it such a card is the user's when there is no approval model. */
+	outsideByRule: z.boolean().optional(),
 	/** galopin calls a session's Cerea connectors on the run's own MCP endpoint, with a token from
 	 * the `tools.token` call (§5, ADR 0166). Absent reads false: `connector.call`. */
 	runTools: z.boolean().optional(),

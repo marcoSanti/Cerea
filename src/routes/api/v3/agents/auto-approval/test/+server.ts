@@ -10,7 +10,7 @@ export const POST = apiRoute(
 	({ locals, body }) => {
 		const run = reviewTester();
 		if (!run) throw new ApiProblem("unavailable", "The standard-case test is not available here.");
-		return testReviewer(run, body, locals.token);
+		return testReviewer(run, body.decisionModelId, locals.token);
 	},
 	{ before: requireAgents }
 );

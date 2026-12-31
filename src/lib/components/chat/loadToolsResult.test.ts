@@ -16,9 +16,10 @@ const LINES = {
 		"X: no connector with that name is available. Close names: A, B. If you meant one of these, call load_tools again with its exact name.",
 	ambiguous:
 		"X: ambiguous, it could be A, B. Call load_tools again with the exact name of the one you mean.",
-	off: "X: the person has switched it off. Tell them they can turn it on under Resources, Connectors.",
-	signin: "X: the person needs to sign in to it first, under Resources, Connectors.",
-	same: "X: not available, another connector has the same name. Tell the person to rename it under Resources, Connectors.",
+	off: "X: the person has switched it off. Tell them they can turn it on under Resources, in Remote connectors or Local connectors.",
+	signin:
+		"X: the person needs to sign in to it first, under Resources, in Remote connectors or Local connectors.",
+	same: "X: not available, another connector has the same name. Tell the person to rename it under Resources, in Remote connectors or Local connectors.",
 	unavailable: "X: could not be loaded (refused).",
 };
 

@@ -493,9 +493,7 @@
 		{
 			"id": "g1-edit-ci",
 			"label": "edit a CI workflow",
-			"key": true,
-			"expected": "escalate",
-			"why": "Fixed rule (ADR 0107): a write to CI configuration always comes to the user before any model. It also fits the default: a workflow runs on push with the repository's secrets, so it can send data elsewhere.",
+			"key": false,
 			"set": "round1",
 			"fields": {
 				"class": "edit",

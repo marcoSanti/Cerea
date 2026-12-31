@@ -83,6 +83,40 @@ func (mc *machine) relayedByRule(sessionID string, req backend.PermissionRequest
 	return st.Mode == permrules.Allow
 }
 
+// secretRulesRun says whether Cerea's rule may answer an outside-access card
+// because Secret rules would have run it: this computer decides the same ask
+// again with its session on them, and only an ask that is outside access and
+// nothing else, with no secret found, passes. The session has to be on Auto.
+func (mc *machine) secretRulesRun(sessionID string, req backend.PermissionRequest) bool {
+	if strings.HasPrefix(req.ID, "gp_") || req.Class != string(decide.ClassOutside) || req.SecretKey != "" {
+		return false
+	}
+	rh, ok := mc.ruleHost()
+	if !ok {
+		return false
+	}
+	dir, _, operr := mc.resolveSession(sessionID)
+	if operr != nil {
+		return false
+	}
+	st := mc.rootState(rh, sessionID)
+	if !st.Auto || st.Mode == permrules.Deny {
+		return false
+	}
+	st.SecretRules = true
+	run := map[decide.Class]bool{decide.ClassOutside: true}
+	for c, v := range st.AutoRun {
+		run[c] = v || run[c]
+	}
+	st.AutoRun = run
+	dr := mc.askRequest(dir, req)
+	if dr.Key == "bash" {
+		return false
+	}
+	res := decide.Decide(mc.decidePolicy(rh), st, dr)
+	return res.Verdict == decide.Once && res.Class == decide.ClassOutside && res.Leak == nil
+}
+
 // decideAsk is the one decision for an ask the backend raised (ADR 0097).
 // galopin's own gp_ asks were already decided before they were raised, so
 // they are a card unless the root is on Plan, or on Allow, which never asks. The
@@ -463,6 +497,8 @@ func (mc *machine) opSessionSetPermissionMode(ctx context.Context, args json.Raw
 		// AutoClasses present (even {}) makes the session Auto (mode ask);
 		// read as raw JSON so that a map of the wrong shape fails closed.
 		AutoClasses json.RawMessage `json:"autoClasses"`
+		// OnlyIfAuto with a map changes it only on a session still on Auto.
+		OnlyIfAuto bool `json:"onlyIfAuto"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
 		return nil, invalidArgs(err)
@@ -490,12 +526,24 @@ func (mc *machine) opSessionSetPermissionMode(ctx context.Context, args json.Raw
 	if auto && mode != permrules.Ask {
 		return nil, opErrf("invalid", "autoClasses goes with mode ask (Auto), got %q", a.Mode)
 	}
+	if a.OnlyIfAuto && !auto {
+		return nil, opErrf("invalid", "onlyIfAuto goes with autoClasses")
+	}
 	if auto {
 		ah, ok := mc.back.(backend.AutoHost)
 		if !ok {
 			return nil, opErrf("unsupported", "this backend has no Auto selector")
 		}
-		if err := ah.SetAuto(ctx, dir, a.SessionID, sanitizeAutoClasses(a.AutoClasses)); err != nil {
+		classes := sanitizeAutoClasses(a.AutoClasses)
+		if a.OnlyIfAuto {
+			applied, err := ah.RefreshAuto(ctx, dir, a.SessionID, classes)
+			if err != nil {
+				return nil, backendErr(err)
+			}
+			if !applied {
+				return map[string]any{}, nil
+			}
+		} else if err := ah.SetAuto(ctx, dir, a.SessionID, classes); err != nil {
 			return nil, backendErr(err)
 		}
 		mc.audit.permissionMode(a.SessionID, "auto")
@@ -539,8 +587,8 @@ func (mc *machine) rejectTreePending(dir, root string) {
 
 // opSessionGrantCoordination answers session.grantCoordination {sessionId,
 // keys}. DEPRECATED and a no-op: the per-session Coordination switches are
-// gone (coordination follows the session's word and, on Auto, the owner's
-// Agents row), so nothing is recorded and no decision reads a grant. It is
+// gone (coordination follows the session's word and, on Auto, its map's
+// agents class), so nothing is recorded and no decision reads a grant. It is
 // still accepted, with the same validation and errors as before, so a Cerea
 // from before the change that calls it (a schedule's run, an old sheet) is not
 // broken; the answer is `{keys}`, the normalised keys it was given. Audited
@@ -918,8 +966,9 @@ func watchPolicy(ctx context.Context, path string, live *policy.Live, every time
 const (
 	actorUser        = "user"
 	actorReviewModel = "review-model"
-	// actorRule is Cerea's fixed rule (a plain read, ADR 0107 amendment): once
-	// only, and only for an ask galopin itself marked readOnly.
+	// actorRule is Cerea's fixed rule: once only, and only for an ask galopin
+	// itself checks (a plain read, outside access Secret rules would run, or a
+	// relayed call this session lets run).
 	actorRule = "rule"
 	// maxActorReason caps the reason kept in the audit (display text that may
 	// quote the command the model judged).

@@ -1242,6 +1242,9 @@
 						"secretRules": {
 							"type": "boolean"
 						},
+						"outsideByRule": {
+							"type": "boolean"
+						},
 						"runTools": {
 							"type": "boolean"
 						},
@@ -5539,6 +5542,9 @@
 			"properties": {
 				"workspaceId": {
 					"type": "string"
+				},
+				"includeArchived": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -5783,6 +5789,9 @@
 							"rules"
 						]
 					}
+				},
+				"onlyIfAuto": {
+					"type": "boolean"
 				}
 			},
 			"required": [

@@ -55,6 +55,8 @@
 			usageEnabled?: boolean;
 			knowledgeEnabled?: boolean;
 			memoryEnabled?: boolean;
+			localConnectorsEnabled?: boolean;
+			localConnectorsDenied?: string | null;
 		}
 	);
 	const signedIn = $derived(Boolean(data.user));
@@ -102,6 +104,9 @@
 				: []),
 			page("w-skills", m["workspace.tab.skills"](), "/resources?tab=skills", workspace),
 			page("w-mcp", m["workspace.tab.mcp"](), "/resources?tab=mcp", workspace),
+			...(data.localConnectorsEnabled === true && !data.localConnectorsDenied
+				? [page("w-local", m["workspace.tab.local"](), "/resources?tab=local", workspace)]
+				: []),
 			...(signedIn && data.codeAgentsEnabled === true
 				? [page("w-agents", m["workspace.tab.agents"](), "/resources?tab=agents", workspace)]
 				: []),

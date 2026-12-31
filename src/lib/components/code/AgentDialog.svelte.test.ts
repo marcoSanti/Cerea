@@ -6,7 +6,7 @@ const api = vi.hoisted(() => ({
 	listProviders: vi.fn(),
 	createAgent: vi.fn(),
 	setPermissionMode: vi.fn(),
-	getAutoApproval: vi.fn<() => Promise<unknown>>(async () => ({ available: false, perClass: {} })),
+	getAutoApproval: vi.fn<() => Promise<unknown>>(async () => ({ available: false })),
 	listProviderModels: vi.fn(),
 	setAgentModel: vi.fn(),
 }));
@@ -65,7 +65,6 @@ describe("AgentDialog new session", () => {
 		api.setPermissionMode.mockResolvedValue({ ok: true });
 		api.getAutoApproval.mockResolvedValue({
 			available: false,
-			perClass: {},
 			sessionStart: { step: "ask", modelId: null },
 		});
 		api.listProviderModels.mockResolvedValue({ models: [] });
@@ -118,7 +117,6 @@ describe("AgentDialog new session", () => {
 	it("preselects Begin in and Model from the user's defaults, and they can still be changed", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
-			perClass: {},
 			sessionStart: { step: "auto", modelId: "pystino/beta" },
 		});
 		api.listProviderModels.mockResolvedValue({
@@ -156,7 +154,6 @@ describe("AgentDialog new session", () => {
 	it("preselects the computer's id for a default saved as the gateway's bare id", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: false,
-			perClass: {},
 			sessionStart: { step: "ask", modelId: "beta" },
 		});
 		api.listProviderModels.mockResolvedValue({
@@ -173,7 +170,6 @@ describe("AgentDialog new session", () => {
 	it("says so when the default model is not on this computer, and uses its own", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
-			perClass: {},
 			sessionStart: { step: "deny", modelId: "pystino/missing" },
 		});
 		api.listProviderModels.mockResolvedValue({

@@ -59,7 +59,7 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 			)
 		: null;
 	const forApp = pending?.next === signedInPage() || Boolean(resume?.startsWith(APP_STATE_PREFIX));
-	const home = forApp ? signedInPage() : `${base}/resources?tab=mcp`;
+	const home = forApp ? signedInPage() : `${base}/resources?tab=local`;
 	const signedOut = !locals.user && loginEnabled;
 	// Signed out, only an app's flow is answered; any other is refused as the login wall would.
 	if (signedOut && !forApp) return json({ error: ERROR_MESSAGES.authOnly }, { status: 401 });

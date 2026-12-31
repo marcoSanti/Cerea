@@ -20,10 +20,10 @@ import (
 //   - SecretDirs are credential stores: a request that touches them belongs to
 //     the secrets class (never or ask; it never runs), alongside `.env` files.
 //
-// WorkspaceGlobs are CI configuration files (CIGlobs) a write to which runs
-// code in a pipeline. They are part of the list so a Cerea-side escalate list
-// and the machine agree on the same names; the machine's own decision consults
-// only the .git half (GitGlobs), not CI files (a CI file is an edit).
+// WorkspaceGlobs are the CI configuration files (CIGlobs) a write to which runs
+// code in a pipeline, and a repository's git directory (GitGlobs). An editor
+// write to either is a card on Ask, whatever an exception says; on an Auto
+// session that runs edits, only the git directory still is (see Decide).
 type Protected struct {
 	// Home is the user's home directory, for the `~/` spelling a command uses.
 	Home string
@@ -51,9 +51,8 @@ var CIGlobs = []string{
 }
 
 // GitGlobs are a repository's own git directory: a write to its config, hooks or
-// info files makes later git commands run code. Unlike CIGlobs the machine's own
-// decision consults them (see Decide): an editor write there is a card even when
-// the edit limit runs.
+// info files makes later git commands run code. Unlike a CI file, a write there
+// is a card on Auto too (see Decide).
 var GitGlobs = []string{".git/**"}
 
 // NewProtected builds the list for a machine: home and galopin's state
@@ -220,7 +219,28 @@ var (
 	procEnvironText = regexp.MustCompile(`/proc/[^\s/]+(/task/[^\s/]+)?/environ`)
 )
 
-// CIHit reports whether a write request reaches a CI configuration file.
+// GitHit reports whether a write request reaches inside a repository's git
+// directory, wherever it is: a `.git` segment in any of its patterns, as
+// written or once links are resolved. A configuration file that is a link into
+// `.git` is a write to `.git`.
+func (pr Protected) GitHit(r Request) bool {
+	if r.Key != "edit" {
+		return false
+	}
+	return slices.ContainsFunc(r.Patterns, func(pat string) bool {
+		if strings.HasPrefix(pat, "mcp:") {
+			return false
+		}
+		if hasGitSegment(filepath.ToSlash(pat)) || hasGitSegment(filepath.ToSlash(pr.abs(pat, r.Workspace))) {
+			return true
+		}
+		real, ok := resolve(strings.TrimSuffix(pr.rawAbs(pat, r.Workspace), "/*"))
+		return ok && hasGitSegment(filepath.ToSlash(real))
+	})
+}
+
+// CIHit reports whether a write request reaches a CI configuration file or a
+// repository's git directory.
 func (pr Protected) CIHit(r Request) (string, bool) {
 	if r.Key != "edit" || r.Workspace == "" {
 		return "", false

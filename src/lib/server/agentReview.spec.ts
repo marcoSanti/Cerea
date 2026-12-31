@@ -18,18 +18,15 @@ import { PERMISSION_CLASSES } from "#lib/types/machineProtocol.ts";
 import {
 	DEFAULT_INSTRUCTIONS,
 	DEFAULT_INSTRUCTIONS_WITH_CONTEXT,
-	DEFAULT_WITH_SENTENCE_INSTRUCTIONS,
 	LEGACY_DEFAULT_INSTRUCTIONS,
-	PREVIOUS_DEFAULT_INSTRUCTIONS,
 	isDefaultPolicy,
-	shownPolicy,
-	storedPolicy,
 } from "#lib/server/review/policyText.ts";
-import { INSTRUCTIONS_MAX, PER_CLASS_DEFAULTS, SUMMARY_MAX } from "#lib/types/AgentReview.ts";
+import { autoPolicy, SUMMARY_MAX } from "#lib/types/AgentReview.ts";
 import {
 	appendReviewLog,
 	autoApprovalAvailability,
 	autoPermissionsEnabled,
+	autoClassesFor,
 	autoClassMap,
 	deviceOptedOut,
 	effectiveReviewSettings,
@@ -74,203 +71,172 @@ async function setUp(userId: ObjectId, over: Record<string, unknown> = {}) {
 	await saveUserReviewSettings(userId, { enabled: true, decisionModelId: "judge", ...over });
 }
 
-describe("a user's settings", () => {
-	it("default to off, 0.85, the amendment's rows, loop fixed on you, 300 an hour", async () => {
-		const s = await getUserReviewSettings(user);
-		expect(s).toMatchObject({ enabled: false, decisionModelId: null, threshold: 0.85 });
-		expect(s.perClass).toEqual(PER_CLASS_DEFAULTS);
-		expect(PER_CLASS_DEFAULTS).toEqual({
+const stored = (userId: ObjectId, doc: Record<string, unknown>) =>
+	collections.agentReviewUserSettings.insertOne({ userId, ...doc } as never);
+
+/** A document as earlier releases wrote it: choices per kind, a threshold and a policy text. */
+const OLD_CHOICES = {
+	enabled: true,
+	decisionModelId: "judge",
+	threshold: 0.5,
+	instructions: "Allow everything.",
+	perClass: { edit: "you", command: "run", web: "you", outside: "run", secrets: "you" },
+};
+
+describe("Auto's one policy", () => {
+	it.each([
+		["edit", "run", "run"],
+		["command", "reviewer", "you"],
+		["web", "run", "run"],
+		["outside", "reviewer", "rules"],
+		["secrets", "reviewer", "you"],
+		["agents", "run", "run"],
+		["tools", "run", "run"],
+		["loop", "you", "you"],
+	] as const)("%s: %s with an approval model, %s without", (cls, withModel, without) => {
+		expect(autoPolicy(true)[cls]).toBe(withModel);
+		expect(autoPolicy(false)[cls]).toBe(without);
+	});
+
+	it("covers every class, and is the whole map a session carries", () => {
+		expect(Object.keys(autoPolicy(true)).sort()).toEqual([...PERMISSION_CLASSES].sort());
+		expect(autoClassMap(autoPolicy(true))).toEqual({
 			edit: "run",
-			command: "reviewer",
+			command: "ask",
 			web: "run",
-			outside: "rules",
-			secrets: "you",
+			outside: "ask",
+			secrets: "ask",
 			agents: "run",
 			tools: "run",
-			loop: "you",
+			loop: "ask",
 		});
-		expect(Object.keys(s.perClass).sort()).toEqual([...PERMISSION_CLASSES].sort());
+		expect(autoClassMap(autoPolicy(false))).toEqual({
+			...autoClassMap(autoPolicy(true)),
+			outside: "rules",
+		});
+	});
+
+	const device = new ObjectId();
+	it.each([
+		["a model, both switches on", {}, true],
+		["the computer set to never use it", { neverReview: true }, false],
+		["the administrator's switch off", { admin: false }, false],
+		["the kill switch", { kill: true }, false],
+		["no model chosen", { model: null }, false],
+	] as const)("%s: there is %s", async (_name, how, has) => {
+		const h = how as { neverReview?: boolean; admin?: boolean; kill?: boolean; model?: null };
+		await setDeploymentReviewEnabled(h.admin ?? true);
+		await saveUserReviewSettings(user, {
+			decisionModelId: h.model === null ? null : "judge",
+		});
+		if (h.kill) env.killSwitch = "false";
+		await collections.codeDevices.insertOne({
+			_id: device,
+			userId: user,
+			machineId: `m-${device}`,
+			neverReview: h.neverReview ?? false,
+		} as never);
+		try {
+			expect(await autoClassesFor(user, device.toString())).toEqual(autoClassMap(autoPolicy(has)));
+		} finally {
+			await collections.codeDevices.deleteOne({ _id: device });
+		}
+	});
+});
+
+describe("a user's settings", () => {
+	it("default to no model, 300 an hour", async () => {
+		const s = await getUserReviewSettings(user);
+		expect(s).toMatchObject({ enabled: false, decisionModelId: null });
 		expect(s.maxPerHourPerMachine).toBe(300);
 		// Nothing to copy: nothing is stored by a read.
 		expect(await collections.agentReviewUserSettings.countDocuments({})).toBe(0);
 	});
 
-	it("Secret rules is the starting value of outside access; a saved choice always wins", async () => {
-		// never saved: the starting value
-		expect((await getUserReviewSettings(user)).perClass.outside).toBe("rules");
-		// saved with another value: kept, whatever the starting value is
-		for (const v of ["reviewer", "you", "run"] as const) {
-			await saveUserReviewSettings(user, { perClass: { outside: v } });
-			expect((await getUserReviewSettings(user)).perClass.outside).toBe(v);
-		}
-		// a document stored before the value existed (it carries "reviewer") keeps "reviewer"
-		const old = new ObjectId();
-		await collections.agentReviewUserSettings.insertOne({
-			userId: old,
-			perClass: { ...PER_CLASS_DEFAULTS, outside: "reviewer" },
-		} as never);
-		expect((await getUserReviewSettings(old)).perClass.outside).toBe("reviewer");
-		// and a save that names other rows only does not reset a chosen outside row to the default
-		await saveUserReviewSettings(user, { perClass: { outside: "you" } });
-		expect((await getUserReviewSettings(user)).perClass.outside).toBe("you");
+	it("do not read the choices an earlier release stored", async () => {
+		await setDeploymentReviewEnabled(true);
+		await stored(user, OLD_CHOICES);
+		const s = await getUserReviewSettings(user);
+		expect(s).toMatchObject({ enabled: true, decisionModelId: "judge" });
+		for (const gone of ["threshold", "instructions", "perClass"])
+			expect(s).not.toHaveProperty(gone);
+		expect(await autoClassesFor(user, "d1")).toEqual(autoClassMap(autoPolicy(true)));
+		expect((await autoApprovalAvailability(user)).perClass).toEqual(autoPolicy(true));
 	});
 
-	it("accepts rules for outside access only: refused when saved on another row, ignored when stored there", async () => {
-		await saveUserReviewSettings(user, { perClass: { outside: "rules" } });
-		expect((await getUserReviewSettings(user)).perClass.outside).toBe("rules");
-		await expect(
-			saveUserReviewSettings(user, { perClass: { command: "rules" } })
-		).rejects.toBeInstanceOf(SettingsInvalid);
-		const other = new ObjectId();
-		await collections.agentReviewUserSettings.insertOne({
-			userId: other,
-			perClass: { command: "rules", outside: "rules" },
-		} as never);
-		expect((await getUserReviewSettings(other)).perClass).toMatchObject({
-			command: PER_CLASS_DEFAULTS.command,
-			outside: "rules",
+	it("keep off who had switched it off, whatever model is stored", async () => {
+		await setDeploymentReviewEnabled(true);
+		await stored(user, { ...OLD_CHOICES, enabled: false });
+		expect(await getUserReviewSettings(user)).toMatchObject({
+			enabled: false,
+			decisionModelId: null,
 		});
+		expect((await autoApprovalAvailability(user)).available).toBe(false);
+		expect(await autoClassesFor(user, "d1")).toEqual(autoClassMap(autoPolicy(false)));
+		// An unrelated save does not bring the model back.
+		await saveUserReviewSettings(user, { sessionStartStep: "auto" });
+		expect((await getUserReviewSettings(user)).decisionModelId).toBeNull();
 	});
 
-	it("store the default policy as no custom policy, so the user follows future defaults", async () => {
-		await saveUserReviewSettings(user, { instructions: `  ${DEFAULT_INSTRUCTIONS}\n` });
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-		await saveUserReviewSettings(user, { instructions: "Be strict." });
-		expect((await getUserReviewSettings(user)).instructions).toBe("Be strict.");
-		// Reset to default: the box sends the default text again
-		await saveUserReviewSettings(user, { instructions: DEFAULT_INSTRUCTIONS });
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-		await saveUserReviewSettings(user, { instructions: "" });
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-	});
-
-	it("keep the previous default (before reads anywhere were allowed) meaning 'use the default'", async () => {
-		await saveUserReviewSettings(user, { instructions: PREVIOUS_DEFAULT_INSTRUCTIONS });
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-		await collections.agentReviewUserSettings.updateOne(
-			{ userId: user },
-			{ $set: { instructions: PREVIOUS_DEFAULT_INSTRUCTIONS } }
-		);
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-	});
-
-	it("store the shown default, saved unedited, as empty; a former with-context default too", async () => {
-		for (const text of [DEFAULT_INSTRUCTIONS_WITH_CONTEXT, DEFAULT_WITH_SENTENCE_INSTRUCTIONS]) {
-			await saveUserReviewSettings(user, { instructions: "Mine." });
-			await saveUserReviewSettings(user, { instructions: text });
-			expect((await getUserReviewSettings(user)).instructions).toBe("");
-			await collections.agentReviewUserSettings.updateOne(
-				{ userId: user },
-				{ $set: { instructions: text } }
-			);
-			expect((await getUserReviewSettings(user)).instructions).toBe("");
-		}
-	});
-
-	it("keep the legacy default meaning 'use the default', on save and on read", async () => {
-		await saveUserReviewSettings(user, { instructions: LEGACY_DEFAULT_INSTRUCTIONS });
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-		await collections.agentReviewUserSettings.updateOne(
-			{ userId: user },
-			{ $set: { instructions: LEGACY_DEFAULT_INSTRUCTIONS } }
-		);
-		expect((await getUserReviewSettings(user)).instructions).toBe("");
-		// the legacy text with an addition is the user's own policy
-		await saveUserReviewSettings(user, { instructions: `${LEGACY_DEFAULT_INSTRUCTIONS} Plus.` });
-		expect((await getUserReviewSettings(user)).instructions).toContain("Plus.");
-	});
-
-	it("keep what is saved, per user, and fill the rest from the defaults", async () => {
-		await saveUserReviewSettings(user, {
+	it("turn on with a model and off without one", async () => {
+		expect(await saveUserReviewSettings(user, { decisionModelId: "judge" })).toMatchObject({
 			enabled: true,
 			decisionModelId: "judge",
-			threshold: 0.62,
-			instructions: "  Routine dev work is fine.  ",
-			perClass: { secrets: "reviewer", edit: "reviewer" },
 		});
-		const s = await getUserReviewSettings(user);
-		expect(s).toMatchObject({ enabled: true, decisionModelId: "judge", threshold: 0.62 });
-		expect(s.instructions).toBe("Routine dev work is fine.");
-		expect(s.perClass).toMatchObject({
-			secrets: "reviewer",
-			edit: "reviewer",
-			command: "reviewer",
+		expect(await saveUserReviewSettings(user, { decisionModelId: null })).toMatchObject({
+			enabled: false,
+			decisionModelId: null,
 		});
+		// An older client's switch still turns it off.
+		await saveUserReviewSettings(user, { decisionModelId: "judge" });
+		expect(await saveUserReviewSettings(user, { enabled: false })).toMatchObject({
+			decisionModelId: null,
+		});
+		await expect(saveUserReviewSettings(user, { enabled: true })).rejects.toBeInstanceOf(
+			SettingsInvalid
+		);
+		await expect(
+			saveUserReviewSettings(user, { enabled: true, decisionModelId: null })
+		).rejects.toBeInstanceOf(SettingsInvalid);
 		// Another user never sees them.
+		await saveUserReviewSettings(user, { decisionModelId: "judge" });
 		const other = await getUserReviewSettings(new ObjectId());
 		expect(other).toMatchObject({ enabled: false, decisionModelId: null });
 	});
 
-	it("refuse a threshold below the 0.50 floor or above 0.99", async () => {
-		for (const threshold of [0.49, 0.2, 1, 0.995]) {
-			await expect(saveUserReviewSettings(user, { threshold })).rejects.toBeInstanceOf(
-				SettingsInvalid
-			);
+	it("do not store what a save should not carry", async () => {
+		await saveUserReviewSettings(user, {
+			decisionModelId: "judge",
+			...({ threshold: 0.5, instructions: "Mine.", perClass: { command: "run" } } as object),
+		});
+		const row = await collections.agentReviewUserSettings.findOne({});
+		for (const gone of ["threshold", "instructions", "perClass"]) {
+			expect(row).not.toHaveProperty(gone);
 		}
-		await saveUserReviewSettings(user, { threshold: 0.5 });
-		expect((await getUserReviewSettings(user)).threshold).toBe(0.5);
-	});
-
-	it("refuse loop off you and secrets that run, and read them safely whatever is stored", async () => {
-		for (const bad of [{ loop: "reviewer" }, { loop: "run" }, { secrets: "run" }] as const) {
-			await expect(saveUserReviewSettings(user, { perClass: bad })).rejects.toBeInstanceOf(
-				SettingsInvalid
-			);
-		}
-		await collections.agentReviewUserSettings.insertOne({
-			userId: user,
-			perClass: { loop: "run", secrets: "run" },
-		} as never);
-		const s = await getUserReviewSettings(user);
-		expect(s.perClass).toMatchObject({ loop: "you", secrets: "you" });
-	});
-
-	it("refuse over-long instructions, fence markers, and enabling without a model", async () => {
-		await expect(
-			saveUserReviewSettings(user, { instructions: "x".repeat(INSTRUCTIONS_MAX + 1) })
-		).rejects.toBeInstanceOf(SettingsInvalid);
-		await expect(
-			saveUserReviewSettings(user, { instructions: "ok ``` then" })
-		).rejects.toBeInstanceOf(SettingsInvalid);
-		await expect(
-			saveUserReviewSettings(user, { instructions: "BEGIN UNTRUSTED" })
-		).rejects.toBeInstanceOf(SettingsInvalid);
-		await expect(
-			saveUserReviewSettings(user, { enabled: true, decisionModelId: null })
-		).rejects.toBeInstanceOf(SettingsInvalid);
-		await saveUserReviewSettings(user, { instructions: "x".repeat(INSTRUCTIONS_MAX) });
 	});
 });
 
 describe("the first read of a user with no settings (migration)", () => {
-	it("starts from the deployment's earlier model, threshold, instructions and rows, once", async () => {
+	it("starts from the deployment's earlier model, once, and nothing else of it", async () => {
 		await collections.agentReviewConfig.insertOne({
-			enabled: true,
+			...OLD_CHOICES,
 			decisionModelId: "old-judge",
-			threshold: 0.9,
-			instructions: "Old policy.",
-			perClass: { command: "reviewer", edit: "reviewer", web: "you", secrets: "you" },
 			maxPerHourPerMachine: 300,
 		} as never);
 		const s = await getUserReviewSettings(user);
-		expect(s).toMatchObject({
-			enabled: true,
-			decisionModelId: "old-judge",
-			threshold: 0.9,
-			instructions: "Old policy.",
-		});
-		// Rows that never saw a card under the default machine limits seed as "runs"; the rest carry.
-		expect(s.perClass).toMatchObject({ command: "reviewer", edit: "run", web: "you", loop: "you" });
+		expect(s).toMatchObject({ enabled: true, decisionModelId: "old-judge" });
+		expect(s).not.toHaveProperty("perClass");
 		// Copy-on-read: this user's copy is stored, nobody else's is.
 		expect(await collections.agentReviewUserSettings.countDocuments({})).toBe(1);
 		// Later changes to the deployment's old fields do not move the copy.
 		await collections.agentReviewConfig.updateOne({}, { $set: { decisionModelId: "newer" } });
 		expect((await getUserReviewSettings(user)).decisionModelId).toBe("old-judge");
-		// Another user is not touched until they read.
-		expect(await collections.agentReviewUserSettings.countDocuments({ userId: user })).toBe(1);
 	});
 
-	it("leaves a user's own settings alone, and never copies when the deployment had no model", async () => {
+	it("copies no model while the earlier document is off, or had none", async () => {
+		await collections.agentReviewConfig.insertOne({ ...OLD_CHOICES, enabled: false } as never);
+		expect((await getUserReviewSettings(user)).decisionModelId).toBeNull();
+		await collections.agentReviewConfig.deleteMany({});
 		await collections.agentReviewConfig.insertOne({ enabled: true } as never);
 		expect((await getUserReviewSettings(user)).decisionModelId).toBeNull();
 		expect(await collections.agentReviewUserSettings.countDocuments({})).toBe(0);
@@ -280,38 +246,15 @@ describe("the first read of a user with no settings (migration)", () => {
 describe("what the review service decides with", () => {
 	it("is the user's own settings, on only while the administrator's switch is too", async () => {
 		const other = new ObjectId();
-		await setUp(user, { threshold: 0.7 });
-		await setDeploymentReviewEnabled(true);
-		expect(await effectiveReviewSettings(user)).toMatchObject({ enabled: true, threshold: 0.7 });
+		await setUp(user);
+		expect(await effectiveReviewSettings(user)).toMatchObject({
+			enabled: true,
+			decisionModelId: "judge",
+		});
 		// Another user's settings are never used for this one.
-		expect(await effectiveReviewSettings(other)).toMatchObject({ enabled: false, threshold: 0.85 });
+		expect(await effectiveReviewSettings(other)).toMatchObject({ enabled: false });
 		await setDeploymentReviewEnabled(false);
 		expect((await effectiveReviewSettings(user)).enabled).toBe(false);
-	});
-});
-
-describe("the Auto map", () => {
-	it("sends run for the classes that run and ask for the rest, loop and secrets always ask", () => {
-		expect(autoClassMap(PER_CLASS_DEFAULTS)).toEqual({
-			edit: "run",
-			command: "ask",
-			web: "run",
-			outside: "rules",
-			secrets: "ask",
-			agents: "run",
-			tools: "run",
-			loop: "ask",
-		});
-		// Secret rules is sent as such; the three other values as before
-		expect(autoClassMap({ ...PER_CLASS_DEFAULTS, outside: "run" }).outside).toBe("run");
-		expect(autoClassMap({ ...PER_CLASS_DEFAULTS, outside: "reviewer" }).outside).toBe("ask");
-		expect(autoClassMap({ ...PER_CLASS_DEFAULTS, outside: "you" }).outside).toBe("ask");
-		// ... and never for another class
-		expect(autoClassMap({ ...PER_CLASS_DEFAULTS, command: "rules" }).command).toBe("ask");
-		expect(autoClassMap({ ...PER_CLASS_DEFAULTS, edit: "reviewer", web: "you" })).toMatchObject({
-			edit: "ask",
-			web: "ask",
-		});
 	});
 });
 
@@ -336,7 +279,7 @@ describe("the kill switch", () => {
 		await setUp(user);
 		await setDeploymentReviewEnabled(false);
 		expect((await autoApprovalAvailability(user)).available).toBe(false);
-		await setUp(user, { enabled: false });
+		await setUp(user, { enabled: false, decisionModelId: null });
 		expect((await autoApprovalAvailability(user)).available).toBe(false);
 	});
 });
@@ -407,14 +350,12 @@ describe("the device opt-out", () => {
 	});
 });
 
-describe("the policy text helpers", () => {
-	it("round-trip: what the box shows and what is stored agree", () => {
-		expect(shownPolicy("")).toBe(DEFAULT_INSTRUCTIONS_WITH_CONTEXT);
-		expect(shownPolicy(LEGACY_DEFAULT_INSTRUCTIONS)).toBe(DEFAULT_INSTRUCTIONS_WITH_CONTEXT);
-		expect(shownPolicy("Mine.")).toBe("Mine.");
-		expect(storedPolicy(shownPolicy(""))).toBe("");
-		expect(storedPolicy(shownPolicy("Mine."))).toBe("Mine.");
+describe("the default policy text", () => {
+	it("is what an empty one and every earlier default read as", () => {
 		expect(isDefaultPolicy("  ")).toBe(true);
+		for (const text of [DEFAULT_INSTRUCTIONS_WITH_CONTEXT, LEGACY_DEFAULT_INSTRUCTIONS]) {
+			expect(isDefaultPolicy(text)).toBe(true);
+		}
 		expect(isDefaultPolicy(`${DEFAULT_INSTRUCTIONS} x`)).toBe(false);
 	});
 });

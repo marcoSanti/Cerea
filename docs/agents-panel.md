@@ -42,7 +42,7 @@ not hold up the others.
   **Files** at the top right.
 - Each computer's **⋯** menu (**Computer settings**) holds **Profiles**
   ([delegate profiles](agent-delegation.md#delegate-profiles)), **How it runs…** and
-  **Never auto review requests** ([Permissions](agent-permissions.md#auto)).
+  **Never use the approval model** ([Permissions](agent-permissions.md#auto)).
 
 A label next to a computer's name says how galopin runs there: **service**, **terminal**,
 **container**, **Desktop app**, or **retired app** (install the desktop app instead). A computer
@@ -60,7 +60,7 @@ environment** (where your deployment offers it) and **New session**, then:
 
 - **Waiting for you**: the sessions that wait for an answer.
 - One block per computer, with its state and its **⋯** menu (the same as in the sidebar). Under it,
-  each workspace with a **+** for a new session, its own **⋯** menu (also the same as in the sidebar)
+  each workspace with a new-session button (a terminal icon), its own **⋯** menu (also the same as in the sidebar)
   and its three latest sessions; **All sessions** opens the workspace. Each session has its **⋯** menu
   here too, also under **Waiting for you**. A computer used only for [connectors](local-connectors.md) has one line.
 - Offline computers come last, dimmed.

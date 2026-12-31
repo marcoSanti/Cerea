@@ -44,6 +44,7 @@ export type MachineCapabilitiesAreMapped = AssertNever<
 		| "relayedCoordination"
 		| "relayedByRule"
 		| "secretRules"
+		| "outsideByRule"
 		| "runTools"
 	>
 >;

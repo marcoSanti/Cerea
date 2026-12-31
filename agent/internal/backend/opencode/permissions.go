@@ -16,6 +16,7 @@ package opencode
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -331,6 +332,24 @@ func (b *Backend) SetAuto(ctx context.Context, workspaceDir, sessionID string, c
 		s.AutoClasses = classes
 		return s, nil
 	})
+}
+
+// errNotAuto stops updateSelector from writing.
+var errNotAuto = errors.New("not on Auto")
+
+// RefreshAuto implements backend.AutoHost.
+func (b *Backend) RefreshAuto(ctx context.Context, workspaceDir, sessionID string, classes map[string]string) (bool, error) {
+	err := b.updateSelector(ctx, workspaceDir, sessionID, func(s permrules.Selector) (permrules.Selector, error) {
+		if !s.Auto || s.Effective() != permrules.Ask {
+			return s, errNotAuto
+		}
+		s.AutoClasses = classes
+		return s, nil
+	})
+	if errors.Is(err, errNotAuto) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // AddException implements backend.RuleHost.

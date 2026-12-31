@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { m } from "#lib/paraglide/messages.js";
 	import { DropdownMenu } from "bits-ui";
-	import LucidePlus from "~icons/lucide/plus";
+	import LucideSquareTerminal from "~icons/lucide/square-terminal";
 	import LucidePencil from "~icons/lucide/pencil";
 	import LucideGitBranch from "~icons/lucide/git-branch";
 	import LucideTrash2 from "~icons/lucide/trash-2";
@@ -35,7 +35,7 @@
 	class={MENU_ITEM}
 	onSelect={() => onrequest({ kind: "session", device, workspace })}
 >
-	<LucidePlus class="size-4 opacity-90 dark:opacity-80" />
+	<LucideSquareTerminal class="size-4 opacity-90 dark:opacity-80" />
 	{m["code.nav.new_session"]()}
 </DropdownMenu.Item>
 <DropdownMenu.Item

@@ -282,6 +282,13 @@ func (c *coordBackend) SetAuto(_ context.Context, _, id string, classes map[stri
 	return nil
 }
 
+func (c *coordBackend) RefreshAuto(ctx context.Context, dir, id string, classes map[string]string) (bool, error) {
+	if _, ok := c.AutoClasses(id); !ok {
+		return false, nil
+	}
+	return true, c.SetAuto(ctx, dir, id, classes)
+}
+
 // AutoClasses is the root's Auto map (backend.AutoHost, the part the decision reads).
 func (c *coordBackend) AutoClasses(id string) (map[string]string, bool) {
 	c.mu.Lock()

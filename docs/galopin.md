@@ -449,7 +449,7 @@ starts on the gateway's model; **Default** in its `/model` list is a model on yo
 !!! warning "Not supervised"
 
     A launched tool asks for approval in its own terminal, with its own rules.
-    galopin's protections, Plan, Ask and Auto, and the review log do not apply.
+    galopin's protections, Plan, Ask and Auto, and the approval model log do not apply.
 
 | Tool         | Your own settings                                            |
 | ------------ | ------------------------------------------------------------ |
@@ -481,7 +481,7 @@ the files it left; those made by the desktop app's switch are removed in the app
 ## Removing
 
 To remove one computer from Cerea: in the Agents panel, the computer's
-menu, **Remove computer**, or **Resources**, **Connectors**, **On your computers**,
+menu, **Remove computer**, or **Resources → Local connectors**,
 which lists every computer that offers connectors. A running galopin then revokes its
 own sign-in and stops. Cerea also asks the identity provider to end that sign-in, also when the
 computer is off; whether and when that ends it depends on the provider (one without a revocation

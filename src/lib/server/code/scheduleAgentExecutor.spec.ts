@@ -418,8 +418,12 @@ describe("a new session each run", () => {
 	it("carries on when the computer cannot look the previous run's session up", async () => {
 		const row = await make();
 		await runNow(person.user._id, row._id.toString());
-		machine.onOp("session.get", () => {
-			throw new OpError("unavailable", "not all listed", { reason: "listing_incomplete" });
+		const previous = machine.model.sessions[0].id;
+		machine.onOp("session.get", (args: { sessionId: string }) => {
+			if (args.sessionId === previous) {
+				throw new OpError("unavailable", "not all listed", { reason: "listing_incomplete" });
+			}
+			return { session: machine.model.sessions.find((s) => s.id === args.sessionId) };
 		});
 		const run = await runNow(person.user._id, row._id.toString());
 		expect(run.status).toBe("sent");

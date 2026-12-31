@@ -2,10 +2,15 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$env/dynamic/public", () => ({ env: {} }));
 import { adminTopic } from "./adminMenu";
-import { agentAnchorAddress, resourceKey, resourceScreen } from "./resourcesMenu";
+import {
+	agentAnchorAddress,
+	localAnchorAddress,
+	resourceKey,
+	resourceScreen,
+} from "./resourcesMenu";
 import { settingsMenu, settingsTopic } from "./settingsMenu";
 
-const all = { knowledge: true, memory: true, agents: true };
+const all = { knowledge: true, memory: true, agents: true, local: true };
 const key = (query: string, available = all) =>
 	resourceKey(resourceScreen(new URL(`http://x/resources${query}`), available));
 
@@ -14,9 +19,9 @@ describe("Resources' addresses", () => {
 		expect(key("")).toBeNull();
 		expect(key("?tab=skills")).toBe("skills");
 		expect(key("?id=some/model")).toBe("models");
-		expect(key("?tab=agents&topic=policy")).toBe("agents-policy");
-		expect(key("?tab=agents")).toBe("agents-rules");
-		expect(key("?tab=agents&topic=nonsense")).toBe("agents-rules");
+		expect(key("?tab=agents&topic=computers")).toBe("agents-computers");
+		expect(key("?tab=agents")).toBe("agents-reviewer");
+		expect(key("?tab=agents&topic=nonsense")).toBe("agents-reviewer");
 	});
 
 	it("fall back to Models for what is mistyped or not on this deployment", () => {
@@ -26,10 +31,32 @@ describe("Resources' addresses", () => {
 		expect(key("?tab=agents", { ...all, agents: false })).toBe("models");
 	});
 
+	it("open the approval model's page for the pages it took in", () => {
+		for (const topic of ["rules", "policy", "reviewer"]) {
+			expect(key(`?tab=agents&topic=${topic}`), topic).toBe("agents-reviewer");
+		}
+	});
+
+	it("give Local connectors a screen of its own, and Remote connectors where it is not there", () => {
+		expect(key("?tab=mcp")).toBe("mcp");
+		expect(key("?tab=local")).toBe("local");
+		expect(key("?tab=local", { ...all, local: false })).toBe("mcp");
+	});
+
+	it("send the address Local connectors had as a section to its screen", () => {
+		const moved = (rest: string, available = all) =>
+			localAnchorAddress(new URL(`http://x/resources${rest}`), available);
+		expect(moved("?tab=mcp#on-your-machines")).toBe("/resources?tab=local");
+		expect(moved("?tab=mcp#on-your-machines", { ...all, local: false })).toBeNull();
+		expect(moved("?tab=mcp")).toBeNull();
+		expect(moved("?tab=models#on-your-machines")).toBeNull();
+	});
+
 	it("send the anchors of the old Agents tab to their screens", () => {
 		const moved = (rest: string) => agentAnchorAddress(new URL(`http://x/resources${rest}`));
 		expect(moved("?tab=agents#relayed-coordination")).toBe("/resources?tab=agents&topic=computers");
 		expect(moved("?tab=agents#local-agents")).toBe("/resources?tab=agents&topic=connectors");
+		expect(moved("?tab=agents#auto-approval")).toBe("/resources?tab=agents&topic=reviewer");
 		expect(moved("?tab=agents#other")).toBeNull();
 		expect(moved("?tab=agents&topic=rules#local-agents")).toBeNull();
 		expect(moved("?tab=models#local-agents")).toBeNull();

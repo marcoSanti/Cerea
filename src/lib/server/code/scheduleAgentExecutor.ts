@@ -332,7 +332,7 @@ registerExecutor({
 				link,
 				session,
 				permissionMode === "allow" ? "auto" : permissionMode,
-				permissionMode === "allow" ? await autoClassesFor(userId) : undefined
+				permissionMode === "allow" ? await autoClassesFor(userId, target.deviceId) : undefined
 			);
 		} catch (err) {
 			return { ...failedFrom(err, "setting the permission mode"), result };

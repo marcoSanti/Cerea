@@ -1,6 +1,6 @@
 ## Privacy
 
-> Last updated: Dec 26, 2026
+> Last updated: Dec 31, 2026
 
 This is **Cerea**, a self-hosted chat application. It is not HuggingChat, and
 nothing here is operated by Hugging Face. What follows describes what the
@@ -40,9 +40,9 @@ tokens.
 For an agent session on a paired computer, Cerea keeps, for 90 days or until the session is deleted:
 which kind of sender wrote each prompt (never its text), and for each command you allowed on a card a
 fingerprint of the command (with its folder and workspace) and the version numbers in it, never the command
-(nothing for one that names a secret), so that your reviewer can be told about it. If you use a reviewer, what you wrote, the
-pending action with the folder it runs in, and a short account of the session go to the reviewer's
-model.
+(nothing for one that names a secret), so that your approval model can be told about it. If you use an approval model, what you wrote, the
+pending action with the folder it runs in, and a short account of the session go to the approval model and its
+provider.
 
 You can delete any conversation at any time from the interface. Deleting a
 conversation deletes its messages and attachments with it.
@@ -63,7 +63,9 @@ Two things the gateway does on the way:
 - **Redaction**, when the operator has enabled it. Detected personal data is
   replaced with a deterministic placeholder _before_ the prompt leaves the
   deployment, and restored in the answer you see — so the provider never
-  receives it.
+  receives it. The chat keeps the values that were hidden with each answer (up to
+  500, long ones shortened), so that the turn details can list them. They go with the
+  chat when you delete it, and are left out of Markdown and data exports.
 
 ### What does not leave your browser
 

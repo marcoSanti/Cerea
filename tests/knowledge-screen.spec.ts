@@ -1,5 +1,5 @@
 /**
- * The Knowledge screen's default-reader picker (ADR 0070; backlog C97 renamed it from document extraction).
+ * The default-reader picker (Administration, Models) and the Knowledge screen (ADR 0070).
  *
  * The gateway hides the local extractor from every plain `GET /v1/models`
  * listing on purpose (Pystino a940516) — right for a chat model picker, and
@@ -49,16 +49,15 @@ test("every reader is listed, no Automatic, the local extractor pre-selected and
 	session,
 }) => {
 	await installAdminSession(db, session.sessionId);
-	await page.goto(`${E2E_APP_BASE}/admin/knowledge`);
+	await page.goto(`${E2E_APP_BASE}/admin/assistant/document-reader`);
 
-	// The document-extraction picker.
 	const picker = page.getByRole("combobox", { name: "Default reader" });
 	await expect(picker).toBeVisible();
 
 	// Every reader the fixture offers, upstream and local alike.
 	await expect(picker.getByRole("option", { name: "mistral-ocr-4.1" })).toBeAttached();
 	const localOption = picker.getByRole("option", {
-		name: "Local extractor (markitdown): on this server, text-layer PDFs and Office files",
+		name: "Local extractor (markitdown): on this server",
 	});
 	await expect(localOption).toBeAttached();
 
@@ -78,12 +77,12 @@ test("changing the extractor asks for no reason and saves at once", async ({
 	session,
 }) => {
 	await installAdminSession(db, session.sessionId);
-	await page.goto(`${E2E_APP_BASE}/admin/knowledge`);
+	await page.goto(`${E2E_APP_BASE}/admin/assistant/document-reader`);
 
 	const picker = page.getByRole("combobox", { name: "Default reader" });
 	await expect(picker).toHaveValue("markitdown");
 	const request = page.waitForRequest(
-		(r) => r.url().includes("/api/v2/admin/knowledge") && r.method() === "PUT"
+		(r) => r.url().includes("/api/v2/admin/document-reader") && r.method() === "PUT"
 	);
 	await picker.selectOption("mistral-ocr-4.1");
 	// At once, and nothing else goes along with it.
@@ -111,6 +110,11 @@ test("with no embedding model stored, the picker asks for one, and Save stores i
 	await installAdminSession(db, session.sessionId);
 	await page.goto(`${E2E_APP_BASE}/admin/knowledge`);
 
+	// The reader is chosen elsewhere; this screen points there.
+	await expect(page.getByTestId("knowledge-reader-pointer").getByRole("link")).toHaveAttribute(
+		"href",
+		`${E2E_APP_BASE}/admin/assistant/document-reader`
+	);
 	const model = page.getByTestId("knowledge-embedding");
 	await expect(model).toHaveValue("");
 	await model.selectOption("test-embedding");

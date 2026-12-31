@@ -29,7 +29,7 @@ import (
 //
 // They are the `tools` permission class like any MCP tool: the machine's
 // limit caps, the session's word decides, the card carries class `tools` (so
-// Auto routes it to the reviewer or the person, and the review log records it).
+// Auto routes it to the reviewer or the person, and the approval model log records it).
 // The two tools are fixed (opencode installs tool files at start and cannot
 // add one per session), so the model lists, then calls by id.
 

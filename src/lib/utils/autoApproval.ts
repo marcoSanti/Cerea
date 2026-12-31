@@ -1,19 +1,18 @@
 /**
- * The composer's Auto step and the shield sheet's rows (ADR 0109): no machine limits. For a
- * session on Auto, each class either runs (the user's row says `runs`, or the fixed floor lets it),
- * is reviewed, or comes to the user. Three things decide, the most cautious wins: the session's
- * word, the user's rows (Resources -> Agents) and the fixed floor (secrets and loops are always a
- * card). Allow never asks: that floor belongs to Ask and Auto.
+ * The composer's Auto step and the shield sheet's rows (ADR 0109). Auto has one policy
+ * (`autoPolicy`); what changes it is whether there is an approval model for this user and this
+ * computer. Allow never asks: that floor belongs to Ask and Auto.
  */
 import { m } from "#lib/paraglide/messages.js";
-import { SECRET_RULES_CLASS, type ReviewAnswerer } from "#lib/types/AgentReview.ts";
+import { autoPolicy, type ReviewAnswerer } from "#lib/types/AgentReview.ts";
 import { PERMISSION_CLASSES, type PermissionClass } from "#lib/types/machineProtocolConstants.ts";
 
 /** What happens to a class. `rules` is Secret rules (outside access only): it runs, and asks the
  * user only when a secret would leave the computer. */
 export type ClassOutcome = "run" | "reviewed" | "you" | "rules";
-/** Why: the user's row, the fixed floor, or the reviewer being off for the deployment / device. */
-export type ClassReason = "row" | "floor" | "device" | "deployment";
+/** Why: Auto's fixed rule, a repeated action, or there being no approval model, because the user
+ * turned it off for this computer or because none is on. */
+export type ClassReason = "fixed" | "loop" | "device" | "deployment";
 
 export interface ClassRow {
 	class: PermissionClass;
@@ -22,15 +21,13 @@ export interface ClassRow {
 }
 
 export interface AutoSetup {
-	/** The deployment's kill switch is on and the user's reviewer is on with a model. */
+	/** The deployment's switches are on and the user has chosen an approval model. */
 	reviewerAvailable: boolean;
-	/** The user's own rows. */
-	perClass: Record<PermissionClass, ReviewAnswerer>;
 	/** The device's owner opted out of the reviewer. */
 	neverReview?: boolean;
-	/** The reviewer keeps failing: Auto's cards come to the user until it answers again. */
+	/** The reviewer keeps failing: what it judges comes to the user until it answers again. */
 	degraded?: boolean;
-	/** The user has no decision model: Auto's reviewer rows fall back to asking. */
+	/** The user has no decision model to choose. */
 	noDecisionModel?: boolean;
 }
 
@@ -39,28 +36,28 @@ export function reviewerFor(setup: AutoSetup | null | undefined): boolean {
 	return Boolean(setup?.reviewerAvailable && !setup.neverReview);
 }
 
+const OUTCOME: Record<ReviewAnswerer, ClassOutcome> = {
+	run: "run",
+	reviewer: "reviewed",
+	you: "you",
+	rules: "rules",
+};
+
 /** The rows for a session on Auto: one per class. */
 export function classRows(setup: AutoSetup): ClassRow[] {
+	const has = reviewerFor(setup);
+	const policy = autoPolicy(has);
+	const withModel = autoPolicy(true);
 	return PERMISSION_CLASSES.map((c): ClassRow => {
-		if (c === "loop") return { class: c, outcome: "you", reason: "floor" };
-		const row = setup.perClass[c] ?? "you";
-		if (c === "secrets") {
-			// Credential paths always raise a card; the row only says who answers it.
-			if (row === "reviewer" && reviewerFor(setup)) {
-				return { class: c, outcome: "reviewed", reason: "row" };
-			}
-			return { class: c, outcome: "you", reason: "floor" };
-		}
-		if (row === "run") return { class: c, outcome: "run", reason: "row" };
-		if (row === "rules" && c === SECRET_RULES_CLASS) {
-			return { class: c, outcome: "rules", reason: "row" };
-		}
-		if (row === "reviewer") {
-			if (!setup.reviewerAvailable) return { class: c, outcome: "you", reason: "deployment" };
-			if (setup.neverReview) return { class: c, outcome: "you", reason: "device" };
-			return { class: c, outcome: "reviewed", reason: "row" };
-		}
-		return { class: c, outcome: "you", reason: "row" };
+		const reason: ClassReason =
+			c === "loop"
+				? "loop"
+				: has || policy[c] === withModel[c]
+					? "fixed"
+					: setup.reviewerAvailable
+						? "device"
+						: "deployment";
+		return { class: c, outcome: OUTCOME[policy[c]], reason };
 	});
 }
 
@@ -98,16 +95,12 @@ export function expectationLine(machineName: string, rows: ClassRow[]): string {
 }
 
 export function reasonText(row: ClassRow): string {
-	switch (row.reason) {
-		case "floor":
-			return row.class === "loop" ? m["code.auto.reason.loop"]() : m["code.auto.reason.floor"]();
-		case "device":
-			return m["code.auto.reason.device"]();
-		case "deployment":
-			return m["code.auto.reason.deployment"]();
-		default:
-			return m["code.auto.reason.row"]();
-	}
+	return {
+		fixed: m["code.auto.reason.fixed"],
+		loop: m["code.auto.reason.loop"],
+		device: m["code.auto.reason.device"],
+		deployment: m["code.auto.reason.deployment"],
+	}[row.reason]();
 }
 
 export function outcomeText(row: ClassRow): string {

@@ -660,10 +660,10 @@ describe("ToolApprovalCard, the assistant's schedule proposal", () => {
 describe("ToolApprovalCard, the reviewer's words (ADR 0107)", () => {
 	const ask = {
 		...request("bash", { command: "npm test" }),
-		reviewNote: "The reviewer wasn't sure enough (51%; it allows at 90%)",
+		reviewNote: "The approval model wasn't sure enough (51%; it allows at 90%)",
 	} as ElicitationRequestPayload;
 
-	it("an auto-allowed ask settles as 'Auto-allowed by reviewer model'", async () => {
+	it("an auto-allowed ask settles as 'Auto-allowed by the approval model'", async () => {
 		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: request("bash", { command: "npm test" }),
@@ -673,11 +673,11 @@ describe("ToolApprovalCard, the reviewer's words (ADR 0107)", () => {
 				elicitationId: "gp_1",
 				action: "accept",
 				resolution: "user",
-				note: "Auto-allowed by reviewer model",
+				note: "Auto-allowed by the approval model",
 			} as never,
 			onanswer: async () => ({ ok: true }),
 		});
-		await expect.element(screen.getByText("Auto-allowed by reviewer model")).toBeVisible();
+		await expect.element(screen.getByText("Auto-allowed by the approval model")).toBeVisible();
 	});
 
 	it("a call carrying a local secret's value names the key and file, never the value", async () => {
@@ -702,7 +702,7 @@ describe("ToolApprovalCard, the reviewer's words (ADR 0107)", () => {
 		});
 		await expect
 			.element(screen.getByTestId("review-note"))
-			.toMatchTextContent("The reviewer wasn't sure enough (51%; it allows at 90%)");
+			.toMatchTextContent("The approval model wasn't sure enough (51%; it allows at 90%)");
 	});
 });
 
@@ -721,7 +721,7 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 		});
 		await expect
 			.element(screen.getByTestId("review-pending"))
-			.toMatchTextContent("Checking with the reviewer…");
+			.toMatchTextContent("Checking with the approval model…");
 		expect(screen.getByRole("button").elements()).toHaveLength(0);
 		expect(screen.getByTestId("approval-timer").elements()).toHaveLength(0);
 		expect(screen.getByTestId("approval-title").elements()).toHaveLength(0);
@@ -738,7 +738,7 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 		await screen.rerender({
 			request: {
 				...request("bash", { command: "npm test" }),
-				reviewNote: "The reviewer wasn't sure enough (51%; it allows at 90%)",
+				reviewNote: "The approval model wasn't sure enough (51%; it allows at 90%)",
 			} as ElicitationRequestPayload,
 		});
 		expect(screen.getByTestId("review-pending").elements()).toHaveLength(0);
@@ -759,7 +759,7 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 		expect(screen.getByTestId("review-pending").elements()).toHaveLength(0);
 	});
 
-	it("settles as 'Auto-allowed by reviewer model' when the reviewer allows", async () => {
+	it("settles as 'Auto-allowed by the approval model' when the reviewer allows", async () => {
 		const screen = await render(ToolApprovalCard, {
 			conversationId: "a1",
 			request: held,
@@ -773,10 +773,10 @@ describe("ToolApprovalCard, held while the reviewer decides", () => {
 				elicitationId: "gp_1",
 				action: "accept",
 				resolution: "user",
-				note: "Auto-allowed by reviewer model",
+				note: "Auto-allowed by the approval model",
 			} as never,
 		});
-		await expect.element(screen.getByText("Auto-allowed by reviewer model")).toBeVisible();
+		await expect.element(screen.getByText("Auto-allowed by the approval model")).toBeVisible();
 		expect(screen.getByTestId("review-pending").elements()).toHaveLength(0);
 	});
 });

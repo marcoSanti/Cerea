@@ -18,7 +18,7 @@ export const INDEX_SENTENCES = {
 	embeddingFailed: "The embedding call could not be made.",
 	noSignIn: "The document cannot be read because your sign-in is incomplete. Sign out and back in.",
 	noReader:
-		"No document reader is set up yet, so PDFs and Office files cannot be read. An administrator can pick one on the Knowledge screen.",
+		"No document reader is set up yet, so PDFs and Office files cannot be read. An administrator can pick one under Administration, Default reader.",
 	localReaderGone:
 		"The local reader chosen for this document is not available to you, and the default reader would send it to an outside OCR service. Choose another reader, or ask an administrator for access.",
 	readerUnreachable:
@@ -47,7 +47,7 @@ export const NO_STAND_IN = {
 } as const;
 
 export const noLocalReaderSentence = (label: string) =>
-	`No reader for ${label} is configured: this deployment has no local document reader, and an OCR model cannot read them. An administrator needs to enable the local reader on the Knowledge screen.`;
+	`No reader for ${label} is configured: this deployment has no local document reader, and an OCR model cannot read them. An administrator needs to enable the local reader.`;
 export const readerTimeoutSentence = (model: string, seconds: number | string) =>
 	`The document reader ${model} took longer than ${seconds}s, so the file was stored without text. An administrator can raise CHAT_OCR_TIMEOUT_MS for large documents.`;
 export const readerRateLimitedSentence = (model: string) =>
@@ -59,7 +59,7 @@ export const readerClosedSentence = (model: string) =>
 export const closedToYouSentence = (reason: string, why: string) =>
 	`${reason} ${why}, so the file was stored without text. An administrator can enable the local reader or grant access to the model.`;
 export const emptyOcrSentence = (model: string) =>
-	`The OCR model ${model} returned no text for this document. Try again, or pick another reader on the Knowledge screen.`;
+	`The OCR model ${model} returned no text for this document. Try again, or ask an administrator to choose another reader.`;
 export const withheldSentence = (rule: string, pipeline?: string) =>
 	`Withheld by the privacy rule '${rule}'${pipeline ? ` (pipeline '${pipeline}')` : ""}.`;
 export const directPdfOnlySentence = (filename: string, type: string) =>

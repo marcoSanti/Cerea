@@ -5,7 +5,7 @@ package main
 //
 //   - this machine's own connectors (mcp.json), run in-process; and
 //   - the Cerea connectors the user switched on for "local agents" in
-//     Resources, Agents, when galopin is linked to Cerea: listed and called
+//     Resources, Connectors for agents, when galopin is linked to Cerea: listed and called
 //     over the link as connector.list / connector.call with source
 //     "local-agent", so Cerea's audit log shows them. No Cerea session is behind
 //     them and no Plan / Ask / Allow applies: the agent's own approval does.

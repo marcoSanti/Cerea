@@ -113,7 +113,6 @@
 					(v) =>
 						(fetched = {
 							reviewerAvailable: v.available,
-							perClass: v.perClass,
 							degraded: v.degraded,
 							noDecisionModel: v.noDecisionModel,
 						})
@@ -122,7 +121,7 @@
 		});
 	});
 	let setup = $derived<AutoSetup>({
-		...(given ?? fetched ?? { reviewerAvailable: false, perClass: {} as AutoSetup["perClass"] }),
+		...(given ?? fetched ?? { reviewerAvailable: false }),
 		neverReview: (given ?? fetched)?.neverReview || device?.neverReview === true,
 	});
 	let rows = $derived(classRows(setup));
@@ -216,7 +215,7 @@
 							</tbody>
 						</table>
 						<a
-							href="{base}/resources?tab=agents&topic=rules"
+							href="{base}/resources?tab=agents&topic=reviewer"
 							onclick={leave}
 							class="mt-1 mr-3 inline-block text-xs text-ink-muted underline hover:text-ink"
 							data-testid="permission-agents-link">{m["code.permissions.agents_link"]()}</a

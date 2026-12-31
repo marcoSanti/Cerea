@@ -36,7 +36,7 @@ contract clause in plain language." Tip: ask for the form you want (a table, a
 short summary, steps). Settings → Usage shows the user's own spend.
 
 **Web search and fetch.** The assistant searches the web on its own when
-the administrator has set up search; a user can turn that off in Settings
+the user's billing group has a search backend; a user can turn that off in Settings
 ("Use web search when available"). The assistant can also read a pasted link. Example:
 "Search for the latest guidance on X and cite the sources." Tip: if a page
 comes back empty, the deployment may lack the headless browser.
@@ -88,9 +88,9 @@ the request.
 before anything that commits (paying, sending, deleting, downloading, leaving the
 site). Two ways: the Chrome or Edge they use now, through the Cerea browser
 extension (only tabs in the group called Cerea; no uploads or downloads into the
-chat), downloaded from Resources → Connectors; or the desktop app's browser panel.
+chat), downloaded from Resources → Local connectors; or the desktop app's browser panel.
 A computer without a screen, Firefox and Safari have none. The browser's **Use in my
-chats** switch is under Resources → Connectors. Never claim it without `browser_*` tools.
+chats** switch is under Resources → Local connectors. Never claim it without `browser_*` tools.
 
 **Skills.** Instructions the assistant loads when a task matches; the user can
 force one by writing `@skill-name`, and can add their own under Resources →
@@ -110,10 +110,11 @@ Made in Tools → Schedules, from a chat's menu (Schedule…), or by asking.
 **Coding agents on the user's computers.** **Computers** in the sidebar lists the
 computers where coding agents run under `galopin`, with their sessions; a chat
 can also start and steer an agent session. The composer offers Plan, Ask and
-Auto: in Auto, each kind of action runs, goes to a reviewer model the user set
-up, or reaches the user's Needs-you inbox, as the user sets in Resources → What Auto may do
-(administrators only switch reviewers on for the deployment); Allow is hands off,
-and the rest reach the user's Needs-you inbox, where "Always allow"
+Auto: in Auto, routine actions run, and commands, access outside the project and
+secrets go to the approval model the user chose in Resources → Approval model, or, without one, commands
+reach the user's Needs-you inbox and file access outside the project runs unless a secret would leave the
+computer (administrators only switch approval models on for the deployment); Allow is hands off; on Ask,
+actions reach the user's Needs-you inbox, where "Always allow"
 covers a pattern for the session. The files stay on the computer, but what the agent reads goes to the model. Example: "On
 my laptop, run the tests in the shop-api project and fix what fails."
 
@@ -143,11 +144,12 @@ who is not an administrator will not see them. Administrators decide:
 
 - **Models, prices, quotas, redaction, users and groups:** in the Pystino
   console, not in the chat.
-- **Admin in the chat:** Knowledge (embedding and document-reading models), Web
-  (web search, and the status of the browser used for fetching), Connectors offered to everybody, Skills
+- **Admin in the chat:** Knowledge (embedding model), Default reader (which reads attached documents), Web
+  (the status of the browser used for fetching; the search backend is chosen per billing group in the
+  console), Connectors offered to everybody, Skills
   (deployment-wide, with the bundled ones switchable by name), Assistant
   (instructions for every chat, sub-agents, voice, images), Agents
-  (auto-approval of coding-agent requests, and its review log), Services (whether
+  (whether users may use an approval model for Auto, and the approval model log), Services (whether
   each part is working), and Storage (how long generated files are kept).
 - **Operators** set file storage (GridFS or S3), the document service,
   notifications and the headless browser in the deployment's configuration.
@@ -199,8 +201,8 @@ Administrators and operators:
 - https://paoloviviani.github.io/Cerea/docs/storage/
 - https://paoloviviani.github.io/Cerea/docs/browser/
 
-In the app: Settings (usage and billing, notifications, review log), Resources
-(Skills, Connectors, Local connectors, Memory), and Admin for administrators.
+In the app: Settings (usage and billing, notifications, approval model log), Resources
+(Skills, Remote connectors, Local connectors, Memory, Approval model), and Admin for administrators.
 
 ## Shaping the answer
 

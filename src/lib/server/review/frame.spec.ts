@@ -10,9 +10,7 @@ import {
 	PREVIOUS_DEFAULT_INSTRUCTIONS,
 	shownChatPolicy,
 	storedChatPolicy,
-	storedPolicy,
 	isDefaultPolicy,
-	shownPolicy,
 	FENCE_MARKERS,
 	FRAME_TOP,
 } from "./policyText";
@@ -247,15 +245,12 @@ describe("the frame with the run's context (ADR 0156)", () => {
 		]) {
 			for (const copy of [stored, `  ${stored}\n`]) {
 				expect(isDefaultPolicy(copy), copy).toBe(true);
-				expect(storedPolicy(copy), copy).toBe("");
-				expect(shownPolicy(copy), copy).toBe(DEFAULT_INSTRUCTIONS_WITH_CONTEXT);
 				expect(predicateInstructions(copy, SAMPLE_CONTEXT), copy).toBe(withContext);
 				expect(predicateInstructions(copy), copy).toBe(without);
 			}
 		}
 		// an edited copy is the user's own
 		const edited = DEFAULT_INSTRUCTIONS_WITH_CONTEXT.replace("comes first", "counts");
-		expect(storedPolicy(edited)).toBe(edited);
 		expect(predicateInstructions(edited, SAMPLE_CONTEXT)).toContain(`\n${edited}\n\n`);
 	});
 	it("lets requests count only when the user's words are known to be complete", () => {

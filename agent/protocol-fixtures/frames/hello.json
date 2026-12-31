@@ -74,6 +74,7 @@
 				"relayedByRule": true,
 				"sessionChanges": true,
 				"secretRules": true,
+				"outsideByRule": true,
 				"runTools": true
 			},
 			"mode": "agent"

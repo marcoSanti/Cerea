@@ -20,7 +20,7 @@ need the gateway; the rest work with any OpenAI-compatible endpoint.
   given is marked: [Search, tools and helpers](chat-tools.md#unseen-links).
 - **Helpers** (sub-agents) take on sub-tasks. **Open transcript** shows what each one was asked, did
   and answered: [Search, tools and helpers](chat-tools.md).
-- **Approvals**: the assistant asks before actions that change something, or an optional reviewer
+- **Approvals**: the assistant asks before actions that change something, or an optional approval model
   decides when to ask: [Search, tools and helpers](chat-tools.md).
 - **Scheduled chats** run a prompt on a timetable: [Schedules](schedules.md).
 - **Notifications** to your phone or desktop when something needs you: [Notifications](notifications.md).

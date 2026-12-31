@@ -10,7 +10,7 @@
 	import LucideSquarePen from "~icons/lucide/square-pen";
 	import LucideChevronDown from "~icons/lucide/chevron-down";
 	import LucideMessageSquare from "~icons/lucide/message-square";
-	import LucideCodeXml from "~icons/lucide/code-xml";
+	import LucideSquareTerminal from "~icons/lucide/square-terminal";
 	import { MENU_CONTENT, MENU_ITEM } from "#lib/components/overlay/styles.ts";
 	import NewAgentSession from "../code/NewAgentSession.svelte";
 	import { codeReauth } from "#lib/stores/codeReauth.svelte.ts";
@@ -83,7 +83,7 @@
 						</span>
 					</DropdownMenu.Item>
 					<DropdownMenu.Item class={ITEM} data-testid="new-agent-session" onSelect={newSession}>
-						<LucideCodeXml class="mt-0.5 size-4 shrink-0" />
+						<LucideSquareTerminal class="mt-0.5 size-4 shrink-0" />
 						<span class="flex min-w-0 flex-col">
 							<span>{m["app.nav.new_agent_session"]()}</span>
 							<span class="text-xs font-normal text-ink-muted"

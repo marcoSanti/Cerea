@@ -2,22 +2,25 @@
 
 const pct = (p: number) => Math.round(p * 100);
 
-export const allowedNote = () => "Auto-allowed by reviewer model";
+export const allowedNote = () => "Auto-allowed by the approval model";
 export const readOnlyNote = () => "Auto-allowed: read-only";
+export const secretRulesNote = (why: string) => `Auto-allowed by the secret rules: ${why}`;
 export const relayRuleNote = () => "Auto-allowed by your permissions for this session";
 export const belowNote = (p: number, threshold: number) =>
-	`The reviewer wasn't sure enough (${pct(p)}%; it allows at ${pct(threshold)}%)`;
+	`The approval model wasn't sure enough (${pct(p)}%; it allows at ${pct(threshold)}%)`;
 export const ruleNote = (reason: string) => `This kind of request always comes to you: ${reason}`;
-export const unavailableNote = () => "The reviewer couldn't be reached, so this comes to you";
-export const refusedNote = () => "The reviewer declined to judge this, so it comes to you";
+export const unavailableNote = () => "The approval model couldn't be reached, so this comes to you";
+export const busyNote = () => "Too many actions at once, so this one comes to you";
+export const machineRefusedNote = () => "This computer leaves this one for you to answer";
+export const refusedNote = () => "The approval model declined to judge this, so it comes to you";
 export const newWordsNote = () =>
-	"You may have written something while the reviewer judged, so this comes to you";
+	"You may have written something while the approval model judged, so this comes to you";
 export const olderLimitNote = () =>
 	"An earlier message of yours may rule this out, so this comes to you";
 export const cappedNote = () =>
-	"The reviewer has reached its hourly limit for this machine, so this comes to you";
+	"The approval model has reached its hourly limit for this machine, so this comes to you";
 export const noAccessNote = () =>
-	"The reviewer needs your background access, which is missing, so this comes to you";
+	"The approval model needs your background access, which is missing, so this comes to you";
 
 /** The note a card shows for one ask, kept until the process restarts (bounded). */
 export interface ReviewNote {

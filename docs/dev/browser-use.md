@@ -48,7 +48,7 @@ lease first and refuses with `busyMessage` while a task holds it. `availability.
 `cerea-playwright` is ready. A galopin not yet updated may still run a browser with no window: it writes "the
 browser runs without a window" in the entry's description (`HEADLESS_MARKER`), and Open browser then answers
 "This computer's browser runs without a window." and opens nothing. Endpoints `/api/v2/browser/{computers,open,default}`, the composer's `OpenBrowserModal`
-and the Connectors card; `browserDefault` on the device row picks which computer the list shows first
+and the card in Local connectors; `browserDefault` on the device row picks which computer the list shows first
 (`machineChoice.ts`), `Conversation.browserDeviceId` remembers the chat's last one. The gate learns nothing from
 these calls; its refs are forgotten on the page change as usual.
 
@@ -228,7 +228,7 @@ of its own, so every call to it is judged in Cerea before `tools/call`:
   "The browser on <computer> is busy with another task; try again when it finishes."; an expired lease
   is free. Calls of one run, overlapping ones included, share one acquisition.
 - **Panel.** `LocalMachineView.browser` is `ready`, `busy` (a live lease), `offline` or `problem`. The
-  Resources > Connectors computer section shows the state. The desktop app's own "This computer" tab
+  Resources > Local connectors computer section shows the state. The desktop app's own "This computer" tab
   is the desktop worker's.
 - **Downloads over the bridge.** Attached to the desktop app's panel (`connectOverCDP` with `noDefaults`)
   Playwright sends no `Browser.setDownloadBehavior`, so the bridge (`cdpBridge.ts`, `defaultDownloadDir`)

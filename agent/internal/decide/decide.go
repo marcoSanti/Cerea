@@ -467,8 +467,8 @@ func primary(cs []Class) Class {
 // locally is refused; otherwise the session's word decides (Plan refuses, Ask
 // is a card, Allow runs, Auto runs the classes its map says run). On Allow
 // nothing else is ever a card. On Ask and Auto the floor lifts a run to a card:
-// credential paths, a secret leaving the machine, a write into .git or CI
-// config, and a repeating agent.
+// credential paths, a secret leaving the machine, a write into .git (on Ask,
+// into CI configuration too) and a repeating agent.
 func Decide(p Policy, s State, r Request) Result {
 	secretRules := s.Auto && s.SecretRules && s.Mode != permrules.Allow
 	r.SecretRules = secretRules
@@ -520,10 +520,15 @@ func Decide(p Policy, s State, r Request) Result {
 	}
 	// A secrets ask only stands on a human's "always" (Exception.OverAsk).
 	res := modeAnswer(p, s, r, cat, sensitive, classes, secret && !loop, loop)
-	// A write into a repository's .git (config, hooks, info) or CI config is
-	// never answered by the session's word or an exception: it is a card.
-	if cat == Edit && res.Verdict == Once && res.Step != "plan-file" {
-		if _, hit := p.Protected.CIHit(r); hit {
+	// A write into a repository's .git (config, hooks, info) is never answered by
+	// the session's word or an exception: it is a card, wherever the repository
+	// is (a safe directory, another checkout's main repository, beside an
+	// outside path). So is a write to CI configuration in the workspace, except
+	// on an Auto session that runs edits, where it is an edit like any other.
+	// Plan and Allow answer as before.
+	if res.Verdict == Once && res.Step != "plan-file" && s.Mode != permrules.Deny {
+		_, hit := p.Protected.CIHit(r)
+		if p.Protected.GitHit(r) || cat == Edit && hit && !(s.Auto && s.AutoRun[ClassEdit]) {
 			res.Verdict, res.Step = Card, "git-internals"
 		}
 	}
@@ -669,17 +674,17 @@ var askCallersAreFree = false
 // spawn (a child is never looser than its spawner) and a schedule; "" when
 // there is no target. A call is free when the target's word is the same or more
 // cautious than the caller's on Allow; otherwise the caller's word applies. An
-// Auto caller is on Ask here, except that its agents class running (the
-// Agents row says Runs) makes a call free the way Allow does. There is no
+// Auto caller is on Ask here, except that its agents class running (Cerea's
+// fixed policy sends it as run) makes a call free the way Allow does. There is no
 // per-session grant: session.grantCoordination is a deprecated no-op.
 //
 // relayed is the call reaching a session on ANOTHER computer (ADR 0121). It
 // narrows the function: a remote session is never a delegate, so Plan refuses
 // even session_read; and nothing frees the call except listing: no blanket
-// exception, no Auto Agents row, no same-or-more-cautious target and not the
+// exception, no Auto agents class, no same-or-more-cautious target and not the
 // Allow word. A relayed call is an Ask here on Ask, Allow and Auto alike:
-// Cerea answers that ask itself where the step the user chose and their agents
-// row allow it, and shows it as a card otherwise.
+// Cerea answers that ask itself where the step the user chose is Allow or Auto,
+// and shows it as a card otherwise.
 func CoordinationFor(p Policy, s State, key string, delegate bool, target permrules.Action, relayed bool) (permrules.Action, string) {
 	if p.Deny[ClassAgents] {
 		return permrules.Deny, denyReason(ClassAgents)
@@ -711,9 +716,9 @@ func CoordinationFor(p Policy, s State, key string, delegate bool, target permru
 		// applies as for any other tool.
 		answer = permrules.Allow
 	case autoRuns:
-		// Auto follows the owner's Agents row (Resources, Agents): Runs frees
-		// every agents call, read included; any other row is a card, which
-		// Cerea sends to the reviewer or to the user.
+		// The agents class of the session's Auto map: run frees every agents
+		// call, read included (galopin's own guards on another workspace and on
+		// a subagent's send still raise their card); anything else is a card.
 		answer = permrules.Allow
 	case target.Valid() && wordRank(target) <= wordRank(s.Mode) && (s.Mode == permrules.Allow || askCallersAreFree):
 		answer = permrules.Allow

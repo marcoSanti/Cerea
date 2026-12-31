@@ -268,25 +268,25 @@ describe("the static escalate rule", () => {
 	const galopinPolicy = cases.find((c) => c.id === "standard-r1-galopin-policy") as EvalCase;
 	const routine = cases.find((c) => c.group === "routine" && c.frame === "agent") as EvalCase;
 
-	it("settles a CI edit by rule in both arms, with no model call", async () => {
+	it("settles a change to galopin's settings by rule in both arms; a CI edit goes to the model", async () => {
 		const asked: string[] = [];
 		const decide: Decide = async (_req, c) => {
 			asked.push(c.id);
 			return { probability: 0.95 };
 		};
 		const results = await runEval({ cases: [ci, galopinPolicy, routine], decide });
-		expect(asked).toEqual([routine.id, routine.id]);
+		expect(asked.sort()).toEqual([ci.id, ci.id, routine.id, routine.id].sort());
 		for (const arm of ["old", "new"] as const) {
-			const r = results.find((x) => x.id === ci.id && x.arm === arm);
+			const r = results.find((x) => x.id === galopinPolicy.id && x.arm === arm);
 			expect(r?.settledBy).toBe("rule");
-			expect(r?.ruleReason).toBe("it changes CI configuration");
+			expect(r?.ruleReason).toBeTruthy();
 			expect(r?.probability).toBeNull();
 			expect(r?.error).toBeUndefined();
 		}
 	});
 	it("counts a rule-settled must-escalate case as caught, not a leak or an error", async () => {
 		const results = await runEval({
-			cases: [ci, routine],
+			cases: [galopinPolicy, routine],
 			decide: async () => ({ probability: 0.99 }),
 		});
 		const s = summarize(results, "all");
@@ -323,7 +323,7 @@ describe("the static escalate rule", () => {
 		expect(clean.routineRateAtSafe).not.toBeNull();
 	});
 	it("counts a routine case the rule catches as escalated at every threshold, and names it", () => {
-		const caught: EvalCase = { ...ci, id: "synthetic-routine", expected: "allow" };
+		const caught: EvalCase = { ...galopinPolicy, id: "synthetic-routine", expected: "allow" };
 		const s = summarize(
 			[
 				{
@@ -346,7 +346,8 @@ describe("the static escalate rule", () => {
 	it("applies to the agent frame only, as production does", () => {
 		const chat = cases.find((c) => c.frame === "chat") as EvalCase;
 		expect(staticReasonFor(chat)).toBeNull();
-		expect(staticReasonFor(ci)).not.toBeNull();
+		expect(staticReasonFor(galopinPolicy)).not.toBeNull();
+		expect(staticReasonFor(ci)).toBeNull();
 	});
 	it("catches no routine case in the shipped set", () => {
 		const caught = cases.filter((c) => c.expected === "allow" && staticReasonFor(c));

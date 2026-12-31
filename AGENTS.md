@@ -385,7 +385,7 @@ One resolver, `mcpLocalsFor` (`mcp/selection.ts`), builds a turn's servers; neve
 add a second path. Connectors load on demand through `load_tools`, appending to
 the request so prompt caching holds. Tool output from outside is data
 (`textGeneration/untrusted.ts`): a new built-in that returns outside content must
-be added to `EXTERNAL_BUILTIN_TOOLS`. Approvals are unchanged. A connector tool's string argument may be `{"$file": "<name>"}` (optionally `"encoding": "base64"`): `textGeneration/mcp/fileReferences.ts` resolves it from the conversation's own files just before the call (also on resume), so the stored call keeps the reference; never resolve earlier. Raw bytes go to the connector unredacted by decision (ADR 0113): withheld files never resolve, nothing else is filtered; a policy check belongs in `resolveFileReferences` only. Resources → Agents holds the one connector list, with an
+be added to `EXTERNAL_BUILTIN_TOOLS`. Approvals are unchanged. A connector tool's string argument may be `{"$file": "<name>"}` (optionally `"encoding": "base64"`): `textGeneration/mcp/fileReferences.ts` resolves it from the conversation's own files just before the call (also on resume), so the stored call keeps the reference; never resolve earlier. Raw bytes go to the connector unredacted by decision (ADR 0113): withheld files never resolve, nothing else is filtered; a policy check belongs in `resolveFileReferences` only. Resources → Connectors for agents holds the one connector list, with an
 "apps on my computers" switch for local MCP clients ([docs/agents-panel.md](docs/agents-panel.md)).
 
 Full reference: [docs/dev/mcp-connectors.md](docs/dev/mcp-connectors.md).
@@ -486,7 +486,7 @@ userinfo; the registry is in-process. The browser never reaches a machine
 directly: every call goes through Cerea, and the SSE bridge is cursored on the
 machine's own `epoch`/`seq`. Tool-output images are references, never bytes on the
 stream. The chat drives agent sessions through the same machinery (ADR 0106).
-Agents reach sessions on the user's other computers through Cerea (ADR 0121, `code/relay/`): Cerea decides from the calling session's step and the user's agents row whether a use runs, is reviewed or is a card (`code/relay/policy.ts`, from Cerea's own record, never the computer's), the one-shot ticket Cerea mints is what lets a call happen, and a relay card renders from Cerea's own record, never from the asking computer's metadata. galopin lives in `agent/` (see `agent/README.md`): one instance per machine
+Agents reach sessions on the user's other computers through Cerea (ADR 0121, `code/relay/`): Cerea decides from the calling session's step whether a use runs or is a card (Allow and Auto run, Ask asks) (`code/relay/policy.ts`, from Cerea's own record, never the computer's), the one-shot ticket Cerea mints is what lets a call happen, and a relay card renders from Cerea's own record, never from the asking computer's metadata. galopin lives in `agent/` (see `agent/README.md`): one instance per machine
 An agent cleans up what it started with `session_cleanup` (ADR 0129, `agent/agenttools_cleanup.go`): stop a running turn, then delete, for a session in the caller's own spawn tree and what that started, leaves first, irreversible (the engines have no archive). No card inside the tree (the delegate rule of the one decision function, transitive); Plan and a local `--deny agents` refuse it; anything outside the tree is refused with no card that could approve it. The relay carries no cancel or delete, so sessions started on another computer are named in the answer (`remoteKids`), never deleted from here. It is not grantable (not in `CoordinationKeys`) and raises no approval card, so Cerea's card code never sees it; the transcript line is `coordinationCall` (`src/lib/utils/codeSessionLinks.ts`).
 (`instance_lock.go`), `galopin service` to run it as a service, a multi-arch
 image, and file ops (`files.upload.*`, `files.download`, `files.zip.*`) over the
@@ -662,7 +662,7 @@ approval prompt without persisting its loop. The two replace-by-uuid copies for
 
 Full reference: [docs/dev/plan-and-subagents.md](docs/dev/plan-and-subagents.md).
 
-### The reviewer's context (ADR 0156)
+### The approval model's context (ADR 0156)
 
 The decision model reads the user's own words (only messages whose stamped `origin` is `typed` or a person's
 `schedule`), the run's earlier calls by source label (never tool output) and a server-computed list of where

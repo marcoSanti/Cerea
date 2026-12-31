@@ -1,5 +1,5 @@
 <!--
-	One connector, as every list of Resources > Connectors draws it (built-in, the user's, on a
+	One connector, as every list of Resources > Remote connectors and Local connectors draws it (built-in, the user's, on a
 	computer): a row, or its own screen (`openConnector`).
 
 	The row says what it is for, then in a quieter line the facts it is opened for: signed in, how

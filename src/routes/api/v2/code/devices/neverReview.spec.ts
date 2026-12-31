@@ -1,4 +1,4 @@
-/** "Never auto review requests" (ADR 0107): the owner's flag, on the owner's device only. */
+/** "Never use the approval model" (ADR 0107): the owner's flag, on the owner's device only. */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
@@ -12,6 +12,9 @@ vi.mock("#lib/server/code/machines.ts", () => ({
 	notifyDevicePaired: vi.fn(),
 	isMachineOnline: () => false,
 }));
+
+const resent = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock("#lib/server/review/resend.ts", () => ({ resendAutoMapToDevice: resent }));
 
 import { collections, ready } from "#lib/server/database.ts";
 import { deviceOptedOut } from "#lib/server/agentReview.ts";
@@ -49,8 +52,11 @@ describe("never-review", () => {
 			(await patch(owner, _id.toString(), { action: "never-review", value: true })).status
 		).toBe(200);
 		expect(await deviceOptedOut(owner, _id.toString())).toBe(true);
+		// Its sessions on Auto are given the map that goes with the switch, on each change.
+		expect(resent).toHaveBeenLastCalledWith(owner, _id.toString());
 		await patch(owner, _id.toString(), { action: "never-review", value: false });
 		expect(await deviceOptedOut(owner, _id.toString())).toBe(false);
+		expect(resent).toHaveBeenCalledTimes(2);
 	});
 
 	it("is a 404 on somebody else's device, and 400 without a boolean", async () => {

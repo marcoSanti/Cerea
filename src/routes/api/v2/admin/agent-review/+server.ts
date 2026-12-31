@@ -1,7 +1,6 @@
 /**
  * Administration -> Agents (ADR 0109): the deployment's one switch, "Auto may use a reviewer here".
- * Each user chooses their own decision model, threshold, instructions and rows in Resources ->
- * Agents. Administrator only.
+ * Each user chooses their own decision model in Resources -> Agents. Administrator only.
  */
 import { error, json, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
@@ -12,6 +11,7 @@ import {
 	getDeploymentReviewEnabled,
 	setDeploymentReviewEnabled,
 } from "#lib/server/agentReview.ts";
+import { resendAllAutoMaps } from "#lib/server/review/resend.ts";
 
 const body = z.object({ enabled: z.boolean() });
 
@@ -29,6 +29,8 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	const parsed = body.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) error(400, "Send { enabled: true | false }.");
 	await setDeploymentReviewEnabled(parsed.data.enabled);
+	// Sessions on Auto follow the switch; the answer does not wait for the computers.
+	void resendAllAutoMaps();
 	logger.info({ admin: admin.email, enabled: parsed.data.enabled }, "agent_review_switch_changed");
 	return json(await view());
 };

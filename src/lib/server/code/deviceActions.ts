@@ -8,6 +8,7 @@ import type { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import { ringComputers } from "#lib/server/bus/channels.ts";
 import { MachineLink, isMachineOnline, notifyDevicePaired } from "#lib/server/code/machines.ts";
+import { resendAutoMapToDevice } from "#lib/server/review/resend.ts";
 import { AGENT_DEVICE_FILTER } from "#lib/server/code/deviceMode.ts";
 import { servedGalopinVersion } from "#lib/server/galopinDist.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
@@ -52,6 +53,8 @@ export async function setDeviceNeverReview(
 	);
 	if (matchedCount === 0) return false;
 	ringComputers(userId);
+	// Its sessions on Auto follow (Auto's map depends on it); no answer waits for the computer.
+	void resendAutoMapToDevice(userId, deviceId.toHexString());
 	return true;
 }
 

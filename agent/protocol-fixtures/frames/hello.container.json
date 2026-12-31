@@ -74,7 +74,8 @@
 				"relayedCoordination": true,
 				"relayedByRule": true,
 				"sessionChanges": true,
-				"secretRules": true
+				"secretRules": true,
+				"outsideByRule": true
 			},
 			"mode": "agent"
 		},

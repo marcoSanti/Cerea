@@ -1,9 +1,8 @@
 <!--
-	Which reader turns a PDF, an image or an Office file into text. The readers
-	are the gateway's OCR models this user may use, listed as the gateway gives
-	them; "Default" follows the deployment's default reader (the administrator's
-	choice, named when known). It stays a picker even with a single option;
-	plain text only when there is nothing at all to offer.
+	Which reader turns a PDF or an image into text. "Default" follows the
+	deployment's default reader (the administrator's choice, named when known);
+	the others are the readers of the user's own providers, listed as the gateway
+	gives them. The callers show it only when the user has one.
 
 	Used on the knowledge base create form and in base settings (`value` bound,
 	`onchange` saves), in a user's settings, and beside a document's "Re-read

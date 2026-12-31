@@ -74,11 +74,11 @@ function describe(report: LoadReport): string {
 		case "ambiguous":
 			return `${report.name}: ambiguous, it could be ${report.candidates.join(", ")}. Call ${LOAD_TOOLS_TOOL_NAME} again with the exact name of the one you mean.`;
 		case "switched off":
-			return `${report.name}: the person has switched it off. Tell them they can turn it on under Resources, Connectors.`;
+			return `${report.name}: the person has switched it off. Tell them they can turn it on under Resources, in Remote connectors or Local connectors.`;
 		case "needs sign-in":
-			return `${report.name}: the person needs to sign in to it first, under Resources, Connectors.`;
+			return `${report.name}: the person needs to sign in to it first, under Resources, in Remote connectors or Local connectors.`;
 		case "same name":
-			return `${report.name}: not available, another connector has the same name. Tell the person to rename it under Resources, Connectors.`;
+			return `${report.name}: not available, another connector has the same name. Tell the person to rename it under Resources, in Remote connectors or Local connectors.`;
 		case "unavailable":
 			return `${report.name}: could not be loaded (${report.reason}).`;
 	}

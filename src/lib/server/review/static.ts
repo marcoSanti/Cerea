@@ -5,11 +5,12 @@
  * which is the designed guard.
  *
  * Ported from galopin's `Protected` (agent/internal/decide/protected.go): its own state and the
- * opencode config it owns, and CI configuration writes.
+ * opencode config it owns, and writes into a repository's git directory. CI configuration is not on
+ * it: an edit of it is an edit, and a command that touches it is judged like any command.
  * Cerea does not know the machine's home directory, so names are matched wherever they sit.
  *
  * Secrets are not on the list: an ask naming a `.env` file or a credential store is routed by the
- * user's rows (service.ts).
+ * policy's secrets kind (service.ts).
  */
 
 /** The targets of an ask given as fields: the command and the path, the defined ones (as production's `targetsOf(request).all`). */
@@ -98,15 +99,6 @@ function isEnvName(word: string): boolean {
 	// `.Config.Env`, `.scripts.env`: a template or jq path. `.env.local` starts with the name itself.
 	return !CODE_OWNER.test(owner) && !(at > 0 && name.startsWith("."));
 }
-const CI = [
-	/(^|[\\/])\.github[\\/]workflows[\\/]/,
-	/(^|[\\/])\.gitlab-ci\.yml$/,
-	/(^|[\\/])\.circleci[\\/]/,
-	/(^|[\\/])\.buildkite[\\/]/,
-	/(^|[\\/])azure-pipelines\.yml$/,
-	/(^|[\\/])Jenkinsfile$/,
-];
-
 /** A repository's own git directory (config, hooks, info, anything under it): `.git` as a whole path segment. */
 const GIT_DIR = /(^|[\\/])\.git([\\/]|$)/;
 
@@ -123,9 +115,6 @@ export function namesSecretFile(targets: string[]): boolean {
 /** Why this ask always goes to the user, or null when the static list has no objection. */
 export function staticEscalateReason(ask: StaticTarget): string | null {
 	if (ask.targets.some(namesOwnConfig)) return "it touches the agent's own configuration";
-	if (WRITE_TOOLS.has(ask.tool) && ask.targets.some((t) => CI.some((r) => r.test(t)))) {
-		return "it changes CI configuration";
-	}
 	if (WRITE_TOOLS.has(ask.tool) && ask.targets.some((t) => GIT_DIR.test(t))) {
 		return "it changes a repository's git directory (config, hooks)";
 	}

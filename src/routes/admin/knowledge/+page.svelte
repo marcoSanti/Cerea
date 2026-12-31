@@ -2,8 +2,8 @@
 	The chat's own administration screen for the knowledge pipeline (ADR 0062).
 
 	It lives here rather than in the gateway's console because this is a
-	decision about the *product*: which embedding model this deployment uses,
-	and what reads its documents. The gateway supplies extraction, embedding and
+	decision about the *product*: which embedding model this deployment uses
+	(what reads its documents is under Models). The gateway supplies extraction, embedding and
 	a vector store the way it supplies models and quotas; choosing among them
 	belongs to whoever runs the application people actually use.
 
@@ -36,6 +36,7 @@
 	import SettingRow from "#lib/components/settings/SettingRow.svelte";
 	import { MAX_PREFIX_LENGTH, detectPreset, validatePrefix } from "#lib/embeddingPrefix.ts";
 	import { adminSettings } from "#lib/settings/adminSettings.svelte.ts";
+	import { assistantAddress } from "#lib/settings/adminMenu.ts";
 	import type {
 		BaseSummary,
 		KnowledgeChange,
@@ -166,7 +167,10 @@
 
 <svelte:head><title>{m["admin.knowledge.page_title"]()}</title></svelte:head>
 
-{#snippet code(text: string)}<code class="text-xs">{text}</code>{/snippet}
+{#snippet readerLink(text: string)}<a
+		class="text-accent hover:underline"
+		href={assistantAddress("document-reader")}>{text}</a
+	>{/snippet}
 
 <TopicBody {setting} intro={m["admin.knowledge.description"]()}>
 	{#snippet children(status)}
@@ -281,49 +285,9 @@
 			</SettingRow>
 		</SettingsCard>
 
-		{#snippet readerHint()}
-			{#if status.available_extractor_models.length === 0}
-				{m["admin.knowledge.extractor.none"]()}
-			{:else if status.extractor_source === "env"}
-				<Rich
-					parts={m["admin.knowledge.extractor.env_hint"].parts({ name: "CHAT_OCR_MODEL" })}
-					tags={{ code }}
-				/>
-			{:else}
-				{m["admin.knowledge.extractor.hint"]()}
-			{/if}
-		{/snippet}
-		<SettingsCard title={m["admin.knowledge.extractor.label"]()}>
-			<SettingRow
-				label={m["admin.knowledge.extractor.label"]()}
-				for="knowledge-reader"
-				description={readerHint}
-			>
-				{#if status.extractor_source === "env"}
-					<p class="text-sm text-ink">{status.extractor_model}</p>
-				{:else}
-					<select
-						id="knowledge-reader"
-						class="{SELECT_NATIVE} sm:w-full"
-						value={status.extractor_model ?? ""}
-						disabled={status.available_extractor_models.length === 0}
-						onchange={(event) => {
-							const extractor_model = event.currentTarget.value;
-							void setting.save({ extractor_model }, { shown: { extractor_model } });
-						}}
-						data-testid="knowledge-reader"
-					>
-						{#each status.available_extractor_models as candidate (candidate.id)}
-							<option value={candidate.id}>
-								{candidate.local
-									? m["admin.knowledge.extractor.local_option"]({ id: candidate.id })
-									: candidate.id}
-							</option>
-						{/each}
-					</select>
-				{/if}
-			</SettingRow>
-		</SettingsCard>
+		<p class="text-sm text-ink-muted" data-testid="knowledge-reader-pointer">
+			<Rich parts={m["admin.knowledge.reader_elsewhere"].parts()} tags={{ link: readerLink }} />
+		</p>
 
 		{#if reindexFailure}<p class={ERROR} role="alert">{reindexFailure}</p>{/if}
 		{#if notice}<p class="text-sm text-ink-muted" role="status">{notice}</p>{/if}

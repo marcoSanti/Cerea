@@ -598,6 +598,9 @@ func (mc *machine) opWorkspaceArchive(ctx context.Context, args json.RawMessage)
 func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any, *link.OpError) {
 	var a struct {
 		WorkspaceID string `json:"workspaceId,omitempty"`
+		// IncludeArchived lists archived workspaces too: their sessions keep
+		// an Auto map that has to be brought up to date.
+		IncludeArchived bool `json:"includeArchived,omitempty"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -612,7 +615,7 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 		}
 		wsList = []workspaces.Workspace{w}
 	} else {
-		wsList = mc.workspaces.List(false)
+		wsList = mc.workspaces.List(a.IncludeArchived)
 	}
 	type listed struct {
 		s           backend.Session
@@ -1559,10 +1562,18 @@ func (mc *machine) opPermissionReply(ctx context.Context, args json.RawMessage) 
 		mc.audit.permissionReply(a.SessionID, a.RequestID, "", a.Decision, actor, false, false, "unknown request, not forwarded")
 		return map[string]any{"alreadyResolved": true}, nil
 	}
-	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !asked.OutsideListing && !mc.relayedByRule(a.SessionID, *asked))) {
-		// The rule exists for the machine's own read-only marks and for a relayed
-		// call this session's own word lets run.
-		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, or a call to another computer this session's permissions allow")
+	if actor.Kind == actorRule && (asked == nil || (!asked.ReadOnly && !asked.OutsideListing &&
+		!mc.relayedByRule(a.SessionID, *asked) && !mc.secretRulesRun(a.SessionID, *asked))) {
+		// The rule exists for the machine's own read-only marks, for a relayed
+		// call this session's own word lets run, and for outside access Secret
+		// rules would have run.
+		return nil, opErrf("invalid", "a rule reply is only for an ask the machine marked read-only, outside access the secret rules would run, or a call to another computer this session's permissions allow")
+	}
+	// A write into a git directory is never the approval model's to allow, however the path
+	// reaches it: a link from outside the project can look like any other outside file.
+	if rh, ok := mc.ruleHost(); ok && actor.Kind == actorReviewModel && asked != nil &&
+		mc.decidePolicy(rh).Protected.GitHit(mc.askRequest(dir, *asked)) {
+		return nil, opErrf("invalid", "a write into a git directory is only the user's to allow")
 	}
 	tool := ""
 	if asked != nil {

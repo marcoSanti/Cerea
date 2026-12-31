@@ -6,9 +6,9 @@
     own computer: see [Local connectors](local-connectors.md).
 
 A **connector** gives the assistant the tools of a service: your notes, a tracker, mail, a search
-service. It is a remote [MCP](https://modelcontextprotocol.io) server, added under **Resources**,
-**Connectors**. Cerea does not run these servers itself. One that runs on your computer is a
-[local connector](local-connectors.md), listed there under **On your computers**.
+service. It is a remote [MCP](https://modelcontextprotocol.io) server, added under
+**Resources → Remote connectors**. Cerea does not run these servers itself. One that runs on your
+computer is a [local connector](local-connectors.md), listed under **Resources → Local connectors**.
 
 Step-by-step pages: [Google Workspace](connectors-google-workspace.md) and
 [Microsoft 365 and Outlook](connectors-microsoft.md). To let the assistant use a browser, see
@@ -42,7 +42,7 @@ wins over yours, yours over one on your computer, and of two of a kind the older
 
 ## Using them
 
-Each connector is a row in **Resources → Connectors**, with a switch that turns it on or off in your
+Each connector is a row in **Resources → Remote connectors**, with a switch that turns it on or off in your
 chats. Open the row for its address, its tools, **Check** and the sign-in. A connector that is on is
 available in every chat; there is nothing to choose per chat. A connector that needs a sign-in is not
 offered until you have signed in.

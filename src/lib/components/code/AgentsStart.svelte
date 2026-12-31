@@ -61,6 +61,7 @@
 	import LucideGitBranch from "~icons/lucide/git-branch";
 	import LucideCloud from "~icons/lucide/cloud";
 	import LucideCodeXml from "~icons/lucide/code-xml";
+	import LucideSquareTerminal from "~icons/lucide/square-terminal";
 
 	interface Props {
 		/** Opens the drawer with the Agents panel: its workspaces, terminals and files. */
@@ -240,7 +241,7 @@
 					disabled={noneOnline}
 					onclick={() => (newOpen = true)}
 				>
-					<LucidePlus class="size-4" />
+					<LucideSquareTerminal class="size-4" />
 					{m["code.nav.new_session"]()}
 				</button>
 			</div>
@@ -406,7 +407,7 @@
 											title={m["code.start.new_session_in"]({ name: label })}
 											onclick={() => (workspaceRequest = { kind: "session", device, workspace })}
 										>
-											<LucidePlus class="size-4" />
+											<LucideSquareTerminal class="size-4" />
 										</button>
 										<RowMenu
 											open={menuOpenId === wsMenu}

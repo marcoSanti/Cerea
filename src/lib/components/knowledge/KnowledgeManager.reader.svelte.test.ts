@@ -14,6 +14,8 @@ interface Setup {
 	owned?: boolean;
 	role?: string;
 	readerModel?: string | null;
+	/** The user's own readers, as `/document-readers` lists them. */
+	own?: string[];
 	/** The first answers to `/document-readers` that fail. */
 	readerFailures?: number;
 	documents?: {
@@ -40,6 +42,7 @@ function stub({
 	readerModel = null,
 	readerFailures = 0,
 	documents,
+	own = ["my/scan", "my/docling", "my/ocr"],
 }: Setup = {}) {
 	const posts: { url: string; body: unknown }[] = [];
 	const store = {
@@ -82,8 +85,7 @@ function stub({
 				});
 			if (url.includes("/document-readers") && readerFailures-- > 0)
 				return new Response("", { status: 502 });
-			if (url.includes("/document-readers"))
-				return page(["markitdown", "docling", "mistral-ocr"].map((id) => ({ id })));
+			if (url.includes("/document-readers")) return page(own.map((id) => ({ id })));
 			if (url.includes(`/knowledge-bases/${ID}/documents?`)) return page(docs);
 			if (url.endsWith(`/knowledge-bases/${ID}`)) return Response.json(store);
 			if (url.includes("/knowledge-bases?")) return page([store]);
@@ -119,21 +121,21 @@ afterEach(() => {
 
 describe("a base's reader", () => {
 	it("shows the base's reader in settings and saves a change at once, with no confirm", async () => {
-		const posts = await open({ readerModel: "docling" });
+		const posts = await open({ readerModel: "my/docling" });
 		const picker = select("kb-reader-current");
-		expect(picker.value).toBe("docling");
+		expect(picker.value).toBe("my/docling");
 		expect([...picker.options].map((o) => o.text)).toEqual([
 			"Default (markitdown)",
-			"markitdown",
-			"docling",
-			"mistral-ocr",
+			"my/scan",
+			"my/docling",
+			"my/ocr",
 		]);
 		const confirm = vi.spyOn(window, "confirm");
-		choose(picker, "mistral-ocr");
+		choose(picker, "my/ocr");
 		await vi.waitFor(() => expect(posts).toHaveLength(1));
 		expect(posts[0]).toEqual({
 			url: expect.stringContaining(`/api/v3/knowledge-bases/${ID}`),
-			body: { documentReaderId: "mistral-ocr" },
+			body: { documentReaderId: "my/ocr" },
 		});
 		expect(confirm).not.toHaveBeenCalled();
 		await vi.waitFor(() =>
@@ -145,9 +147,9 @@ describe("a base's reader", () => {
 
 	it("asks for the readers again while polling, until they have been read", async () => {
 		await open({ readerFailures: 1, documents: [{ ...FILE_DOC, status: "pending" }] });
-		const offered = () => [...select("kb-reader-current").options].map((o) => o.text);
-		expect(offered()).not.toContain("docling");
-		await vi.waitFor(() => expect(offered()).toContain("docling"), { timeout: 8_000 });
+		const offered = () => [...(select("kb-reader-current")?.options ?? [])].map((o) => o.text);
+		expect(offered()).not.toContain("my/docling");
+		await vi.waitFor(() => expect(offered()).toContain("my/docling"), { timeout: 8_000 });
 	});
 
 	it("says it applies to files added from now on", async () => {
@@ -156,7 +158,7 @@ describe("a base's reader", () => {
 	});
 
 	it("is read-only text for a viewer", async () => {
-		await open({ owned: false, role: "viewer", readerModel: "docling" });
+		await open({ owned: false, role: "viewer", readerModel: "my/docling" });
 		expect(document.getElementById("kb-reader-current")?.tagName).toBe("P");
 	});
 });
@@ -180,12 +182,12 @@ describe("Re-read with…", () => {
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-testid="reread-form"]')).not.toBeNull()
 		);
-		choose(select(`kb-reread-${FILE_DOC.id}`), "docling");
+		choose(select(`kb-reread-${FILE_DOC.id}`), "my/docling");
 		byText("Re-read")?.click();
 		await vi.waitFor(() => expect(posts).toHaveLength(1));
 		expect(posts[0]).toEqual({
 			url: expect.stringContaining(`/knowledge-bases/${ID}/documents/f1/reread`),
-			body: { documentReaderId: "docling" },
+			body: { documentReaderId: "my/docling" },
 		});
 	});
 
@@ -231,10 +233,10 @@ describe("create form", () => {
 		const name = document.getElementById("kb-name") as HTMLInputElement;
 		name.value = "New base";
 		name.dispatchEvent(new Event("input", { bubbles: true }));
-		choose(picker, "docling");
+		choose(picker, "my/docling");
 		(document.querySelector("form") as HTMLFormElement).requestSubmit();
 		await vi.waitFor(() => expect(posts.length).toBeGreaterThan(0));
-		expect(posts[0].body).toMatchObject({ name: "New base", documentReaderId: "docling" });
+		expect(posts[0].body).toMatchObject({ name: "New base", documentReaderId: "my/docling" });
 	});
 });
 
@@ -291,5 +293,44 @@ describe("the list of readers", () => {
 			.find((b) => b.textContent?.includes("Handbook"))
 			?.click();
 		await vi.waitFor(() => expect(select("kb-reader-current")?.options).toHaveLength(4));
+	});
+});
+
+describe("a user with no reader of their own", () => {
+	it("has no reader picker on a base, and reads a file again with the default in one click", async () => {
+		const posts = await open({ own: [] });
+		expect(document.getElementById("kb-reader-current")).toBeNull();
+		expect(document.body.textContent).not.toContain("Re-read with");
+		const again = byText("Read again");
+		expect(again?.getAttribute("aria-label")).toBe("Read report.pdf again");
+		again?.click();
+		await vi.waitFor(() => expect(posts).toHaveLength(1));
+		expect(posts[0]).toEqual({
+			url: expect.stringContaining(`/knowledge-bases/${ID}/documents/f1/reread`),
+			body: { documentReaderId: "" },
+		});
+		expect(document.querySelector('[data-testid="reread-form"]')).toBeNull();
+	});
+
+	it("offers only Retry on a file that failed, not Read again beside it", async () => {
+		await open({ own: [], documents: [{ ...FILE_DOC, status: "failed" }] });
+		expect(byText("Retry")).toBeDefined();
+		expect(byText("Read again")).toBeUndefined();
+	});
+
+	it("has no reader picker on the create form", async () => {
+		stub({ own: [] });
+		await renderWithApp(KnowledgeManager, {});
+		await vi.waitFor(() => expect(document.body.textContent).toContain("Handbook"));
+		buttons()
+			.find((b) => /new|create/i.test(b.textContent ?? ""))
+			?.click();
+		await vi.waitFor(() => expect(document.getElementById("kb-name")).not.toBeNull());
+		expect(document.getElementById("kb-reader")).toBeNull();
+	});
+
+	it("still sees, read-only, the reader a shared base's owner chose", async () => {
+		await open({ own: [], owned: false, role: "viewer", readerModel: "my/theirs" });
+		expect(document.getElementById("kb-reader-current")?.textContent).toContain("my/theirs");
 	});
 });

@@ -85,7 +85,7 @@ const toolAsk = {
 	],
 	toolApproval: { tool: "files:delete_file", args: { path: "/notes.txt" } },
 	helper: { kind: "delegate", title: "Tidy" },
-	reviewNote: "The reviewer was unsure.",
+	reviewNote: "The approval model was unsure.",
 	secretValue: { key: "TOKEN", file: ".env" },
 };
 
@@ -149,7 +149,7 @@ describe("approvals", () => {
 			argumentsText: JSON.stringify({ path: "/notes.txt" }, null, 2),
 			notes: [
 				"This contains the value of TOKEN from .env. Only allow it if you meant to send it.",
-				"The reviewer was unsure.",
+				"The approval model was unsure.",
 			],
 		});
 		expect(res.body.items[0].actions.map((a: { label: string }) => a.label)).toEqual([

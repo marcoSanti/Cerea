@@ -13,9 +13,9 @@
  * desktop app opens the consent page in the system browser, which comes back
  * here in another session of the same person.
  *
- * Errors land the person back in the chat with a message rather than on a bare
- * error page: they are mid-task, the connector simply is not connected, and
- * the interesting detail belongs in the log.
+ * Errors land the person back on Resources > Remote connectors with a message
+ * rather than on a bare error page: they are mid-task, the connector simply is
+ * not connected, and the interesting detail belongs in the log.
  *
  * A sign-in an app started ends instead on a small page of its own
  * (`routes/mcp/signed-in`), success or not: the browser it opened is not where
@@ -76,7 +76,7 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	const denied = query.get("error");
 
 	const forApp = (state ?? resume ?? "").startsWith(APP_STATE_PREFIX);
-	const home = forApp ? signedInPage() : `${base}/`;
+	const home = forApp ? signedInPage() : `${base}/resources?tab=mcp`;
 	// Read without spending the state, and absent once it is spent or expired.
 	const pending = state
 		? await collections.mcpOauthPending.findOne({ state }, { projection: { connectorId: 1 } })

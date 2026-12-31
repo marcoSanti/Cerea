@@ -158,7 +158,7 @@ limits, and only you see their usage.
 
 ![The user menu shows your allowance for the period.](assets/screenshots/user-menu-quota.webp)
 
-![Settings, Usage tab: your allowance, quotas and spending.](assets/screenshots/settings-usage.webp)
+![Settings, Usage: your allowance, quotas and spending.](assets/screenshots/settings-usage.webp)
 
 Every request is billed to one of your groups, and the group decides which models you are offered.
 Choose it under **Settings → Usage**, in **Billing group**. The model list follows at once, and a
@@ -252,7 +252,7 @@ a connector tool that writes or acts.
 - **Allow** runs calls without asking, creating a [schedule](schedules.md) included. A few still ask:
   actions such as paying or sending in [browser use](browser-use.md), and images if your administrator
   requires it.
-- **Auto** is offered instead where your administrator chose it. A reviewing model checks each call
+- **Auto** is offered instead where your administrator chose it. The approval model checks each call
   that would change something, lets it run, or asks you when it is not sure. It never refuses on its
   own.
 
@@ -272,7 +272,7 @@ to following the browser. The assistant answers in whatever language you write i
 
 ## Appearance
 
-![Settings: Appearance.](assets/screenshots/settings-appearance.webp)
+![Settings, Appearance: theme, accent colour, sidebar and background pattern.](assets/screenshots/settings-appearance.webp)
 
 **Settings → Appearance**:
 
@@ -288,8 +288,8 @@ Accent colour, sidebar and pattern follow you to every device. Long messages of 
 
 On a phone or tablet, **Settings → Appearance** also has **Vibration**.
 
-**Settings → Chats** has **Use web search when available**, **Asking before acting**, **Document
-reader** (for your attachments) and **Let code install extra Python packages**.
+**Settings → Chats** has **Use web search when available**, **Asking before acting** and **Let code
+install extra Python packages**.
 
 ## Finding a setting { #settings }
 

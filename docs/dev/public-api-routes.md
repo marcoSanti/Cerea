@@ -20,29 +20,29 @@ A route with a step is removed once the web interface and the other programs tha
 
 The ADR does not settle these.
 
-| What                                                               | Place   | Why                                                                 |
-| ------------------------------------------------------------------ | ------- | ------------------------------------------------------------------- |
-| Web sign-in, sign-out, client metadata, admin token                | outside | The app signs in through these pages in the system browser.         |
-| `/api/user`                                                        | removed | `me` answers the same; the release sign-in check still calls it.    |
-| `/api/v2/models/old`                                               | removed | It only answers an empty list.                                      |
-| `/api/v2/user`                                                     | 0       | `me` covers it; the browser extension still calls it.               |
-| `feature-flags`, `public-config`, root layout                      | 1       | `me` has the features, but the web needs more to move.              |
-| Billing accounts, default document reader                          | 1       | They are settings.                                                  |
-| Schedule grant                                                     | 3       | It belongs to schedules.                                            |
-| Browsing approvals                                                 | 1       | Approvals are step 1; the choice of browser is step 2.              |
-| Code run in the page                                               | 1       | The web sends messages through `/api/v3`.                           |
-| Withheld download, fetch a URL                                     | 1       | Part of a chat's files.                                             |
-| File previews, Office editor, MCP app diagnostics                  | 4       | They go with drawn previews, documents and MCP apps.                |
-| Experiment dashboard status                                        | 4       | An extra of a reply, not needed to chat.                            |
-| Slides and table export, slide logo                                | 4       | Export and drawn previews.                                          |
-| Agent artifacts                                                    | 4       | "Artifacts and their edits", though agents are step 3.              |
-| Connectors of agents and their sessions, auto-approval, review log | 3       | They only act on agents and need a recent sign-in.                  |
-| Connector sign-in redirects, and the page an app's sign-in ends on | outside | An authorization server sends the browser to a registered address.  |
-| Extension configuration                                            | outside | The extension is updated apart from the server, like galopin.       |
-| Restore a built-in skill                                           | outside | Administration, though not under `/admin`.                          |
-| The gateway forwarder                                              | 4       | Its knowledge paths are product features; the forwarding stays out. |
-| Prompt of a reply                                                  | outside | Debug information.                                                  |
-| Health, metrics, manifest, preview pictures, redirects             | outside | Not features of the product.                                        |
+| What                                                                       | Place   | Why                                                                 |
+| -------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------- |
+| Web sign-in, sign-out, client metadata, admin token                        | outside | The app signs in through these pages in the system browser.         |
+| `/api/user`                                                                | removed | `me` answers the same; the release sign-in check still calls it.    |
+| `/api/v2/models/old`                                                       | removed | It only answers an empty list.                                      |
+| `/api/v2/user`                                                             | 0       | `me` covers it; the browser extension still calls it.               |
+| `feature-flags`, `public-config`, root layout                              | 1       | `me` has the features, but the web needs more to move.              |
+| Billing accounts, default document reader                                  | 1       | They are settings.                                                  |
+| Schedule grant                                                             | 3       | It belongs to schedules.                                            |
+| Browsing approvals                                                         | 1       | Approvals are step 1; the choice of browser is step 2.              |
+| Code run in the page                                                       | 1       | The web sends messages through `/api/v3`.                           |
+| Withheld download, fetch a URL                                             | 1       | Part of a chat's files.                                             |
+| File previews, Office editor, MCP app diagnostics                          | 4       | They go with drawn previews, documents and MCP apps.                |
+| Experiment dashboard status                                                | 4       | An extra of a reply, not needed to chat.                            |
+| Slides and table export, slide logo                                        | 4       | Export and drawn previews.                                          |
+| Agent artifacts                                                            | 4       | "Artifacts and their edits", though agents are step 3.              |
+| Connectors of agents and their sessions, auto-approval, approval model log | 3       | They only act on agents and need a recent sign-in.                  |
+| Connector sign-in redirects, and the page an app's sign-in ends on         | outside | An authorization server sends the browser to a registered address.  |
+| Extension configuration                                                    | outside | The extension is updated apart from the server, like galopin.       |
+| Restore a built-in skill                                                   | outside | Administration, though not under `/admin`.                          |
+| The gateway forwarder                                                      | 4       | Its knowledge paths are product features; the forwarding stays out. |
+| Prompt of a reply                                                          | outside | Debug information.                                                  |
+| Health, metrics, manifest, preview pictures, redirects                     | outside | Not features of the product.                                        |
 
 ## Missing
 
@@ -178,8 +178,8 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v3/agents/session-connectors`                                      | GET PUT               | connectors of one session                   | 3     |
 | `/api/v3/agents/auto-approval`                                           | GET PATCH             | auto-approval settings                      | 3     |
 | `/api/v3/agents/auto-approval/status`                                    | GET                   | what permissions show for Auto              | 3     |
-| `/api/v3/agents/auto-approval/test`                                      | POST                  | try the reviewer                            | 3     |
-| `/api/v3/agents/review-log`                                              | GET                   | the reviewer's decisions                    | 3     |
+| `/api/v3/agents/auto-approval/test`                                      | POST                  | try the approval model                      | 3     |
+| `/api/v3/agents/review-log`                                              | GET                   | the approval model's decisions              | 3     |
 | `/api/v3/agents/profiles`                                                | GET PUT               | a computer's delegate profiles              | 3     |
 | `/api/v3/workspaces/files`                                               | GET                   | the files of a folder                       | 3     |
 | `/api/v3/workspaces/files/detail`                                        | GET                   | one file or folder                          | 3     |
@@ -387,54 +387,54 @@ WebSocket upgrades are not route files, so the check does not cover them.
 
 ### Agents
 
-| Route                                                                         | Methods     | For                                  | Place |
-| ----------------------------------------------------------------------------- | ----------- | ------------------------------------ | ----- |
-| `/api/v2/code/status`                                                         | GET         | may this user use agents now †       | 3     |
-| `/api/v2/code/[...path]`                                                      | any         | unknown agent paths                  | 3     |
-| `/api/v2/code/local-agents`                                                   | GET PUT     | connectors agents may use †          | 3     |
-| `/api/v2/code/connectors`                                                     | GET PUT     | connectors of one session †          | 3     |
-| `/api/v2/code/auto-approval`                                                  | GET         | what the composer shows for Auto †   | 3     |
-| `/api/v2/code/auto-approval/settings`                                         | GET PUT     | the user's auto-approval settings †  | 3     |
-| `/api/v2/code/auto-approval/test`                                             | POST        | try the reviewer on standard cases † | 3     |
-| `/api/v2/code/review-log`                                                     | GET         | the reviewer's decisions †           | 3     |
-| `/api/v2/code/agents/[id]/stream`                                             | GET, stream | a session's timeline †               | 3     |
-| `/api/v2/code/agents/[id]/usage`                                              | GET         | a session's metered usage †          | 3     |
-| `/api/v2/code/attachments/[key]`                                              | GET POST    | upload and list attachments †        | 3     |
-| `/api/v2/code/attachments/[key]/[sha256]`                                     | GET         | download one †                       | 3     |
-| `/api/v2/code/workspaces/[id]/files-events`                                   | GET, stream | changes to open files †              | 3     |
-| `/api/v2/code/v1/permissions/pending`                                         | GET         | approvals waiting †                  | 3     |
-| `/api/v2/code/v1/profiles`                                                    | GET POST    | a computer's delegate profiles †     | 3     |
-| `/api/v2/code/v1/providers`                                                   | GET         | providers on a computer †            | 3     |
-| `/api/v2/code/v1/providers/[...provider]/models`                              | GET         | their models †                       | 3     |
-| `/api/v2/code/v1/providers/[...provider]/modes`                               | GET         | their modes †                        | 3     |
-| `/api/v2/code/v1/agents`                                                      | GET POST    | list and start sessions †            | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]`                                          | GET DELETE  | read, delete †                       | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/archive`                                  | POST        | archive †                            | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/attachments/[sha=sha256]`                 | GET         | a picture from the timeline †        | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/cancel`                                   | POST        | stop the turn †                      | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/changes`                                  | GET         | files changed by a turn or session † | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/command`                                  | POST        | run a slash command †                | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/commands`                                 | GET         | list slash commands †                | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/compact`                                  | POST        | compact the context †                | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/dequeue`                                  | POST        | withdraw a queued message †          | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/diff`                                     | GET         | uncommitted changes †                | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/effort`                                   | POST        | set reasoning effort †               | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/handoff`                                  | POST        | hand over to a new session †         | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/history`                                  | GET         | older timeline †                     | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/messages`                                 | POST        | send a message †                     | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/mode`                                     | POST        | set the mode †                       | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/model`                                    | POST        | set the model †                      | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/name`                                     | POST        | rename †                             | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/permission-approvals/[approvalId=codeId]` | DELETE      | forget an "Always allow" †           | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/permission-mode`                          | POST        | set how approvals work †             | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/permission-rules`                         | GET         | rules in force †                     | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/permissions/[requestId=codeId]`           | POST        | answer an approval †                 | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/questions/[requestId=codeId]`             | POST        | answer a question †                  | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/revert`                                   | POST        | revert to a message †                | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/review-marks`                             | GET POST    | keep or revert marks †               | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/subagents`                                | GET         | list sub-agents †                    | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/subagents/[subId=codeId]/timeline`        | GET         | a sub-agent's timeline †             | 3     |
-| `/api/v2/code/v1/agents/[id=codeId]/unrevert`                                 | POST        | undo the revert †                    | 3     |
+| Route                                                                         | Methods     | For                                        | Place |
+| ----------------------------------------------------------------------------- | ----------- | ------------------------------------------ | ----- |
+| `/api/v2/code/status`                                                         | GET         | may this user use agents now †             | 3     |
+| `/api/v2/code/[...path]`                                                      | any         | unknown agent paths                        | 3     |
+| `/api/v2/code/local-agents`                                                   | GET PUT     | connectors agents may use †                | 3     |
+| `/api/v2/code/connectors`                                                     | GET PUT     | connectors of one session †                | 3     |
+| `/api/v2/code/auto-approval`                                                  | GET         | what the composer shows for Auto †         | 3     |
+| `/api/v2/code/auto-approval/settings`                                         | GET PUT     | the user's auto-approval settings †        | 3     |
+| `/api/v2/code/auto-approval/test`                                             | POST        | try the approval model on standard cases † | 3     |
+| `/api/v2/code/review-log`                                                     | GET         | the approval model's decisions †           | 3     |
+| `/api/v2/code/agents/[id]/stream`                                             | GET, stream | a session's timeline †                     | 3     |
+| `/api/v2/code/agents/[id]/usage`                                              | GET         | a session's metered usage †                | 3     |
+| `/api/v2/code/attachments/[key]`                                              | GET POST    | upload and list attachments †              | 3     |
+| `/api/v2/code/attachments/[key]/[sha256]`                                     | GET         | download one †                             | 3     |
+| `/api/v2/code/workspaces/[id]/files-events`                                   | GET, stream | changes to open files †                    | 3     |
+| `/api/v2/code/v1/permissions/pending`                                         | GET         | approvals waiting †                        | 3     |
+| `/api/v2/code/v1/profiles`                                                    | GET POST    | a computer's delegate profiles †           | 3     |
+| `/api/v2/code/v1/providers`                                                   | GET         | providers on a computer †                  | 3     |
+| `/api/v2/code/v1/providers/[...provider]/models`                              | GET         | their models †                             | 3     |
+| `/api/v2/code/v1/providers/[...provider]/modes`                               | GET         | their modes †                              | 3     |
+| `/api/v2/code/v1/agents`                                                      | GET POST    | list and start sessions †                  | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]`                                          | GET DELETE  | read, delete †                             | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/archive`                                  | POST        | archive †                                  | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/attachments/[sha=sha256]`                 | GET         | a picture from the timeline †              | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/cancel`                                   | POST        | stop the turn †                            | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/changes`                                  | GET         | files changed by a turn or session †       | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/command`                                  | POST        | run a slash command †                      | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/commands`                                 | GET         | list slash commands †                      | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/compact`                                  | POST        | compact the context †                      | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/dequeue`                                  | POST        | withdraw a queued message †                | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/diff`                                     | GET         | uncommitted changes †                      | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/effort`                                   | POST        | set reasoning effort †                     | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/handoff`                                  | POST        | hand over to a new session †               | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/history`                                  | GET         | older timeline †                           | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/messages`                                 | POST        | send a message †                           | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/mode`                                     | POST        | set the mode †                             | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/model`                                    | POST        | set the model †                            | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/name`                                     | POST        | rename †                                   | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/permission-approvals/[approvalId=codeId]` | DELETE      | forget an "Always allow" †                 | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/permission-mode`                          | POST        | set how approvals work †                   | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/permission-rules`                         | GET         | rules in force †                           | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/permissions/[requestId=codeId]`           | POST        | answer an approval †                       | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/questions/[requestId=codeId]`             | POST        | answer a question †                        | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/revert`                                   | POST        | revert to a message †                      | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/review-marks`                             | GET POST    | keep or revert marks †                     | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/subagents`                                | GET         | list sub-agents †                          | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/subagents/[subId=codeId]/timeline`        | GET         | a sub-agent's timeline †                   | 3     |
+| `/api/v2/code/v1/agents/[id=codeId]/unrevert`                                 | POST        | undo the revert †                          | 3     |
 
 ### Workspaces, files, git and terminals
 
@@ -539,8 +539,8 @@ WebSocket upgrades are not route files, so the check does not cover them.
 
 | Route                              | Methods   | For                              | Place                      |
 | ---------------------------------- | --------- | -------------------------------- | -------------------------- |
-| `/api/v2/admin/agent-review`       | GET PUT   | reviewer switch                  | outside: administration    |
-| `/api/v2/admin/agent-review/log`   | GET       | reviewer's log                   | outside: administration    |
+| `/api/v2/admin/agent-review`       | GET PUT   | approval model switch            | outside: administration    |
+| `/api/v2/admin/agent-review/log`   | GET       | approval model's log             | outside: administration    |
 | `/api/v2/admin/browser`            | GET PUT   | browser use settings             | outside: administration    |
 | `/api/v2/admin/chat-tool-approval` | GET PUT   | tool approval policy             | outside: administration    |
 | `/api/v2/admin/cloud-environments` | GET PUT   | cloud environments switch        | outside: administration    |
@@ -549,6 +549,7 @@ WebSocket upgrades are not route files, so the check does not cover them.
 | `/api/v2/admin/connector-modes`    | PUT       | how connectors are offered       | outside: administration    |
 | `/api/v2/admin/delegation`         | GET PATCH | sub-agents switch                | outside: administration    |
 | `/api/v2/admin/dictation`          | GET PATCH | dictation mode                   | outside: administration    |
+| `/api/v2/admin/document-reader`    | GET PUT   | default document reader          | outside: administration    |
 | `/api/v2/admin/fetching`           | GET       | URL fetching status              | outside: administration    |
 | `/api/v2/admin/hidden-models`      | GET PUT   | models hidden from pickers       | outside: administration    |
 | `/api/v2/admin/images`             | GET PUT   | image model                      | outside: administration    |

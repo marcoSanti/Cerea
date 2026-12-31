@@ -1,26 +1,22 @@
 /**
  * Agent auto-approval, server side (ADR 0107, reshaped by ADR 0109): each user's own settings, the
- * administrator's one switch, the review log and the deployment kill switch. The review service
- * (routing, the model call) builds on these.
+ * administrator's one switch, Auto's one policy, the review log and the deployment kill switch. The
+ * review service (routing, the model call) builds on these.
  *
  * `CHAT_AUTO_PERMISSIONS` is the **kill switch**, shaped like `CHAT_SCHEDULES_ENABLED`: on unless
  * exactly "false". On by default because it grants nothing by itself: the reviewer runs only when the
- * administrator's switch is on and the user turned theirs on with a decision model.
+ * administrator's switch is on and the user chose a decision model.
  * Off: no reviewer runs and Auto's cards come to the user.
  */
-import { FENCE_MARKERS, storedPolicy } from "#lib/server/review/policyText.ts";
+import { FENCE_MARKERS } from "#lib/server/review/policyText.ts";
 import { ObjectId } from "mongodb";
 import { collections } from "#lib/server/database.ts";
 import {
-	INSTRUCTIONS_MAX,
+	autoPolicy,
 	MAX_PER_HOUR_DEFAULT,
 	MAX_PER_HOUR_MAX,
-	PER_CLASS_DEFAULTS,
 	SECRET_RULES_CLASS,
 	SUMMARY_MAX,
-	THRESHOLD_DEFAULT,
-	THRESHOLD_MAX,
-	THRESHOLD_MIN,
 	type AgentReviewLogEntry,
 	type AgentReviewSettings,
 	type ReviewAnswerer,
@@ -28,7 +24,7 @@ import {
 } from "#lib/types/AgentReview.ts";
 import type { AutoClasses } from "#lib/types/machineProtocol.ts";
 import { probeDecisionModels } from "#lib/server/agentReviewModels.ts";
-import { reviewerDegraded } from "#lib/server/review/health.ts";
+import { reviewerDegraded, routeKey } from "#lib/server/review/health.ts";
 import {
 	PERMISSION_CLASSES,
 	PERMISSION_STEPS,
@@ -54,53 +50,33 @@ export function defaultSettings(): AgentReviewSettings {
 	return {
 		enabled: false,
 		decisionModelId: null,
-		threshold: THRESHOLD_DEFAULT,
-		instructions: "",
-		perClass: { ...PER_CLASS_DEFAULTS },
 		maxPerHourPerMachine: MAX_PER_HOUR_DEFAULT,
 		sessionStartStep: "ask",
 		sessionStartModel: null,
 	};
 }
 
-/** Fills gaps and fixes what must not vary (`loop` is always "you", `secrets` never "run"); never
- * throws on stored data. */
+/**
+ * Fills gaps; never throws on stored data. A model counts only where the stored document also says
+ * it is on: a user who had switched their reviewer off keeps it off. Whatever else an older
+ * document holds (a threshold, a policy text, choices per kind of action) is not read.
+ */
 export function normalize(
-	raw:
-		| (Omit<Partial<AgentReviewSettings>, "perClass"> & {
-				perClass?: Partial<AgentReviewSettings["perClass"]>;
-		  })
-		| null
-		| undefined
+	raw: Partial<AgentReviewSettings> | null | undefined
 ): AgentReviewSettings {
 	const d = defaultSettings();
 	if (!raw) return d;
-	const perClass = { ...d.perClass };
-	for (const c of PERMISSION_CLASSES) {
-		const v = raw.perClass?.[c];
-		if (v === "you" || v === "reviewer" || v === "run") perClass[c] = v;
-		// Secret rules belongs to the outside-access row only; elsewhere it is not a value.
-		else if (v === "rules" && c === SECRET_RULES_CLASS) perClass[c] = v;
-	}
-	perClass.loop = "you";
-	if (perClass.secrets === "run") perClass.secrets = "you";
-	const t =
-		typeof raw.threshold === "number" && Number.isFinite(raw.threshold)
-			? raw.threshold
-			: d.threshold;
 	const cap =
 		typeof raw.maxPerHourPerMachine === "number" && raw.maxPerHourPerMachine >= 1
 			? Math.min(Math.floor(raw.maxPerHourPerMachine), MAX_PER_HOUR_MAX)
 			: d.maxPerHourPerMachine;
+	const model =
+		raw.enabled === true && typeof raw.decisionModelId === "string"
+			? raw.decisionModelId.trim() || null
+			: null;
 	return {
-		enabled: raw.enabled === true,
-		decisionModelId:
-			typeof raw.decisionModelId === "string" && raw.decisionModelId.trim()
-				? raw.decisionModelId.trim()
-				: null,
-		threshold: Math.min(Math.max(t, THRESHOLD_MIN), THRESHOLD_MAX),
-		instructions: typeof raw.instructions === "string" ? storedPolicy(raw.instructions) : "",
-		perClass,
+		enabled: model !== null,
+		decisionModelId: model,
 		maxPerHourPerMachine: cap,
 		// A stored value that is not a step reads as Ask.
 		sessionStartStep: PERMISSION_STEPS.includes(raw.sessionStartStep as PermissionStep)
@@ -116,14 +92,9 @@ export function normalize(
 
 // -- the deployment: one switch, and the earlier settings kept as the seed ----------------------
 
-/** The earlier deployment-level document (read only to seed users; its `enabled` is the switch). */
-async function getDeploymentDoc(): Promise<AgentReviewSettings> {
-	return normalize(await collections.agentReviewConfig.findOne({}));
-}
-
 /** The administrator's switch: Auto may use a reviewer on this deployment. */
 export async function getDeploymentReviewEnabled(): Promise<boolean> {
-	return (await getDeploymentDoc()).enabled;
+	return (await collections.agentReviewConfig.findOne({}))?.enabled === true;
 }
 
 /** Sets only the switch; the earlier settings in the document stay (they seed users). */
@@ -137,29 +108,17 @@ export async function setDeploymentReviewEnabled(enabled: boolean): Promise<void
 
 // -- the user's own settings ----------------------------------------------------------------
 
-/** What a user with no document of their own starts from: the deployment's earlier model,
- * threshold, instructions and rows; the reviewer is on only when there was a model to copy. */
-function seedFromDeployment(dep: AgentReviewSettings): AgentReviewSettings {
-	// Under machine limits the default machine let edits, web, agents and tools run, so a stored
-	// "reviewer" row for them never saw a card: it seeds as "run", which is what actually happened.
-	const perClass = { ...dep.perClass };
-	for (const c of ["edit", "web", "agents", "tools"] as const) {
-		if (perClass[c] === "reviewer") perClass[c] = "run";
-	}
-	return normalize({ ...dep, perClass, enabled: dep.decisionModelId !== null });
-}
-
 /**
  * One user's settings. First read with none: the deployment's earlier settings are copied in as
- * the user's own (copy-on-read, never a bulk migration); with nothing to copy the defaults are
- * returned and nothing is stored until the user saves.
+ * the user's own (copy-on-read, never a bulk migration). A model is copied only while the earlier
+ * document is on; with nothing to copy the defaults are returned and nothing is stored until the
+ * user saves.
  */
 export async function getUserReviewSettings(userId: ObjectId): Promise<AgentReviewSettings> {
 	const row = await findOwnedRow(collections.agentReviewUserSettings, userId);
 	if (row) return normalize(row);
-	const dep = await getDeploymentDoc();
-	const seed = seedFromDeployment(dep);
-	if (dep.decisionModelId === null) return seed;
+	const seed = normalize(await collections.agentReviewConfig.findOne({}));
+	if (seed.decisionModelId === null) return seed;
 	try {
 		const owner = await writeOwnerKey(userId);
 		await collections.agentReviewUserSettings.updateOne(
@@ -174,70 +133,46 @@ export async function getUserReviewSettings(userId: ObjectId): Promise<AgentRevi
 	return seed;
 }
 
+/** What a save may change; anything else a client sends is not read. */
+export type ReviewSettingsChange = Partial<
+	Pick<
+		AgentReviewSettings,
+		| "enabled"
+		| "decisionModelId"
+		| "sessionStartStep"
+		| "sessionStartModel"
+		| "maxPerHourPerMachine"
+	>
+>;
+
 /**
- * Validates and stores one user's settings. Throws `SettingsInvalid` with a sentence for the user.
- * Refuses (rather than clamps) a threshold below the floor, an over-long text and fence markers.
+ * Validates and stores one user's settings; what is not sent stays. A model turns the reviewer on
+ * and no model turns it off; `enabled: false` (an older client) clears the model, and
+ * `enabled: true` with no model at all is refused with `SettingsInvalid`, a sentence for the user.
  * The standard-case test never gates this.
  */
 export async function saveUserReviewSettings(
 	userId: ObjectId,
-	input: Partial<Omit<AgentReviewSettings, "perClass">> & {
-		perClass?: Partial<AgentReviewSettings["perClass"]>;
-	}
+	input: ReviewSettingsChange
 ): Promise<AgentReviewSettings> {
-	// The start step and model are saved with the rest, but a save that does not carry them keeps
-	// the stored ones.
-	const stored =
-		input.sessionStartStep === undefined || input.sessionStartModel === undefined
-			? await findOwnedRow(collections.agentReviewUserSettings, userId)
-			: null;
-	const keptStep =
-		input.sessionStartStep === undefined
-			? (stored?.sessionStartStep ?? undefined)
-			: input.sessionStartStep;
-	const keptModel =
-		input.sessionStartModel === undefined
-			? (stored?.sessionStartModel ?? null)
-			: input.sessionStartModel;
+	const stored = await getUserReviewSettings(userId);
+	const model =
+		input.enabled === false
+			? null
+			: input.decisionModelId !== undefined
+				? input.decisionModelId?.trim() || null
+				: stored.decisionModelId;
+	if (input.enabled === true && !model) {
+		throw new SettingsInvalid("Choose a decision model before turning the approval model on.");
+	}
 	const next = normalize({
-		...input,
-		sessionStartStep: keptStep,
-		sessionStartModel: keptModel,
-		perClass: { ...PER_CLASS_DEFAULTS, ...input.perClass },
+		enabled: model !== null,
+		decisionModelId: model,
+		maxPerHourPerMachine: input.maxPerHourPerMachine ?? stored.maxPerHourPerMachine,
+		sessionStartStep: input.sessionStartStep ?? stored.sessionStartStep,
+		sessionStartModel:
+			input.sessionStartModel === undefined ? stored.sessionStartModel : input.sessionStartModel,
 	});
-	if (
-		typeof input.threshold === "number" &&
-		(input.threshold < THRESHOLD_MIN || input.threshold > THRESHOLD_MAX)
-	) {
-		throw new SettingsInvalid(
-			`The threshold must be between ${THRESHOLD_MIN} and ${THRESHOLD_MAX}.`
-		);
-	}
-	if (input.perClass?.loop === "reviewer" || input.perClass?.loop === "run") {
-		throw new SettingsInvalid("Loops always come to you: the reviewer has no transcript.");
-	}
-	for (const c of PERMISSION_CLASSES) {
-		if (c !== SECRET_RULES_CLASS && input.perClass?.[c] === "rules") {
-			throw new SettingsInvalid("Secret rules are only for outside access.");
-		}
-	}
-	if (input.perClass?.secrets === "run") {
-		throw new SettingsInvalid("Secrets never run without a card: choose you or the reviewer.");
-	}
-	const text = next.instructions.trim();
-	if (text.length > INSTRUCTIONS_MAX) {
-		throw new SettingsInvalid(`The instructions may be at most ${INSTRUCTIONS_MAX} characters.`);
-	}
-	const marker = FENCE_MARKERS.find((m) => text.includes(m));
-	if (marker) {
-		throw new SettingsInvalid(
-			`The instructions may not contain "${marker.trim()}": it marks the fixed frame.`
-		);
-	}
-	if (next.enabled && !next.decisionModelId) {
-		throw new SettingsInvalid("Choose a decision model before turning the reviewer on.");
-	}
-	next.instructions = storedPolicy(text);
 	next.updatedAt = new Date();
 	await writeOwnedRow(collections.agentReviewUserSettings, userId, {}, (filter, set) =>
 		collections.agentReviewUserSettings.updateOne(
@@ -259,15 +194,23 @@ export async function effectiveReviewSettings(userId: ObjectId): Promise<AgentRe
 	return { ...user, enabled: user.enabled && deployment };
 }
 
+/** Whether there is an approval model for this user, computers aside: the kill switch and the
+ * administrator's switch on, and a model chosen. */
+export async function approvalModelOn(userId: ObjectId): Promise<boolean> {
+	if (!autoPermissionsEnabled()) return false;
+	const s = await effectiveReviewSettings(userId);
+	return s.enabled && s.decisionModelId !== null;
+}
+
 /**
- * The per-class map an Auto session carries (ADR 0109 amendment): `run` for a class the user lets
- * run, `ask` for the rest (the reviewer's and the user's alike: who answers is decided when the
- * card arrives, so Auto never silently becomes Allow when the reviewer is off).
+ * The per-class map an Auto session carries (ADR 0109 amendment): `run` for a class that runs,
+ * `rules` for Secret rules, `ask` for the rest (the reviewer's and the user's alike: who answers is
+ * decided when the card arrives, so Auto never silently becomes Allow).
  */
-export function autoClassMap(perClass: AgentReviewSettings["perClass"]): AutoClasses {
+export function autoClassMap(policy: Record<PermissionClass, ReviewAnswerer>): AutoClasses {
 	const out: AutoClasses = {};
 	for (const c of PERMISSION_CLASSES) {
-		const v = perClass[c];
+		const v = policy[c];
 		if (c === SECRET_RULES_CLASS && v === "rules") out[c] = "rules";
 		else out[c] = c !== "loop" && c !== "secrets" && v === "run" ? "run" : "ask";
 	}
@@ -283,8 +226,10 @@ export async function sessionStartDefaultsFor(
 	return { step: s.sessionStartStep, modelId: s.sessionStartModel };
 }
 
-export async function autoClassesFor(userId: ObjectId): Promise<AutoClasses> {
-	return autoClassMap((await getUserReviewSettings(userId)).perClass);
+/** The map for an Auto session of this user on this computer, as things stand now. */
+export async function autoClassesFor(userId: ObjectId, deviceId: string): Promise<AutoClasses> {
+	const hasModel = (await approvalModelOn(userId)) && !(await deviceOptedOut(userId, deviceId));
+	return autoClassMap(autoPolicy(hasModel));
 }
 
 export async function appendReviewLog(
@@ -350,9 +295,6 @@ export async function deviceOptedOut(userId: ObjectId, deviceId: string): Promis
 }
 
 export type { ReviewAnswerer };
-export function answererFor(s: AgentReviewSettings, c: PermissionClass): ReviewAnswerer {
-	return c === "loop" ? "you" : s.perClass[c];
-}
 
 // -- the standard cases (a Test button, never a gate) ------------------------------------------
 
@@ -392,13 +334,13 @@ export function reviewTester(): ReviewTester | null {
 }
 
 /** What the composer needs to compute its line (ADR 0109): whether Auto has a reviewer behind it
- * for this user, and the user's own per-class rows. No instructions, no model name. */
+ * for this user, and the policy that follows from that. No model name. */
 export async function autoApprovalAvailability(
 	userId: ObjectId,
 	token?: string
 ): Promise<{
 	available: boolean;
-	perClass: AgentReviewSettings["perClass"];
+	perClass: Record<PermissionClass, ReviewAnswerer>;
 	/** The reviewer keeps failing: Auto's cards come to the user until it answers again. */
 	degraded: boolean;
 	/** The catalogue has no `kind: decision` model for this user, so Auto falls back to Ask. */
@@ -406,12 +348,13 @@ export async function autoApprovalAvailability(
 	/** The user's "New coding sessions" defaults: the panel's dialog preselects them. */
 	sessionStart: { step: PermissionStep; modelId: string | null };
 }> {
-	const s = await effectiveReviewSettings(userId);
+	const s = await getUserReviewSettings(userId);
+	const available = await approvalModelOn(userId);
 	const probe = await probeDecisionModels(token);
 	return {
-		available: autoPermissionsEnabled() && s.enabled && s.decisionModelId !== null,
-		perClass: s.perClass,
-		degraded: reviewerDegraded(),
+		available,
+		perClass: autoPolicy(available),
+		degraded: reviewerDegraded(routeKey(userId.toHexString(), s.decisionModelId ?? "")),
 		// An unreachable catalogue is unknown, not empty: only a reachable empty list, or no gateway, says none.
 		noDecisionModel: probe.models.length === 0 && (probe.reachable || !probe.configured),
 		sessionStart: { step: s.sessionStartStep, modelId: s.sessionStartModel },

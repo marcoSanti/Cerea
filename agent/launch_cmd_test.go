@@ -196,7 +196,7 @@ func TestLaunchPassesArgsEnvAndExitCode(t *testing.T) {
 		}
 	}
 	stderr := r.stderrBuf.String()
-	want := "galopin: local opencode, billed to team; not supervised by Cerea (no Plan/Ask/Auto, no review log)"
+	want := "galopin: local opencode, billed to team; not supervised by Cerea (no Plan/Ask/Auto, no approval model log)"
 	if !strings.Contains(stderr, want) {
 		t.Errorf("startup line missing; stderr:\n%s", stderr)
 	}
