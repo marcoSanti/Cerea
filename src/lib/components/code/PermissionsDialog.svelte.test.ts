@@ -191,7 +191,7 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Comes to you");
 		await expect
 			.element(cell(screen, "reason", "command"))
-			.toMatchTextContent("No reviewer is switched on for you");
+			.toMatchTextContent("No approval model is switched on for you");
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 	});
 
