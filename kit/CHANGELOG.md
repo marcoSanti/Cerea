@@ -13,6 +13,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
   - A group that is **Off** has no web search in chats, including users with only a personal grant to a backend.
   - Remove `WEB_SEARCH_MODEL` from `.env` if it is set.
   - This needs the Pystino release after 0.52.0, which this release pins.
+- **New, optional and off: users can see their own API keys again.** Set `GATEWAY_SHOW_API_KEYS='true'` in `.env` and run `docker compose up -d`. It only covers keys created afterwards, and it stores them encrypted. Read [Showing API keys again](https://paoloviviani.github.io/Pystino/deployment/#showing-api-keys-again) before you turn it on. Needs the Pystino version this release pins.
 
 ## v0.107.0 — 2026-12-30
 
