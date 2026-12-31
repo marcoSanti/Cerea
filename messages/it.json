@@ -1556,7 +1556,7 @@
 	"workspace.agents.auto.you": "Arriva sempre a te",
 	"workspace.agents.auto.you_text": "Le azioni ripetute, le scritture dentro .git e i comandi che nominano le impostazioni dell'agente stesso. Le richieste di toccare i file di galopin sono rifiutate.",
 	"workspace.agents.auto.without": "Senza modello di approvazione",
-	"workspace.agents.auto.without_text": "I comandi e i segreti arrivano a te. L'accesso fuori dal progetto viene eseguito, a meno che un segreto lasci il computer. Quando il modello scelto non risponde vale lo stesso, ma alcuni computer chiedono a te anche per l'accesso esterno.",
+	"workspace.agents.auto.without_text": "I comandi arrivano a te. Gli strumenti sui file leggono e modificano anche fuori dal progetto, file di password e chiavi compresi, e ti viene chiesto quando un segreto lascerebbe il computer. Se il modello scelto non risponde, i comandi e i segreti arrivano a te, e alcuni computer chiedono anche per il resto dell'accesso fuori dal progetto.",
 	"workspace.agents.model_cost": "Ogni decisione è una chiamata a questo modello, a tuo carico. Il suo provider vede il testo dei comandi, i percorsi e i tuoi messaggi recenti.",
 	"workspace.agents.model_gone": "{model} non è più tra i tuoi modelli, quindi non può rispondere. Scegline un altro, oppure Nessuno.",
 	"workspace.agents.policy_text": "Criteri (policy)",

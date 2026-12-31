@@ -102,8 +102,13 @@ approval model you use, if any, under **Resources → Approval model**.
 | edits, web, agents, tools | runs                   | runs                          |
 | commands                  | approval model         | you                           |
 | outside access            | approval model         | [Secret rules](#secret-rules) |
-| secrets                   | approval model         | you                           |
+| secrets                   | approval model         | you, before one leaves [^s]   |
 | repeated actions          | you                    | you                           |
+
+[^s]:
+    Without an approval model a file tool's read or edit outside the project, a credential store
+    included, runs by the [Secret rules](#secret-rules) with no card. You are asked when a secret would leave
+    the computer.
 
 You have an approval model when your administrator has switched approval models on, you chose one, and
 the computer is not set to **Never use the approval model**. Auto never silently becomes Allow: without

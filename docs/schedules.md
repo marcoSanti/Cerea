@@ -128,8 +128,8 @@ Nothing runs in the chat.
 - **Auto:** routine actions run, and your approval model, if you have one, decides commands, outside access and
   secrets ([what Auto does](agent-permissions.md#auto)). Use this for work that must finish on its own.
 
-Some actions always come to you (edits to `.git`, repeated actions). Without an approval model, commands
-and secrets come to you too. See [Permissions](agent-permissions.md).
+Some actions always come to you (edits to `.git`, repeated actions). Without an approval model, commands,
+and anything that would send a secret off the computer, come to you too. See [Permissions](agent-permissions.md).
 
 ### When a run does not happen
 
