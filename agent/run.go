@@ -96,6 +96,9 @@ Environment:
 `
 
 type runOptions struct {
+	// agents, when set, is the host still looking for a first agent: a run that
+	// serves connectors meanwhile answers agents.list from it.
+	agents         *agentHost
 	cerea          string
 	credsPath      string
 	stateDir       string
@@ -368,7 +371,28 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		starter := &agentStarter{opts: *opts, creds: *creds, credsPath: credsPath, stateDir: stateDir, pol: pol, live: live, sh: sh, paired: paired}
 		agents.start = starter.start
 		if back = agents.boot(agentCtx); back == nil {
-			err = errors.New("no coding agent on this computer could be started (see the warnings above)")
+			// Connectors and the browser are served meanwhile, and the agents
+			// looked for, so one installed later is picked up as it stands.
+			waiting := *opts
+			waiting.agents = agents
+			waiting.agentUnavailable = "no coding agent on this computer could be started: galopin keeps looking, and the log there says why"
+			logf("warning: %s", waiting.agentUnavailable)
+			wctx, found := context.WithCancel(ctx)
+			first := make(chan runningBackend, 1)
+			go func() {
+				b := agents.waitFirst(wctx, agentCtx)
+				first <- b
+				if b != nil {
+					found()
+				}
+			}()
+			werr := runConnectorsOnly(wctx, &waiting, creds, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
+			found()
+			if back = <-first; back == nil || werr != nil || ctx.Err() != nil {
+				cancelAgents()
+				agents.stop()
+				return werr
+			}
 		}
 	} else if back, err = startBackend(agentCtx, opts, stateDir, pol, live, logf); err == nil {
 		agents.adopt(paired, back)
@@ -1019,7 +1043,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials
 		return err
 	}
 	defer auditLog.Close()
-	mc := &machine{pol: pol}
+	mc := &machine{pol: pol, agents: opts.agents}
 	mc.upgradeSelf = selfUpgrade(credsPath)
 	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
@@ -1035,12 +1059,13 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials
 	if !connectors.Configured() {
 		logf("no %s yet: create %s to offer MCP servers to the chat (docs: local connectors)", mcpConfigFileName, mcpPath)
 	}
-	startLocalAgentEndpoint(ctx, stateDir, &localAgentSource{hub: connectors, calls: func() machineCaller {
+	stopEndpoint := startLocalAgentEndpoint(ctx, stateDir, &localAgentSource{hub: connectors, calls: func() machineCaller {
 		if mc.lnk == nil {
 			return nil
 		}
 		return mc.lnk
 	}})
+	defer stopEndpoint() // its port is free again when this returns
 
 	cfg := link.Config{
 		CereaOrigin: cereaOrigin,
@@ -1048,7 +1073,11 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials
 		MachineName: machineName,
 		Cred:        sh,
 		Hello: func() link.Hello {
-			return connectorsHello(effectiveUpgradePolicy(pol, mc.policyPath), opts.agentUnavailable)
+			h := connectorsHello(effectiveUpgradePolicy(pol, mc.policyPath), opts.agentUnavailable)
+			if mc.agents != nil {
+				h.Machine.Capabilities["agents"] = true
+			}
+			return h
 		},
 		Handler: mc,
 		Mcp:     mc,

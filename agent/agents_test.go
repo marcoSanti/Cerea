@@ -311,7 +311,7 @@ func TestFindAgentOrder(t *testing.T) {
 	t.Setenv(gooseEnvOverride, "")
 	put := func(dir, name string) string {
 		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\necho opencode, Mistral Vibe, an ACP agent\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		return p

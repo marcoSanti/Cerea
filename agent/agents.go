@@ -22,7 +22,6 @@ const (
 	agentsFileName = "agents.json"
 	// How often an agent not there yet is looked for, and how often a failed one is
 	// started again at most.
-	agentsLookEvery  = time.Minute
 	agentsRetryEvery = 10 * time.Minute
 	// How long an agent that ran here may be gone before its sessions are
 	// taken to be gone with it (a deliberate uninstall).
@@ -35,6 +34,9 @@ const (
 
 // agentsFile is <state dir>/agents.json: the user's default, and the agents that
 // have run here, whose sessions a listing without them would lose.
+// agentsLookEvery is a variable for tests.
+var agentsLookEvery = time.Minute
+
 type agentsFile struct {
 	Default string   `json:"default,omitempty"`
 	Ran     []string `json:"ran,omitempty"`
@@ -302,6 +304,22 @@ func (h *agentHost) boot(ctx context.Context) runningBackend {
 		}
 	}
 	return nil
+}
+
+// waitFirst looks for an agent until one starts, or wait ends; it runs on run.
+func (h *agentHost) waitFirst(wait, run context.Context) runningBackend {
+	t := time.NewTicker(agentsLookEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-wait.Done():
+			return nil
+		case <-t.C:
+			if b := h.boot(run); b != nil {
+				return b
+			}
+		}
+	}
 }
 
 // startRest starts, in parallel and in the background, every agent found that is

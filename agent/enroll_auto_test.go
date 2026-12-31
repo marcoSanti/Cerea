@@ -21,7 +21,7 @@ func TestEnrollEngineAuto(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	install := func(name string) {
-		writeFile(t, filepath.Join(bin, name), "#!/bin/sh\n")
+		writeFile(t, filepath.Join(bin, name), "#!/bin/sh\necho opencode, Mistral Vibe, an ACP agent\n")
 		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
 			t.Fatal(err)
 		}

@@ -30,6 +30,8 @@ type agentStarter struct {
 	live                *policy.Live
 	sh                  *shim
 	paired              string
+	// configured is startConfigured, replaced by tests.
+	configured func(context.Context, agentFound) (runningBackend, error)
 }
 
 func (s *agentStarter) start(ctx context.Context, f agentFound) (runningBackend, string, string, error) {
@@ -37,12 +39,22 @@ func (s *agentStarter) start(ctx context.Context, f agentFound) (runningBackend,
 	if f.own {
 		version = ownVersion(ctx, f, s.credsPath)
 		var ok bool
-		if ok, detail = judgeVersion(f.engine, version, testedVersion(f.engine)); !ok {
-			return nil, strings.TrimPrefix(version, "v"), detail, fmt.Errorf("%s", detail)
-		}
+		ok, detail = judgeVersion(f.engine, version, testedVersion(f.engine))
 		version = strings.TrimPrefix(version, "v")
+		switch {
+		case ok:
+		case f.engine != s.paired:
+			return nil, version, detail, fmt.Errorf("%s", detail)
+		default:
+			// The pairing's ran before galopin looked at versions: it still does.
+			detail += " This computer is paired with it, so it is run anyway: update it."
+		}
 	}
-	back, err := s.startConfigured(ctx, f)
+	run := s.startConfigured
+	if s.configured != nil {
+		run = s.configured
+	}
+	back, err := run(ctx, f)
 	if err != nil {
 		return nil, version, "", err
 	}

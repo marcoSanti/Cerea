@@ -353,7 +353,7 @@ upgrade_engines() {
 				dogoose=
 				say "goose $nowv is newer than the $goose_pinned this Cerea pins; it is left alone."
 			fi
-		elif command -v goose >/dev/null 2>&1; then
+		elif p=$(command -v goose 2>/dev/null) && is_agent goose "$p"; then
 			dogoose=
 			say "Note: goose at $(command -v goose) was not installed by galopin, so it is left alone; the version this Cerea pins is $goose_pinned."
 		fi

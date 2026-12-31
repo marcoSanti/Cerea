@@ -331,7 +331,8 @@ func (mc *machine) enrichAll(sessions []backend.Session, workspaceIDs []string) 
 func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	// A connectors-only machine (galopin run --connectors-only) has no backend:
 	// everything but the connector ops is unsupported there.
-	if mc.defaultBack() == nil && !strings.HasPrefix(op, "mcp.") && !strings.HasPrefix(op, "browser.") && op != "machine.upgrade" {
+	// (A computer still looking for its agent says what it found.)
+	if mc.defaultBack() == nil && !(op == "agents.list" && mc.agents != nil) && !strings.HasPrefix(op, "mcp.") && !strings.HasPrefix(op, "browser.") && op != "machine.upgrade" {
 		return nil, opErrf("unsupported", "this machine only serves connectors: %s needs a coding agent", op)
 	}
 	if opIsActivity(op) {
