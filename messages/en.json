@@ -32,6 +32,7 @@
 	"code.agent_dialog.plan": "Plan",
 	"code.agent_dialog.plan_hint": "Reads and plans. Changes nothing and runs nothing.",
 	"code.agent_dialog.posture": "Mode",
+	"code.agent_dialog.profile_model_unavailable": "The model of profile {name} is not offered here; the session uses the default.",
 	"code.agent_dialog.profiles": "Profiles",
 	"code.agent_dialog.reading_providers": "Reading this computer's providers…",
 	"code.agent_dialog.runs_on": "Runs on {provider}",

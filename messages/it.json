@@ -32,6 +32,7 @@
 	"code.agent_dialog.plan": "Pianifica",
 	"code.agent_dialog.plan_hint": "Legge e pianifica. Non modifica e non esegue nulla.",
 	"code.agent_dialog.posture": "Modalità",
+	"code.agent_dialog.profile_model_unavailable": "Il modello del profilo {name} non è disponibile qui; la sessione usa quello predefinito.",
 	"code.agent_dialog.profiles": "Profili",
 	"code.agent_dialog.reading_providers": "Lettura dei provider di questo computer…",
 	"code.agent_dialog.runs_on": "Usa {provider}",

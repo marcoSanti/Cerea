@@ -109,6 +109,41 @@ describe("AgentDialog agents and profiles", () => {
 		expect(api.setAgentModel).toHaveBeenCalledWith("d1", "a1", "mistral-large");
 	});
 
+	it("waits for the models, and takes only the last choice's", async () => {
+		api.listProviders.mockResolvedValue({
+			providers: [
+				{ id: "opencode", available: true },
+				{ id: goose, available: true },
+			],
+		});
+		const screen = await mount();
+		const create = screen.getByRole("button", { name: "Start session" });
+		await expect.element(create).toBeEnabled();
+		let answer!: (value: unknown) => void;
+		api.listProviderModels.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+		const select = screen.getByLabelText("Agent");
+		await select.selectOptions("profile:careful");
+		await expect.element(create).toBeDisabled();
+		await select.selectOptions("agent:opencode");
+		await expect.element(create).toBeEnabled();
+		answer({ models: [{ id: "mistral-large", label: "Stale" }] });
+		await create.click();
+		await vi.waitFor(() => expect(api.createAgent).toHaveBeenCalled());
+		expect(api.setAgentModel).not.toHaveBeenCalled();
+	});
+
+	it("says so when the agent does not offer the profile's model", async () => {
+		api.listProviderModels.mockResolvedValue({ models: [{ id: "other", label: "Other" }] });
+		api.listProviders.mockResolvedValue({
+			providers: [{ id: goose, available: true }],
+		});
+		const screen = await mount();
+		await screen.getByLabelText("Agent").selectOptions("profile:careful");
+		await expect
+			.element(screen.getByTestId("agent-model-note"))
+			.toMatchTextContent("profile careful");
+	});
+
 	it("offers the select with one agent when it has a profile", async () => {
 		api.getDelegateProfiles.mockResolvedValue({
 			defaultProfile: "",

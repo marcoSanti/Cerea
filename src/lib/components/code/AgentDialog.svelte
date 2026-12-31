@@ -95,7 +95,11 @@
 	// "" is the computer's default; else a model id the computer offers.
 	let modelId = $state("");
 	let models = $state<CodeProviderModel[]>([]);
-	let modelNote = $state(false);
+	/** Why the wanted model is not selected: the user's default, or the chosen profile's. */
+	let modelNote = $state<"default" | "profile" | null>(null);
+	/** The session cannot be started until the chosen agent's models have answered. */
+	let modelsLoading = $state(false);
+	let modelsAsked = 0;
 	/** The panel's four words for the stored steps ("deny" is Plan). */
 	const POSTURE_OF: Record<PermissionStep, "plan" | "ask" | "auto" | "allow"> = {
 		deny: "plan",
@@ -164,26 +168,37 @@
 	}
 
 	/** The models of the chosen agent; `wanted` (a profile's), else the user's default, is
-	 * preselected when it is offered. */
+	 * preselected when it is offered. A profile's model is sent even when the list cannot be
+	 * read. */
 	async function loadModels(wanted?: string) {
+		const asked = ++modelsAsked;
 		models = [];
 		modelId = "";
-		modelNote = false;
+		modelNote = null;
+		modelsLoading = true;
+		let listed: CodeProviderModel[] | null = null;
 		try {
-			models = (await listProviderModels(deviceId, provider, workspace.id)).models;
+			listed = (await listProviderModels(deviceId, provider, workspace.id)).models;
 		} catch {
 			// The list is optional: without it the session uses the computer's default.
 		}
+		// Another choice was made meanwhile: this answer is not about it.
+		if (asked !== modelsAsked) return;
+		modelsLoading = false;
+		models = listed ?? [];
 		const preferred = wanted ?? defaultModelId;
-		if (preferred) {
-			const offered = findOfferedModel(models, preferred);
-			if (offered) modelId = offered.id;
-			else modelNote = models.length > 0;
-		}
+		if (!preferred) return;
+		const offered =
+			findOfferedModel(models, preferred) ??
+			findOfferedModel(models, preferred.replace(/^pystino\//, ""));
+		if (offered) modelId = offered.id;
+		else if (wanted && !listed) modelId = wanted;
+		else if (wanted) modelNote = "profile";
+		else if (models.length > 0) modelNote = "default";
 	}
 
 	async function handleCreate() {
-		if (busy) return;
+		if (busy || modelsLoading) return;
 		busy = true;
 		failure = null;
 		try {
@@ -343,11 +358,13 @@
 						<option value={model.id}>{model.label}</option>
 					{/each}
 				</select>
-				{#if modelNote}
-					<p class={s.HINT} data-testid="agent-model-note">
-						{m["code.agent_dialog.model_unavailable"]()}
-					</p>
-				{/if}
+			{/if}
+			{#if modelNote}
+				<p class={s.HINT} data-testid="agent-model-note">
+					{modelNote === "profile"
+						? m["code.agent_dialog.profile_model_unavailable"]({ name: profile })
+						: m["code.agent_dialog.model_unavailable"]()}
+				</p>
 			{/if}
 
 			<!-- flex-wrap, not fixed widths: side-by-side whenever both buttons
@@ -374,7 +391,7 @@
 				<button type="button" onclick={onclose} class={s.SECONDARY} disabled={busy}>
 					{m["code.common.cancel"]()}
 				</button>
-				<button type="submit" class={s.PRIMARY} disabled={busy}>
+				<button type="submit" class={s.PRIMARY} disabled={busy || modelsLoading}>
 					{busy ? m["code.agent_dialog.creating"]() : m["code.agent_dialog.create"]()}
 				</button>
 			</div>
