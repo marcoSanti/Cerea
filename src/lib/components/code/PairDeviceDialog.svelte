@@ -49,8 +49,9 @@
 	import { APP_VERSION, GALOPIN_LAST_CHANGED } from "#lib/utils/appVersion.ts";
 	import { buildUpgradeCommand, galopinNeedsUpgrade } from "#lib/galopinUpgrade.ts";
 	import SegmentedGroup from "#lib/components/settings/SegmentedGroup.svelte";
-	import { defaultPolicyChoices } from "#lib/codeEnrollPolicy.ts";
+	import { defaultPolicyChoices, type BillingGroup } from "#lib/codeEnrollPolicy.ts";
 	import EnrollPolicyControls from "./EnrollPolicyControls.svelte";
+	import { apiV3All } from "#lib/utils/apiV3Pages.ts";
 	import PendingComputers from "./PendingComputers.svelte";
 	import * as s from "#lib/components/overlay/styles.ts";
 
@@ -75,7 +76,10 @@
 	// is at least the address the person is looking at right now.
 	const gatewayOrigin = $derived(page.data.codeGatewayOrigin || page.url.origin);
 	let policyChoices = $state(defaultPolicyChoices());
-	let installOpencode = $state(false);
+	let installOpencode = $state(true);
+	/** The groups to choose a payer from. Left empty when they cannot be read: the command then
+	 * bills the default group. */
+	let groups = $state<BillingGroup[]>([]);
 	// Where the agent runs. Always opens on this computer: the choice is not
 	// remembered, so a person who tried Docker once is not surprised by it later.
 	let mode = $state<"native" | "docker">("native");
@@ -94,7 +98,10 @@
 		mode = value === "docker" ? "docker" : "native";
 		// The image has no goose or Vibe: such a choice made on this computer must not
 		// leak into the container's command (or come back unseen).
-		if (mode === "docker") policyChoices.engine = "opencode";
+		if (mode === "docker" && policyChoices.engine !== "opencode") {
+			policyChoices.engine = "opencode";
+			installOpencode = true;
+		}
 	}
 
 	const enrollOptions = $derived({
@@ -240,6 +247,10 @@
 		const stopPoll = useCodeDevicePoll({ fast: true });
 		// Read now, not from the cache: what is already paired must not look new.
 		void refreshCodeDevices();
+		apiV3All<BillingGroup>("/billing-accounts", 200).then(
+			(list) => (groups = list),
+			() => {}
+		);
 		const stopCodes = keepCodeFresh();
 		return () => {
 			stopPoll();
@@ -380,7 +391,10 @@
 			</details>
 		{/if}
 
-		<EnrollPolicyControls bind:choices={policyChoices} bind:installOpencode {docker} />
+		<p class="mb-3 text-xs text-ink-muted" data-testid="pair-allows">
+			<Rich parts={m["code.pair.allows"].parts()} tags={{ code: inlineCode }} />
+		</p>
+		<EnrollPolicyControls bind:choices={policyChoices} bind:installOpencode {docker} {groups} />
 
 		{#if !docker && upgradable.length > 0}
 			<div class="mt-4 text-xs text-ink-muted" data-testid="pair-upgrade">
