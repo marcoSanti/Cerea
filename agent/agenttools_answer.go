@@ -261,7 +261,7 @@ func (at *agentTools) withdrawing(target, askID string) func(bool) {
 // settleLost updates a target's asks, then tells the senders of those that are
 // lost by it.
 func (at *agentTools) settleLost(id string, update func(*ask)) {
-	steers := at.mc.back.Capabilities().Steer
+	steers := at.mc.backFor(id).Capabilities().Steer
 	rs := at.reports
 	var lost []ask
 	defer func() { at.flushAskers(lost) }() // runs after the unlock
@@ -298,14 +298,14 @@ func (at *agentTools) settleLost(id string, update func(*ask)) {
 // queues: it does not announce them, so noteReplyPart could not tell them from a
 // new one. (One that steers, opencode, announces every message.)
 func (at *agentTools) unannounced(target string) (ids []string) {
-	if at.mc.back.Capabilities().Steer {
+	if at.mc.backFor(target).Capabilities().Steer {
 		return nil
 	}
 	dir, _, operr := at.mc.resolveSession(target)
 	if operr != nil {
 		return nil
 	}
-	tr, err := at.mc.back.Transcript(context.Background(), dir, target)
+	tr, err := at.mc.backFor(target).Transcript(context.Background(), dir, target)
 	if err != nil {
 		return nil
 	}

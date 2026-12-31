@@ -177,8 +177,8 @@ func (at *agentTools) resolveProfile(requested string) (prof delegateProfile, na
 }
 
 // checkProfileModel refuses a profile model this workspace does not offer.
-func (at *agentTools) checkProfileModel(ctx context.Context, dir, model string) error {
-	models, err := at.mc.back.Models(ctx, dir)
+func (at *agentTools) checkProfileModel(ctx context.Context, back backend.Backend, dir, model string) error {
+	models, err := back.Models(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -203,8 +203,8 @@ func (at *agentTools) profiles() (string, error) {
 
 // offeredModels is the model list this machine offers for sessions: what
 // backend.models answers (the model gate applied), without a workspace.
-func (mc *machine) offeredModels(ctx context.Context, dir string) (models []backend.Model, hidden int, err error) {
-	all, err := mc.back.Models(ctx, dir)
+func (mc *machine) offeredModels(ctx context.Context, back backend.Backend, dir string) (models []backend.Model, hidden int, err error) {
+	all, err := back.Models(ctx, dir)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -257,7 +257,7 @@ func (mc *machine) opProfilesSet(ctx context.Context, args json.RawMessage) (any
 		p.Model = strings.TrimSpace(p.Model)
 		set.Profiles[n] = p
 	}
-	models, _, err := mc.offeredModels(ctx, "")
+	models, _, err := mc.offeredModels(ctx, mc.defaultBack(), "")
 	if err != nil {
 		return nil, backendErr(err)
 	}

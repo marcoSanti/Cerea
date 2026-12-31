@@ -684,7 +684,7 @@ func (at *agentTools) flush(spawner string) {
 	preface := prefaceFor(items)
 	// Whether it can be sent is asked first, which may take a while: the mark
 	// below must not stand meanwhile, over a turn whose report is still due.
-	if sc, ok := at.mc.back.(backend.SendChecker); ok {
+	if sc, ok := at.mc.backFor(spawner).(backend.SendChecker); ok {
 		if err := sc.CheckSend(ctx, dir); errors.Is(err, backend.ErrNotSent) {
 			at.retryRefused(spawner, err)
 			return
@@ -698,7 +698,7 @@ func (at *agentTools) flush(spawner string) {
 	// report is what A is waiting for), so it is reported too. Set before the
 	// Prompt: the busy event can arrive before it returns.
 	wasPending := at.markDeliveryTurn(spawner)
-	if err := at.mc.back.Prompt(ctx, dir, spawner, backend.Prompt{Text: body, SentBy: sender, Preface: preface}); err != nil {
+	if err := at.mc.backFor(spawner).Prompt(ctx, dir, spawner, backend.Prompt{Text: body, SentBy: sender, Preface: preface}); err != nil {
 		at.unmarkDeliveryTurn(spawner, wasPending)
 		if errors.Is(err, backend.ErrNotSent) {
 			// not a try: it stays queued, for later and the next idle
