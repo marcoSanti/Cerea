@@ -8,7 +8,11 @@ import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function stub(putStatus: number, own = ["my/scan", "my/docling"]) {
+function stub(
+	putStatus: number,
+	own = ["my/scan", "my/docling"],
+	stored: string | null = "my/scan"
+) {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (_url: string, init?: { method?: string }) => {
@@ -21,7 +25,7 @@ function stub(putStatus: number, own = ["my/scan", "my/docling"]) {
 						);
 			}
 			return Response.json({
-				reader_model: "my/scan",
+				reader_model: stored,
 				reader_models: own,
 				reader_default: "my/scan",
 			});
@@ -30,8 +34,22 @@ function stub(putStatus: number, own = ["my/scan", "my/docling"]) {
 }
 
 describe("DocumentReaderSetting", () => {
+	it("lets a user clear a stored reader that is no longer theirs", async () => {
+		stub(200, [], "my/gone");
+		await renderWithApp(DocumentReaderSetting, {});
+		const select = page.getByRole("combobox");
+		await expect.element(select).toHaveDisplayValue("my/gone");
+		await select.selectOptions("");
+		await expect.poll(() => saveNote.visible).toBe(true);
+		const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
+		expect(JSON.parse(String(put?.[1]?.body))).toEqual({ reader_model: null });
+		await expect
+			.poll(() => document.querySelector('[data-testid="document-reader-setting"]'))
+			.toBeNull();
+	});
+
 	it("has no row for a user with no reader of their own", async () => {
-		stub(200, []);
+		stub(200, [], null);
 		let settled = false;
 		await renderWithApp(DocumentReaderSetting, { onsettled: () => (settled = true) });
 		await expect.poll(() => settled).toBe(true);
