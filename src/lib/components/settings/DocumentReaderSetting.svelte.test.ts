@@ -8,35 +8,43 @@ import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function stub(putStatus: number) {
+function stub(putStatus: number, own = ["my/scan", "my/docling"]) {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (_url: string, init?: { method?: string }) => {
 			if (init?.method === "PUT") {
 				return putStatus === 200
-					? Response.json({ reader_model: "docling" })
+					? Response.json({ reader_model: "my/docling" })
 					: Response.json(
-							{ message: "“docling” is not a document reader you can use." },
+							{ message: "“my/docling” is not a document reader you can use." },
 							{ status: putStatus }
 						);
 			}
 			return Response.json({
-				reader_model: "markitdown",
-				reader_models: ["markitdown", "docling"],
-				reader_default: "markitdown",
+				reader_model: "my/scan",
+				reader_models: own,
+				reader_default: "my/scan",
 			});
 		})
 	);
 }
 
 describe("DocumentReaderSetting", () => {
+	it("has no row for a user with no reader of their own", async () => {
+		stub(200, []);
+		let settled = false;
+		await renderWithApp(DocumentReaderSetting, { onsettled: () => (settled = true) });
+		await expect.poll(() => settled).toBe(true);
+		expect(document.querySelector('[data-testid="document-reader-setting"]')).toBeNull();
+	});
+
 	it("keeps the new choice when the save works", async () => {
 		stub(200);
 		await renderWithApp(DocumentReaderSetting, {});
 		const select = page.getByRole("combobox");
-		await expect.element(select).toHaveDisplayValue("markitdown");
-		await select.selectOptions("docling");
-		await expect.element(select).toHaveDisplayValue("docling");
+		await expect.element(select).toHaveDisplayValue("my/scan");
+		await select.selectOptions("my/docling");
+		await expect.element(select).toHaveDisplayValue("my/docling");
 		await expect.poll(() => saveNote.visible).toBe(true);
 	});
 
@@ -44,11 +52,11 @@ describe("DocumentReaderSetting", () => {
 		stub(400);
 		await renderWithApp(DocumentReaderSetting, {});
 		const select = page.getByRole("combobox");
-		await expect.element(select).toHaveDisplayValue("markitdown");
-		await select.selectOptions("docling");
+		await expect.element(select).toHaveDisplayValue("my/scan");
+		await select.selectOptions("my/docling");
 		await expect
 			.element(page.getByRole("alert"))
 			.toMatchTextContent("not a document reader you can use");
-		await expect.element(select).toHaveDisplayValue("markitdown");
+		await expect.element(select).toHaveDisplayValue("my/scan");
 	});
 });

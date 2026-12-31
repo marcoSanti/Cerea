@@ -1150,9 +1150,7 @@
 											{#if canEdit && document.hasFile && (document.status === "ready" || document.status === "failed")}
 												<button
 													onclick={() =>
-														offersReaders
-															? startReread(document)
-															: rereadDocument(document.id, "")}
+														offersReaders ? startReread(document) : rereadDocument(document.id, "")}
 													disabled={busy}
 													class={s.CARD_ACTION}
 													aria-label={(offersReaders

@@ -49,9 +49,9 @@ vi.mock("#lib/server/files/extractDocument.ts", () => ({
 }));
 vi.mock("./readers", () => ({
 	readerModelsFor: async () => [
-		{ id: "markitdown", local: true },
-		{ id: "docling", local: true },
-		{ id: "mistral-ocr", local: false },
+		{ id: "my/markitdown", local: true },
+		{ id: "my/docling", local: true },
+		{ id: "my/mistral-ocr", local: false },
 	],
 }));
 vi.mock("#lib/server/admin.ts", () => ({
@@ -219,8 +219,8 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 	describe("a base's reader", () => {
 		it("is saved at creation when the user may use it, and shown on the base", async () => {
 			const owner = new ObjectId();
-			const made = await svc.createStore(caller(owner), { name: "kb", reader_model: "docling" });
-			expect(made.reader_model).toBe("docling");
+			const made = await svc.createStore(caller(owner), { name: "kb", reader_model: "my/docling" });
+			expect(made.reader_model).toBe("my/docling");
 		});
 
 		it('defaults to the deployment\'s: none stored for "" or absent', async () => {
@@ -246,17 +246,17 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 		it("reads new uploads with the base's reader, and leaves existing documents alone", async () => {
 			const owner = new ObjectId();
 			const store = await makeStore(owner);
-			await svc.updateStoreReader(store.toString(), caller(owner), "tok", "markitdown");
+			await svc.updateStoreReader(store.toString(), caller(owner), "tok", "my/markitdown");
 			const first = await attachPdf(owner, store, "one.pdf");
-			expect(extractMock.mock.calls.at(-1)?.[0]).toMatchObject({ readerModel: "markitdown" });
+			expect(extractMock.mock.calls.at(-1)?.[0]).toMatchObject({ readerModel: "my/markitdown" });
 			const before = await collections.knowledgeDocuments.findOne({ _id: first });
 
 			extractMock.mockClear();
-			await svc.updateStoreReader(store.toString(), caller(owner), "tok", "docling");
+			await svc.updateStoreReader(store.toString(), caller(owner), "tok", "my/docling");
 			// Changing it reads nothing again.
 			expect(extractMock).not.toHaveBeenCalled();
 			await attachPdf(owner, store, "two.pdf");
-			expect(extractMock.mock.calls.at(-1)?.[0]).toMatchObject({ readerModel: "docling" });
+			expect(extractMock.mock.calls.at(-1)?.[0]).toMatchObject({ readerModel: "my/docling" });
 			const after = await collections.knowledgeDocuments.findOne({ _id: first });
 			expect(after?.text).toBe(before?.text);
 			expect(after?.indexedAt).toEqual(before?.indexedAt);
@@ -279,12 +279,12 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 				id.toString(),
 				caller(owner),
 				"tok",
-				"docling"
+				"my/docling"
 			);
 			expect(returned.status).toBe("pending");
 			await settle(id);
 			expect(extractMock).toHaveBeenCalledTimes(1);
-			expect(extractMock.mock.calls[0][0]).toMatchObject({ readerModel: "docling" });
+			expect(extractMock.mock.calls[0][0]).toMatchObject({ readerModel: "my/docling" });
 			// The bytes passed are the stored original's.
 			expect(Buffer.from(extractMock.mock.calls[0][0].bytes).toString()).toContain("%PDF-1.4 fake");
 			const row = await collections.knowledgeDocuments.findOne({ _id: id });
@@ -297,13 +297,13 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 		it("not given uses the base's own reader; an explicit default does not", async () => {
 			const owner = new ObjectId();
 			const store = await makeStore(owner);
-			await svc.updateStoreReader(store.toString(), caller(owner), "tok", "markitdown");
+			await svc.updateStoreReader(store.toString(), caller(owner), "tok", "my/markitdown");
 			const id = await attachPdf(owner, store);
 
 			extractMock.mockClear();
 			await svc.rereadDocument(store.toString(), id.toString(), caller(owner), "tok", undefined);
 			await waitFor(async () => extractMock.mock.calls.length > 0);
-			expect(extractMock.mock.calls[0][0]).toMatchObject({ readerModel: "markitdown" });
+			expect(extractMock.mock.calls[0][0]).toMatchObject({ readerModel: "my/markitdown" });
 			await settle(id);
 
 			// "Default" in the picker is "": the deployment's default reads it
@@ -322,12 +322,12 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 			extractMock.mockResolvedValue({
 				ok: true,
 				text: longText("read"),
-				readerModel: "docling",
+				readerModel: "my/docling",
 				readerFallback: true,
 			});
 			const id = await attachPdf(owner, store);
 			const row = await collections.knowledgeDocuments.findOne({ _id: id });
-			expect(row).toMatchObject({ readerModel: "docling", readerFallback: true });
+			expect(row).toMatchObject({ readerModel: "my/docling", readerFallback: true });
 		});
 
 		it("a failure lands on the document row with the reason, and a second click while it runs is a 409", async () => {
@@ -340,9 +340,9 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 				await gate;
 				return { ok: false, status: 502, reason: "docling is down" };
 			});
-			await svc.rereadDocument(store.toString(), id.toString(), caller(owner), "tok", "docling");
+			await svc.rereadDocument(store.toString(), id.toString(), caller(owner), "tok", "my/docling");
 			await expect(
-				svc.rereadDocument(store.toString(), id.toString(), caller(owner), "tok", "docling")
+				svc.rereadDocument(store.toString(), id.toString(), caller(owner), "tok", "my/docling")
 			).rejects.toMatchObject({ status: 409 });
 			release();
 			await settle(id, "failed");
@@ -357,7 +357,7 @@ describe.skipIf(!TEST_DATABASE_URL)("document reader choice", () => {
 			const doc = await svc.attachFile(store.toString(), caller(owner), "tok", { file_id: up.id });
 			expect(doc.file_id).toBeTruthy();
 			await expect(
-				svc.rereadDocument(store.toString(), doc.id, caller(owner), "tok", "docling")
+				svc.rereadDocument(store.toString(), doc.id, caller(owner), "tok", "my/docling")
 			).rejects.toMatchObject({ status: 400 });
 		});
 	});
