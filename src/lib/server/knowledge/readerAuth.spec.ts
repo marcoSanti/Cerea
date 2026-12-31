@@ -113,9 +113,9 @@ afterAll(async () => {
 describe("updateStoreReader", () => {
 	it('is allowed to the owner, and "" returns to the default', async () => {
 		const { storeId } = await seed();
-		expect((await svc.updateStoreReader(storeId, ownerCaller, "t", "my/docling")).reader_model).toBe(
-			"my/docling"
-		);
+		expect(
+			(await svc.updateStoreReader(storeId, ownerCaller, "t", "my/docling")).reader_model
+		).toBe("my/docling");
 		expect(
 			(await collections.vectorStores.findOne({ _id: new ObjectId(storeId) }))?.readerLocal
 		).toBe(true);
@@ -134,9 +134,11 @@ describe("updateStoreReader", () => {
 		await expect(svc.updateStoreReader(storeId, viewer, "t", "my/docling")).rejects.toMatchObject({
 			status: 403,
 		});
-		await expect(svc.updateStoreReader(storeId, stranger, "t", "my/docling")).rejects.toMatchObject({
-			status: 404,
-		});
+		await expect(svc.updateStoreReader(storeId, stranger, "t", "my/docling")).rejects.toMatchObject(
+			{
+				status: 404,
+			}
+		);
 		expect(
 			(await collections.vectorStores.findOne({ _id: new ObjectId(storeId) }))?.readerModel
 		).toBeUndefined();

@@ -135,7 +135,9 @@ const patch = z.object({
 		.max(300)
 		.nullable()
 		.optional()
-		.describe("One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null follows the default."),
+		.describe(
+			"One of the user's own readers (`listDocumentReaders`); another reader they may use counts as the default. Null follows the default."
+		),
 });
 
 export type SettingsPatch = z.output<typeof patch>;

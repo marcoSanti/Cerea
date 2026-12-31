@@ -35,9 +35,7 @@ const knowledgeBase = z
 		documentReaderId: z
 			.string()
 			.nullable()
-			.describe(
-				"The owner's own reader, for files added from now on. Null: the server's default."
-			),
+			.describe("The owner's own reader, for files added from now on. Null: the server's default."),
 		stale: z
 			.boolean()
 			.describe(
