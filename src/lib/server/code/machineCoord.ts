@@ -488,7 +488,7 @@ async function opRelay(ctx: Ctx, op: RelayOp, note: (f: AuditFacts) => void) {
 		const route = bothSettleByRule(ctx.deviceId, computerId)
 			? await relayRoute(ctx.userId, ctx.deviceId, callerSessionId)
 			: "card";
-		if (route !== "run" && !(route === "review" && ticket.settledBy === "reviewer")) {
+		if (route !== "run") {
 			throw new CallError(
 				"forbidden",
 				"This session's permissions changed after this was allowed. Ask again."

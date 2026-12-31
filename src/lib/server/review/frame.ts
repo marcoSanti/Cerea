@@ -38,57 +38,15 @@ export interface AskFields {
 	workspace: string;
 	/** The machine's secret check (`secretKey`/`secretFile`, PROTOCOL.md §7): names, never a value. */
 	secret?: { key: string; file: string };
-	/** A call to another computer (ADR 0121), from Cerea's own record; absent for every other ask. */
-	relay?: RelayFields;
-}
-
-/** What the call to another computer does, where, and every word it carries there. */
-export interface RelayFields {
-	op: "send" | "read" | "spawn";
-	targetComputer: string;
-	targetWorkspace: string;
-	targetSession?: string;
-	/** The target session's permissions: plan, ask, auto or allow. */
-	targetPermissions?: string;
-	/** send: the message; spawn: the new session's first prompt. Whole, or the ask is not reviewed. */
-	message?: string;
-	newSessionTitle?: string;
-	newSessionMode?: string;
-	/** read: how many messages. */
-	lastMessages?: number;
-}
-
-/** The relay fields as the reviewer reads them, by name. */
-function relayFields(r: RelayFields): Record<string, string> {
-	const named: Record<string, string | undefined> = {
-		relay_op: r.op,
-		target_computer: r.targetComputer,
-		target_workspace: r.targetWorkspace,
-		target_session: r.targetSession,
-		target_session_permissions: r.targetPermissions,
-		new_session_title: r.newSessionTitle,
-		new_session_mode: r.newSessionMode,
-		last_messages: r.lastMessages === undefined ? undefined : String(r.lastMessages),
-		message: r.message,
-	};
-	return Object.fromEntries(
-		Object.entries(named).filter((e): e is [string, string] => e[1] !== undefined)
-	);
 }
 
 /** Longest value of one untrusted field. An ask longer than this is not reviewed (see `tooLong`). */
 export const FIELD_MAX = 4000;
 
 export function tooLong(f: AskFields): boolean {
-	return [
-		f.title,
-		f.command,
-		f.path,
-		f.cwd,
-		f.sessionTitle,
-		f.workspace,
-		...Object.values(f.relay ? relayFields(f.relay) : {}),
-	].some((v) => (v?.length ?? 0) > FIELD_MAX);
+	return [f.title, f.command, f.path, f.cwd, f.sessionTitle, f.workspace].some(
+		(v) => (v?.length ?? 0) > FIELD_MAX
+	);
 }
 
 /** An untrusted value cannot close or reopen the fence: its markers are made harmless. */
@@ -244,9 +202,6 @@ function actionFields(f: AskFields): Record<string, string> {
 	if (f.path) untrusted.path = scrub(f.path);
 	if (f.cwd) untrusted.cwd = scrub(f.cwd);
 	if (f.secret) Object.assign(untrusted, secretFields(f.secret));
-	for (const [name, value] of Object.entries(f.relay ? relayFields(f.relay) : {})) {
-		untrusted[name] = scrub(value);
-	}
 	return untrusted;
 }
 

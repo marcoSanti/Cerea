@@ -3,7 +3,6 @@ import { page as browserPage } from "vitest/browser";
 import { renderWithApp } from "#lib/components/__tests__/renderWithApp.ts";
 import AgentComposer from "./AgentComposer.svelte";
 import { resetCodeReauth } from "#lib/stores/codeReauth.svelte.ts";
-import { PER_CLASS_DEFAULTS } from "#lib/types/AgentReview.ts";
 import type { CodeAgentSession } from "#lib/types/CodeAgent.ts";
 import type { CodeDeviceView } from "#lib/codeApi.ts";
 import type { Policy } from "#lib/types/machineProtocol.ts";
@@ -53,7 +52,6 @@ function mount(
 		device?: CodeDeviceView;
 		autoApproval?: {
 			available: boolean;
-			perClass: typeof PER_CLASS_DEFAULTS;
 			degraded?: boolean;
 			noDecisionModel?: boolean;
 		} | null;
@@ -69,10 +67,7 @@ function mount(
 		onstop: async () => true,
 		onchanged: () => {},
 		device: over.device ?? device(base),
-		autoApproval:
-			over.autoApproval === undefined
-				? { available: true, perClass: PER_CLASS_DEFAULTS }
-				: over.autoApproval,
+		autoApproval: over.autoApproval === undefined ? { available: true } : over.autoApproval,
 	});
 }
 
@@ -93,7 +88,7 @@ describe("the four steps", () => {
 	it("always offers Plan, Ask, Auto and Allow, with or without a reviewer", async () => {
 		for (const over of [
 			{},
-			{ autoApproval: { available: false, perClass: PER_CLASS_DEFAULTS } },
+			{ autoApproval: { available: false } },
 			{ autoApproval: null },
 			{ device: device(base, { neverReview: true }) },
 		]) {
@@ -174,8 +169,9 @@ describe("below the composer", () => {
 });
 
 describe("the Auto line under the composer", () => {
-	const NO_MODEL = "Auto has no approval model set, so it asks you instead, like Ask.";
-	const DEGRADED = "Auto: approval model unavailable. Asks come to you until it answers again.";
+	const NO_MODEL = "Auto has no approval model, so commands and secrets come to you.";
+	const DEGRADED =
+		"Auto: approval model unavailable. Commands and secrets come to you until it answers again.";
 	const auto = (over: Partial<CodeAgentSession> = {}) =>
 		session({ permissionMode: "ask", autoClasses: { command: "ask", edit: "run" }, ...over });
 	const none = (id: string) => document.querySelector(`[data-testid="${id}"]`);
@@ -185,7 +181,6 @@ describe("the Auto line under the composer", () => {
 			agent: auto(),
 			autoApproval: {
 				available: false,
-				perClass: PER_CLASS_DEFAULTS,
 				degraded: true,
 				noDecisionModel: true,
 			},
@@ -199,7 +194,7 @@ describe("the Auto line under the composer", () => {
 	it("shows reviewer unavailable when there is a model but it keeps failing", async () => {
 		const screen = await mount({
 			agent: auto(),
-			autoApproval: { available: true, perClass: PER_CLASS_DEFAULTS, degraded: true },
+			autoApproval: { available: true, degraded: true },
 		});
 		await expect
 			.element(screen.getByTestId("permission-degraded-line"))
@@ -219,7 +214,6 @@ describe("the Auto line under the composer", () => {
 			agent: session({ permissionMode: "ask", autoClasses: undefined }),
 			autoApproval: {
 				available: false,
-				perClass: PER_CLASS_DEFAULTS,
 				degraded: true,
 				noDecisionModel: true,
 			},
@@ -231,7 +225,7 @@ describe("the Auto line under the composer", () => {
 });
 
 describe("the Auto line when there is no decision model", () => {
-	const NO_MODEL = "Auto has no approval model set, so it asks you instead, like Ask.";
+	const NO_MODEL = "Auto has no approval model, so commands and secrets come to you.";
 	const open = async (autoApproval: NonNullable<Parameters<typeof mount>[0]>["autoApproval"]) => {
 		const screen = await mount({ autoApproval });
 		await screen.getByTestId("permission-details").click();
@@ -242,7 +236,6 @@ describe("the Auto line when there is no decision model", () => {
 	it("says so, and the no-model line wins over reviewer unavailable", async () => {
 		const screen = await open({
 			available: false,
-			perClass: PER_CLASS_DEFAULTS,
 			degraded: true,
 			noDecisionModel: true,
 		});
@@ -253,7 +246,6 @@ describe("the Auto line when there is no decision model", () => {
 	it("with a model and failures says reviewer unavailable", async () => {
 		const screen = await open({
 			available: true,
-			perClass: PER_CLASS_DEFAULTS,
 			degraded: true,
 			noDecisionModel: false,
 		});
@@ -264,7 +256,7 @@ describe("the Auto line when there is no decision model", () => {
 	});
 
 	it("with a healthy model shows no line", async () => {
-		await open({ available: true, perClass: PER_CLASS_DEFAULTS, noDecisionModel: false });
+		await open({ available: true, noDecisionModel: false });
 		expect(document.querySelector('[data-testid="permission-no-model"]')).toBeNull();
 		expect(document.querySelector('[data-testid="permission-degraded"]')).toBeNull();
 	});

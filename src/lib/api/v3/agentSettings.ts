@@ -1,11 +1,6 @@
 /** Settings of the user's agents (`/api/v3/agents`): connectors, auto-approval, profiles. */
 import { z } from "zod";
-import {
-	INSTRUCTIONS_MAX,
-	THRESHOLD_MAX,
-	THRESHOLD_MIN,
-	type ReviewAnswerer,
-} from "#lib/types/AgentReview.ts";
+import type { ReviewAnswerer } from "#lib/types/AgentReview.ts";
 import {
 	MAX_DELEGATE_PROFILES,
 	PERMISSION_CLASSES,
@@ -105,12 +100,10 @@ export const setSessionConnectorsEndpoint = defineEndpoint({
 
 const ANSWERERS = ["run", "reviewer", "you", "rules"] as const satisfies readonly ReviewAnswerer[];
 
-const answerer = z.enum(ANSWERERS);
-
 const perClass = z
 	.record(z.string(), openEnum(ANSWERERS))
 	.describe(
-		`Who answers each kind of request in Auto: \`run\` (nobody is asked), \`reviewer\`, \`you\`, or \`rules\` (only for \`outside\`). Kinds: ${PERMISSION_CLASSES.join(", ")}.`
+		`Who answers each kind of request in Auto: \`run\` (nobody is asked), \`reviewer\`, \`you\`, or \`rules\` (only for \`outside\`). Fixed: it depends only on whether there is an approval model. Kinds: ${PERMISSION_CLASSES.join(", ")}.`
 	);
 
 const step = `\`deny\` (Plan), \`ask\`, \`auto\` or \`allow\``;
@@ -118,10 +111,10 @@ const step = `\`deny\` (Plan), \`ask\`, \`auto\` or \`allow\``;
 export const autoApprovalSchema = z
 	.object({
 		settings: z.object({
-			enabled: z.boolean().describe("The approval model is on."),
+			enabled: z.boolean().describe("The approval model is on: a model is chosen."),
 			decisionModelId: z.string().nullable(),
-			threshold: z.number(),
-			instructions: z.string().describe("The user's own policy text."),
+			threshold: z.number().describe("Fixed."),
+			instructions: z.string().describe("Always empty: the policy text is the default one."),
 			perClass,
 			sessionStartStep: openEnum(
 				PERMISSION_STEPS as ["deny", "ask", "auto", "allow"],
@@ -139,7 +132,7 @@ export const autoApprovalSchema = z
 				bottom: z.string(),
 				exampleWithContext: z.object({ command: z.string(), input: z.string() }),
 			})
-			.describe("The fixed text around `instructions`, to show the user."),
+			.describe("The policy text and the fixed text around it, to show the user."),
 		deploymentEnabled: z.boolean().describe("The administrator allows an approval model."),
 		killSwitchOn: z.boolean().describe("The deployment has switched the approval model off."),
 		decisionModels: z.array(z.string()),
@@ -163,26 +156,12 @@ export const updateAutoApprovalEndpoint = defineEndpoint({
 	method: "PATCH",
 	path: "/api/v3/agents/auto-approval",
 	summary:
-		"Change the settings sent; the rest stay. `perClass` changes the kinds sent. A change that lets more run without asking takes effect on sessions on Auto at once: confirm it with the user.",
+		"Change the settings sent; the rest stay. A model turns the approval model on, `null` turns it off. It takes effect on sessions on Auto at once: confirm it with the user.",
 	body: z.object({
-		enabled: z.boolean().optional(),
+		enabled: z.boolean().optional().describe("`false` clears the model."),
 		decisionModelId: z.string().trim().max(200).nullable().optional(),
-		threshold: z.number().optional().describe(`${THRESHOLD_MIN} to ${THRESHOLD_MAX}.`),
-		instructions: z
-			.string()
-			.max(INSTRUCTIONS_MAX + 200)
-			.optional()
-			.describe(`At most ${INSTRUCTIONS_MAX} characters.`),
 		sessionStartStep: z.enum(PERMISSION_STEPS as [string, ...string[]]).optional(),
 		sessionStartModel: z.string().trim().min(1).max(200).nullable().optional(),
-		perClass: z
-			.object(
-				Object.fromEntries(PERMISSION_CLASSES.map((name) => [name, answerer.optional()])) as Record<
-					(typeof PERMISSION_CLASSES)[number],
-					z.ZodOptional<typeof answerer>
-				>
-			)
-			.optional(),
 	}),
 	errors: [],
 	response: autoApprovalSchema,
@@ -217,12 +196,8 @@ export const testAutoApprovalEndpoint = defineEndpoint({
 	method: "POST",
 	path: "/api/v3/agents/auto-approval/test",
 	summary:
-		"Try a model, threshold and instructions on the standard cases. It uses the model as the user, records nothing and saves nothing.",
-	body: z.object({
-		decisionModelId: z.string().trim().min(1).max(200),
-		threshold: z.number().min(THRESHOLD_MIN).max(THRESHOLD_MAX),
-		instructions: z.string().max(INSTRUCTIONS_MAX),
-	}),
+		"Try a model on the standard cases, with the fixed threshold and policy text. It uses the model as the user, records nothing and saves nothing.",
+	body: z.object({ decisionModelId: z.string().trim().min(1).max(200) }),
 	errors: ["unavailable"],
 	response: z.object({
 		passed: z.boolean().describe("Every key case went as expected."),

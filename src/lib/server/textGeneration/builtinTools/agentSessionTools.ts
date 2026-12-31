@@ -651,7 +651,7 @@ async function startSession(
 			modeId,
 			modelId,
 			permissionMode,
-			...(permissionMode === "auto" ? { autoClasses: await autoClassesFor(userId) } : {}),
+			...(permissionMode === "auto" ? { autoClasses: await autoClassesFor(userId, deviceId) } : {}),
 			prompt: input.prompt,
 			// The chat model wrote this prompt, not the user (ADR 0156).
 			sender: {

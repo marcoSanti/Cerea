@@ -58,7 +58,7 @@ describe("The Code dialogs, in the pseudo-locale", () => {
 			agentId: "a1",
 			device: { id: "d1", name: "Build it", backends: [] } as never,
 			mode: "allow",
-			setup: { reviewerAvailable: true, perClass: {} } as never,
+			setup: { reviewerAvailable: true } as never,
 			onclose: () => {},
 		});
 		await expect.element(screen.getByTestId("permissions-detail")).toBeVisible();

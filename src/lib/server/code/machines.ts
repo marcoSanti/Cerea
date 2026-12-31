@@ -287,6 +287,28 @@ export function subscribeDeviceConnection(
 	};
 }
 
+/** Told when a coding-agent computer connects, or is confirmed while connected. */
+const readyListeners = new Set<(deviceId: string, userId: ObjectId) => void>();
+
+export function onAgentMachineReady(
+	listener: (deviceId: string, userId: ObjectId) => void
+): () => void {
+	readyListeners.add(listener);
+	return () => readyListeners.delete(listener);
+}
+
+function notifyAgentMachineReady(state: ConnectionState): void {
+	if (state.mode !== "agent") return;
+	for (const listener of readyListeners) listener(state.deviceId, state.principal.userId);
+}
+
+/** The connected coding-agent computers, of every user. */
+export function connectedAgentMachines(): Array<{ deviceId: string; userId: ObjectId }> {
+	return [...registry.values()]
+		.filter((state) => state.mode === "agent")
+		.map((state) => ({ deviceId: state.deviceId, userId: state.principal.userId }));
+}
+
 function notifyConnectionChange(deviceId: string, online: boolean): void {
 	const listeners = connectionListeners.get(deviceId);
 	if (!listeners) return;
@@ -583,6 +605,7 @@ export function notifyDevicePaired(deviceId: string, expectedMode: MachineMode):
 	}
 	// After that frame: until it hears it, the computer refuses every op.
 	followAgents(state);
+	notifyAgentMachineReady(state);
 }
 
 function scheduleAuthDeadline(state: ConnectionState): void {
@@ -2281,6 +2304,7 @@ async function onHello(
 	registry.set(deviceId, state);
 	followAgents(state);
 	notifyConnectionChange(deviceId, true);
+	notifyAgentMachineReady(state);
 	ringComputers(principal.userId);
 	scheduleAuthDeadline(state);
 	state.pingInterval = setInterval(() => {

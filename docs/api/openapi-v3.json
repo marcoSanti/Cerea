@@ -2314,7 +2314,7 @@
 			},
 			"patch": {
 				"operationId": "updateAutoApproval",
-				"summary": "Change the settings sent; the rest stay. `perClass` changes the kinds sent. A change that lets more run without asking takes effect on sessions on Auto at once: confirm it with the user.",
+				"summary": "Change the settings sent; the rest stay. A model turns the approval model on, `null` turns it off. It takes effect on sessions on Auto at once: confirm it with the user.",
 				"tags": [
 					"agents"
 				],
@@ -2332,6 +2332,7 @@
 								"type": "object",
 								"properties": {
 									"enabled": {
+										"description": "`false` clears the model.",
 										"type": "boolean"
 									},
 									"decisionModelId": {
@@ -2340,15 +2341,6 @@
 											"null"
 										],
 										"maxLength": 200
-									},
-									"threshold": {
-										"description": "0.5 to 0.99.",
-										"type": "number"
-									},
-									"instructions": {
-										"description": "At most 4000 characters.",
-										"type": "string",
-										"maxLength": 4200
 									},
 									"sessionStartStep": {
 										"type": "string",
@@ -2366,83 +2358,6 @@
 										],
 										"minLength": 1,
 										"maxLength": 200
-									},
-									"perClass": {
-										"type": "object",
-										"properties": {
-											"edit": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"command": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"web": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"outside": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"secrets": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"agents": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"tools": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											},
-											"loop": {
-												"type": "string",
-												"enum": [
-													"run",
-													"reviewer",
-													"you",
-													"rules"
-												]
-											}
-										}
 									}
 								}
 							}
@@ -2589,7 +2504,7 @@
 												],
 												"description": "Known values: run, reviewer, you, rules. More may be added."
 											},
-											"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Kinds: edit, command, web, outside, secrets, agents, tools, loop."
+											"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Fixed: it depends only on whether there is an approval model. Kinds: edit, command, web, outside, secrets, agents, tools, loop."
 										},
 										"degraded": {
 											"type": "boolean",
@@ -2688,7 +2603,7 @@
 		"/api/v3/agents/auto-approval/test": {
 			"post": {
 				"operationId": "testAutoApproval",
-				"summary": "Try a model, threshold and instructions on the standard cases. It uses the model as the user, records nothing and saves nothing.",
+				"summary": "Try a model on the standard cases, with the fixed threshold and policy text. It uses the model as the user, records nothing and saves nothing.",
 				"tags": [
 					"agents"
 				],
@@ -2709,21 +2624,10 @@
 										"type": "string",
 										"minLength": 1,
 										"maxLength": 200
-									},
-									"threshold": {
-										"type": "number",
-										"minimum": 0.5,
-										"maximum": 0.99
-									},
-									"instructions": {
-										"type": "string",
-										"maxLength": 4000
 									}
 								},
 								"required": [
-									"decisionModelId",
-									"threshold",
-									"instructions"
+									"decisionModelId"
 								]
 							}
 						}
@@ -44325,7 +44229,7 @@
 						"properties": {
 							"enabled": {
 								"type": "boolean",
-								"description": "The approval model is on."
+								"description": "The approval model is on: a model is chosen."
 							},
 							"decisionModelId": {
 								"type": [
@@ -44334,11 +44238,12 @@
 								]
 							},
 							"threshold": {
-								"type": "number"
+								"type": "number",
+								"description": "Fixed."
 							},
 							"instructions": {
 								"type": "string",
-								"description": "The user's own policy text."
+								"description": "Always empty: the policy text is the default one."
 							},
 							"perClass": {
 								"type": "object",
@@ -44355,7 +44260,7 @@
 									],
 									"description": "Known values: run, reviewer, you, rules. More may be added."
 								},
-								"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Kinds: edit, command, web, outside, secrets, agents, tools, loop."
+								"description": "Who answers each kind of request in Auto: `run` (nobody is asked), `reviewer`, `you`, or `rules` (only for `outside`). Fixed: it depends only on whether there is an approval model. Kinds: edit, command, web, outside, secrets, agents, tools, loop."
 							},
 							"sessionStartStep": {
 								"type": "string",
@@ -44438,7 +44343,7 @@
 							"bottom",
 							"exampleWithContext"
 						],
-						"description": "The fixed text around `instructions`, to show the user."
+						"description": "The policy text and the fixed text around it, to show the user."
 					},
 					"deploymentEnabled": {
 						"type": "boolean",

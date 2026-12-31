@@ -4,6 +4,7 @@ const pct = (p: number) => Math.round(p * 100);
 
 export const allowedNote = () => "Auto-allowed by the approval model";
 export const readOnlyNote = () => "Auto-allowed: read-only";
+export const secretRulesNote = (why: string) => `Auto-allowed by the secret rules: ${why}`;
 export const relayRuleNote = () => "Auto-allowed by your permissions for this session";
 export const belowNote = (p: number, threshold: number) =>
 	`The approval model wasn't sure enough (${pct(p)}%; it allows at ${pct(threshold)}%)`;

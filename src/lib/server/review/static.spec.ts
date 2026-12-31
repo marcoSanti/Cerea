@@ -196,16 +196,17 @@ describe("the static escalate list", () => {
 		}
 		expect(Date.now() - start).toBeLessThan(1000);
 	});
-	it("CI configuration writes, not reads", () => {
+	it("CI configuration files are not on it: an edit of one is judged like any other", () => {
 		for (const p of [
 			"/w/.github/workflows/ci.yml",
 			"/w/.gitlab-ci.yml",
 			"/w/Jenkinsfile",
 			"/w/.circleci/config.yml",
 		]) {
-			expect(r("edit", p), p).toMatch(/CI/);
-			expect(r("read", p), p).toBeNull();
+			expect(r("edit", p), p).toBeNull();
+			expect(r("bash", `sed -i s/a/b/ ${p}`), p).toBeNull();
 		}
+		expect(r("edit", "/w/.git/modules/x/.gitlab-ci.yml")).toMatch(/git directory/);
 	});
 	it("writes into a repository's .git, not reads and not look-alikes", () => {
 		for (const p of [

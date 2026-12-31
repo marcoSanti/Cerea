@@ -14,9 +14,9 @@ describe("Resources' addresses", () => {
 		expect(key("")).toBeNull();
 		expect(key("?tab=skills")).toBe("skills");
 		expect(key("?id=some/model")).toBe("models");
-		expect(key("?tab=agents&topic=policy")).toBe("agents-policy");
-		expect(key("?tab=agents")).toBe("agents-rules");
-		expect(key("?tab=agents&topic=nonsense")).toBe("agents-rules");
+		expect(key("?tab=agents&topic=computers")).toBe("agents-computers");
+		expect(key("?tab=agents")).toBe("agents-reviewer");
+		expect(key("?tab=agents&topic=nonsense")).toBe("agents-reviewer");
 	});
 
 	it("fall back to Models for what is mistyped or not on this deployment", () => {
@@ -26,10 +26,17 @@ describe("Resources' addresses", () => {
 		expect(key("?tab=agents", { ...all, agents: false })).toBe("models");
 	});
 
+	it("open the approval model's page for the pages it took in", () => {
+		for (const topic of ["rules", "policy", "reviewer"]) {
+			expect(key(`?tab=agents&topic=${topic}`), topic).toBe("agents-reviewer");
+		}
+	});
+
 	it("send the anchors of the old Agents tab to their screens", () => {
 		const moved = (rest: string) => agentAnchorAddress(new URL(`http://x/resources${rest}`));
 		expect(moved("?tab=agents#relayed-coordination")).toBe("/resources?tab=agents&topic=computers");
 		expect(moved("?tab=agents#local-agents")).toBe("/resources?tab=agents&topic=connectors");
+		expect(moved("?tab=agents#auto-approval")).toBe("/resources?tab=agents&topic=reviewer");
 		expect(moved("?tab=agents#other")).toBeNull();
 		expect(moved("?tab=agents&topic=rules#local-agents")).toBeNull();
 		expect(moved("?tab=models#local-agents")).toBeNull();

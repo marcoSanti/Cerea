@@ -36,7 +36,7 @@ const session = (id: string, title: string) => ({
 
 beforeEach(() => {
 	for (const fn of Object.values(api)) fn.mockReset();
-	api.getAutoApproval.mockResolvedValue({ available: false, perClass: {} });
+	api.getAutoApproval.mockResolvedValue({ available: false });
 	codeDeviceList.devices = [
 		{
 			id: "d1",
@@ -114,7 +114,6 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 	it("prefills Begin in and the model for a new schedule, when the computer offers the model", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
-			perClass: {},
 			sessionStart: { step: "deny", modelId: "pystino/m" },
 		});
 		const { screen } = await mount();
@@ -128,7 +127,6 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 	it("prefills the model saved as the gateway's bare id", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
-			perClass: {},
 			sessionStart: { step: "deny", modelId: "m" },
 		});
 		const { screen } = await mount();
@@ -142,7 +140,6 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 	it("keeps the computer's default when it does not offer the user's model, and Auto for Allow", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
-			perClass: {},
 			sessionStart: { step: "allow", modelId: "pystino/other" },
 		});
 		const { screen } = await mount();
@@ -156,7 +153,6 @@ describe("ScheduleEditor starts from the new-session defaults", () => {
 	it("leaves an existing schedule's own values alone", async () => {
 		api.getAutoApproval.mockResolvedValue({
 			available: true,
-			perClass: {},
 			sessionStart: { step: "deny", modelId: null },
 		});
 		const { screen } = await mount({
@@ -489,7 +485,7 @@ describe("ScheduleEditor permission step of a schedule that is moved or on anoth
 		api.getAutoApproval.mockReturnValue(new Promise((resolve) => (answer = resolve)));
 		const { screen, onsaved } = await mount({ prefill: { deviceId: "d1", workspaceId: "w1" } });
 		await screen.getByRole("radio", { name: "Plan" }).click();
-		answer({ available: true, perClass: {}, sessionStart: { step: "allow", modelId: null } });
+		answer({ available: true, sessionStart: { step: "allow", modelId: null } });
 		await new Promise((resolve) => setTimeout(resolve));
 		await checked(screen, "Plan");
 		await screen.getByLabelText("Name", { exact: true }).fill("n");

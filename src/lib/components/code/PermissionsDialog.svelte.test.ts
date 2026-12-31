@@ -112,18 +112,6 @@ beforeEach(async () => {
 	await browserPage.viewport(1200, 800);
 });
 
-// The user's own rows (ADR 0109): edits, web, agents and tools run; commands and outside access
-// go to the reviewer; secrets come to the user.
-const PER_CLASS = {
-	edit: "run",
-	command: "reviewer",
-	web: "run",
-	outside: "reviewer",
-	secrets: "you",
-	agents: "run",
-	tools: "run",
-	loop: "you",
-} as const;
 const policyOf = () => ({ workspaceRoots: [], allowFreeModels: false }) as never;
 const deviceOf = (policy: unknown) =>
 	({ id: "d1", name: "studio-laptop", backends: [], policy }) as never;
@@ -131,7 +119,7 @@ const cell = (screen: Awaited<ReturnType<typeof mount>>, kind: "outcome" | "reas
 	screen.getByTestId(`permission-${kind}-${c}`);
 
 describe("the Permissions sheet: what reaches you", () => {
-	const reviewer = { reviewerAvailable: true, perClass: PER_CLASS };
+	const reviewer = { reviewerAvailable: true };
 
 	it("is titled with the machine and says what reaches you on Auto, with a row and a reason per class", async () => {
 		const screen = await mount(RESULT, {
@@ -145,20 +133,18 @@ describe("the Permissions sheet: what reaches you", () => {
 		await expect
 			.element(screen.getByTestId("permission-step"))
 			.toMatchTextContent(
-				"Auto on studio-laptop: edits, web, agents and tools run · commands and outside access go to the approval model · secrets and repeated actions come to you"
+				"Auto on studio-laptop: edits, web, agents and tools run · commands, outside access and secrets go to the approval model · repeated actions come to you"
 			);
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
-		await expect
-			.element(cell(screen, "reason", "edit"))
-			.toMatchTextContent("Set in Resources, What Auto may do");
+		await expect.element(cell(screen, "reason", "edit")).toMatchTextContent("Fixed on Auto");
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Approval model");
-		await expect.element(cell(screen, "outcome", "secrets")).toMatchTextContent("Comes to you");
+		await expect.element(cell(screen, "outcome", "secrets")).toMatchTextContent("Approval model");
 		await expect.element(cell(screen, "reason", "loop")).toMatchTextContent("Always comes to you");
-		// Rows are runs / reviewed / comes to you: no machine limit anywhere.
+		// No machine limit anywhere in the rows.
 		expect(document.body.textContent).not.toMatch(/this machine's limit|older galopin|Refused/i);
 		await expect
 			.element(screen.getByTestId("permission-agents-link"))
-			.toHaveAttribute("href", "/resources?tab=agents&topic=rules");
+			.toHaveAttribute("href", "/resources?tab=agents&topic=reviewer");
 	});
 
 	it("says what Plan, Ask and Allow mean in one sentence; the class rows are for Auto only", async () => {
@@ -173,30 +159,24 @@ describe("the Permissions sheet: what reaches you", () => {
 		expect(screen.getByTestId("permission-classes").elements()).toHaveLength(0);
 	});
 
-	it("a class set to runs runs, one set to you comes to you", async () => {
+	it("with no approval model, commands come to you and outside access follows the secret rules", async () => {
 		const screen = await mount(RESULT, {
 			mode: "auto",
-			setup: { reviewerAvailable: true, perClass: { ...PER_CLASS, command: "run", edit: "you" } },
-		});
-		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Runs");
-		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Comes to you");
-	});
-
-	it("with no reviewer, a reviewer row comes to you, never runs; what runs still runs", async () => {
-		const screen = await mount(RESULT, {
-			mode: "auto",
-			setup: { reviewerAvailable: false, perClass: PER_CLASS },
+			setup: { reviewerAvailable: false },
 			device: deviceOf(policyOf()),
 		});
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Comes to you");
 		await expect
 			.element(cell(screen, "reason", "command"))
-			.toMatchTextContent("No approval model is switched on for you");
+			.toMatchTextContent("No approval model is on for you");
+		await expect
+			.element(cell(screen, "outcome", "outside"))
+			.toMatchTextContent("unless a secret would leave the computer");
 		await expect.element(cell(screen, "outcome", "edit")).toMatchTextContent("Runs");
 	});
 
 	it("reads the reviewer's availability itself when the opener has none", async () => {
-		api.getAutoApproval.mockResolvedValue({ available: true, perClass: PER_CLASS });
+		api.getAutoApproval.mockResolvedValue({ available: true });
 		const screen = await mount(RESULT, { mode: "auto", device: deviceOf(policyOf()) });
 		await expect.element(cell(screen, "outcome", "command")).toMatchTextContent("Approval model");
 	});
@@ -343,7 +323,7 @@ describe("the links in the sheet", () => {
 		const onclose = vi.fn();
 		const screen = await mount(RESULT, {
 			mode: "auto",
-			setup: { reviewerAvailable: true, perClass: {} },
+			setup: { reviewerAvailable: true },
 			onclose,
 		} as never);
 		await expect.element(screen.getByTestId("permission-agents-link")).toBeVisible();

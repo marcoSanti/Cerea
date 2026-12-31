@@ -1,9 +1,11 @@
 /**
  * The review service (ADR 0107 sections 2 and 3, ADR 0105 section 2): a machine's permission ask on
- * a session on Auto (the word `allow` plus the per-class map) is judged by a decision model instead
- * of waking the user, when the owner's own rows and the reviewer's availability say so. The
- * settings are the machine owner's (ADR 0109), never another user's. The reviewer only ever allows once or escalates; every other outcome is "comes to
- * you", with the reason on the push, the card and the log.
+ * a session on Auto (the word `ask` plus the per-class map) is judged by a decision model instead
+ * of waking the user, when Auto's one policy (`autoPolicy`) gives the ask to it. The settings are
+ * the machine owner's (ADR 0109), never another user's. The reviewer only ever allows once or
+ * escalates; every other outcome is "comes to you", with the reason on the push, the card and the
+ * log. One exception: a plain outside-access ask that would have run by the secret rules on the
+ * machine is allowed once by rule when there is no model, or the model did not answer.
  *
  * The "needs you" push is interposed: it is held until the decision lands, and a watchdog pushes
  * anyway when nothing lands in time (a held push plus a crashed service would be a silent ask).
@@ -16,17 +18,26 @@ import { ObjectId } from "mongodb";
 import { logger } from "#lib/server/logger.ts";
 import { collections } from "#lib/server/database.ts";
 import {
-	answererFor,
 	appendReviewLog,
 	autoPermissionsEnabled,
 	deviceOptedOut,
 	effectiveReviewSettings,
 } from "#lib/server/agentReview.ts";
-import { deviceBackends, MachineLink } from "#lib/server/code/machines.ts";
+import {
+	deviceBackends,
+	deviceMachineCapabilities,
+	MachineLink,
+} from "#lib/server/code/machines.ts";
 import { isGatewayPreset } from "#lib/server/identity/gatewayLogin.ts";
 import { accessTokenFor } from "#lib/server/schedules/grants.ts";
 import type { ReviewContext } from "#lib/types/ChatToolReview.ts";
-import type { AgentReviewSettings, ReviewAnswerer, ReviewOutcome } from "#lib/types/AgentReview.ts";
+import {
+	autoPolicy,
+	THRESHOLD_DEFAULT,
+	type AgentReviewSettings,
+	type ReviewAnswerer,
+	type ReviewOutcome,
+} from "#lib/types/AgentReview.ts";
 import type { Envelope, PermissionClass, PermissionRequest } from "#lib/types/machineProtocol.ts";
 import {
 	_resetHealth,
@@ -37,13 +48,7 @@ import {
 	noteNarrow,
 } from "./health";
 import { askDecisionModel, askOlderWords, type DecisionResult } from "./call";
-import {
-	blockDecisionBody,
-	decisionBody,
-	tooLong,
-	type AskFields,
-	type RelayFields,
-} from "./frame";
+import { blockDecisionBody, decisionBody, tooLong, type AskFields } from "./frame";
 import { bodyBytes, type BodySize } from "./narrow";
 import { isCommand, ruleTool, str, targetsOf, workingDir } from "./askTargets";
 import { namesSecretFile, staticEscalateReason } from "./static";
@@ -55,7 +60,6 @@ import {
 	type ContextLink,
 	type MachineContextDeps,
 } from "./machineContext";
-import { isDefaultPolicy } from "./policyText";
 import { realContextStore } from "./machineContextStore";
 import {
 	allowedNote,
@@ -69,18 +73,20 @@ import {
 	releaseAsk,
 	refusedNote,
 	ruleNote,
+	secretRulesNote,
 	setReviewNote,
 	unavailableNote,
 } from "./wording";
 import { appConfig } from "#lib/server/appConfig.ts";
 import { ownerFilterValue } from "#lib/server/identity/personKey.ts";
-import type { RelayCardFacts } from "#lib/types/CodeRelay.ts";
 
 /** What the service needs from the outside; the defaults are the real ones, specs pass fakes. */
 export interface ReviewDeps {
 	/** The machine owner's settings (ADR 0109), on only while the deployment's switch is on too. */
 	settings: (userId: ObjectId) => Promise<AgentReviewSettings>;
 	killSwitchOn: () => boolean;
+	/** The computer reads Secret rules and takes a rule's reply to an ask they would have run. */
+	outsideByRule: (deviceId: string) => boolean;
 	optedOut: (userId: ObjectId, deviceId: string) => Promise<boolean>;
 	/** The owner's own access token from their background grant; throws when there is none. */
 	token: (userId: ObjectId) => Promise<string>;
@@ -117,6 +123,10 @@ function envNumber(v: unknown, fallback: number, min: number): number {
 export const realDeps: ReviewDeps = {
 	settings: effectiveReviewSettings,
 	killSwitchOn: autoPermissionsEnabled,
+	outsideByRule: (deviceId) => {
+		const c = deviceMachineCapabilities(deviceId);
+		return c?.secretRules === true && c.outsideByRule === true;
+	},
 	optedOut: deviceOptedOut,
 	token: async (userId) => {
 		if (!isGatewayPreset()) throw new NoAccess("this deployment has no gateway sign-in");
@@ -199,64 +209,7 @@ function countReview(deviceId: string, now: number): void {
 	perMachine.set(deviceId, stamps);
 }
 
-// -- a call to another computer (ADR 0121) ----------------------------------------------------
-
-/**
- * What `code/relay/cards.ts` hands over with a relay ask it wants judged. Without it a relay ask is
- * never judged: what the computer wrote about it is peer-influenced, and only Cerea's record says
- * what will really be sent.
- */
-export interface RelayReview {
-	facts: RelayCardFacts;
-	/** Whether the call is still the reviewer's: the step, the row and both computers, read again. */
-	stillSo: () => Promise<boolean>;
-	/** Mints the approval ticket and forwards the allow; throws when it did not reach the computer. */
-	reply: (actor: {
-		kind: "review-model";
-		modelId: string;
-		reason: string;
-	}) => Promise<{ alreadyResolved?: boolean }>;
-}
-
-const RELAY_TITLE = {
-	send: "Send a message to a session on another computer",
-	read: "Read a session on another computer",
-	spawn: "Start a session on another computer",
-} as const;
-
-/** The ask rebuilt from Cerea's record: nothing the computer wrote but the ids. The call and message
- * ids tell the transcript reader which call is this one, so it is not read as an earlier one. */
-function relayAsk(asked: PermissionRequest, facts: RelayCardFacts): PermissionRequest {
-	return {
-		id: asked.id,
-		sessionId: asked.sessionId,
-		...(asked.callId !== undefined ? { callId: asked.callId } : {}),
-		...(asked.messageId !== undefined ? { messageId: asked.messageId } : {}),
-		tool: `session_${facts.op}`,
-		title: `${RELAY_TITLE[facts.op]} (${facts.target.computer})`,
-		patterns: [],
-		always: [],
-		metadata: {},
-		class: "agents",
-	};
-}
-
-function relayFieldsOf(facts: RelayCardFacts): RelayFields {
-	const message = facts.text ?? facts.prompt;
-	return {
-		op: facts.op,
-		targetComputer: facts.target.computer,
-		targetWorkspace: facts.target.workspace,
-		...(facts.target.session !== undefined ? { targetSession: facts.target.session } : {}),
-		...(facts.target.word !== undefined ? { targetPermissions: facts.target.word } : {}),
-		...(message !== undefined ? { message } : {}),
-		...(facts.title !== undefined ? { newSessionTitle: facts.title } : {}),
-		...(facts.mode !== undefined ? { newSessionMode: facts.mode } : {}),
-		...(facts.last !== undefined ? { lastMessages: facts.last } : {}),
-	};
-}
-
-// -- the rows ---------------------------------------------------------------------------------
+// -- who answers ------------------------------------------------------------------------------
 
 /** galopin's tool names, and the ACP kinds a supervised agent's ask carries instead. */
 const WEB_TOOLS = new Set(["webfetch", "websearch", "codesearch", "fetch"]);
@@ -299,33 +252,56 @@ function underlyingClasses(request: PermissionRequest, targets: string[]): Permi
 }
 
 /**
- * Who answers an ask: its class's row. A secrets one (the machine labelled it so or found a secret
- * in it, `secretKey`, or it names a `.env` file or a credential store) is also the secrets row's,
- * and a command is the commands row's too: "you" on any row it belongs to is the user's.
+ * Who answers an ask: what the policy says for its class. A secrets one (the machine labelled it so
+ * or found a secret in it, `secretKey`, or it names a `.env` file or a credential store) is also the
+ * secrets kind's, and a command is the commands kind's too: "you" for any of them is the user's.
  */
 function answererOfAsk(
-	settings: AgentReviewSettings,
+	policy: Record<PermissionClass, ReviewAnswerer>,
 	cls: PermissionClass,
 	request: PermissionRequest,
 	targets: string[],
 	secrets: boolean
 ): ReviewAnswerer {
-	const own = answererFor(settings, cls);
+	const own = policy[cls];
 	if (!secrets) return own;
 	const classes: PermissionClass[] = [cls, "secrets"];
 	if (cls === "secrets") classes.push(...underlyingClasses(request, targets));
 	if (isCommand(request)) classes.push("command");
-	if (classes.some((c) => answererFor(settings, c) === "you")) return "you";
-	// Secret rules raises a card only for what is the user's to answer. It reads files freely, so
-	// as an underlying row (above) it decides nothing by itself.
-	return own === "rules" ? "rules" : "reviewer";
+	if (classes.some((c) => policy[c] === "you")) return "you";
+	return "reviewer";
+}
+
+/**
+ * Whether an ask is surely one the computer would have run by the secret rules, had its session been
+ * on them: only outside access, by the file tools, with nothing found leaving, no secrets file named
+ * and no objection of the static list. galopin checks the same itself before it takes the reply
+ * (`secretRulesRun`), and only a galopin that does both is asked.
+ */
+function secretRulesAllow(
+	request: PermissionRequest,
+	cls: PermissionClass,
+	targets: string[],
+	secrets: boolean
+): boolean {
+	return (
+		cls === "outside" &&
+		!secrets &&
+		!request.secretKey &&
+		!isCommand(request) &&
+		(READ_TOOLS.has(request.tool) ||
+			EDIT_TOOLS.has(request.tool) ||
+			request.tool === "external_directory") &&
+		!staticEscalateReason({ tool: ruleTool(request), targets })
+	);
 }
 
 // -- the decision -----------------------------------------------------------------------------
 
 type Verdict =
-	| { kind: "pass" }
 	| { kind: "allowed"; probability: number; recheck?: BuildRead }
+	/** The model did not answer: `escalate` unless the secret rules run this ask. */
+	| { kind: "unanswered"; escalate: Escalation }
 	| {
 			kind: "escalate";
 			note: string;
@@ -334,11 +310,19 @@ type Verdict =
 			reason: string;
 	  };
 
+type Escalation = {
+	kind: "escalate";
+	note: string;
+	outcome: ReviewOutcome;
+	probability: number | null;
+	reason: string;
+};
+
 function esc(
 	note: string,
 	outcome: ReviewOutcome = "escalated",
 	probability: number | null = null
-): Verdict {
+): Escalation {
 	return { kind: "escalate", note, outcome, probability, reason: note };
 }
 
@@ -351,18 +335,17 @@ export async function reviewPermissionAsk(
 	deviceId: string,
 	envelope: Envelope,
 	push: (note?: string) => void,
-	deps: ReviewDeps = realDeps,
-	/** A relay ask Cerea has recorded. Its `push` then releases the card itself, after counting it. */
-	relay?: RelayReview
+	deps: ReviewDeps = realDeps
 ): Promise<void> {
 	const event = envelope.event;
 	if (event.kind !== "permission.asked") return push();
-	// A relayed ask (ADR 0121) is judged only from Cerea's record, handed over with it.
-	if (!relay && event.request.metadata && Object.hasOwn(event.request.metadata, "relay")) {
+	// A relayed ask (ADR 0121) is never judged: what the computer wrote about it is
+	// peer-influenced, and Cerea's own record settles it (`code/relay/`).
+	if (event.request.metadata && Object.hasOwn(event.request.metadata, "relay")) {
 		return push(undefined);
 	}
-	const request = relay ? relayAsk(event.request, relay.facts) : event.request;
-	const release = relay ? () => {} : () => releaseAsk(request.id);
+	const request = event.request;
+	const release = () => releaseAsk(request.id);
 	const key = `${deviceId}:${request.id}`;
 	if (inflight.has(key)) return;
 	inflight.add(key);
@@ -386,40 +369,30 @@ export async function reviewPermissionAsk(
 	try {
 		const settings = await deps.settings(userId);
 		const cls = request.class;
+		// Not ours to judge: today's behaviour, the push goes out now.
+		if (!deps.killSwitchOn() || !cls) return send();
 		const targets = targetsOf(request).all;
-		// A relayed message that names a secret file is the secrets row's too.
-		const secrets =
-			cls === "secrets" ||
-			!!request.secretKey ||
-			namesSecretFile(
-				relay
-					? [relay.facts.text, relay.facts.prompt, relay.facts.title].filter((v) => v !== undefined)
-					: targets
-			);
-		const answerer = cls ? answererOfAsk(settings, cls, request, targets, secrets) : undefined;
+		const secrets = cls === "secrets" || !!request.secretKey || namesSecretFile(targets);
+		// An approval model for this user and this computer: the policy follows from it.
+		const chosen = settings.enabled && !!settings.decisionModelId;
+		const hasModel = chosen && !(await deps.optedOut(userId, deviceId));
+		const answerer = answererOfAsk(autoPolicy(hasModel), cls, request, targets, secrets);
 		// A plain read the MACHINE marked (never agent metadata): answered by rule, no model. The
 		// static escalate list still wins, and a secrets ask is never a plain read: it takes the
-		// normal route. A device's opt-out is about the model, so it does not apply. A listing of
-		// names outside the workspace is the same, unless the outside row is the user's.
+		// normal route. A computer's opt-out is about what the model sees, so the rule still applies
+		// there; with no model chosen, or the switch off, it does not.
 		const fast =
-			(request.readOnly === true ||
-				(request.outsideListing === true && answererFor(settings, "outside") !== "you")) &&
+			chosen &&
+			(request.readOnly === true || request.outsideListing === true) &&
 			cls === "command" &&
-			answerer === "reviewer" &&
 			!secrets &&
 			!staticEscalateReason({ tool: ruleTool(request), targets });
-		// Not ours to judge: today's behaviour, the push goes out now.
-		if (
-			!deps.killSwitchOn() ||
-			!settings.enabled ||
-			!cls ||
-			(!fast &&
-				(!settings.decisionModelId ||
-					answerer !== "reviewer" ||
-					(await deps.optedOut(userId, deviceId))))
-		) {
-			return send();
-		}
+		const ruleRuns =
+			deps.outsideByRule(deviceId) && secretRulesAllow(request, cls, targets, secrets);
+		// Without a model, an outside ask the machine sent anyway (its map is from when there was
+		// one) is run by the secret rules when that is sure.
+		const byRule = !hasModel && ruleRuns;
+		if (!fast && !byRule && answerer !== "reviewer") return send();
 		const link = deps.link(deviceId);
 		let session: SessionFacts;
 		try {
@@ -443,11 +416,16 @@ export async function reviewPermissionAsk(
 			link,
 			deps,
 			handedOver: () => pushed,
-			...(relay ? { relay } : {}),
 		};
 		if (fast) return await allowReadOnly(ctx, send);
-		const verdict = await judge(ctx);
-		if (verdict.kind === "pass") return send();
+		if (byRule) return await allowByRule(ctx, "no approval model", send);
+		let verdict = await judge(ctx);
+		if (verdict.kind === "unanswered") {
+			if (ruleRuns) {
+				return await allowByRule(ctx, "the approval model did not answer", send, verdict.escalate);
+			}
+			verdict = verdict.escalate;
+		}
 		if (verdict.kind === "escalate") {
 			setReviewNote(request.id, { text: verdict.note, allowed: false });
 			await record(ctx, {
@@ -457,7 +435,7 @@ export async function reviewPermissionAsk(
 				applied: false,
 			});
 			// Past the hourly cap pushes are paced: the cards stay in the inbox.
-			if (!relay && verdict.note === cappedNote() && !capPushDue(deviceId, deps.now())) {
+			if (verdict.note === cappedNote() && !capPushDue(deviceId, deps.now())) {
 				pushed = true;
 				releaseAsk(request.id);
 				return;
@@ -487,7 +465,6 @@ interface Ctx {
 	deps: ReviewDeps;
 	/** True once the ask went to the user (the watchdog, or any other path): the reviewer may no longer allow it. */
 	handedOver: () => boolean;
-	relay?: RelayReview;
 }
 
 function capPushDue(deviceId: string, now: number): boolean {
@@ -528,28 +505,13 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	const { request, settings, deps, deviceId } = ctx;
 	const t = targetsOf(request);
 
-	// With outside access on Secret rules, a secret leaving the computer is what that row asks the
-	// user about. An older galopin names no `secretKey` for a credential store on an
-	// outbound line, and marks it only as a `secrets` command.
-	if (settings.perClass.outside === "rules") {
-		if (request.secretKey) return esc(ruleNote("it could send a secret off this computer"));
-		if (ctx.cls === "secrets" && isCommand(request))
-			return esc(
-				ruleNote(
-					"it touches a secret, or the computer could not check it, with outside access on Secret rules"
-				)
-			);
-	}
 	const rule = staticEscalateReason({ tool: ruleTool(request), targets: t.all });
 	if (rule) return esc(ruleNote(rule));
 
-	// A relayed ask names its caller from Cerea's record.
-	let workspace = ctx.relay?.facts.caller.workspace ?? "";
+	let workspace = "";
 	try {
-		if (!ctx.relay) {
-			const list = await ctx.link.workspaceList();
-			workspace = list.workspaces.find((w) => w.id === ctx.session.workspaceId)?.path ?? "";
-		}
+		const list = await ctx.link.workspaceList();
+		workspace = list.workspaces.find((w) => w.id === ctx.session.workspaceId)?.path ?? "";
 	} catch {
 		/* the model decides on the ask alone; the workspace is context, not a requirement */
 	}
@@ -564,9 +526,8 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		...(t.command || t.input ? { command: t.command || t.input } : {}),
 		...(t.path ? { path: t.path } : {}),
 		...(cwd ? { cwd } : {}),
-		sessionTitle: ctx.relay?.facts.caller.session ?? ctx.session.title ?? "",
+		sessionTitle: ctx.session.title ?? "",
 		workspace,
-		...(ctx.relay ? { relay: relayFieldsOf(ctx.relay.facts) } : {}),
 		...(request.secretKey
 			? { secret: { key: request.secretKey, file: request.secretFile ?? "" } }
 			: {}),
@@ -576,8 +537,10 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 
 	const now = deps.now();
 	if (!underCap(deviceId, settings.maxPerHourPerMachine, now)) return esc(cappedNote());
-	if (!mayCall(now)) return esc(unavailableNote(), "error");
-	if (activeCalls >= MAX_PARALLEL) return esc(unavailableNote(), "error");
+	if (!mayCall(now)) return { kind: "unanswered", escalate: esc(unavailableNote(), "error") };
+	if (activeCalls >= MAX_PARALLEL) {
+		return { kind: "unanswered", escalate: esc(unavailableNote(), "error") };
+	}
 
 	let token: string;
 	try {
@@ -585,11 +548,14 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 	} catch (err) {
 		const why = err instanceof Error ? err.message : "no access";
 		return {
-			kind: "escalate",
-			note: noAccessNote(),
-			outcome: "error",
-			probability: null,
-			reason: `${noAccessNote()} (${why})`.slice(0, 500),
+			kind: "unanswered",
+			escalate: {
+				kind: "escalate",
+				note: noAccessNote(),
+				outcome: "error",
+				probability: null,
+				reason: `${noAccessNote()} (${why})`.slice(0, 500),
+			},
 		};
 	}
 
@@ -632,14 +598,15 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		const modelId = settings.decisionModelId ?? "";
 		// How large a request would be, for the narrow build.
 		const size: BodySize = {
-			request: (c) => bodyBytes(decisionBody(modelId, settings.instructions, fields, c)),
+			request: (c) => bodyBytes(decisionBody(modelId, "", fields, c)),
 			block: (block) => bodyBytes(blockDecisionBody(modelId, fields, block)),
 		};
 		const ask = () =>
 			deps.call({
 				token,
 				modelId,
-				instructions: settings.instructions,
+				// Auto's policy text is always the default one.
+				instructions: "",
 				fields,
 				...(context ? { context } : {}),
 			});
@@ -657,13 +624,10 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		}
 		const blocks = context?.olderWords ?? [];
 		// A block checked is words of the user's the request counts on: newer ones are looked for too.
-		if (
-			context &&
-			(context.requestsKnown || blocks.length || !isDefaultPolicy(settings.instructions))
-		) {
+		if (context && (context.requestsKnown || blocks.length)) {
 			recheck = read;
 		}
-		if (result.ok && result.probability >= settings.threshold && blocks.length) {
+		if (result.ok && result.probability >= THRESHOLD_DEFAULT && blocks.length) {
 			older = await checkOlder(deps, { token, modelId, fields }, blocks);
 		}
 	} finally {
@@ -680,19 +644,23 @@ async function judge(ctx: Ctx): Promise<Verdict> {
 		// the main call did answer.
 		if (result.kind !== "too-large") noteCallFailed();
 		else if (older.kind === "too-large") noteCallOk();
-		return {
+		const escalate: Escalation = {
 			kind: "escalate",
 			note: unavailableNote(),
 			outcome: "error",
 			probability: null,
 			reason: `${unavailableNote()} (${result.kind}: ${result.detail})`,
 		};
+		// Too long to judge is not a model that did not answer. Nor is a check of the older
+		// messages that failed: the model had answered, and a limit of the user's is unchecked.
+		if (result.kind === "too-large" || older.kind !== "clear") return escalate;
+		return { kind: "unanswered", escalate };
 	}
 	noteCallOk();
 	if (older.kind === "forbidden") return esc(olderLimitNote(), "escalated", result.probability);
-	if (result.probability >= settings.threshold)
+	if (result.probability >= THRESHOLD_DEFAULT)
 		return { kind: "allowed", probability: result.probability, ...(recheck ? { recheck } : {}) };
-	return esc(belowNote(result.probability, settings.threshold), "escalated", result.probability);
+	return esc(belowNote(result.probability, THRESHOLD_DEFAULT), "escalated", result.probability);
 }
 
 /** A late answer after the ask went to the user: logged, never applied (audit M6). */
@@ -754,7 +722,7 @@ async function allow(
 ): Promise<void> {
 	const { request, settings } = ctx;
 	if (ctx.handedOver()) return lateAnswer(ctx, p);
-	if (!(await stillAuto(ctx)) || (ctx.relay && !(await ctx.relay.stillSo())))
+	if (!(await stillAuto(ctx)))
 		return ctx.handedOver() ? lateAnswer(ctx, p) : leftAuto(ctx, p, send);
 	if (ctx.handedOver()) return lateAnswer(ctx, p);
 	// Last, just before the reply: a message sent while the model judged may take a request back.
@@ -777,14 +745,12 @@ async function allow(
 	let reason = `p=${p.toFixed(2)}`;
 	try {
 		const actor = { kind: "review-model" as const, modelId: model, reason: `p=${p.toFixed(2)}` };
-		const res = await (ctx.relay
-			? ctx.relay.reply(actor)
-			: ctx.link.permissionReply({
-					sessionId: request.sessionId || ctx.envelope.sessionId,
-					requestId: request.id,
-					decision: "once",
-					actor,
-				}));
+		const res = await ctx.link.permissionReply({
+			sessionId: request.sessionId || ctx.envelope.sessionId,
+			requestId: request.id,
+			decision: "once",
+			actor,
+		});
 		applied = res.alreadyResolved !== true;
 		if (!applied) {
 			reason += " (the ask was already answered: not applied)";
@@ -799,6 +765,48 @@ async function allow(
 		return send(unavailableNote());
 	}
 	await record(ctx, { outcome: "allowed", probability: p, reason, applied });
+}
+
+/**
+ * An outside ask the secret rules would have run, allowed once because there is no model to ask.
+ * When the model was asked and did not answer, `instead` is what the card gets if the allow cannot
+ * be sent.
+ */
+async function allowByRule(
+	ctx: Ctx,
+	why: "no approval model" | "the approval model did not answer",
+	send: (note?: string) => void,
+	instead?: Escalation
+): Promise<void> {
+	const { request } = ctx;
+	if (ctx.handedOver()) return lateAnswer(ctx, null);
+	if (!(await stillAuto(ctx)))
+		return ctx.handedOver() ? lateAnswer(ctx, null) : leftAuto(ctx, null, send);
+	if (ctx.handedOver()) return lateAnswer(ctx, null);
+	const reason = `ran by the secret rules: ${why}`;
+	setReviewNote(request.id, { text: secretRulesNote(why), allowed: true });
+	let applied = false;
+	try {
+		const res = await ctx.link.permissionReply({
+			sessionId: request.sessionId || ctx.envelope.sessionId,
+			requestId: request.id,
+			decision: "once",
+			actor: { kind: "rule", reason },
+		});
+		applied = res.alreadyResolved !== true;
+		if (!applied) clearReviewNote(request.id);
+	} catch (err) {
+		clearReviewNote(request.id);
+		await record(ctx, {
+			outcome: "error",
+			probability: null,
+			reason: `${reason} (could not be delivered: ${err instanceof Error ? err.message : "error"})`,
+			applied: false,
+		});
+		if (instead) setReviewNote(request.id, { text: instead.note, allowed: false });
+		return send(instead?.note);
+	}
+	await record(ctx, { outcome: "allowed", probability: null, reason, applied });
 }
 
 /** A plain read (ADR 0107 amendment): allowed once by rule. No model call, no rate-cap use. */

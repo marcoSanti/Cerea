@@ -154,12 +154,17 @@ describe("the Resources panel", () => {
 						decisionModelId: null,
 						threshold: 0.85,
 						instructions: "",
-						perClass: {},
 					},
 					deploymentEnabled: true,
 					killSwitchOn: false,
 					decisionModels: [],
 					catalogue: "ok",
+					frame: {
+						defaultInstructions: "",
+						top: "",
+						bottom: "",
+						exampleWithContext: { command: "", input: "" },
+					},
 				})
 			)
 		);
@@ -173,11 +178,11 @@ describe("the Resources panel", () => {
 		document.getElementById("app")?.remove();
 
 		const on = await mountWorkspace("?tab=agents", { user: { id: "u" }, codeAgentsEnabled: true });
-		// The bare address of the old tab is what Auto may do.
-		await expect.element(on.getByTestId("agents-rules")).toBeInTheDocument();
+		// The bare address of the old tab is the approval model's page.
+		await expect.element(on.getByTestId("agents-reviewer")).toBeInTheDocument();
 		expect(
 			on.baseElement
-				.querySelector('nav a[href$="/resources?tab=agents&topic=rules"]')
+				.querySelector('nav a[href$="/resources?tab=agents&topic=reviewer"]')
 				?.getAttribute("aria-current")
 		).toBe("page");
 	});
@@ -240,9 +245,7 @@ describe("the Resources panel", () => {
 			"/resources?tab=skills",
 			"/resources?tab=mcp",
 			"/resources?tab=agents&topic=sessions",
-			"/resources?tab=agents&topic=rules",
 			"/resources?tab=agents&topic=reviewer",
-			"/resources?tab=agents&topic=policy",
 			"/resources?tab=agents&topic=computers",
 			"/resources?tab=agents&topic=connectors",
 		]);

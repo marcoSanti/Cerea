@@ -26,9 +26,7 @@
 	import MemoryManager from "#lib/components/memory/MemoryManager.svelte";
 	import LocalConnectors from "#lib/components/workspace/LocalConnectors.svelte";
 	import NewSessions from "#lib/components/workspace/agents/NewSessions.svelte";
-	import AutoRules from "#lib/components/workspace/agents/AutoRules.svelte";
-	import Reviewer from "#lib/components/workspace/agents/Reviewer.svelte";
-	import ReviewPolicy from "#lib/components/workspace/agents/ReviewPolicy.svelte";
+	import ApprovalModel from "#lib/components/workspace/agents/ApprovalModel.svelte";
 	import RelayedCoordination from "#lib/components/workspace/RelayedCoordination.svelte";
 	import LocalAgentConnectors from "#lib/components/workspace/LocalAgentConnectors.svelte";
 	import {
@@ -76,9 +74,7 @@
 
 	const AGENT_SCREENS: Record<AgentTopic, Component> = {
 		sessions: NewSessions,
-		rules: AutoRules,
-		reviewer: Reviewer,
-		policy: ReviewPolicy,
+		reviewer: ApprovalModel,
 		computers: RelayedCoordination,
 		connectors: LocalAgentConnectors,
 	};

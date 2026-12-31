@@ -9,6 +9,7 @@ import "#lib/server/code/scheduleAgentExecutor.ts";
 import "#lib/server/schedules/chatScheduleExecutor.ts";
 import { registerReviewTester } from "#lib/server/agentReview.ts";
 import { makeReviewTester } from "#lib/server/review/tester.ts";
+import { startAutoMapSync } from "#lib/server/review/resend.ts";
 import { ScheduleRunner } from "#lib/server/schedules/scheduler.ts";
 import { BackgroundTaskRunner } from "#lib/server/backgroundTasks/runner.ts";
 import { ChatWakeRunner } from "#lib/server/code/chatWake.ts";
@@ -92,6 +93,8 @@ export async function initServer(): Promise<void> {
 	warnIfRelayNeedsSingleReplica();
 	// The reviewer's save-time test: the admin route refuses an untested change once this is set.
 	registerReviewTester(makeReviewTester());
+	// Sessions already on Auto get the current policy as their computer connects.
+	startAutoMapSync();
 
 	if (appConfig.METRICS_ENABLED) {
 		MetricsServer.getInstance();

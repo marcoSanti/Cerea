@@ -12,28 +12,19 @@ import LucideBoxes from "~icons/lucide/boxes";
 import LucideBrain from "~icons/lucide/brain";
 import LucideFileText from "~icons/lucide/file-text";
 import LucideLibrary from "~icons/lucide/library";
-import LucideListChecks from "~icons/lucide/list-checks";
 import LucideMonitorSmartphone from "~icons/lucide/monitor-smartphone";
 import LucidePlug from "~icons/lucide/plug";
 import LucideScale from "~icons/lucide/scale";
-import LucideScrollText from "~icons/lucide/scroll-text";
 import LucideSquareTerminal from "~icons/lucide/square-terminal";
 
 const TABS = ["models", "memory", "kb", "skills", "mcp"] as const;
 export type ResourceTab = (typeof TABS)[number];
-export const AGENT_TOPICS = [
-	"sessions",
-	"rules",
-	"reviewer",
-	"policy",
-	"computers",
-	"connectors",
-] as const;
+export const AGENT_TOPICS = ["sessions", "reviewer", "computers", "connectors"] as const;
 export type AgentTopic = (typeof AGENT_TOPICS)[number];
 
 /** The sections the Agents tab had, by anchor, and the screens they are now. */
 const AGENT_ANCHORS: Record<string, AgentTopic> = {
-	"auto-approval": "rules",
+	"auto-approval": "reviewer",
 	"relayed-coordination": "computers",
 	"local-agents": "connectors",
 };
@@ -53,7 +44,8 @@ type Address = { hash: string; searchParams: Pick<URLSearchParams, "get" | "has"
 
 /**
  * Reads the address. A bare one is the list; a mistyped screen, or one this deployment does not
- * have, is Models, and Agents without a topic is what Auto may do.
+ * have, is Models, and Agents without a topic (or with one of the pages the approval model's page
+ * took in) is the approval model.
  */
 export function resourceScreen(url: Address, available: ResourcesAvailable): ResourceScreen {
 	const tab = url.searchParams.get("tab");
@@ -61,7 +53,7 @@ export function resourceScreen(url: Address, available: ResourcesAvailable): Res
 		const topic = url.searchParams.get("topic");
 		return {
 			kind: "agents",
-			topic: AGENT_TOPICS.find((key) => key === topic) ?? "rules",
+			topic: AGENT_TOPICS.find((key) => key === topic) ?? "reviewer",
 		};
 	}
 	const opensAnItem = url.searchParams.has("id") || url.searchParams.has("custom");
@@ -140,21 +132,11 @@ export function resourcesMenu(
 								LucideSquareTerminal,
 								review && STEP[review.sessionStartStep ?? "ask"]()
 							),
-							agents("rules", m["workspace.agents.title"](), LucideListChecks),
 							agents(
 								"reviewer",
 								m["workspace.agents.reviewer_title"](),
 								LucideScale,
-								review && onOff(review.enabled)
-							),
-							agents(
-								"policy",
-								m["workspace.agents.policy_title"](),
-								LucideScrollText,
-								review &&
-									(review.instructions.trim()
-										? m["settings.value.custom"]()
-										: m["settings.value.default"]())
+								review && (review.decisionModelId ?? m["settings.value.none"]())
 							),
 							agents(
 								"computers",
