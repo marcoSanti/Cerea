@@ -2224,7 +2224,11 @@
 						onclosed={(answer, key) => composerQuotes.add(key, answer)}
 					/>
 				{/if}
-				<QueuedMessages {queued} oncancel={cancelQueued} />
+				<QueuedMessages
+					{queued}
+					oncancel={cancelQueued}
+					filesLabel={(count) => m["chat.waiting.files"]({ count })}
+				/>
 				<AgentComposer
 					compact={embedded}
 					{deviceId}
