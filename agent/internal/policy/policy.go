@@ -330,12 +330,11 @@ var DefaultFileDeny = []string{
 }
 
 // TerminalAllowed reports whether this machine permits terminal.* ops at
-// all. Default denied: an owner opts in with `enroll --allow-terminal`.
+// all. Absent reads denied; `enroll` allows it, `policy set --no-terminal` denies it.
 func (p Policy) TerminalAllowed() bool { return p.Terminal == TerminalAllowed }
 
 // CommandShellAllowed reports whether this machine permits a command's
-// template to expand shell. Default denied: an owner opts in with
-// `enroll --allow-command-shell`.
+// template to expand shell. Absent reads denied; `enroll` allows it.
 func (p Policy) CommandShellAllowed() bool { return p.CommandShell == TerminalAllowed }
 
 // AgentToolsAllowed reports whether galopin installs its agent-coordination
@@ -354,8 +353,7 @@ func (p Policy) RelayedCoordinationAllowed() bool {
 func (p Policy) ProjectConfigAllowed() bool { return !p.ProjectConfigOff }
 
 // BackgroundSubagentsAllowed reports whether opencode may run background
-// subagents (task background:true). Default denied: an owner opts in with
-// `enroll --allow-background-subagents`.
+// subagents (task background:true). Absent reads denied; `enroll` allows it.
 func (p Policy) BackgroundSubagentsAllowed() bool {
 	return p.BackgroundSubagents == TerminalAllowed
 }

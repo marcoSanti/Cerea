@@ -161,6 +161,17 @@ func runRun(args []string) error {
 	return runAgent(ctx, &opts)
 }
 
+// absoluteRunPaths makes --creds and --state-dir absolute, as the checks on what the
+// agent may reach compare absolute paths (ownPaths, machineProtected). "" stays "".
+func absoluteRunPaths(creds, stateDir string) (string, string, error) {
+	creds, err := filepath.Abs(creds)
+	if err != nil || stateDir == "" {
+		return creds, "", err
+	}
+	stateDir, err = filepath.Abs(stateDir)
+	return creds, stateDir, err
+}
+
 func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "galopin: "+format+"\n", args...)
 }
@@ -184,10 +195,14 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		}
 		credsPath = path
 	}
+	credsPath, stateDirFlag, err := absoluteRunPaths(credsPath, opts.stateDir)
+	if err != nil {
+		return err
+	}
 	// A machine revoked earlier also had its tokens cleared from the
 	// credential file (revokeRefreshToken), which loadCredentials refuses:
 	// say "revoked", not "bad credential file".
-	if revokedAt(opts.stateDir, credsPath) {
+	if revokedAt(stateDirFlag, credsPath) {
 		fmt.Fprint(os.Stderr, revokedHelp)
 		return nil
 	}
@@ -209,6 +224,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// A copy: runAgent is also called by tests with a shared options value.
 	runOpts := *opts
 	opts = &runOpts
+	opts.stateDir = stateDirFlag
 	opts.backendKind = resolveBackendKind(opts.backendKind, opts.connectorsOnly, creds)
 	opts.credsPath = credsPath
 	opts.issuedConfig = creds.OpencodeConfig
@@ -572,7 +588,7 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 			// inherits it (opencodetmp.go).
 			TmpDir:   opencodeTmpDir(stateDir),
 			StateDir: stateDir,
-			// A repo's own opencode config is off unless the machine opted in.
+			// A project's own opencode config loads, except where the policy keeps it off.
 			ProjectConfig:   pol.ProjectConfigAllowed(),
 			UnpinnedProject: pol.UnpinnedProject,
 			// Background subagents need the experimental env flag, only when

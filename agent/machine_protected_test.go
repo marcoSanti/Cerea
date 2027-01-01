@@ -36,3 +36,23 @@ func TestTheAgentCannotReachThisPairingsFilesWhereverTheyAre(t *testing.T) {
 		t.Error("a change to the issued opencode.json is shown")
 	}
 }
+
+// run --creds credentials.json, from a folder that is also a workspace.
+func TestRelativeRunPathsAreProtected(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	dir, _ = os.Getwd()
+	creds, state, err := absoluteRunPaths("credentials.json", "")
+	if err != nil || creds != filepath.Join(dir, "credentials.json") || state != "" {
+		t.Fatalf("absoluteRunPaths = %q, %q, %v", creds, state, err)
+	}
+	if _, state, _ = absoluteRunPaths("credentials.json", "state"); state != filepath.Join(dir, "state") {
+		t.Errorf("the state folder is %q", state)
+	}
+	pr := machineProtected(t.TempDir(), resolveStateDir("", creds), creds, "")
+	for _, name := range []string{"credentials.json", policyFileName} {
+		if _, hit := pr.OwnHit(decide.Request{Key: "read", Patterns: []string{filepath.Join(dir, name)}, Workspace: dir}); !hit {
+			t.Errorf("reading %s is not refused", name)
+		}
+	}
+}
