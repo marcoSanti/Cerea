@@ -119,7 +119,7 @@ run sets that session's agent, model and permission, and they stay set afterward
 the prompt is not sent and the run is marked failed.
 
 Changing the computer's default agent moves no schedule; one made before schedules stored an agent keeps the
-default of that time. If the stored agent is not running when a run is due, the run is marked failed. A schedule
+default of that time. If the stored agent is still starting when a run is due, the run waits for it, about a minute at most; if it is not running, the run is marked failed. A schedule
 made over the API or by an agent without naming one stores the default of that moment (an agent's own schedule
 keeps the session's agent).
 
