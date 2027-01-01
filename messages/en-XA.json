@@ -32,6 +32,7 @@
 	"code.agent_dialog.plan": "[Þľáń]",
 	"code.agent_dialog.plan_hint": "[Ŕéáďś áńď þľáńś. Ćȟáńǧéś ńóťȟíńǧ áńď ŕúńś ńóťȟíńǧ.]",
 	"code.agent_dialog.posture": "[Ḿóďé]",
+	"code.agent_dialog.profile_model_unavailable": "[Ťȟé ḿóďéľ óƒ þŕóƒíľé {name} íś ńóť óƒƒéŕéď ȟéŕé; ťȟé śéśśíóń úśéś ťȟé ďéƒáúľť.]",
 	"code.agent_dialog.profiles": "[Þŕóƒíľéś]",
 	"code.agent_dialog.reading_providers": "[Ŕéáďíńǧ ťȟíś ćóḿþúťéŕ'ś þŕóǚíďéŕś…]",
 	"code.agent_dialog.runs_on": "[Ŕúńś óń {provider}]",

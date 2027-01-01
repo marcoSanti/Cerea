@@ -131,7 +131,6 @@
 		}
 	}
 
-	const defaultName = $derived(agents.find((a) => a.default)?.name ?? "");
 	/** "Mistral Vibe · Mistral 5 Nano": the agent that runs a profile, and its model. */
 	function describe(profile: DelegateProfile): string {
 		const agent = profile.engine
