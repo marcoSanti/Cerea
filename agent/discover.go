@@ -127,6 +127,7 @@ func isAgent(engine, path string) bool {
 	cmd := exec.CommandContext(ctx, path, identity[engine].args...)
 	cmd.Env = append(os.Environ(), "VIBE_HOME="+tmp, "GOOSE_PATH_ROOT="+tmp)
 	cmd.WaitDelay = 5 * time.Second
+	killGroupOnCancel(cmd)
 	out, err := cmd.CombinedOutput()
 	var exited *exec.ExitError
 	if ctx.Err() == nil && err != nil && !errors.As(err, &exited) {

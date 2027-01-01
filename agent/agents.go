@@ -441,6 +441,10 @@ func (h *agentHost) missing() bool { return len(h.missingEngines()) > 0 }
 func (h *agentHost) missingEngines() map[string]bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.missingEnginesLocked()
+}
+
+func (h *agentHost) missingEnginesLocked() map[string]bool {
 	out := map[string]bool{}
 	// One still starting: its sessions are not the machine's yet.
 	for engine, s := range h.status {
@@ -492,14 +496,20 @@ type agentInfo struct {
 }
 
 // list is the agents found, in agentOrder. def is the engine of the backend that
-// is the default now.
+// is the default now. One that listings wait for and that has not been looked at
+// yet is "starting".
 func (h *agentHost) list(def string) []agentInfo {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := []agentInfo{}
+	missing := h.missingEnginesLocked()
 	for _, engine := range agentOrder {
 		s := h.status[engine]
 		if s == nil {
+			// One with a date in Gone was looked for and is not there.
+			if _, gone := h.file.Gone[engine]; missing[engine] && !gone {
+				out = append(out, agentInfo{Engine: engine, Name: agentName(engine), State: agentStarting, Default: engine == def})
+			}
 			continue
 		}
 		info := agentInfo{Engine: engine, Name: agentName(engine), Version: s.version, State: s.state, Detail: s.detail, Default: engine == def, Skill: s.skill}

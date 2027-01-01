@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -639,6 +640,11 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 	complete, answered := true, false
 	var firstErr error
 	hung, failed := map[string]bool{}, map[string]bool{}
+	var before map[string]bool
+	if mc.agents != nil {
+		before = mc.agents.missingEngines()
+		complete = len(before) == 0
+	}
 	for _, w := range wsList {
 		sessList, whole, err := mc.listSessions(ctx, w.Path, hung, failed)
 		if err != nil {
@@ -677,7 +683,7 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 	res := map[string]any{"sessions": orEmpty(out)}
 	if !complete {
 		res["complete"] = false
-		if engines := mc.unlisted(failed); len(engines) > 0 {
+		if engines := mc.unlisted(before, failed); len(engines) > 0 {
 			res["unlisted"] = engines
 		}
 	}
@@ -762,13 +768,15 @@ func (mc *machine) listSessions(ctx context.Context, dir string, hung, failed ma
 }
 
 // unlisted is the engines whose sessions a listing that is not whole may lack:
-// those not running and those in failed. nil when that cannot be said, as when
-// one of them is no engine galopin knows.
-func (mc *machine) unlisted(failed map[string]bool) []string {
+// those missing when it began (before: one attached meanwhile may be only partly
+// in it), those not running now and those in failed. nil when that cannot be
+// said, as when one of them is no engine galopin knows.
+func (mc *machine) unlisted(before, failed map[string]bool) []string {
 	if mc.agents == nil {
 		return nil
 	}
 	set := mc.agents.missingEngines()
+	maps.Copy(set, before)
 	for id := range failed {
 		b, ok := mc.backByID(id)
 		if !ok || mc.engineOf(b) == "" {
