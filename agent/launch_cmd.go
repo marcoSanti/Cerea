@@ -571,7 +571,7 @@ func opencodeVersion(bin string) string {
 		return ""
 	}
 	// 1.x prints "1.19.3", 2.x "opencode v2.3.0": the bare release number.
-	v := strings.TrimSpace(string(out))
+	v := strings.TrimSpace(packaging.Plain(out))
 	v = strings.TrimPrefix(v, "opencode ")
 	return strings.TrimPrefix(v, "v")
 }

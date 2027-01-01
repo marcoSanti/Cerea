@@ -133,7 +133,7 @@ func isAgent(engine, path string) bool {
 	if ctx.Err() == nil && err != nil && !errors.As(err, &exited) {
 		return false // it did not run: asked again next time
 	}
-	ok := ctx.Err() == nil && err == nil && strings.Contains(strings.ToLower(string(out)), identity[engine].says)
+	ok := ctx.Err() == nil && err == nil && strings.Contains(strings.ToLower(packaging.Plain(out)), identity[engine].says)
 	probesMu.Lock()
 	defer probesMu.Unlock()
 	probes[key] = probed{fi.Size(), fi.ModTime(), ok, time.Now()}
@@ -258,7 +258,7 @@ func ownVersion(ctx context.Context, f agentFound, credsPath string) string {
 	}
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.Output()
-	w := strings.Fields(string(out))
+	w := strings.Fields(packaging.Plain(out))
 	if err != nil || len(w) == 0 {
 		return ""
 	}

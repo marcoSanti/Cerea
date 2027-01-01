@@ -808,7 +808,7 @@ func requireMajor2(bin string) error {
 	if err != nil {
 		return nil
 	}
-	v := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(string(out)), "opencode "), "v")
+	v := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(packaging.Plain(out)), "opencode "), "v")
 	major, _, _ := strings.Cut(v, ".")
 	if n, err := strconv.Atoi(major); err == nil && n < 2 {
 		return fmt.Errorf("opencode %s is installed, but this galopin needs opencode %s (the 2.x server API): "+

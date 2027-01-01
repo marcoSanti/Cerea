@@ -205,3 +205,16 @@ func TestTheOnlyAgentThatDoesNotStartIsListedAsFailed(t *testing.T) {
 		t.Errorf("agent = %v", a)
 	}
 }
+
+// FORCE_COLOR makes opencode colour its version, even into a pipe.
+func TestVersionIsReadWithoutItsColours(t *testing.T) {
+	bin := script(t, filepath.Join(t.TempDir(), "opencode"),
+		`printf '\033[1mopencode\033[0m \033[2mv\033[0m\033[1m2.6.0\033[0m\n'`)
+	got := ownVersion(context.Background(), agentFound{engine: engineOpencode, cmd: []string{bin}}, filepath.Join(t.TempDir(), "credentials.json"))
+	if got != "v2.6.0" {
+		t.Errorf("ownVersion = %q", got)
+	}
+	if got := opencodeVersion(bin); got != "2.6.0" {
+		t.Errorf("opencodeVersion = %q", got)
+	}
+}

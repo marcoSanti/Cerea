@@ -354,7 +354,7 @@ func gooseVersionOf(bin string) string {
 	if err != nil {
 		return ""
 	}
-	f := strings.Fields(string(out))
+	f := strings.Fields(packaging.Plain(out))
 	if len(f) == 0 {
 		return ""
 	}
