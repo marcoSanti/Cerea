@@ -9,6 +9,8 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 - **The browser extension no longer signs users out when the browser takes back its access to an address** (site access set to **On click**). Its side panel now asks to **Allow access**. To get this, download the extension again and replace its files.
 - **The browser extension's icon is white**, like the desktop app's.
+- **The browser no longer asks before opening another site.** Links, addresses and new tabs open without a card in every approval mode and in scheduled chats, whatever the address holds. A form sent to another site, a link marked as a download, uploads, scripts and names like Pay or Delete still ask. A link that really submits a form now asks as one.
+- **Administrators: check the list of sites the browser may not use** (`CHAT_BROWSER_SITES_DENY`, empty by default). It is now the only limit on which sites the assistant opens. A page could trick the assistant into carrying something from the chat to another site, and no card would stop that.
 
 ## v0.108.0 — 2026-12-31
 

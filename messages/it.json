@@ -1751,7 +1751,7 @@
 	"chat.approval.browse.reason.submit": "Invia un modulo.",
 	"chat.approval.browse.reason.verb": "Paga, invia, elimina, pubblica, firma o conferma.",
 	"chat.approval.browse.reason.download": "Scarica un file.",
-	"chat.approval.browse.reason.new-domain": "Porta su un altro sito.",
+	"chat.approval.browse.reason.new-domain": "Invia un modulo a un altro sito.",
 	"chat.approval.browse.reason.unknown-element": "Il browser non ha capito cosa fa.",
 	"chat.approval.browse.reason.clipboard": "Usa i tuoi appunti. Nel browser non è mai consentito.",
 	"chat.approval.browse.reason.bad-url": "Apre un indirizzo che non è una normale pagina web.",
