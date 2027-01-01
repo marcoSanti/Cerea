@@ -287,8 +287,8 @@ asks first, and a running agent needs a restart).
 One flag is read each time: repeat `--allow-opencode-provider` to keep the engine's own
 providers and models, or they are turned off.
 
-Enrolling again also keeps your sign-in settings and group, and the engine unless
-the command names one (the dialog's command always does), but the computer
+Enrolling again also keeps your sign-in settings, and the billing group and the engine
+unless the command names them (the dialog's command always does), but the computer
 gets a new identity, except when you add coding agents to a connectors-only one.
 Either way, the command from **Pair a computer** needs no confirmation; without it,
 confirm the computer again in the panel. Stop the running galopin

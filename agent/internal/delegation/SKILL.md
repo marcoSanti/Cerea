@@ -11,13 +11,13 @@ In Mistral Vibe they are in the MCP group `mcp_galopin`: find them with `search_
 
 ## Which tool
 
-| The situation | Use |
-| --- | --- |
-| A handoff you want to see and talk to as its own session (a second opinion, a side job, a different angle) | `session_spawn` |
-| Work that must happen later or repeatedly | `schedule_create` |
-| Pass the whole job to someone else and stop | handoff recipe (below) |
-| A fresh reader checks your work or answer | second-opinion recipe (below) |
-| Two or three independent answers to one hard question | committee recipe (below) |
+| The situation                                                                                              | Use                           |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| A handoff you want to see and talk to as its own session (a second opinion, a side job, a different angle) | `session_spawn`               |
+| Work that must happen later or repeatedly                                                                  | `schedule_create`             |
+| Pass the whole job to someone else and stop                                                                | handoff recipe (below)        |
+| A fresh reader checks your work or answer                                                                  | second-opinion recipe (below) |
+| Two or three independent answers to one hard question                                                      | committee recipe (below)      |
 
 `session_spawn` reports back automatically: when the new session finishes its turn, its final message arrives in this session as a message headed "Report from <title> (session <id>)". It also tells you if the session fails or is waiting for the person to approve something. **Trust the report; do not poll** with `session_read` or ask the session to message you. End your turn and carry on when it arrives. Pass `report: false` only for fire-and-forget work.
 

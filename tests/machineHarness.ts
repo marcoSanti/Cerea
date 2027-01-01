@@ -181,7 +181,7 @@ export interface MachinePolicy {
 	permission?: MachinePermission;
 	allowFreeModels?: boolean;
 	workspaceRoots?: string[];
-	/** The terminal veto (ADR 0090, default "denied"; `enroll --allow-terminal`). */
+	/** The terminal veto (ADR 0090, absent reads "denied"; `enroll` allows it). */
 	terminal?: "allowed" | "denied";
 	maxTerminals?: number;
 	/** The relayed-coordination veto (ADR 0121, default allowed; `policy set --no-relayed-coordination`). */
