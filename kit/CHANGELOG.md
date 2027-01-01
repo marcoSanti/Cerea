@@ -7,6 +7,9 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 
 ## Unreleased
 
+- **The browser extension no longer signs users out when the browser takes back its access to an address** (site access set to **On click**). Its side panel now asks to **Allow access**. To get this, download the extension again and replace its files.
+- **The browser extension's icon is white**, like the desktop app's.
+
 ## v0.108.0 — 2026-12-31
 
 Pins: Cerea `0.108.0` (chat, `cerea-documents`, `galopin`, `galopin-hosted`, `cerea-sandbox`, `cerea-sandbox-python`), Pystino `0.53.0`, other images unchanged.
