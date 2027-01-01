@@ -343,6 +343,12 @@ registerExecutor({
 		if (wanted) {
 			const found = await waitForAgent(userId, link, device, wanted);
 			if (!found.running) {
+				if (!isMachineOnline(target.deviceId)) {
+					return {
+						status: "missed-offline",
+						detail: `${device.name} went offline while its agent was waited for.`,
+					};
+				}
 				return {
 					status: "failed",
 					detail: `The agent of this schedule (${engineLabel(wanted) ?? wanted}) is not running on ${device.name}.${found.why ? ` ${found.why}` : ""}`,

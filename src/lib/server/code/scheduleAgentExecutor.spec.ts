@@ -591,6 +591,18 @@ describe("a computer with several agents", () => {
 		expect(ops("session.create")).toHaveLength(0);
 	});
 
+	it("is missed-offline when the computer goes away while its agent is waited for", async () => {
+		agentStartTiming.waitMs = 500;
+		const row = await gooseGone();
+		machine.onOp("agents.list", () => {
+			machine.close();
+			return { agents: [goose("starting")] };
+		});
+		const run = await runNow(person.user._id, row._id.toString());
+		expect(run.status).toBe("missed-offline");
+		expect(ops("session.create")).toHaveLength(0);
+	});
+
 	it("leaves a fixed session's row and a row that names its agent as they are at hello", async () => {
 		principal = { ...principal, machineId: randomUUID() };
 		machine = await connectAndPair({ agents: [{ engine: "opencode", default: true }] });
