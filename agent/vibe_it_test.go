@@ -610,9 +610,12 @@ func TestVibeEngineWorkspaceInstructions(t *testing.T) {
 	}
 }
 
-// With project config denied (the default) the file is not read.
-func TestVibeEngineWorkspaceInstructionsDeniedByDefault(t *testing.T) {
-	r := newVibeRig(t)
+// Where a project's setup stays off (a computer that kept its own providers and was not
+// paired again), the file is not read.
+func TestVibeEngineWorkspaceInstructionsDenied(t *testing.T) {
+	pol := policy.Default()
+	pol.ProjectConfigOff = true
+	r := newVibeRigPolicy(t, pol)
 	if err := os.WriteFile(filepath.Join(r.work, "AGENTS.md"), []byte("galopin-denied-4419\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

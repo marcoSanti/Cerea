@@ -1714,7 +1714,7 @@
 	"chat.approval.browse.reason.submit": "It submits a form.",
 	"chat.approval.browse.reason.verb": "It pays, sends, deletes, publishes, signs or confirms.",
 	"chat.approval.browse.reason.download": "It downloads a file.",
-	"chat.approval.browse.reason.new-domain": "It leaves for another site.",
+	"chat.approval.browse.reason.new-domain": "It sends a form to another site.",
 	"chat.approval.browse.reason.unknown-element": "The browser could not tell what it does.",
 	"chat.approval.browse.reason.clipboard": "It uses your clipboard. This is never allowed in the browser.",
 	"chat.approval.browse.reason.bad-url": "It opens an address that is not a normal web page.",
