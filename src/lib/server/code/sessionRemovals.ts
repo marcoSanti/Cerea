@@ -46,6 +46,8 @@ const RETRY_FIRST_MS = 30_000;
 const RETRY_MAX_MS = 60 * 60_000;
 /** How long a delete may go on failing, the computer online, before the session is left. */
 export const GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
+/** How long any partial listing holds a delete: it may hide a session started on another agent. */
+const HIDDEN_CHILD_WAIT_MS = 20 * 60_000;
 /** Engines that never give a session id out again. */
 const NEVER_REUSE = new Set(["opencode", "vibe"]);
 
@@ -432,9 +434,10 @@ async function attempt(
 ): Promise<"deleted" | "spared" | "stopped"> {
 	const link = new MachineLink(row.deviceId);
 	const listing = await link.sessionList();
-	// What could not be listed may hold what it started. Only its own agent's listing matters, and
-	// that of the agents of what it started; any one, while its agent is not known. The last try
-	// goes ahead anyway.
+	// What could not be listed may hold what it started, on any agent: every partial listing is
+	// waited for, up to `HIDDEN_CHILD_WAIT_MS`. After that only the listing of its own agent matters,
+	// and that of the agents of what it started is seen to have; any one, while its agent is not
+	// known. The last try goes ahead anyway.
 	const notWhole = () => new OpError("backend", "The computer could not list all its sessions.");
 	const live = listing.sessions.find((s) => s.id === row.sessionId);
 	// A session made under the id since is another one (`idGivenOutAgain`).
@@ -446,7 +449,8 @@ async function attempt(
 		);
 	}
 	const own = live?.backend ?? row.backend;
-	if (!lastTry && listingMayLack(listing, own)) throw notWhole();
+	const hidden = listing.complete === false && failingMs < HIDDEN_CHILD_WAIT_MS;
+	if (!lastTry && (hidden || listingMayLack(listing, own))) throw notWhole();
 	const links = await sessionLinks(row.userId, row.deviceId);
 	if (takenBack(row, links)) return "stopped";
 	if (await idGivenOutAgain(row, device, link, listing)) return "spared";
