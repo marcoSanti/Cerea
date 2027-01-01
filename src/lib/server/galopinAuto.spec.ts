@@ -13,7 +13,9 @@ const bare = "  galopin enroll --cerea https://cerea.example/chat";
 
 describe("install.sh --engine auto", () => {
 	let home: string;
-	const exe = (path: string, body = "exit 0") => {
+	// What any of the three prints that says it is that agent.
+	const help = "echo opencode, Mistral Vibe, an ACP agent";
+	const exe = (path: string, body = help) => {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 	};
@@ -34,7 +36,7 @@ esac`
 	});
 	afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-	const install = (...args: string[]) =>
+	const install = (args: string[], extra: Record<string, string> = {}) =>
 		spawnSync("sh", ["-s", "--", ...args], {
 			input: script,
 			env: {
@@ -44,12 +46,14 @@ esac`
 				TMPDIR: home,
 				GALOPIN_INSTALL_DIR: join(home, "bin"),
 				GALOPIN_SYSTEM_BINS: join(home, "system"),
+				GALOPIN_CONTAINER_FILE: join(home, "container"),
+				...extra,
 			},
 			encoding: "utf8",
 		});
 
 	it("installs opencode when no coding agent is there", () => {
-		const run = install("--engine", "auto");
+		const run = install(["--engine", "auto"]);
 		expect(run.stderr).toContain("checksum mismatch for opencode-");
 		expect(run.status).not.toBe(0);
 	});
@@ -63,7 +67,7 @@ esac`
 		["bin/galopin-vibe/venv/bin/vibe-acp"],
 	])("installs no agent when there is one at %s", (path) => {
 		exe(join(home, path));
-		const run = install("--engine", "auto");
+		const run = install(["--engine", "auto"]);
 		expect(run.stderr).toBe("");
 		expect(run.status).toBe(0);
 		expect(run.stdout).toContain("already installed here");
@@ -71,9 +75,23 @@ esac`
 		expect(existsSync(join(home, "bin", "galopin"))).toBe(true);
 	});
 
+	it("does not take another program named goose for the agent", () => {
+		exe(join(home, "system", "goose"), "echo 'goose [OPTIONS] DRIVER DBSTRING COMMAND'");
+		const run = install(["--engine", "auto"]);
+		expect(run.stderr).toContain("checksum mismatch for opencode-");
+	});
+
+	it("ignores the user's own goose and Vibe in a container", () => {
+		exe(join(home, "system", "goose"));
+		exe(join(home, "system", "vibe-acp"));
+		writeFileSync(join(home, "container"), "");
+		const run = install(["--engine", "auto"]);
+		expect(run.stderr).toContain("checksum mismatch for opencode-");
+	});
+
 	it("still installs opencode when --with-opencode asks for it", () => {
 		exe(join(home, "system", "goose"));
-		const run = install("--engine", "auto", "--with-opencode");
+		const run = install(["--engine", "auto", "--with-opencode"]);
 		expect(run.stderr).toContain("checksum mismatch for opencode-");
 	});
 });

@@ -223,7 +223,7 @@ func (at *agentTools) coordTarget(ctx context.Context, op string, a coordArgs) (
 	if strings.TrimSpace(a.SessionID) == "" {
 		return nil, at.coordRefuse(op, a, "invalid", "sessionId is required")
 	}
-	all, err := at.allSessions(ctx)
+	all, whole, err := at.allSessions(ctx)
 	if err != nil {
 		return nil, backendErr(err)
 	}
@@ -236,7 +236,7 @@ func (at *agentTools) coordTarget(ctx context.Context, op string, a coordArgs) (
 		}
 		return &all[i], nil
 	}
-	return nil, at.coordRefuse(op, a, "not_found", "no such session on this computer (or it is archived)")
+	return nil, at.coordRefuse(op, a, "not_found", "%s", noSuchSession("no such session on this computer (or it is archived)", whole))
 }
 
 // permissionWord is a session's word as the listing and the card show it:
@@ -293,7 +293,7 @@ type coordSpawnResult struct {
 // coordList is coord.list: the top-level sessions of every workspace, titles
 // and states only, never content; plus the workspaces when asked.
 func (at *agentTools) coordList(ctx context.Context, a coordArgs) (any, *link.OpError) {
-	all, err := at.allSessions(ctx)
+	all, _, err := at.allSessions(ctx)
 	if err != nil {
 		return nil, backendErr(err)
 	}

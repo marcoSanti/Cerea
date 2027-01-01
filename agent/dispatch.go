@@ -331,7 +331,8 @@ func (mc *machine) enrichAll(sessions []backend.Session, workspaceIDs []string) 
 func (mc *machine) Handle(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	// A connectors-only machine (galopin run --connectors-only) has no backend:
 	// everything but the connector ops is unsupported there.
-	if mc.defaultBack() == nil && !strings.HasPrefix(op, "mcp.") && !strings.HasPrefix(op, "browser.") && op != "machine.upgrade" {
+	// (A computer still looking for its agent says what it found.)
+	if mc.defaultBack() == nil && !(op == "agents.list" && mc.agents != nil) && !strings.HasPrefix(op, "mcp.") && !strings.HasPrefix(op, "browser.") && op != "machine.upgrade" {
 		return nil, opErrf("unsupported", "this machine only serves connectors: %s needs a coding agent", op)
 	}
 	if opIsActivity(op) {
@@ -637,8 +638,9 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 	var all []listed
 	complete, answered := true, false
 	var firstErr error
+	hung := map[string]bool{}
 	for _, w := range wsList {
-		sessList, whole, err := mc.listSessions(ctx, w.Path)
+		sessList, whole, err := mc.listSessions(ctx, w.Path, hung)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -683,26 +685,67 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 	return res, nil
 }
 
+// agentListTimeout is how long one of several agents may take to list a folder.
+var agentListTimeout = 5 * time.Second
+
 // listSessions is one workspace's listing over every agent, and whether it is
 // whole. One agent failing loses only its own sessions; it is an error when
-// none could list.
-func (mc *machine) listSessions(ctx context.Context, dir string) ([]backend.Session, bool, error) {
+// none could list. The agents are asked at once, each with a deadline when
+// there are several. hung, when not nil, is the ones that ran past it: a caller
+// listing many folders passes the same map, so one hung agent costs one wait.
+func (mc *machine) listSessions(ctx context.Context, dir string, hung map[string]bool) ([]backend.Session, bool, error) {
+	type answer struct {
+		sessions []backend.Session
+		complete bool
+		err      error
+	}
+	whole := mc.agents == nil || !mc.agents.missing()
+	backs := mc.backs()
+	answers := make([]chan answer, len(backs))
+	lctx, cancel := ctx, context.CancelFunc(func() {})
+	if len(backs) > 1 {
+		lctx, cancel = context.WithTimeout(ctx, agentListTimeout)
+	}
+	defer cancel()
+	for i, b := range backs {
+		if hung[b.ID()] {
+			continue
+		}
+		ch := make(chan answer, 1)
+		answers[i] = ch
+		go func() {
+			sessions, complete, err := listOf(lctx, b, dir)
+			ch <- answer{sessions, complete, err}
+		}()
+	}
 	var all []backend.Session
 	var firstErr error
-	var whole bool
 	answered := false
-	whole = mc.agents == nil || !mc.agents.missing()
-	for _, b := range mc.backs() {
-		sessions, complete, err := listOf(ctx, b, dir)
-		for _, s := range sessions {
+	for i, b := range backs {
+		res := answer{err: fmt.Errorf("%s did not answer in time", b.ID())}
+		if answers[i] != nil {
+			select {
+			case res = <-answers[i]:
+			case <-lctx.Done():
+				// An adapter that ignores its context is left behind.
+				select {
+				case res = <-answers[i]:
+				default:
+				}
+			}
+			if len(backs) > 1 && res.err != nil && lctx.Err() != nil && ctx.Err() == nil && hung != nil {
+				hung[b.ID()] = true
+			}
+		}
+		for _, s := range res.sessions {
 			mc.mat.SetSource(s.ID, b.ID())
 		}
-		all = append(all, sessions...)
-		whole = whole && complete && err == nil
-		if err == nil {
+		all = append(all, res.sessions...)
+		whole = whole && res.complete && res.err == nil
+		if res.err == nil {
 			answered = true
 		} else if firstErr == nil {
-			firstErr = err
+			firstErr = res.err
 		}
 	}
 	if answered {
@@ -732,8 +775,9 @@ func (mc *machine) listsFromMemory() bool {
 // finds. complete says an id missing from the answer is on none of them.
 func (mc *machine) listEverywhere(ctx context.Context) (ids map[string]bool, complete bool) {
 	ids, complete = map[string]bool{}, !mc.listsFromMemory()
+	hung := map[string]bool{}
 	for _, w := range mc.workspaces.List(true) {
-		sessions, whole, err := mc.listSessions(ctx, w.Path)
+		sessions, whole, err := mc.listSessions(ctx, w.Path, hung)
 		complete = complete && whole && err == nil
 		for _, s := range sessions {
 			mc.trackSession(w, s)
@@ -1777,8 +1821,9 @@ func (mc *machine) opPermissionsPending(ctx context.Context) (any, *link.OpError
 	// A folder that cannot be listed costs its sessions' titles, and any ask not
 	// yet tracked: the answer says it is not whole.
 	complete := true
+	hung := map[string]bool{}
 	for _, w := range mc.workspaces.List(false) {
-		sessList, whole, err := mc.listSessions(ctx, w.Path)
+		sessList, whole, err := mc.listSessions(ctx, w.Path, hung)
 		complete = complete && whole && err == nil
 		for _, s := range sessList {
 			mc.trackSession(w, s)

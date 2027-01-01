@@ -456,6 +456,9 @@ func (at *agentTools) recoverAsks(ctx context.Context, status map[string]backend
 	}
 	rs.mu.Unlock()
 	for _, id := range ids {
+		if _, listed := status[id]; !listed {
+			continue // its agent could not list it: later
+		}
 		idle := status[id] == backend.StatusIdle
 		entries := at.entries(ctx, id)
 		if idle && entries == nil {
@@ -556,7 +559,7 @@ func (at *agentTools) retryAsks(ctx context.Context) {
 		rs.mu.Lock()
 		rs.askRetryArmed = false
 		rs.mu.Unlock()
-		all, err := at.allSessions(ctx)
+		all, whole, err := at.allSessions(ctx)
 		if err != nil {
 			at.retryAsks(ctx)
 			return
@@ -566,6 +569,9 @@ func (at *agentTools) retryAsks(ctx context.Context) {
 			status[l.s.ID] = l.s.Status
 		}
 		at.recoverAsks(ctx, status)
+		if !whole {
+			at.retryAsks(ctx)
+		}
 	})
 }
 

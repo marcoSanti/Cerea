@@ -12,7 +12,7 @@ import (
 // written at the same moment as the tools: a machine that opted out (no
 // ToolsDir) gets neither.
 func (b *Backend) installSkill() error {
-	if err := delegation.Install(filepath.Join(b.cfg.ToolsDir, "skills")); err != nil {
+	if err := delegation.Install(filepath.Join(b.cfg.ToolsDir, "skills"), "opencode"); err != nil {
 		return fmt.Errorf("opencode: writing the delegation skill: %w", err)
 	}
 	return nil

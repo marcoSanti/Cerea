@@ -192,7 +192,7 @@ func (at *agentTools) cleanup(ctx context.Context, tc *toolCaller, call backend.
 
 	// Track what the backend lists, so a galopin restarted since the spawns
 	// still addresses them, and learn which are already gone.
-	all, err := at.allSessions(ctx)
+	all, _, err := at.allSessions(ctx) // one not listed is checked below
 	if err != nil {
 		return "", target, err
 	}

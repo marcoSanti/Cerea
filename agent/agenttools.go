@@ -81,6 +81,8 @@ type agentTools struct {
 	// stateDir holds profiles.json (agenttools_profiles.go); set by attachState.
 	stateDir string
 	// profilesMu serialises writes of profiles.json (reads are of a whole file
+	// recoverMu makes one recover run at a time.
+	recoverMu sync.Mutex
 	// that is only ever replaced by rename).
 	profilesMu sync.Mutex
 
@@ -325,16 +327,19 @@ type listed struct {
 
 // allSessions is the machine's non-archived sessions, tracked as a side
 // effect (as session.list does), so a galopin restarted since they were
-// created still addresses them.
-func (at *agentTools) allSessions(ctx context.Context) ([]listed, error) {
-	var all []listed
+// created still addresses them. whole is false when an agent could not list:
+// a session missing from the answer may then still be there.
+func (at *agentTools) allSessions(ctx context.Context) (all []listed, whole bool, err error) {
 	var flat []backend.Session
 	var wsIDs []string
+	whole = at.mc.agents == nil || !at.mc.agents.missing()
+	hung := map[string]bool{}
 	for _, w := range at.mc.workspaces.List(false) {
-		list, _, err := at.mc.listSessions(ctx, w.Path)
+		list, complete, err := at.mc.listSessions(ctx, w.Path, hung)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		whole = whole && complete
 		for _, s := range list {
 			at.mc.trackSession(w, s)
 			flat = append(flat, s)
@@ -346,7 +351,15 @@ func (at *agentTools) allSessions(ctx context.Context) ([]listed, error) {
 	for i := range all {
 		all[i].s = enriched[i]
 	}
-	return all, nil
+	return all, whole, nil
+}
+
+// noSuchSession adds, to a "not found", that an agent could not be asked.
+func noSuchSession(msg string, whole bool) string {
+	if whole {
+		return msg
+	}
+	return msg + " (an agent on this computer could not be listed just now; try again)"
 }
 
 func modeLabel(id string) string {
@@ -371,7 +384,7 @@ func (at *agentTools) statusWord(s backend.Session) string {
 // trees' subagents stay out: a caller sees all top-level sessions and the
 // subagents at or below itself in its own tree.
 func (at *agentTools) list(ctx context.Context, tc *toolCaller, call backend.ToolCall) (string, error) {
-	all, err := at.allSessions(ctx)
+	all, whole, err := at.allSessions(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -456,6 +469,9 @@ func (at *agentTools) list(ctx context.Context, tc *toolCaller, call backend.Too
 	// note when they could not be had. With none of that the answer is the
 	// array it always was.
 	remote, computers, note := at.remoteList(ctx, tc, listWantsComputers(call.Args))
+	if !whole {
+		note = strings.TrimSpace("An agent on this computer could not be listed, so its sessions are missing here. " + note)
+	}
 	if len(remote) == 0 && computers == nil && note == "" {
 		body, err := json.Marshal(rows)
 		return string(body), err
@@ -558,7 +574,9 @@ func (at *agentTools) carryAuto(ctx context.Context, tc *toolCaller, from, to ba
 	return target.SetAuto(ctx, tc.dir, childID, classes)
 }
 
-func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.SpawnedBy, byID map[string]backend.Session) int {
+// liveSpawnedUnder counts the running sessions spawned under root. From a
+// listing that is not whole, one that is not in it counts as running.
+func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.SpawnedBy, byID map[string]backend.Session, whole bool) int {
 	at.mu.Lock()
 	defer at.mu.Unlock()
 	n := 0
@@ -569,6 +587,9 @@ func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.Spa
 		}
 		s, exists := byID[id]
 		if !exists {
+			if !whole {
+				n++
+			}
 			continue // archived or deleted
 		}
 		st := s.Status
@@ -777,7 +798,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	if depth >= maxSpawnDepth {
 		return "", "", refuse("spawn chain limit: sessions spawned %d deep cannot spawn further", maxSpawnDepth)
 	}
-	all, err := at.allSessions(ctx)
+	all, whole, err := at.allSessions(ctx)
 	if err != nil {
 		return "", "", err
 	}
@@ -785,8 +806,8 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	for _, l := range all {
 		byID[l.s.ID] = l.s
 	}
-	if n := at.liveSpawnedUnder(root, marks, byID); n >= maxLivePerRoot {
-		return "", "", refuse("live spawn limit: %d spawned sessions are already running under this root; wait for one to finish", n)
+	if n := at.liveSpawnedUnder(root, marks, byID, whole); n >= maxLivePerRoot {
+		return "", "", refuse("%s", noSuchSession(fmt.Sprintf("live spawn limit: %d spawned sessions are already running under this root; wait for one to finish", n), whole))
 	}
 	at.mu.Lock()
 	now := at.now()
@@ -1049,7 +1070,7 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 	if targetID == tc.session.ID {
 		return "", targetID, refuse("you cannot send to yourself")
 	}
-	all, err := at.allSessions(ctx)
+	all, whole, err := at.allSessions(ctx)
 	if err != nil {
 		return "", "", err
 	}
@@ -1060,7 +1081,7 @@ func (at *agentTools) send(ctx context.Context, tc *toolCaller, call backend.Too
 		}
 	}
 	if target == nil {
-		return "", targetID, refuse("no such session on this machine (or it is archived): %q; use session_list", targetID)
+		return "", targetID, refuse("%s", noSuchSession(fmt.Sprintf("no such session on this machine (or it is archived): %q; use session_list", targetID), whole))
 	}
 	if target.s.ParentID != "" {
 		return "", targetID, refuse("that is a subagent, not an addressable session; use task for your own subagents")

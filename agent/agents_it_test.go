@@ -19,7 +19,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"galopin/internal/backend"
 	"galopin/internal/mockllm"
+	"galopin/internal/policy"
 )
 
 // Three real engines on one computer (ADR 0180): `run` as it is, against a
@@ -241,6 +243,15 @@ func TestThreeAgentsIT(t *testing.T) {
 		}
 	})
 
+	// Goose is only discovered here: it keeps its own session store.
+	defer func() {
+		if fi, err := os.Lstat(filepath.Join(gooseRootFor(credsPath), "data", "sessions")); err != nil || !fi.IsDir() {
+			t.Errorf("a discovered goose has no store of its own: %v %v", fi, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, "data", "goose")); err == nil {
+			t.Error("a discovered goose made the user's goose store")
+		}
+	}()
 	hello := cerea.wait("a hello with three agents", 4*time.Minute, func(f map[string]any) bool {
 		b, _ := f["backends"].([]any)
 		return f["type"] == "hello" && len(b) == 3
@@ -435,5 +446,51 @@ func TestThreeAgentsIT(t *testing.T) {
 	cerea.must("session.setPermissionMode", map[string]any{"sessionId": planner, "mode": "plan"})
 	if child := spawn(engineOpencode, planner, engineGoose); child != nil {
 		t.Errorf("a session on Plan spawned %v", child)
+	}
+}
+
+// A discovered opencode keeps its sessions and approvals in a database of
+// galopin's, and the user's is not so much as created.
+func TestDiscoveredOpencodeHasItsOwnStoreIT(t *testing.T) {
+	if os.Getenv("GALOPIN_AGENTS_IT") != "1" {
+		t.Skip("set GALOPIN_AGENTS_IT=1 (opencode on PATH) to run")
+	}
+	bin, err := exec.LookPath("opencode")
+	if err != nil {
+		t.Skip(err)
+	}
+	root := t.TempDir()
+	for name, dir := range map[string]string{"HOME": "home", "XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data",
+		"XDG_CACHE_HOME": "cache", "XDG_STATE_HOME": "xstate"} {
+		p := filepath.Join(root, dir)
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(name, p)
+	}
+	t.Setenv("TMPDIR", itTmpDir(t))
+	for _, name := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DB"} {
+		t.Setenv(name, "")
+	}
+	state := filepath.Join(root, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pol := policy.Default()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	b, err := startBackend(ctx, &runOptions{opencodeBin: bin, ownStore: true}, state, pol, policy.NewLive(pol.Permission), t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Stop()
+	if _, err := b.CreateSession(ctx, t.TempDir(), backend.CreateSessionOptions{Title: "it"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(state, agentOpencodeDB)); err != nil {
+		t.Errorf("galopin's database: %v", err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(root, "data", "opencode", "*.db")); len(m) != 0 {
+		t.Errorf("the user's database was made: %v", m)
 	}
 }

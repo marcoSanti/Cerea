@@ -19,6 +19,7 @@ import (
 
 // agentFake is one running agent: its id, the sessions it holds, its models.
 type agentFake struct {
+	unstable bool
 	fakeBackend
 	id      string
 	listing []backend.Session
@@ -28,7 +29,8 @@ type agentFake struct {
 	stopped bool
 }
 
-func (f *agentFake) ID() string { return f.id }
+func (f *agentFake) Unstable() bool { return f.unstable }
+func (f *agentFake) ID() string     { return f.id }
 func (f *agentFake) Stop() error {
 	f.stopped = true
 	return nil
@@ -54,6 +56,7 @@ func fakeAgent(id string) *agentFake {
 func fakeHost(t *testing.T, paired string, found []string, fail map[string]error) (*agentHost, map[string]*agentFake) {
 	t.Helper()
 	h := newAgentHost(t.TempDir(), paired)
+	h.discovering = true
 	h.logf = t.Logf
 	backs := map[string]*agentFake{}
 	var mu sync.Mutex // agents after the default start in parallel
@@ -310,7 +313,7 @@ func TestFindAgentOrder(t *testing.T) {
 	t.Setenv(gooseEnvOverride, "")
 	put := func(dir, name string) string {
 		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\necho opencode, Mistral Vibe, an ACP agent\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		return p

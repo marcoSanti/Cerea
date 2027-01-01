@@ -33,6 +33,16 @@ func (mc *machine) attach(ctx context.Context, b backend.Backend) {
 	mc.auditDroppedExceptions(b)
 	mc.trackBackend(ctx, b)
 	mc.answerPendingOf(ctx, b)
+}
+
+// agentsChanged is run once an agent is ready or stopped being so: Cerea learns
+// it from a new hello, and what waited for that agent's sessions is looked at
+// again.
+func (mc *machine) agentsChanged(ctx context.Context) {
+	mc.engines.arrange(mc.agents.rank)
+	if mc.agentTools != nil {
+		go mc.agentTools.recover(ctx)
+	}
 	if mc.lnk != nil {
 		mc.lnk.Reconnect()
 	}
@@ -41,7 +51,9 @@ func (mc *machine) attach(ctx context.Context, b backend.Backend) {
 // trackBackend learns the sessions one agent has in the workspaces.
 func (mc *machine) trackBackend(ctx context.Context, b backend.Backend) {
 	for _, w := range mc.workspaces.List(true) {
-		list, _, err := listOf(ctx, b, w.Path)
+		lctx, cancel := context.WithTimeout(ctx, 6*agentListTimeout)
+		list, _, err := listOf(lctx, b, w.Path)
+		cancel()
 		if err != nil {
 			logf("warning: listing sessions for workspace %q (%s): %v", w.Name, w.Path, err)
 			continue
@@ -76,12 +88,16 @@ func (mc *machine) engineOf(b backend.Backend) string {
 
 // hello is buildHello over every running agent, the default first.
 func (mc *machine) hello(pol policy.Policy) link.Hello {
-	backs := mc.backs()
-	h := buildHello(backs[0], pol)
-	h.Backends = make([]link.BackendInfo, len(backs))
-	for i, b := range backs {
-		h.Backends[i] = backendInfo(b)
-		h.Backends[i].Engine = mc.engineOf(b)
+	all := mc.backs()
+	h := buildHello(all[0], pol)
+	h.Backends = []link.BackendInfo{}
+	for _, b := range all {
+		if mc.agents != nil && !mc.agents.offered(b) {
+			continue
+		}
+		info := backendInfo(b)
+		info.Engine = mc.engineOf(b)
+		h.Backends = append(h.Backends, info)
 		if b.Capabilities().AgentTools && pol.AgentToolsAllowed() {
 			h.Machine.Capabilities["delegateProfiles"] = true
 			h.Machine.Capabilities["relayedCoordination"] = true

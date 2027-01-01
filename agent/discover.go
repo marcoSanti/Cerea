@@ -6,12 +6,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"galopin/packaging"
@@ -47,18 +49,82 @@ var userBinDirs = func() []string {
 	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
 }
 
-// userInstall is the program name on PATH, else in userBinDirs; "" when neither.
-func userInstall(name string) string {
+// userInstall is the user's own copy of an agent: the first program of its name,
+// on PATH and then in userBinDirs, that is that agent; "" when none is.
+func userInstall(engine string) string {
+	name := agentCommands[engine]
+	var candidates []string
 	if p, err := exec.LookPath(name); err == nil {
-		return p
+		candidates = append(candidates, p)
 	}
 	for _, d := range userBinDirs() {
 		p := filepath.Join(d, name)
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			candidates = append(candidates, p)
+		}
+	}
+	for _, p := range candidates {
+		if isAgent(engine, p) {
 			return p
 		}
 	}
 	return ""
+}
+
+// identity is what each agent prints that another program of the same name does
+// not (pressly/goose, a database tool, is also "goose").
+var identity = map[string]struct {
+	args []string
+	says string
+}{
+	engineOpencode: {[]string{"--help"}, "opencode"},
+	engineVibe:     {[]string{"--help"}, "mistral vibe"},
+	engineGoose:    {[]string{"acp", "--help"}, "acp agent"},
+}
+
+type probed struct {
+	size     int64
+	modified time.Time
+	ok       bool
+}
+
+var (
+	probesMu sync.Mutex
+	probes   = map[string]probed{}
+)
+
+// isAgent asks a program whether it is the agent, once for each version of the
+// file. It is run with homes of its own to write in, not the user's.
+func isAgent(engine, path string) bool {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	probesMu.Lock()
+	defer probesMu.Unlock()
+	key := engine + " " + path
+	if p, ok := probes[key]; ok && p.size == fi.Size() && p.modified.Equal(fi.ModTime()) {
+		return p.ok
+	}
+	tmp, err := os.MkdirTemp("", "galopin-probe-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(tmp)
+	// generous: a first run of a new binary is scanned by macOS
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, identity[engine].args...)
+	cmd.Env = append(os.Environ(), "VIBE_HOME="+tmp, "GOOSE_PATH_ROOT="+tmp)
+	cmd.WaitDelay = 5 * time.Second
+	out, err := cmd.CombinedOutput()
+	var exited *exec.ExitError
+	if ctx.Err() != nil || err != nil && !errors.As(err, &exited) {
+		return false // it did not run: asked again next time
+	}
+	ok := err == nil && strings.Contains(strings.ToLower(string(out)), identity[engine].says)
+	probes[key] = probed{fi.Size(), fi.ModTime(), ok}
+	return ok
 }
 
 // agentFound is an installed agent: what to run, and whether it is the user's own
@@ -83,7 +149,7 @@ func findAgent(engine string) (agentFound, bool) {
 			return agentFound{}, false
 		}
 	}
-	p := userInstall(agentCommands[engine])
+	p := userInstall(engine)
 	if p == "" {
 		return agentFound{}, false
 	}
@@ -128,7 +194,7 @@ func vibeBin() string {
 	if cmd, err := vibeCommand(); err == nil {
 		return cmd[0]
 	}
-	return userInstall(agentCommands[engineVibe])
+	return userInstall(engineVibe)
 }
 
 func parseVersion(s string) (v [3]int, ok bool) {

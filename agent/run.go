@@ -96,6 +96,9 @@ Environment:
 `
 
 type runOptions struct {
+	// agents, when set, is the host still looking for a first agent: a run that
+	// serves connectors meanwhile answers agents.list from it.
+	agents         *agentHost
 	cerea          string
 	credsPath      string
 	stateDir       string
@@ -112,6 +115,9 @@ type runOptions struct {
 	agentUnavailable string
 	opencodeBin      string
 	opencodeConfig   string
+	// ownStore gives opencode a database of galopin's: set for one that is only
+	// discovered. Once there is one it stays in use.
+	ownStore bool
 	// issuedConfig is the opencode.json enroll wrote for this pairing, "" when none.
 	issuedConfig    string
 	acpCommand      string
@@ -337,6 +343,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	if !discover {
 		// A copy: the shim's refresh loop owns creds from here on.
 		refreshAtStart(ctx, paired, opts, *creds, credsPath, pol, sh)
+		keepVibeOwnModels(ctx, paired, opts, *creds, credsPath, pol, sh)
 	}
 
 	if opts.backendKind == backendNone {
@@ -362,10 +369,34 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	}
 	var back runningBackend
 	if discover {
+		if err := pinProfileEngines(stateDir, paired); err != nil {
+			logf("warning: the delegate profiles were left as they are: %v", err)
+		}
 		starter := &agentStarter{opts: *opts, creds: *creds, credsPath: credsPath, stateDir: stateDir, pol: pol, live: live, sh: sh, paired: paired}
 		agents.start = starter.start
 		if back = agents.boot(agentCtx); back == nil {
-			err = errors.New("no coding agent on this computer could be started (see the warnings above)")
+			// Connectors and the browser are served meanwhile, and the agents
+			// looked for, so one installed later is picked up as it stands.
+			waiting := *opts
+			waiting.agents = agents
+			waiting.agentUnavailable = "no coding agent on this computer could be started: galopin keeps looking, and the log there says why"
+			logf("warning: %s", waiting.agentUnavailable)
+			wctx, found := context.WithCancel(ctx)
+			first := make(chan runningBackend, 1)
+			go func() {
+				b := agents.waitFirst(wctx, agentCtx)
+				first <- b
+				if b != nil {
+					found()
+				}
+			}()
+			werr := runConnectorsOnly(wctx, &waiting, creds, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
+			found()
+			if back = <-first; back == nil || werr != nil || ctx.Err() != nil {
+				cancelAgents()
+				agents.stop()
+				return werr
+			}
 		}
 	} else if back, err = startBackend(agentCtx, opts, stateDir, pol, live, logf); err == nil {
 		agents.adopt(paired, back)
@@ -379,6 +410,10 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		opts.agentUnavailable = warning
 		cancelAgents()
 		agents.stop()
+		if paired != "" && !discover {
+			agents.fail(paired)
+			opts.agents = agents
+		}
 		return runConnectorsOnly(ctx, opts, creds, credsPath, stateDir, mcpPath, cereaOrigin, machineID, machineName, sh, pol)
 	}
 
@@ -492,10 +527,11 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	eventsDone := startForwarding(forwardCtx, func(c context.Context) { forwardEvents(c, mat, lnk, mc.observeEvent) })
 
 	var others *sync.WaitGroup
+	agents.changed = func() { mc.agentsChanged(agentCtx) }
+	go agents.watch(agentCtx)
 	if discover {
 		agents.attach = mc.attach
 		others = agents.startRest(agentCtx)
-		go agents.watch(agentCtx)
 	}
 	if mc.agentTools != nil {
 		go func() {
@@ -589,6 +625,7 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 		toolsDir := agentToolsDir(pol, stateDir)
 		ocBackend := backendopencode.New(backendopencode.Config{
 			Bin:         opts.opencodeBin,
+			DB:          opencodeDB(stateDir, opts.ownStore),
 			ConfigPath:  opts.opencodeConfig,
 			OverlayPath: filepath.Join(stateDir, "opencode-overlay.json"),
 			// opencode's own temp dir, emptied on every (re)start: its binary
@@ -1015,7 +1052,7 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials
 		return err
 	}
 	defer auditLog.Close()
-	mc := &machine{pol: pol}
+	mc := &machine{pol: pol, agents: opts.agents}
 	mc.upgradeSelf = selfUpgrade(credsPath)
 	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
@@ -1031,12 +1068,13 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials
 	if !connectors.Configured() {
 		logf("no %s yet: create %s to offer MCP servers to the chat (docs: local connectors)", mcpConfigFileName, mcpPath)
 	}
-	startLocalAgentEndpoint(ctx, stateDir, &localAgentSource{hub: connectors, calls: func() machineCaller {
+	stopEndpoint := startLocalAgentEndpoint(ctx, stateDir, &localAgentSource{hub: connectors, calls: func() machineCaller {
 		if mc.lnk == nil {
 			return nil
 		}
 		return mc.lnk
 	}})
+	defer stopEndpoint() // its port is free again when this returns
 
 	cfg := link.Config{
 		CereaOrigin: cereaOrigin,
@@ -1044,7 +1082,11 @@ func runConnectorsOnly(ctx context.Context, opts *runOptions, creds *credentials
 		MachineName: machineName,
 		Cred:        sh,
 		Hello: func() link.Hello {
-			return connectorsHello(effectiveUpgradePolicy(pol, mc.policyPath), opts.agentUnavailable)
+			h := connectorsHello(effectiveUpgradePolicy(pol, mc.policyPath), opts.agentUnavailable)
+			if mc.agents != nil {
+				h.Machine.Capabilities["agents"] = true
+			}
+			return h
 		},
 		Handler: mc,
 		Mcp:     mc,

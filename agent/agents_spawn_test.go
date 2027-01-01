@@ -210,3 +210,49 @@ func TestProfilesSetChecksTheModelOfTheProfilesAgent(t *testing.T) {
 		t.Errorf("an unchanged profile of an agent that is down: %s", msg)
 	}
 }
+
+// A profile from before there were several agents is the pairing's, whatever
+// becomes the default.
+func TestProfilesWithoutAnEngineAreThePairings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, profilesFileName)
+	writeFile(t, path, `{"default":"old","later":1,"profiles":{"old":{"model":"m"},"named":{"model":"n","engine":"vibe"}}}`)
+	if err := pinProfileEngines(dir, engineOpencode); err != nil {
+		t.Fatal(err)
+	}
+	set, err := loadProfiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Profiles["old"].Engine != engineOpencode || set.Profiles["named"].Engine != engineVibe || set.Default == nil {
+		t.Errorf("after the pin: %+v", set)
+	}
+	if !strings.Contains(readFile(t, path), `"later"`) {
+		t.Error("a field galopin does not know was dropped")
+	}
+	writeFile(t, path, "not json")
+	if err := pinProfileEngines(dir, engineOpencode); err == nil || readFile(t, path) != "not json" {
+		t.Errorf("an unreadable file must be left alone: %v", err)
+	}
+}
+
+func TestProfilesSetWithoutAnEngine(t *testing.T) {
+	r, _ := twoAgentRig(t)
+	r.mc.agents.discovering = true
+	r.cb.models = []backend.Model{{ID: "pystino/mine", ProviderID: policy.GatewayProviderID}}
+	set := func(body string) profileSet {
+		t.Helper()
+		if _, operr := r.mc.Handle(context.Background(), "profiles.set", json.RawMessage(body)); operr != nil {
+			t.Fatal(operr)
+		}
+		s, err := loadProfiles(r.mc.agentTools.stateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	def := r.mc.engineOf(r.mc.defaultBack())
+	if got := set(`{"default":null,"profiles":{"a":{"model":"pystino/mine"}}}`).Profiles["a"].Engine; got == "" || got != def {
+		t.Errorf("engine = %q, want the default %q", got, def)
+	}
+}

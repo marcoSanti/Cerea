@@ -31,12 +31,12 @@ func delegationSkillFor(engine, credsPath string, tools bool) bool {
 		return false
 	}
 	if !tools {
-		if err := delegation.Remove(dir); err != nil {
+		if err := delegation.Remove(dir, engine); err != nil {
 			logf("warning: could not remove the delegation skill from %s: %v", agentName(engine), err)
 		}
 		return false
 	}
-	if err := delegation.Install(dir); err != nil {
+	if err := delegation.Install(dir, engine); err != nil {
 		logf("warning: %s has no delegation skill: %v", agentName(engine), err)
 		return false
 	}

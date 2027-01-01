@@ -127,6 +127,39 @@ func loadProfiles(stateDir string) (profileSet, error) {
 	return parseProfiles(body)
 }
 
+// pinProfileEngines writes engine into every stored profile that names none: a
+// model id is one agent's, so a profile from before there were several stays on
+// the pairing's whatever the default becomes. Everything else in the file is
+// kept, and one that does not read is left alone.
+func pinProfileEngines(stateDir, engine string) error {
+	path := filepath.Join(stateDir, profilesFileName)
+	body, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var file map[string]any
+	if err := json.Unmarshal(body, &file); err != nil {
+		return fmt.Errorf("%s: %v", profilesFileName, err)
+	}
+	profiles, _ := file["profiles"].(map[string]any)
+	changed := false
+	for _, v := range profiles {
+		if p, ok := v.(map[string]any); ok && (p["engine"] == nil || p["engine"] == "") {
+			p["engine"], changed = engine, true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if body, err = json.MarshalIndent(file, "", "  "); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(path, append(body, '\n'), 0o600)
+}
+
 // validateProfileSet checks a set an owner asks to store. offered is the model
 // ids an agent offers ("" the default agent), an error when it is not there; a
 // profile's model must be one of them. A profile already stored as it is is not
@@ -273,6 +306,22 @@ func (mc *machine) opProfilesSet(ctx context.Context, args json.RawMessage) (any
 	stored, err := loadProfiles(at.stateDir)
 	if err != nil {
 		stored = profileSet{} // replaced by what is sent
+	}
+	// An older Cerea sends no engine. The model it sent is then one of the
+	// agent it was listed from: the stored one if the model is unchanged, else
+	// the default.
+	if mc.agents != nil && mc.agents.discovering {
+		current := mc.engineOf(mc.defaultBack())
+		for n, p := range set.Profiles {
+			if p.Engine != "" {
+				continue
+			}
+			p.Engine = current
+			if old, ok := stored.Profiles[n]; ok && old.Model == p.Model && old.Engine != "" {
+				p.Engine = old.Engine
+			}
+			set.Profiles[n] = p
+		}
 	}
 	offered := func(engine string) (map[string]bool, error) {
 		back, err := mc.backForEngine(engine)
