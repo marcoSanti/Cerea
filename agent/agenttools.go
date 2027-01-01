@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -158,7 +157,10 @@ func (h toolHosts) SpawnMarks() map[string]backend.SpawnedBy {
 	out := map[string]backend.SpawnedBy{}
 	for _, b := range h.mc.backs() {
 		if host, ok := b.(backend.ToolHost); ok {
-			maps.Copy(out, host.SpawnMarks())
+			for id, m := range host.SpawnMarks() {
+				m.Backend = b.ID()
+				out[id] = m
+			}
 		}
 	}
 	return out
@@ -330,12 +332,17 @@ type listed struct {
 // created still addresses them. whole is false when an agent could not list:
 // a session missing from the answer may then still be there.
 func (at *agentTools) allSessions(ctx context.Context) (all []listed, whole bool, err error) {
+	return at.allSessionsNoting(ctx, nil)
+}
+
+// allSessionsNoting is allSessions, noting in failed the agents that could not list.
+func (at *agentTools) allSessionsNoting(ctx context.Context, failed map[string]bool) (all []listed, whole bool, err error) {
 	var flat []backend.Session
 	var wsIDs []string
 	whole = at.mc.agents == nil || !at.mc.agents.missing()
 	hung := map[string]bool{}
 	for _, w := range at.mc.workspaces.List(false) {
-		list, complete, err := at.mc.listSessions(ctx, w.Path, hung)
+		list, complete, err := at.mc.listSessions(ctx, w.Path, hung, failed)
 		if err != nil {
 			return nil, false, err
 		}
@@ -574,20 +581,20 @@ func (at *agentTools) carryAuto(ctx context.Context, tc *toolCaller, from, to ba
 	return target.SetAuto(ctx, tc.dir, childID, classes)
 }
 
-// liveSpawnedUnder counts the running sessions spawned under root. From a
-// listing that is not whole, one that is not in it counts as running.
-func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.SpawnedBy, byID map[string]backend.Session, whole bool) int {
+// liveSpawnedUnder counts the running sessions spawned under root. One not in
+// the listing counts as running when the agent holding its mark could not list.
+func (at *agentTools) liveSpawnedUnder(root string, marks map[string]backend.SpawnedBy, byID map[string]backend.Session, whole bool, failed map[string]bool) int {
 	at.mu.Lock()
 	defer at.mu.Unlock()
 	n := 0
 	now := at.now()
-	for id := range marks {
+	for id, mark := range marks {
 		if _, r := spawnChain(marks, id); r != root {
 			continue
 		}
 		s, exists := byID[id]
 		if !exists {
-			if !whole {
+			if failed[mark.Backend] || !whole && mark.Backend == "" {
 				n++
 			}
 			continue // archived or deleted
@@ -798,7 +805,8 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	if depth >= maxSpawnDepth {
 		return "", "", refuse("spawn chain limit: sessions spawned %d deep cannot spawn further", maxSpawnDepth)
 	}
-	all, whole, err := at.allSessions(ctx)
+	failed := map[string]bool{}
+	all, whole, err := at.allSessionsNoting(ctx, failed)
 	if err != nil {
 		return "", "", err
 	}
@@ -806,7 +814,7 @@ func (at *agentTools) spawnCore(ctx context.Context, tc *toolCaller, call backen
 	for _, l := range all {
 		byID[l.s.ID] = l.s
 	}
-	if n := at.liveSpawnedUnder(root, marks, byID, whole); n >= maxLivePerRoot {
+	if n := at.liveSpawnedUnder(root, marks, byID, whole, failed); n >= maxLivePerRoot {
 		return "", "", refuse("%s", noSuchSession(fmt.Sprintf("live spawn limit: %d spawned sessions are already running under this root; wait for one to finish", n), whole))
 	}
 	at.mu.Lock()

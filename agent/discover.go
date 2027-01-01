@@ -86,7 +86,15 @@ type probed struct {
 	size     int64
 	modified time.Time
 	ok       bool
+	at       time.Time
 }
+
+// A "no" is asked again after probeRetry: a program that hung or failed once may
+// answer later. Variables for tests.
+var (
+	probeTimeout = time.Minute // generous: a first run of a new binary is scanned by macOS
+	probeRetry   = 10 * time.Minute
+)
 
 var (
 	probesMu sync.Mutex
@@ -94,16 +102,18 @@ var (
 )
 
 // isAgent asks a program whether it is the agent, once for each version of the
-// file. It is run with homes of its own to write in, not the user's.
+// file (a "no" again after probeRetry). It is run with homes of its own to write
+// in, not the user's.
 func isAgent(engine, path string) bool {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return false
 	}
-	probesMu.Lock()
-	defer probesMu.Unlock()
 	key := engine + " " + path
-	if p, ok := probes[key]; ok && p.size == fi.Size() && p.modified.Equal(fi.ModTime()) {
+	probesMu.Lock()
+	p, known := probes[key]
+	probesMu.Unlock()
+	if known && p.size == fi.Size() && p.modified.Equal(fi.ModTime()) && (p.ok || time.Since(p.at) < probeRetry) {
 		return p.ok
 	}
 	tmp, err := os.MkdirTemp("", "galopin-probe-")
@@ -111,19 +121,21 @@ func isAgent(engine, path string) bool {
 		return false
 	}
 	defer os.RemoveAll(tmp)
-	// generous: a first run of a new binary is scanned by macOS
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	// Not under the lock: one that hangs holds up nobody else.
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, identity[engine].args...)
 	cmd.Env = append(os.Environ(), "VIBE_HOME="+tmp, "GOOSE_PATH_ROOT="+tmp)
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	var exited *exec.ExitError
-	if ctx.Err() != nil || err != nil && !errors.As(err, &exited) {
+	if ctx.Err() == nil && err != nil && !errors.As(err, &exited) {
 		return false // it did not run: asked again next time
 	}
-	ok := err == nil && strings.Contains(strings.ToLower(string(out)), identity[engine].says)
-	probes[key] = probed{fi.Size(), fi.ModTime(), ok}
+	ok := ctx.Err() == nil && err == nil && strings.Contains(strings.ToLower(string(out)), identity[engine].says)
+	probesMu.Lock()
+	defer probesMu.Unlock()
+	probes[key] = probed{fi.Size(), fi.ModTime(), ok, time.Now()}
 	return ok
 }
 

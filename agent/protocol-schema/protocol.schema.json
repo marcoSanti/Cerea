@@ -5720,6 +5720,12 @@
 				},
 				"fromMemory": {
 					"type": "boolean"
+				},
+				"unlisted": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
 				}
 			},
 			"required": [

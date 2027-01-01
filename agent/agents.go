@@ -32,11 +32,11 @@ const (
 	agentFailed   = "failed"
 )
 
-// agentsFile is <state dir>/agents.json: the user's default, and the agents that
-// have run here, whose sessions a listing without them would lose.
 // agentsLookEvery is a variable for tests.
 var agentsLookEvery = time.Minute
 
+// agentsFile is <state dir>/agents.json: the user's default, and the agents that
+// have run here, whose sessions a listing without them would lose.
 type agentsFile struct {
 	Default string   `json:"default,omitempty"`
 	Ran     []string `json:"ran,omitempty"`
@@ -49,6 +49,8 @@ type agentStatus struct {
 	skill                  bool
 	back                   runningBackend
 	tried                  time.Time
+	// warning is the detail it started with, which comes back when it recovers.
+	warning string
 	// absent: its program was not there, so it is tried again as soon as it is.
 	absent bool
 }
@@ -172,59 +174,49 @@ func (h *agentHost) hasSkill(engine string, b runningBackend) bool {
 	return h.skill != nil && h.skill(engine, b)
 }
 
-// candidates is the engines to run now: those found, plus the pairing's (which is
+// candidate is an engine to run now: one found, or the pairing's (which is
 // listed as failed when it is not).
-func (h *agentHost) candidates() []agentFound {
-	var out []agentFound
-	for _, engine := range agentOrder {
-		f, ok := h.find(engine)
-		if !ok {
-			if engine != h.paired {
-				continue
-			}
-			f = agentFound{engine: engine}
-		}
-		out = append(out, f)
+func (h *agentHost) candidate(engine string) (agentFound, bool) {
+	f, ok := h.find(engine)
+	if !ok {
+		f = agentFound{engine: engine}
 	}
-	h.noteGone(out)
-	return out
+	h.noteGone(engine, len(f.cmd) > 0)
+	return f, ok || engine == h.paired
 }
 
-// noteGone records since when an agent that ran here has not been found, and
-// forgets one gone long enough to have been uninstalled on purpose.
-func (h *agentHost) noteGone(found []agentFound) {
+// noteGone records since when an agent that is expected here has not been found.
+// One that ran here and has been gone long enough was uninstalled on purpose: it
+// is not expected any more. The pairing's keeps its date, as it stays a candidate.
+func (h *agentHost) noteGone(engine string, here bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	here := map[string]bool{}
-	for _, f := range found {
-		here[f.engine] = len(f.cmd) > 0
-	}
-	changed := false
-	for _, engine := range slices.Clone(h.file.Ran) {
-		since, gone := h.file.Gone[engine]
-		switch {
-		case here[engine] || engine == h.paired:
-			if gone {
-				delete(h.file.Gone, engine)
-				changed = true
-			}
-		case !gone:
-			if h.file.Gone == nil {
-				h.file.Gone = map[string]time.Time{}
-			}
-			h.file.Gone[engine] = h.now()
-			changed = true
-		case h.now().Sub(since) >= agentsForgetAfter:
-			h.file.Ran = slices.DeleteFunc(h.file.Ran, func(e string) bool { return e == engine })
-			delete(h.file.Gone, engine)
-			changed = true
+	since, gone := h.file.Gone[engine]
+	switch {
+	case here && gone:
+		delete(h.file.Gone, engine)
+	case here || engine != h.paired && !slices.Contains(h.file.Ran, engine):
+		return
+	case !gone:
+		if h.file.Gone == nil {
+			h.file.Gone = map[string]time.Time{}
 		}
+		h.file.Gone[engine] = h.now()
+	case engine != h.paired && h.uninstalledLocked(engine):
+		h.file.Ran = slices.DeleteFunc(h.file.Ran, func(e string) bool { return e == engine })
+		delete(h.file.Gone, engine)
+	case h.file.Gone[engine] == since:
+		return
 	}
-	if changed {
-		if err := h.saveLocked(); err != nil {
-			h.logf("warning: could not record the agents of this computer: %v", err)
-		}
+	if err := h.saveLocked(); err != nil {
+		h.logf("warning: could not record the agents of this computer: %v", err)
 	}
+}
+
+// uninstalledLocked says an engine's program has been gone for agentsForgetAfter.
+func (h *agentHost) uninstalledLocked(engine string) bool {
+	since, gone := h.file.Gone[engine]
+	return gone && h.now().Sub(since) >= agentsForgetAfter
 }
 
 // claim marks an agent as starting; false when it is running or starting already,
@@ -273,7 +265,7 @@ func (h *agentHost) run(ctx context.Context, f agentFound) runningBackend {
 		h.logf("warning: %s is not offered: %v", agentName(f.engine), err)
 		return nil
 	}
-	s.detail, s.back, s.skill = detail, back, skill
+	s.detail, s.warning, s.back, s.skill = detail, detail, back, skill
 	h.logf("%s started (backend %s %s)", agentName(f.engine), back.ID(), back.Version())
 	return back
 }
@@ -305,21 +297,24 @@ func (h *agentHost) offered(b backend.Backend) bool {
 }
 
 // boot starts the first agent that will run, the chosen default before the
-// others, and leaves the rest to startRest. nil when none starts.
+// others, and leaves the rest to startRest. nil when none starts. An agent is
+// looked for only when its turn comes: the others' programs do not delay the
+// default.
 func (h *agentHost) boot(ctx context.Context) runningBackend {
-	found := h.candidates()
 	preferred := h.preferred()
-	slices.SortStableFunc(found, func(a, b agentFound) int {
+	order := slices.Clone(agentOrder)
+	slices.SortStableFunc(order, func(a, b string) int {
 		switch preferred {
-		case a.engine:
+		case a:
 			return -1
-		case b.engine:
+		case b:
 			return 1
 		}
 		return 0
 	})
-	for _, f := range found {
-		if !h.claim(f) {
+	for _, engine := range order {
+		f, ok := h.candidate(engine)
+		if !ok || !h.claim(f) {
 			continue
 		}
 		if b := h.run(ctx, f); b != nil {
@@ -347,17 +342,18 @@ func (h *agentHost) waitFirst(wait, run context.Context) runningBackend {
 }
 
 // startRest starts, in parallel and in the background, every agent found that is
-// not running: none of them delays or breaks the one that runs already. The
-// group is done once these starts are.
+// not running: none of them delays or breaks the one that runs already, or the
+// caller. The group is done once these starts are.
 func (h *agentHost) startRest(ctx context.Context) *sync.WaitGroup {
 	batch := &sync.WaitGroup{}
-	for _, f := range h.candidates() {
-		if !h.claim(f) {
-			continue
-		}
+	for _, engine := range agentOrder {
 		batch.Add(1)
 		go func() {
 			defer batch.Done()
+			f, ok := h.candidate(engine)
+			if !ok || !h.claim(f) {
+				return
+			}
 			b := h.run(ctx, f)
 			if b == nil {
 				return
@@ -389,7 +385,7 @@ func (h *agentHost) checkHealth() {
 			s.state, s.detail, changed = agentFailed, agentName(engine)+" keeps stopping. The galopin log on that computer says why.", true
 			h.logf("warning: %s keeps stopping: not offered until it stays up", agentName(engine))
 		case !unstable && s.state == agentFailed:
-			s.state, s.detail, changed = agentReady, "", true
+			s.state, s.detail, changed = agentReady, s.warning, true
 			h.logf("%s stays up again", agentName(engine))
 		}
 	}
@@ -436,15 +432,20 @@ func (h *agentHost) stop() {
 }
 
 // missing says an agent that may hold sessions is not running, so a listing of
-// the running ones is not the whole of them: the pairing's, or, where others are
-// looked for, one that has run here, found or not.
-func (h *agentHost) missing() bool {
+// the running ones is not the whole of them.
+func (h *agentHost) missing() bool { return len(h.missingEngines()) > 0 }
+
+// missingEngines is the agents whose sessions the machine may not have: those
+// still starting, and, of the pairing's and (where others are looked for) those
+// that have run here, the ones not ready and not uninstalled.
+func (h *agentHost) missingEngines() map[string]bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	out := map[string]bool{}
 	// One still starting: its sessions are not the machine's yet.
-	for _, s := range h.status {
+	for engine, s := range h.status {
 		if s.state == agentStarting {
-			return true
+			out[engine] = true
 		}
 	}
 	may := []string{h.paired}
@@ -452,11 +453,14 @@ func (h *agentHost) missing() bool {
 		may = append(may, h.file.Ran...)
 	}
 	for _, engine := range may {
-		if s := h.status[engine]; engine != "" && (s == nil && h.discovering || s != nil && s.state != agentReady) {
-			return true
+		if engine == "" || h.uninstalledLocked(engine) {
+			continue
+		}
+		if s := h.status[engine]; s == nil && h.discovering || s != nil && s.state != agentReady {
+			out[engine] = true
 		}
 	}
-	return false
+	return out
 }
 
 // setDefault persists the user's choice; false for an agent that is not ready.

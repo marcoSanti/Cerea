@@ -653,8 +653,9 @@ func resultTarget(op string) any {
 	case "session.list":
 		return &struct {
 			fxSessionsResult
-			Complete   *bool `json:"complete,omitempty"`
-			FromMemory bool  `json:"fromMemory,omitempty"`
+			Complete   *bool    `json:"complete,omitempty"`
+			Unlisted   []string `json:"unlisted,omitempty"`
+			FromMemory bool     `json:"fromMemory,omitempty"`
 		}{}
 	case "session.children":
 		return &fxSessionsResult{}
