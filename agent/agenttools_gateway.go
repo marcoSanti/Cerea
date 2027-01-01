@@ -324,7 +324,7 @@ func (at *agentTools) gatewayFileTool(ctx context.Context, tc *toolCaller, call 
 	if name, secret := at.mc.protected.SecretFile(root, abs); secret {
 		return "", to, refuse("%q holds secrets (%s), so it is never sent off this computer, in any mode", rel, name)
 	}
-	f, pr, err := at.mc.files.OpenRegular(root, rel)
+	f, pr, err := at.mc.modelFiles.OpenRegular(root, rel)
 	if err != nil {
 		switch {
 		case errors.Is(err, files.ErrNotFound):

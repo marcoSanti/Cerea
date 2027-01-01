@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"galopin/internal/decide"
 	"galopin/internal/filesconn"
 	"os"
 	"path/filepath"
@@ -75,9 +76,9 @@ func (mc *machine) ownNow() []string {
 	return append(slices.Clone(mc.ownPaths), config)
 }
 
-// ownFile reports whether abs is one of galopin's own files (its sign-in, policy,
-// tokens, state, and the files holding a secret it issued), also through a link.
-// These are refused in every file operation.
+// ownFile reports whether abs is one of galopin's own files (its state, credentials and
+// sign-ins, and the files holding a secret it issued), also through a link. The user's
+// own file operations refuse these and nothing else of the kind (ADR 0180).
 func (mc *machine) ownFile(abs string) bool {
 	return filesconn.Matcher(mc.ownNow(), filepath.Dir(abs))(abs)
 }
@@ -86,4 +87,23 @@ func (mc *machine) ownFile(abs string) bool {
 func (mc *machine) ownIn(workspace string) func(rel string) bool {
 	own := filesconn.Matcher(mc.ownNow(), workspace)
 	return func(rel string) bool { return own(filepath.Join(workspace, filepath.FromSlash(rel))) }
+}
+
+// protectedFile is the wider test for what goes to a model or goes unasked: ownFile,
+// and every configuration an agent may not touch (decide.Protected).
+func (mc *machine) protectedFile(workspace, abs string) bool {
+	return mc.ownFile(abs) || mc.protectedConfig(workspace, abs)
+}
+
+func (mc *machine) protectedConfig(workspace, abs string) bool {
+	_, hit := mc.protected.OwnHit(decide.Request{Key: "read", Patterns: []string{abs}, Workspace: workspace})
+	return hit
+}
+
+// protectedIn is protectedFile for the workspace-relative paths of one operation.
+func (mc *machine) protectedIn(workspace string) func(rel string) bool {
+	own := mc.ownIn(workspace)
+	return func(rel string) bool {
+		return own(rel) || mc.protectedConfig(workspace, filepath.Join(workspace, filepath.FromSlash(rel)))
+	}
 }

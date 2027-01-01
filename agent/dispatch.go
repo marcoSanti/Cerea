@@ -59,6 +59,9 @@ type machine struct {
 	// file op changes.
 	ownPaths []string
 	files    *files.Service
+	// modelFiles is the same confinement with the built-in secret list too, for the
+	// paths where a file reaches a model the user did not choose it for.
+	modelFiles *files.Service
 	// xfer is the client of Cerea's ticketed transfer endpoint (files_transfer.go); nil until
 	// AttachTransfer.
 	xfer      *transfer.Client
@@ -123,11 +126,12 @@ func newMachine(reg *workspaces.Registry, back backend.Backend, mat *sessions.Ma
 		pol:                pol,
 		live:               mat.Live(),
 		files:              files.New(pol.EffectiveFileDeny()),
+		modelFiles:         files.New(pol.ModelFileDeny()),
 		terminals:          terminal.NewManager(nil),
 		sessionWorkspaceID: map[string]string{},
 		channelTerminal:    map[string]string{},
 	}
-	mc.files.Own = mc.ownIn
+	mc.files.Own, mc.modelFiles.Own = mc.ownIn, mc.protectedIn
 	mc.watcher = files.NewWatcher(mc.files, mc.filesChanged)
 	mc.installAgentTools()
 	mc.installPermissions()
@@ -1948,13 +1952,13 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 		if command.Shell == nil {
 			return refuse("forbidden", "this command's shell expansion is unknown, and this machine denies command shell")
 		}
-		return refuse("forbidden", "this command expands shell, and this machine denies command shell: re-enroll without --no-command-shell to allow it")
+		return refuse("forbidden", "this command expands shell, and this computer denies command shell: pair it again to allow it")
 	}
 
 	// An @path reference in an ACP engine's command arguments can put the file in
 	// the prompt, so a denied one would reach the transcript and the gateway's
 	// logs with no ask (opencode 2.6.0 does not expand @file).
-	// The explorer's deny list plus the .env files it shows (a prompt is not a
+	// The built-in secret list, the owner's and the .env files (a prompt is not a
 	// screen: what lands there reaches the model) — checked whether or not the
 	// shell policy allowed the run.
 	for _, ref := range gateRefs {
@@ -1982,7 +1986,7 @@ func (mc *machine) opSessionCommand(ctx context.Context, args json.RawMessage) (
 	}
 	if command.Subtask && !mc.pol.BackgroundSubagentsAllowed() {
 		// A subtask command spawns a subagent, and opencode 2 only has background ones.
-		return refuse("forbidden", "this command runs as a subagent, and this machine has subagents turned off (--no-background-subagents)")
+		return refuse("forbidden", "this command runs as a subagent, and this machine has subagents turned off (galopin policy set --no-background-subagents)")
 	}
 	escalating := overlayModeWinsAgent(sessionMode, command.Agent)
 	if escalating {
@@ -2521,11 +2525,11 @@ func filesErr(err error) *link.OpError {
 
 // opTerminal answers terminal.* (PROTOCOL.md §9.3). Like opFiles, these are
 // machine ops handled before any backend switch, confined by policy first:
-// denied outright when the machine was enrolled with terminals off (--no-terminal, or before they were on by default).
+// denied outright when the machine has terminals off (`policy set --no-terminal`, or an older pairing).
 func (mc *machine) opTerminal(ctx context.Context, op string, args json.RawMessage) (any, *link.OpError) {
 	if !mc.pol.TerminalAllowed() {
 		mc.audit.refusal(op, "terminal denied by machine policy")
-		return nil, opErrf("forbidden", "this machine was enrolled with terminal denied: re-enroll without --no-terminal to use a terminal here")
+		return nil, opErrf("forbidden", "terminals are off on this computer: pair it again to use a terminal here")
 	}
 	switch op {
 	case "terminal.list":

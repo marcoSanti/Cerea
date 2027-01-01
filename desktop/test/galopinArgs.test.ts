@@ -52,7 +52,6 @@ describe("galopin command lines", () => {
 			agent: true,
 			engine: "goose",
 			defaultGroup: true,
-			noTerminal: true,
 			workspaceRoots: ["/work/a"],
 		});
 		expect(a).toEqual([
@@ -62,7 +61,6 @@ describe("galopin command lines", () => {
 			"--engine",
 			"goose",
 			"--default-group",
-			"--no-terminal",
 			"--workspace-root",
 			"/work/a",
 		]);

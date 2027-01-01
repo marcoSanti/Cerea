@@ -172,8 +172,7 @@ filters as you type.
 
 - **Panel** commands act in this page: `/compact`, `/undo`, `/redo`, `/model`, `/mode`,
   `/effort`, `/new` (each only where the agent supports it).
-- **Project** commands (badge "from this repo") come from the workspace's repository. They are listed
-  only on a computer set up to use a project's own opencode setup, and running one **runs repository
+- **Project** commands (badge "from this repo") come from the workspace's repository. Running one **runs repository
   code on your computer**.
 - **Computer** commands come from your user or computer configuration. **Skills** and **MCP** appear
   when the agent offers them.
@@ -223,10 +222,9 @@ Limits:
 ## Files
 
 The **Files** button opens the workspace's files, from a session or a workspace screen. It is confined
-to the workspace: links that leave it are listed, never followed. Private keys, `.netrc`,
-`.npmrc`, cloud credential files, Terraform state and similar are hidden (`.env` files are shown
-unless the computer was set up to hide them). Hiding keeps secrets off screens and out of logs; **the
-agent can still read them**. A computer with an older galopin that has files turned off shows none:
+to the workspace: links that leave it are listed, never followed. Only files the computer was set
+up to hide (**Hide files**) are hidden: private keys, credential files and `.env` files show. Hiding
+keeps files off screens; **the agent can still read them**. A computer with an older galopin that has files turned off shows none:
 update galopin on it.
 
 ### Search
@@ -280,7 +278,7 @@ needs the workspace folder to be the top of a git repository.
 ## Terminal
 
 **Terminal** opens a real shell on the computer, starting in the workspace's folder. It needs both the
-computer (on unless set up with `--no-terminal`) and your administrator to allow it. Up to 8
+computer (on once paired; `galopin policy set --no-terminal` turns it off) and your administrator to allow it. Up to 8
 terminals per computer by default.
 
 !!! danger "A terminal has no permission checks"
@@ -305,8 +303,8 @@ an ACP agent.
 An agent can show you what it made: a page, slide deck, report, table, diagram, drawing, component,
 source file, image, PDF or Office file. It appears as a card in the conversation and opens beside it,
 like the chat's own [artifacts](artifacts.md). Showing a file never needs approval: it changes
-nothing, and it can show only what the Files view could open. A secret file or a path outside the
-workspace is refused. An older galopin cannot show files.
+nothing, and it can show only what the Files view could open. A path outside the
+workspace, a file hidden with **Hide files** and galopin's own files are refused. An older galopin cannot show files.
 
 ![A report an agent showed, open beside its session.](assets/screenshots/agent-shown-file.webp){ loading=lazy }
 
@@ -318,7 +316,8 @@ workspace is refused. An older galopin cannot show files.
 - **Copies.** Opening a card keeps a copy in Cerea, so it opens with the computer offline and appears
   in the [Artifacts tab](artifacts.md). Images, PDFs and Office files over 8 or 30 MiB are not copied,
   and each session keeps at most **200 copies and 250 MiB**. Copies go when you delete or archive the
-  session, when the computer is removed, and with your account. Secret files are never copied.
+  session, when the computer is removed, and with your account. A `.env` or credential file is copied
+  only when it is the file you open, never as part of a page.
 - **All of them in one place.** The **Artifacts** button, beside Files and Terminal, lists every file
   the session showed, newest first. Click one to open it, or download it from its row; a file
   no viewer knows, such as an archive, can only be downloaded. In a long

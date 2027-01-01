@@ -108,10 +108,12 @@ type runOptions struct {
 	agentUnavailable string
 	opencodeBin      string
 	opencodeConfig   string
-	acpCommand       string
-	machineName      string
-	port             int
-	noRefreshModels  bool
+	// issuedConfig is the opencode.json enroll wrote for this pairing, "" when none.
+	issuedConfig    string
+	acpCommand      string
+	machineName     string
+	port            int
+	noRefreshModels bool
 	// pairCode is GALOPIN_PAIR_CODE, taken out of the environment (pair_code.go).
 	pairCode string
 }
@@ -159,6 +161,17 @@ func runRun(args []string) error {
 	return runAgent(ctx, &opts)
 }
 
+// absoluteRunPaths makes --creds and --state-dir absolute, as the checks on what the
+// agent may reach compare absolute paths (ownPaths, machineProtected). "" stays "".
+func absoluteRunPaths(creds, stateDir string) (string, string, error) {
+	creds, err := filepath.Abs(creds)
+	if err != nil || stateDir == "" {
+		return creds, "", err
+	}
+	stateDir, err = filepath.Abs(stateDir)
+	return creds, stateDir, err
+}
+
 func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "galopin: "+format+"\n", args...)
 }
@@ -182,10 +195,14 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		}
 		credsPath = path
 	}
+	credsPath, stateDirFlag, err := absoluteRunPaths(credsPath, opts.stateDir)
+	if err != nil {
+		return err
+	}
 	// A machine revoked earlier also had its tokens cleared from the
 	// credential file (revokeRefreshToken), which loadCredentials refuses:
 	// say "revoked", not "bad credential file".
-	if revokedAt(opts.stateDir, credsPath) {
+	if revokedAt(stateDirFlag, credsPath) {
 		fmt.Fprint(os.Stderr, revokedHelp)
 		return nil
 	}
@@ -207,8 +224,10 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// A copy: runAgent is also called by tests with a shared options value.
 	runOpts := *opts
 	opts = &runOpts
+	opts.stateDir = stateDirFlag
 	opts.backendKind = resolveBackendKind(opts.backendKind, opts.connectorsOnly, creds)
 	opts.credsPath = credsPath
+	opts.issuedConfig = creds.OpencodeConfig
 	if opts.backendKind == "" || opts.backendKind == "opencode" {
 		var warning string
 		opts.opencodeConfig, warning = resolveOpencodeConfig(opts.opencodeConfig, creds)
@@ -376,7 +395,7 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	mc.credsPath = credsPath
 	mc.policyPath = filepath.Join(stateDir, policyFileName)
 	home, _ := os.UserHomeDir()
-	mc.protected = decide.NewProtected(home, stateDir, gooseRootFor(credsPath), vibeHomeFor(credsPath), mcpPath)
+	mc.protected = machineProtected(home, stateDir, credsPath, creds.OpencodeConfig, mcpPath)
 	mc.ownPaths = append(ownPaths(stateDir, credsPath, mcpPath), issuedSecretFiles(creds)...)
 	auditLog, err := newAuditLogger(stateDir)
 	if err != nil {
@@ -539,12 +558,21 @@ type runningBackend interface {
 	Stop() error
 }
 
+// machineProtected is what no session on this computer may reach: galopin's state and
+// engine folders, and the two files of this pairing that can lie outside them, the
+// credentials (--creds) and the opencode.json enroll wrote (--output). Those two are
+// listed as files, so what lies beside them stays open.
+func machineProtected(home, stateDir, credsPath, issuedConfig string, extra ...string) decide.Protected {
+	own := []string{gooseRootFor(credsPath), vibeHomeFor(credsPath), credsPath, issuedConfig}
+	return decide.NewProtected(home, stateDir, append(own, extra...)...)
+}
+
 // startBackend builds and starts whichever concrete backend --backend
 // selects (PROTOCOL.md §2: opencode is the default, richer implementation;
 // acp is the generic adapter any ACP agent can be plugged in behind).
 func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol policy.Policy, live *policy.Live, logf func(string, ...any)) (runningBackend, error) {
 	home, _ := os.UserHomeDir()
-	protect := diffProtect(decide.NewProtected(home, stateDir, gooseRootFor(opts.credsPath), vibeHomeFor(opts.credsPath)))
+	protect := diffProtect(machineProtected(home, stateDir, opts.credsPath, opts.issuedConfig))
 	switch opts.backendKind {
 	case "", "opencode":
 		// galopin's own agent-coordination tools are installed unless the
@@ -560,8 +588,9 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 			// inherits it (opencodetmp.go).
 			TmpDir:   opencodeTmpDir(stateDir),
 			StateDir: stateDir,
-			// A repo's own opencode config is off unless the machine opted in.
-			ProjectConfig: pol.ProjectConfigAllowed(),
+			// A project's own opencode config loads, except where the policy keeps it off.
+			ProjectConfig:   pol.ProjectConfigAllowed(),
+			UnpinnedProject: pol.UnpinnedProject,
 			// Background subagents need the experimental env flag, only when
 			// the machine allows background subagents (enroll's default; --no-background-subagents turns it off).
 			BackgroundSubagents: pol.BackgroundSubagentsAllowed(),

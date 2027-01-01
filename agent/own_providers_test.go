@@ -85,19 +85,18 @@ func TestOwnProvidersAloneAllowOutsideModels(t *testing.T) {
 	}
 }
 
-// --no-vibe-search is recorded, kept by a re-enroll that does not name it, and set by
-// policy set.
-func TestNoVibeSearchEnrollAndPolicySet(t *testing.T) {
+// Vibe's web search follows the web rule. `policy set --no-vibe-search` turns it off
+// and pairing again turns it back on.
+func TestVibeSearchPolicySetAndPairingAgain(t *testing.T) {
 	stubVibeSignIn(t, vibeSignIn{ok: true})
 	srv := fakeEnrollServer(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("VIBE_HOME", "")
 	creds := filepath.Join(t.TempDir(), "credentials.json")
 	cfg := filepath.Join(vibeHomeFor(creds), "config.toml")
-	enroll := func(extra ...string) policy.Policy {
+	enroll := func() policy.Policy {
 		t.Helper()
-		args := append([]string{"--engine", "vibe", "--allow-opencode-provider"}, extra...)
-		if err := runEnroll(enrollArgs(srv.URL, creds, args...)); err != nil {
+		if err := runEnroll(enrollArgs(srv.URL, creds, "--engine", "vibe", "--allow-opencode-provider")); err != nil {
 			t.Fatal(err)
 		}
 		return loadPol(t, creds)
@@ -113,22 +112,18 @@ func TestNoVibeSearchEnrollAndPolicySet(t *testing.T) {
 		t.Errorf("policy = %+v", p)
 	}
 	searchIs("ask")
-	if p := enroll("--no-vibe-search"); !p.NoVibeSearch || p.VibeSearchAllowed() || !p.OutsideModelsAllowed() {
-		t.Errorf("policy = %+v", p)
-	}
-	searchIs("never")
-	if p := enroll(); !p.NoVibeSearch {
-		t.Errorf("a re-enroll that does not name it dropped it: %+v", p)
-	}
-	if p := enroll("--no-vibe-search=false"); p.NoVibeSearch {
-		t.Errorf("--no-vibe-search=false left it on: %+v", p)
-	}
 	if err := runPolicy([]string{"set", "--no-vibe-search", "--creds", creds}); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPol(t, creds); !p.NoVibeSearch {
+	if p := loadPol(t, creds); !p.NoVibeSearch || p.VibeSearchAllowed() || !p.OutsideModelsAllowed() {
 		t.Errorf("policy set: %+v", p)
 	}
+	var again policy.Policy
+	out := captureStderr(t, func() { again = enroll() })
+	if again.NoVibeSearch || !strings.Contains(out, "web search was off on this computer and is now on") {
+		t.Errorf("pairing again: %+v\n%s", again, out)
+	}
+	searchIs("ask")
 }
 
 // `policy set` on an older computer leaves the choice unrecorded, so run still reads it

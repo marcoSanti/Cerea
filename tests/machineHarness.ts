@@ -181,7 +181,9 @@ export interface MachinePolicy {
 	permission?: MachinePermission;
 	allowFreeModels?: boolean;
 	workspaceRoots?: string[];
-	/** The terminal veto (ADR 0090, default "denied"; `enroll --allow-terminal`). */
+	/** The owner's own list of files to hide (`--file-deny`). */
+	fileDeny?: string[];
+	/** The terminal veto (ADR 0090, absent reads "denied"; `enroll` allows it). */
 	terminal?: "allowed" | "denied";
 	maxTerminals?: number;
 	/** The relayed-coordination veto (ADR 0121, default allowed; `policy set --no-relayed-coordination`). */
@@ -372,6 +374,7 @@ export async function startMachine(input: {
 			},
 			allowFreeModels: policy.allowFreeModels ?? false,
 			workspaceRoots: policy.workspaceRoots ?? [],
+			...(policy.fileDeny ? { fileDeny: policy.fileDeny } : {}),
 			// a fresh enroll allows background subagents, and opencode 2 has only that kind
 			backgroundSubagents: "allowed",
 			...(policy.terminal ? { terminal: policy.terminal } : {}),

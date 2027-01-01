@@ -1121,6 +1121,7 @@ export class MachineLink {
 		path: string;
 		ticket: string;
 		maxBytes: number;
+		bundled?: boolean;
 	}): Promise<{ sha256: string; size: number; revision: string }> {
 		return this.call("files.push", args);
 	}

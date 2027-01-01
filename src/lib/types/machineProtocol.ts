@@ -691,8 +691,8 @@ export const policySchema = def(
 		/** Write access (§9): "allowed", or "denied" from a connectors-only computer or an older
 		 * galopin with saving turned off. */
 		fileWrite: z.enum(["allowed", "denied"]).optional(),
-		/** The terminal veto (§9): "allowed" or "denied" (when absent; enroll writes "allowed"
-		 * unless --no-terminal). */
+		/** The terminal veto (§9): "allowed" or "denied" (when absent; enroll writes "allowed",
+		 * `policy set --no-terminal` "denied"). */
 		terminal: z.enum(["allowed", "denied"]).optional(),
 		/** `terminal.open` beyond this count answers `invalid` (default 8). */
 		maxTerminals: z.number().optional(),
@@ -704,7 +704,7 @@ export const policySchema = def(
 		 * "denied"` implies denied. */
 		relayedCoordination: z.enum(["allowed", "denied"]).optional(),
 		/** Whether opencode may run background subagents (task background:true): "allowed"
-		 * (enroll's default) or "denied" (--no-background-subagents; also what an absent field means). */
+		 * (enroll's default) or "denied" (`policy set --no-background-subagents`; also what an absent field means). */
 		backgroundSubagents: z.enum(["allowed", "denied"]).optional(),
 	})
 );

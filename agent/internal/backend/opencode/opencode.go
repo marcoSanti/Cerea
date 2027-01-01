@@ -85,6 +85,9 @@ type Config struct {
 	// model/small_model pinned to the gateway, so the repo cannot redirect
 	// the provider or pick another default model (see pinnedConfig).
 	ProjectConfig bool
+	// UnpinnedProject loads a project's config above a ConfigPath with no provider
+	// allowlist: the owner keeps opencode's own providers.
+	UnpinnedProject bool
 	// BackgroundSubagents is whether the machine has the subagent tool. opencode 2
 	// runs every subagent in the background and has no switch for it, so false (the
 	// zero value) denies the tool outright in the floor (floor.go). Set only from
@@ -593,7 +596,7 @@ func childEnv(cfg Config) ([]string, error) {
 	if tools := toolsConfig(cfg.ToolsDir); tools != nil {
 		fix = mergeConfig(fix, tools)
 	}
-	if !cfg.ProjectConfig || !PinsProviders(cfg.ConfigPath) {
+	if !cfg.ProjectConfig || (!PinsProviders(cfg.ConfigPath) && (!cfg.UnpinnedProject || cfg.ConfigPath == "")) {
 		env = append(env, "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_CONFIG_PROJECT_DISABLE=1")
 	} else {
 		pinned, err := pinnedConfig(cfg.ConfigPath)
