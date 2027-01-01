@@ -8,7 +8,7 @@ release is a Cerea tag `vX.Y.Z` and this file lives at `kit/CHANGELOG.md`.
 ## Unreleased
 
 - **A computer can run several coding agents.** An up-to-date galopin finds opencode, Mistral Vibe and goose on it and offers them all, through your gateway and under the same permission rules. The **Computers** page lists them under **Agents and profiles**, where a user can make one the default; a new session, a delegate profile, a schedule and the chat can each name one. A computer with an older galopin keeps its one agent. Containers and cloud environments keep opencode only.
-- **Schedules and delegate profiles keep their agent.** Each stores the agent it was saved for, the computer's default being preselected, so changing the default moves none. Schedules made before keep the agent that was the default until then. If a schedule's agent is not running when a run is due, the run fails and says so, and three failures in a row switch the schedule off.
+- **Schedules and delegate profiles keep their agent.** Each stores the agent it was saved for, the computer's default being preselected, so changing the default moves none. Schedules made before keep the agent that was the default until then. A due run waits about a minute for an agent that is still starting; if its agent is not running, the run fails and says so, and three failures in a row switch the schedule off.
 - **An up-to-date galopin uses a user's own goose or Mistral Vibe** when it has no pinned copy. It never updates or changes that install.
 - **Pair a computer** starts on **Automatic**: the agents already on the computer, with opencode installed if there are none.
 - **New session** also offers the computer's delegate profiles: choosing one sets the agent and the model.
