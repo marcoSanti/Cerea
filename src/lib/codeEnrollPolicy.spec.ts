@@ -14,7 +14,7 @@ const choose = (over: Partial<EnrollPolicyChoices>): EnrollPolicyChoices => ({
 	...over,
 });
 const flags = (over: Partial<EnrollPolicyChoices>) => policyFlagArgs(choose(over));
-const DEFAULTS = ["--engine", "opencode", "--default-group"];
+const DEFAULTS = ["--engine", "auto", "--default-group"];
 const BASE = {
 	origin: "https://cerea.example.org/chat",
 	issuer: "https://idp.example.org",
@@ -63,7 +63,7 @@ describe("each control emits exactly its flag", () => {
 		[
 			"a named group, quoted, in place of the default",
 			{ group: "R&D lab" },
-			["--engine", "opencode", "--group", "'R&D lab'"],
+			["--engine", "auto", "--group", "'R&D lab'"],
 		],
 		[
 			"a workspace folder",

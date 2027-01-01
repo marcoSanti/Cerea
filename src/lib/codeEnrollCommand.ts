@@ -136,7 +136,12 @@ function enrollFlagLines(opts: EnrollCommandOptions): string[] {
 	return flags;
 }
 
-export function buildEnrollCommand(opts: EnrollCommandOptions): string {
+export function buildEnrollCommand(options: EnrollCommandOptions): string {
+	// An older galopin, which the explicit form is for, does not know `auto`: it gets opencode.
+	const older = options.explicit && options.engine === "auto";
+	const opts: EnrollCommandOptions = older
+		? { ...options, engine: "opencode", installOpencode: true }
+		: options;
 	const origin = opts.origin.replace(/\/+$/, "");
 	// The served installer also installs the engine: the pinned goose or Mistral Vibe
 	// release, or, with `--with-opencode`, the pinned opencode release; all are verified

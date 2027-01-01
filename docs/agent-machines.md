@@ -24,8 +24,9 @@ group has to be allowed to use them.
 1. **Sign in to the chat once.** Pairing identifies you by the same account.
 2. **Copy the command.** In the sidebar, open **Computers** and click **Pair** (or
    **Pair a computer** if you have none yet). Under **Options for this
-   computer**, choose what to **Install and configure** (opencode unless you
-   change it), then copy the command.
+   computer**, choose what to **Install and configure** (**Automatic** uses the
+   [agents](agent-engines.md) already there, and installs opencode if there are
+   none), then copy the command.
 3. **Paste it in a terminal on the computer.** It installs galopin, signs you in
    and starts it. Your browser opens to sign in; a computer with no screen
    prints a link and a code that you can open on your phone. The computer then

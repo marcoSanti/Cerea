@@ -40,8 +40,12 @@ not hold up the others.
   workspace can also remove the worktree (refused if it has uncommitted changes).
 - A workspace screen shows its folder, a **New session** button, its sessions, and **Terminal** and
   **Files** at the top right.
-- Each computer's **⋯** menu (**Computer settings**) holds **Profiles**
-  ([delegate profiles](agent-delegation.md#delegate-profiles)), **How it runs…** and
+- On the **Computers** page, an online computer has an **Agents and profiles** block, folded until you open it:
+  its [agents](agent-engines.md) with their state, and its
+  [delegate profiles](agent-delegation.md#delegate-profiles). Where it runs more than one agent, each session
+  says which.
+- Each computer's **⋯** menu (**Computer settings**) holds **How it runs…**, **Profiles** (with an older
+  galopin) and
   **Never use the approval model** ([Permissions](agent-permissions.md#auto)).
 
 A label next to a computer's name says how galopin runs there: **service**, **terminal**,
@@ -68,7 +72,8 @@ environment** (where your deployment offers it) and **New session**, then:
 ![The Computers page: the sessions waiting for you, then each computer with its workspaces and latest sessions.](assets/screenshots/computers-page.webp){ loading=lazy }
 
 Start a session from a workspace, or with **New session**. The dialog asks for a **Mode** (the
-permission step, preset from your defaults), a model and an optional title. Set your defaults under
+permission step, preset from your defaults), a model and an optional title. On a computer with several agents or
+with profiles it also asks for the **Agent**: one of the agents, or a profile, which sets the agent and the model. Set your defaults under
 **Resources → New coding sessions** (**Begin in** and **Model**). If the computer does not
 offer your default model, the session uses the computer's own and says so. If the computer refuses
 the session, the dialog stays open with the reason until you try again. A session that a chat starts takes its model

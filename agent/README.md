@@ -85,6 +85,30 @@ galopin does not install it. The desktop app runs it before it enrols a goose or
 pairing and before it starts one. A change to the install steps in
 `src/lib/server/galopinInstall.sh` belongs here too.
 
+## `--engine auto`
+
+`galopin enroll --engine auto` pairs with the first installed of opencode, Vibe and goose
+(`discover.go`), else opencode. `install.sh -s -- --engine auto` installs opencode only when
+none of them is on the computer (`--with-opencode` installs it regardless), and its
+`--upgrade` upgrades the engine the computer was paired with.
+
+## Several agents at once
+
+`run` starts every agent it finds (opencode, Mistral Vibe, goose) under its own config and
+approval rules, and the panel offers them all; PROTOCOL.md "Several agents" has the rules.
+In short: a program of yours is used only if it is that agent and recent enough, and is
+never updated; one that is only found keeps its sessions and saved approvals apart from
+yours (your opencode sign-ins there do not apply: it uses the gateway); one that keeps
+stopping or cannot list its sessions is reported rather than silently left out. With no
+agent at all, galopin keeps looking while it serves the connectors. `run --backend`,
+`--acp-command`, `--opencode-bin` or `--no-shim`, and running in a container, mean one
+agent only.
+
+`agents_it_test.go` runs `run` with real opencode, goose and Vibe against `internal/mockllm`:
+all three are listed, each takes a turn, and each spawns onto another through a profile.
+Locally: `GALOPIN_AGENTS_IT=1 go test -run ThreeAgents .` with `opencode`, `goose` and
+`vibe-acp` on `PATH` (or `GALOPIN_GOOSE_BIN` and `GALOPIN_VIBE_BIN`). No CI workflow runs it.
+
 ## goose releases
 
 `galopin enroll --engine goose` runs goose (`goose acp`) instead of opencode
@@ -567,9 +591,12 @@ pages?, model?, offset?}`** (installed with the agent tools; capability
   name, never the prompt. See [PROTOCOL.md](PROTOCOL.md) §5 "Machine calls"
   and §6 "Schedule tools".
 - **The delegation skill** (written with the agent tools, never without
-  them): `skills/delegation/SKILL.md` in the opencode config directory galopin
-  owns (`internal/backend/opencode/skill.go`). It tells the model when to use
-  `task`, the session tools and the schedule tools, what to do when its prompt
+  them): `skills/delegation/SKILL.md`, the same text for every agent (with the
+  names Vibe has for the tools)
+  (`internal/delegation`), in a directory galopin owns: opencode's config
+  directory, Vibe's `VIBE_HOME/skills`, goose's `GOOSE_PATH_ROOT/config/skills`.
+  It tells the model when to use the session tools and the schedule tools, in
+  opencode `task`, what to do when its prompt
   starts with Cerea's `[Scheduled run …]` header, and how to schedule work.
   It must describe only what the tools do today: change it with them.
   If a `task` subagent reports its tools refused on its first turn (an

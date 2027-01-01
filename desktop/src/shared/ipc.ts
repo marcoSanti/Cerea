@@ -8,7 +8,8 @@ export const TOOLS = ["opencode", "goose", "vibe", "claude"] as const;
 export type Tool = (typeof TOOLS)[number];
 /** The engines galopin keeps its own pinned copy of, beside its binary (`galopin engine install`). */
 export type OwnEngine = "goose" | "vibe";
-export const ENGINES = ["opencode", "goose", "vibe"] as const;
+/** What a pairing can name; `auto` is whichever agents are on the computer. */
+export const ENGINES = ["auto", "opencode", "goose", "vibe"] as const;
 export type Engine = (typeof ENGINES)[number];
 export const PANES = ["browser", "galopin", "server"] as const;
 export type Pane = (typeof PANES)[number];

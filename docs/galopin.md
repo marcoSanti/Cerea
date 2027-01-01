@@ -175,8 +175,10 @@ galopin-home` forgets the pairing.
 
 ## Pairing options and the computer policy
 
-**Pair a computer** asks what to **Install and configure**: opencode, Mistral
-Vibe, goose, or nothing when opencode is already on the computer. **Advanced**
+**Pair a computer** asks what to **Install and configure**: **Automatic** (the
+[agents](agent-engines.md#choosing-an-engine) already on the computer, with
+opencode installed if there are none), opencode, Mistral Vibe, goose, or nothing
+when opencode is already on the computer. **Advanced**
 holds the billing group (when you have several), **Force Pystino models**,
 **Workspace folders** and **Hide files**.
 
@@ -189,7 +191,7 @@ is its [Plan, Ask, Auto or Allow setting](agent-permissions.md).
 
 | Flag                                 | Default           | What it does                                                                             |
 | ------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------- |
-| `--engine goose` or `vibe`           | opencode          | which [coding engine](agent-engines.md) runs                                             |
+| `--engine auto`, `goose` or `vibe`   | opencode          | which [agent](agent-engines.md) to pair with; `auto` takes what is installed             |
 | `--default-group`                    | off (dialog: on)  | bill to your default group                                                               |
 | `--group NAME`                       | asked             | bill to this group                                                                       |
 | `--allow-opencode-provider`          | off               | keep the engine's own providers (opencode or Mistral Vibe): **Force Pystino models** off |

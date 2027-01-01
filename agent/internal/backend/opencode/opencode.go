@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,6 +73,9 @@ type Config struct {
 	// them; on a machine whose /tmp is tmpfs, a supervisor restarting it
 	// would slowly fill RAM. Nothing else lives there between starts.
 	TmpDir string
+	// DB, if set, is the database opencode keeps its sessions and saved approvals
+	// in (OPENCODE_DB), instead of the user's own.
+	DB string
 	// ToolsDir, if set, is the directory galopin owns for its own opencode
 	// tools (session_list/session_spawn/session_send, tools.go): written at
 	// every start and named in OPENCODE_CONFIG_CONTENT (toolsConfig). Empty
@@ -126,7 +130,8 @@ const (
 // Backend is internal/backend.Backend over one supervised opencode
 // process.
 type Backend struct {
-	cfg Config
+	cfg   Config
+	flaps backend.Flaps
 
 	// att holds the images tool calls produced (attachments.go).
 	att *attach.Store
@@ -479,6 +484,9 @@ func fileExecutable(path string) bool {
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
+// Unstable says opencode keeps dying.
+func (b *Backend) Unstable() bool { return b.flaps.Unstable(time.Now()) }
+
 // superviseLoop keeps opencode running: launch, wait for it to exit, and —
 // unless Stop was called — relaunch after a backoff.
 func (b *Backend) superviseLoop(ctx context.Context) {
@@ -494,6 +502,7 @@ func (b *Backend) superviseLoop(ctx context.Context) {
 		default:
 		}
 		startedAt := time.Now()
+		b.flaps.Started(startedAt)
 		err := b.runOnce(ctx)
 		select {
 		case <-ctx.Done():
@@ -502,6 +511,7 @@ func (b *Backend) superviseLoop(ctx context.Context) {
 			return
 		default:
 		}
+		b.flaps.Exited(time.Now())
 		b.mu.Lock()
 		tail, secrets := b.lastStderr, b.lastSecrets
 		b.mu.Unlock()
@@ -568,6 +578,9 @@ func childEnv(cfg Config) ([]string, error) {
 			}
 		}
 		env = append(kept, "TMPDIR="+cfg.TmpDir)
+	}
+	if cfg.DB != "" {
+		env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "OPENCODE_DB=") }), "OPENCODE_DB="+cfg.DB)
 	}
 	if cfg.ConfigPath != "" {
 		env = append(env, "OPENCODE_CONFIG="+cfg.ConfigPath)
@@ -795,7 +808,7 @@ func requireMajor2(bin string) error {
 	if err != nil {
 		return nil
 	}
-	v := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(string(out)), "opencode "), "v")
+	v := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(packaging.Plain(out)), "opencode "), "v")
 	major, _, _ := strings.Cut(v, ".")
 	if n, err := strconv.Atoi(major); err == nil && n < 2 {
 		return fmt.Errorf("opencode %s is installed, but this galopin needs opencode %s (the 2.x server API): "+

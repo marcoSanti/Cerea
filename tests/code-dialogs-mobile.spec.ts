@@ -258,7 +258,7 @@ test.describe("the pair dialog's setup commands", () => {
 		await expect(force).toBeChecked();
 		await force.uncheck();
 		await expect(commandBlock).toContainText(
-			`  --cerea '${E2E_APP_URL}' \\\n  --engine opencode \\\n  --default-group \\\n  --allow-opencode-provider &&\n~/.local/bin/galopin run`
+			`  --cerea '${E2E_APP_URL}' \\\n  --engine auto \\\n  --default-group \\\n  --allow-opencode-provider &&\n~/.local/bin/galopin run`
 		);
 
 		await force.check();

@@ -831,6 +831,7 @@ describe("the sweep of sessions gone from their machine", () => {
 			online: boolean;
 			listed: string[];
 			complete: boolean | undefined;
+			unlisted: string[];
 			listFails: boolean;
 			known: Set<string>;
 			deviceUsable: boolean;
@@ -843,8 +844,9 @@ describe("the sweep of sessions gone from their machine", () => {
 				calls.push("list");
 				if (opts.listFails) throw new OpError("unavailable", "x");
 				return {
-					sessions: opts.listed.map((id) => ({ id })),
+					sessions: opts.listed.map((id) => ({ id, backend: "opencode" })),
 					...(opts.complete !== undefined ? { complete: opts.complete } : {}),
+					...(opts.unlisted ? { unlisted: opts.unlisted } : {}),
 				};
 			},
 			sessionGet: async ({ sessionId }) => {
@@ -949,6 +951,22 @@ describe("the sweep of sessions gone from their machine", () => {
 			skipped: 1,
 		});
 		expect(await files(userId, "s1")).toBe(1);
+	});
+
+	it("goes on for the sessions of the agents a partial listing does not name", async () => {
+		const userId = new ObjectId();
+		await keep(userId, "s1");
+		await keep(userId, "s2");
+		const partial = (unlisted: string[]) => world({ complete: false, unlisted }).w;
+		// s1 is seen once, so its agent is known; s2 never is.
+		await sweepAgentSessions(world({ listed: ["s1"] }).w, T0);
+		expect(await sweepAgentSessions(partial(["opencode"]), T0)).toMatchObject({ marked: 0 });
+		expect(await sweepAgentSessions(partial(["goose"]), T0)).toMatchObject({ marked: 1 });
+		expect(
+			await sweepAgentSessions(partial(["goose"]), new Date(T0.getTime() + MISSING_DAYS * DAY))
+		).toMatchObject({ deleted: 1 });
+		expect(await files(userId, "s1")).toBe(0);
+		expect(await files(userId, "s2")).toBe(1);
 	});
 
 	it("keeps a session the listing leaves out but the machine still has (cut off a long listing)", async () => {

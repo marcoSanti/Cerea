@@ -106,8 +106,11 @@
 		mode = value === "docker" ? "docker" : "native";
 		// The image has no goose or Vibe: such a choice made on this computer must not
 		// leak into the container's command (or come back unseen).
-		if (mode === "docker" && policyChoices.engine !== "opencode") {
-			policyChoices.engine = "opencode";
+		if (
+			mode === "docker" &&
+			(policyChoices.engine === "goose" || policyChoices.engine === "vibe")
+		) {
+			policyChoices.engine = "auto";
 			installOpencode = true;
 		}
 	}
@@ -402,7 +405,7 @@
 
 		<p class="mb-3 text-xs text-ink-muted" data-testid="pair-allows">
 			<Rich parts={m["code.pair.allows"].parts()} tags={{ code: inlineCode }} />
-			{#if policyChoices.engine === "opencode"}
+			{#if policyChoices.engine === "opencode" || policyChoices.engine === "auto"}
 				{m["code.pair.allows_project"]()}
 			{/if}
 			<!-- A container without the volume starts from nothing each time. -->

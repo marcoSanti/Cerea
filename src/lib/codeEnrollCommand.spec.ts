@@ -210,6 +210,17 @@ describe("the goose engine", () => {
 		).toContain("install.sh' | sh -s -- --engine opencode --with-opencode &&");
 	});
 
+	it("asks for the computer's own agents with auto, and installs nothing by flag", () => {
+		const options = { ...BASE_OPTIONS, engine: "auto" as const, installOpencode: true };
+		const command = buildEnrollCommand(options);
+		expect(command).toContain("install.sh' | sh -s -- --engine auto &&");
+		expect(command).toContain("  --engine auto \\\n");
+		// The explicit form is for an older galopin, which knows no `auto`.
+		const older = buildEnrollCommand({ ...options, explicit: true });
+		expect(older).toContain("sh -s -- --engine opencode --with-opencode &&");
+		expect(older).not.toContain("auto");
+	});
+
 	it("names no engine when nobody chose one, so the computer keeps its own", () => {
 		expect(buildEnrollCommand(BASE_OPTIONS)).not.toContain("--engine");
 	});

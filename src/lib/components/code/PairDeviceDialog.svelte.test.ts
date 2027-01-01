@@ -81,13 +81,12 @@ function command(screen: Screen): string {
 	return screen.getByTestId("galopin-enroll-command").element().textContent?.trim() ?? "";
 }
 
-/** The command an untouched dialog prints: opencode installed and the default group. */
+/** The command an untouched dialog prints: the computer's own agents and the default group. */
 const PLAIN = buildEnrollCommand({
 	origin: ORIGIN,
 	issuer: ISSUER,
 	gatewayOrigin: GATEWAY,
-	engine: "opencode",
-	installOpencode: true,
+	engine: "auto",
 });
 
 /** Advanced's own toggle (other text mentions "Advanced" too). */
@@ -168,16 +167,14 @@ describe("PairDeviceDialog", () => {
 		expect(long).toContain("--default-group");
 	});
 
-	it("opens installing opencode and billing the default group, and prints exactly that", async () => {
+	it("opens on Automatic and billing the default group, and prints exactly that", async () => {
 		await browserPage.viewport(1200, 1000);
 		const screen = await mount();
 		await expect.element(screen.getByText("Pair a computer")).toBeVisible();
 		expect(command(screen)).toBe(PLAIN);
-		expect(command(screen)).toContain(
-			"install.sh' | sh -s -- --engine opencode --with-opencode &&\n"
-		);
-		expect(policyPart(screen)).toBe("--engine opencode --default-group");
-		await expect.element(screen.getByTestId("enroll-install")).toHaveValue("opencode");
+		expect(command(screen)).toContain("install.sh' | sh -s -- --engine auto &&\n");
+		expect(policyPart(screen)).toBe("--engine auto --default-group");
+		await expect.element(screen.getByTestId("enroll-install")).toHaveValue("auto");
 	});
 
 	it("says what pairing turns on, and how to turn one off", async () => {
@@ -254,13 +251,13 @@ describe("the options are these and no others (ADR 0180)", () => {
 });
 
 describe("Install and configure", () => {
-	it("sits outside Advanced, with opencode, Mistral Vibe, goose and an already-installed entry", async () => {
+	it("sits outside Advanced, with Automatic, opencode, Mistral Vibe, goose and an already-installed entry", async () => {
 		const screen = await mount();
 		const select = screen.getByRole("combobox", { name: /Install and configure/ });
 		await expect.element(select).toBeVisible();
 		expect(
 			[...(select.element() as HTMLSelectElement).options].map((option) => option.value)
-		).toEqual(["opencode", "vibe", "goose", "none"]);
+		).toEqual(["auto", "opencode", "vibe", "goose", "none"]);
 		expect(screen.getByTestId("enroll-advanced").element().contains(select.element())).toBe(false);
 	});
 
@@ -277,7 +274,7 @@ describe("Install and configure", () => {
 			expect(command(screen)).toContain(install);
 			expect(command(screen)).not.toContain("--with-opencode");
 			expect(policyPart(screen)).toBe(policy);
-			await screen.getByTestId("enroll-install").selectOptions("opencode");
+			await screen.getByTestId("enroll-install").selectOptions("auto");
 			expect(command(screen)).toBe(PLAIN);
 		});
 	}
@@ -317,7 +314,7 @@ describe("Bill to group", () => {
 		expect(options[0].textContent?.trim()).toBe("lab (your default group)");
 		expect(command(screen)).toBe(PLAIN);
 		await select.selectOptions("zeta");
-		expect(policyPart(screen)).toBe("--engine opencode --group 'zeta'");
+		expect(policyPart(screen)).toBe("--engine auto --group 'zeta'");
 		await select.selectOptions("");
 		expect(command(screen)).toBe(PLAIN);
 	});
@@ -338,7 +335,7 @@ describe("Bill to group", () => {
 		expect(screen.getByTestId("enroll-advanced").element().contains(select.element())).toBe(false);
 		await select.selectOptions("zeta");
 		expect(screen.getByTestId("pair-choose-group").elements()).toHaveLength(0);
-		expect(policyPart(screen)).toBe("--engine opencode --group 'zeta'");
+		expect(policyPart(screen)).toBe("--engine auto --group 'zeta'");
 		expect(command(screen)).not.toContain("--default-group");
 		expect(screen.getByTestId("enroll-advanced-count").elements()).toHaveLength(0);
 	});
@@ -352,7 +349,7 @@ describe("Force Pystino models", () => {
 		await expect.element(force).toBeChecked();
 		expect(command(screen)).toBe(PLAIN);
 		await force.click();
-		expect(policyPart(screen)).toBe("--engine opencode --default-group --allow-opencode-provider");
+		expect(policyPart(screen)).toBe("--engine auto --default-group --allow-opencode-provider");
 		await force.click();
 		expect(command(screen)).toBe(PLAIN);
 	});
@@ -391,11 +388,11 @@ describe("folders and hidden files", () => {
 		await list.getByRole("button", { name: "Add" }).click();
 		await list.getByRole("textbox", { name: "Workspace folders. 1" }).fill("/home/me/my projects");
 		expect(policyPart(screen)).toBe(
-			"--engine opencode --default-group --workspace-root '/home/me/my projects'"
+			"--engine auto --default-group --workspace-root '/home/me/my projects'"
 		);
 		await list.getByRole("textbox", { name: "Workspace folders. 2" }).fill("/srv/b");
 		await list.getByRole("button", { name: "Remove workspace folders. 1" }).click();
-		expect(policyPart(screen)).toBe("--engine opencode --default-group --workspace-root '/srv/b'");
+		expect(policyPart(screen)).toBe("--engine auto --default-group --workspace-root '/srv/b'");
 	});
 
 	it("hide files: a repeatable glob list, quoted", async () => {
@@ -404,7 +401,7 @@ describe("folders and hidden files", () => {
 		const list = screen.getByTestId("enroll-file-deny");
 		await list.getByRole("button", { name: "Add" }).click();
 		await list.getByRole("textbox", { name: "Hide files. 1" }).fill("config/*.pem");
-		expect(policyPart(screen)).toBe("--engine opencode --default-group --file-deny 'config/*.pem'");
+		expect(policyPart(screen)).toBe("--engine auto --default-group --file-deny 'config/*.pem'");
 	});
 });
 
@@ -426,7 +423,7 @@ describe("Advanced", () => {
 		await list.getByRole("textbox", { name: "Workspace folders. 1" }).fill("/srv/a");
 		toggleAdvanced(screen);
 		expect(policyPart(screen)).toBe(
-			"--engine opencode --default-group --allow-opencode-provider --workspace-root '/srv/a'"
+			"--engine auto --default-group --allow-opencode-provider --workspace-root '/srv/a'"
 		);
 		await expect
 			.element(screen.getByTestId("enroll-advanced-count"))
@@ -547,7 +544,7 @@ describe("the Docker switch", () => {
 	});
 
 	for (const choice of ["goose", "vibe", "none"]) {
-		it(`${choice} chosen on the computer never reaches the Docker command, and opencode is installed again on the way back`, async () => {
+		it(`${choice} chosen on the computer never reaches the Docker command`, async () => {
 			const screen = await mount();
 			await screen.getByTestId("enroll-install").selectOptions(choice);
 			await chooseDocker(screen);
@@ -555,7 +552,7 @@ describe("the Docker switch", () => {
 			await chooseNative(screen);
 			await expect
 				.element(screen.getByTestId("enroll-install"))
-				.toHaveValue(choice === "none" ? "none" : "opencode");
+				.toHaveValue(choice === "none" ? "none" : "auto");
 		});
 	}
 
@@ -634,7 +631,7 @@ describe("the Docker switch", () => {
 		expect(command(screen)).toContain('-v "$PWD":/workspace');
 	});
 
-	it("the policy flags are the same in both modes, whatever is chosen", async () => {
+	it("the policy flags are the same in both modes, but the image's one engine", async () => {
 		accounts.list = [
 			{ id: "lab", isDefault: true },
 			{ id: "zeta", isDefault: false },
@@ -648,10 +645,10 @@ describe("the Docker switch", () => {
 		await list.getByRole("textbox", { name: "Workspace folders. 1" }).fill("/workspace/my app");
 		const native = policyPart(screen);
 		expect(native).toBe(
-			"--engine opencode --group 'zeta' --allow-opencode-provider --workspace-root '/workspace/my app'"
+			"--engine auto --group 'zeta' --allow-opencode-provider --workspace-root '/workspace/my app'"
 		);
 		await chooseDocker(screen);
-		expect(policyPart(screen)).toBe(native);
+		expect(policyPart(screen)).toBe(native.replace("--engine auto", "--engine opencode"));
 		await chooseNative(screen);
 		expect(policyPart(screen)).toBe(native);
 	});

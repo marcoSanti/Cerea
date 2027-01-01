@@ -63,11 +63,7 @@ describe("enrollFlags (the TypeScript copy)", () => {
 	});
 
 	it("the empty dialog emits the engine and the default group, and every flag it can print is exposed", () => {
-		expect(policyFlagArgs(defaultPolicyChoices())).toEqual([
-			"--engine",
-			"opencode",
-			"--default-group",
-		]);
+		expect(policyFlagArgs(defaultPolicyChoices())).toEqual(["--engine", "auto", "--default-group"]);
 		// The default group and a named one are exclusive, so it takes two dialogs to print all.
 		const everything = ["", "lab"].flatMap((group) =>
 			policyFlagArgs({

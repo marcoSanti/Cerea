@@ -228,7 +228,8 @@ describe.skipIf(!HAVE_BINARY)(
 				async () => {
 					const enrolled = await enrollWith(choices);
 					expect(actualOf(enrolled)).toEqual(promisedPolicy(choices));
-					expect(enrolled.engine).toBe(choices.engine);
+					// `auto` is resolved by `enroll`: opencode, where no agent is installed.
+					expect(enrolled.engine).toBe(choices.engine === "auto" ? "opencode" : choices.engine);
 					// Files have no setting: nothing about them is written.
 					expect(enrolled.policy).not.toHaveProperty("files");
 					expect(enrolled.policy).not.toHaveProperty("fileWrite");

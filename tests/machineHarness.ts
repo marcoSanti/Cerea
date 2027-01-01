@@ -246,9 +246,10 @@ export async function startMachine(input: {
 	/**
 	 * The engine that runs the sessions; opencode by default. goose and Vibe read the models from
 	 * the gateway through galopin's own proxy, so they run with it (`GALOPIN_GOOSE_BIN` and
-	 * `GALOPIN_VIBE_BIN` name the binaries).
+	 * `GALOPIN_VIBE_BIN` name the binaries). "all" names none, as the service of a paired computer
+	 * does: galopin finds the agents itself.
 	 */
-	engine?: "goose" | "vibe";
+	engine?: "goose" | "vibe" | "all";
 	/** Run no coding agent, only the machine's connectors (`run --connectors-only`). */
 	connectorsOnly?: boolean;
 	/** The machine's `mcp.json` `mcpServers`, written to its state dir before it starts. */
@@ -297,6 +298,7 @@ export async function startMachine(input: {
 			expires_in: minted.expires_in,
 			obtained_at_unix: Math.floor(Date.now() / 1000),
 			...(input.engine ? { shim_port: await freePort(), shim_secret: randomUUID() } : {}),
+			...(input.engine === "all" ? { opencode_config: join(root, "opencode.json") } : {}),
 		}),
 		{ mode: 0o600 }
 	);
@@ -414,9 +416,11 @@ export async function startMachine(input: {
 				creds,
 				"--cerea",
 				input.cerea ?? E2E_APP_URL,
-				...(input.engine
-					? ["--backend", input.engine]
-					: ["--no-shim", "--opencode-config", opencodeConfig]),
+				...(input.engine === "all"
+					? []
+					: input.engine
+						? ["--backend", input.engine]
+						: ["--no-shim", "--opencode-config", opencodeConfig]),
 				"--machine-name",
 				name,
 			],
