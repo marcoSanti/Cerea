@@ -370,9 +370,6 @@ func (at *agentTools) releaseReport(id string, rec *delegateRec) {
 	}
 }
 
-// forgetDeleted drops what is keyed by a session a user deleted or archived:
-// the next session may get its id. What it has already reported, to a spawner
-// or to a committee, is still delivered; a spawner still waiting for it is told.
 // forgetMark drops the spawn mark of a session the user deleted, so that it is
 // not counted again or inherited by the next holder of its id. One with spawns
 // of its own keeps it: their chain, depth and root go through it.
@@ -383,6 +380,9 @@ func (at *agentTools) forgetMark(id string) {
 	}
 }
 
+// forgetDeleted drops what is keyed by a session a user deleted or archived:
+// the next session may get its id. What it has already reported, to a spawner
+// or to a committee, is still delivered; a spawner still waiting for it is told.
 func (at *agentTools) forgetDeleted(id string, rec *delegateRec) {
 	gone := func(title string) string {
 		return fmt.Sprintf("Delegate %s (session %s) was deleted before it finished: there is no report from it.", title, id)

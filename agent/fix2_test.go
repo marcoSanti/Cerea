@@ -12,8 +12,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -293,4 +295,75 @@ esac`)
 		}
 	}
 	t.Errorf("the deny does not hold: ceiling = %v", ceiling)
+}
+
+// An agent that listings wait for is in agents.list before it was looked at.
+func TestAnAwaitedAgentIsListedAsStarting(t *testing.T) {
+	h, _ := fakeHost(t, engineOpencode, []string{engineOpencode}, nil)
+	h.file.Ran = []string{engineOpencode, engineGoose}
+	h.boot(context.Background())
+	list := h.list(engineOpencode)
+	if len(list) != 2 || list[1].Engine != engineGoose || list[1].State != agentStarting {
+		t.Errorf("list = %+v", list)
+	}
+}
+
+// attachingMidway is an agent during whose listing another one becomes ready.
+type attachingMidway struct {
+	stoppable
+	ready func()
+}
+
+func (a attachingMidway) ListSessions(ctx context.Context, dir string) ([]backend.Session, error) {
+	a.ready()
+	return a.stoppable.ListSessions(ctx, dir)
+}
+
+func TestAnAgentAttachedDuringAListingIsStillUnlisted(t *testing.T) {
+	r, other := twoAgentRig(t)
+	h := r.mc.agents
+	h.status[engineGoose].state = agentStarting
+	first := attachingMidway{stoppable{r.cb}, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.status[engineGoose].state = agentReady
+	}}
+	h.status[engineOpencode].back = first
+	r.mc.engines = enginesOf(first, otherAgent{other})
+	list := handle(t, r.mc, "session.list", `{}`).(map[string]any)
+	if got, _ := list["unlisted"].([]string); list["complete"] != false || !slices.Equal(got, []string{engineGoose}) {
+		t.Errorf("list = %v", list)
+	}
+}
+
+func TestAProbeThatTimesOutKillsWhatItStarted(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc")
+	}
+	saved := probeTimeout
+	probeTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { probeTimeout = saved })
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	isAgent(engineOpencode, script(t, filepath.Join(dir, "opencode"), "sleep 30 &\necho $! > "+pidFile+"\nwait"))
+	body, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Dead, or a zombie nobody has reaped yet.
+	running := func() bool {
+		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		return err == nil && !strings.Contains(string(stat), ") Z ")
+	}
+	for range 100 {
+		if !running() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("the probe's child is still running")
 }
