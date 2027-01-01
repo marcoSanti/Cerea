@@ -950,11 +950,10 @@ const policyPollEvery = 5 * time.Second
 // is ignored with a log line — a half-written edit must not loosen or break
 // anything — and one that loosens is ignored outright.
 func watchPolicy(ctx context.Context, path string, live *policy.Live, every time.Duration, apply func(policy.Change)) {
+	// The first look reads the file whatever its date: it may have changed since
+	// live was loaded from it.
 	var lastMod time.Time
 	var lastSize int64 = -1
-	if info, err := os.Stat(path); err == nil {
-		lastMod, lastSize = info.ModTime(), info.Size()
-	}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {

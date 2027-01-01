@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -375,6 +376,24 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 		ignoreUnpinnedProjectConfig(&pol, opts.opencodeConfig, logf)
 	}
 	live := policy.NewLive(pol.Permission)
+	// Watched from here, so that a deny added while an agent is waited for holds
+	// when one is found. built is the machine, once there is one to tell.
+	var (
+		built     atomic.Pointer[machine]
+		tightened atomic.Bool
+	)
+	applyTightening := func() {
+		if mc := built.Load(); mc != nil && tightened.Swap(false) {
+			mc.policyTightened(ctx, policy.Change{Tightened: true})
+		}
+	}
+	go watchPolicy(ctx, filepath.Join(stateDir, policyFileName), live, policyPollEvery, func(ch policy.Change) {
+		logf("permissions: policy tightened (local deny or safe dirs: %v)", ch.Tightened)
+		if ch.Tightened {
+			tightened.Store(true)
+			applyTightening()
+		}
+	})
 	// Its own context: a start under way is given up when the link ends.
 	agentCtx, cancelAgents := context.WithCancel(ctx)
 	defer cancelAgents()
@@ -498,11 +517,9 @@ func runAgent(ctx context.Context, opts *runOptions) error {
 	// logged, audited and filed in status.json at every start (and carried
 	// on every hello by buildHello). The files are the user's, never edited.
 	reportModelPins(scanModelPins(pol), auditLog, sh)
-	go watchPolicy(ctx, filepath.Join(stateDir, policyFileName), live, policyPollEvery, func(ch policy.Change) {
-		logf("permissions: policy tightened (local deny or safe dirs: %v)", ch.Tightened)
-		mc.policyTightened(ctx, ch)
-	})
 	mc.trackBackend(ctx, back)
+	built.Store(mc)
+	applyTightening()
 
 	// An ask raised while galopin was down is still pending in the agent: decide
 	// it now like a live one (ADR 0097: fail safe, then answer on start).
@@ -639,9 +656,15 @@ func startBackend(ctx context.Context, opts *runOptions, stateDir string, pol po
 		// galopin's own agent-coordination tools are installed unless the
 		// machine's policy opts out; denied leaves OPENCODE_CONFIG_DIR alone.
 		toolsDir := agentToolsDir(pol, stateDir)
+		db := opencodeDB(stateDir, opts.ownStore)
+		if db == "" {
+			if err := os.WriteFile(filepath.Join(stateDir, sharedOpencodeMark), nil, 0o600); err != nil {
+				logf("warning: %v", err)
+			}
+		}
 		ocBackend := backendopencode.New(backendopencode.Config{
 			Bin:         opts.opencodeBin,
-			DB:          opencodeDB(stateDir, opts.ownStore),
+			DB:          db,
 			ConfigPath:  opts.opencodeConfig,
 			OverlayPath: filepath.Join(stateDir, "opencode-overlay.json"),
 			// opencode's own temp dir, emptied on every (re)start: its binary
@@ -850,10 +873,6 @@ func modelPinWarnings(pol policy.Policy) []string {
 	return out
 }
 
-// loadOrMintMachineID reads a persisted machine id, or mints and saves one
-// (PROTOCOL.md §3: "generated once, persisted in the agent state dir; a
-// re-enroll mints a new one" — here, deleting this file is what stands in
-// for that until enroll itself grows a --state-dir to write it into).
 // revokedAt reports whether the state dir run would use (stateDir, or the
 // credential file's own directory) holds a revoked marker for its current
 // machine id. It never mints an id.
@@ -867,6 +886,10 @@ func revokedAt(stateDir, credsPath string) bool {
 	return id != "" && revokedMarkerMatches(stateDir, id)
 }
 
+// loadOrMintMachineID reads a persisted machine id, or mints and saves one
+// (PROTOCOL.md §3: "generated once, persisted in the agent state dir; a
+// re-enroll mints a new one" — here, deleting this file is what stands in
+// for that until enroll itself grows a --state-dir to write it into).
 func loadOrMintMachineID(path string) (string, error) {
 	body, err := fsutil.ReadFileOrEmpty(path)
 	if err != nil {

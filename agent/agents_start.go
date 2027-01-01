@@ -25,6 +25,21 @@ const agentOpencodeConfigName = "opencode-agent.json"
 // to read, delete or obey.
 const agentOpencodeDB = "opencode-agent.db"
 
+// sharedOpencodeMark records that opencode ran here on the user's own database,
+// as the pairing's: its sessions are there, should it later be only discovered.
+const sharedOpencodeMark = "opencode-shared"
+
+// opencodeWasPaired says opencode was once the pairing's here: it ran so, or
+// enroll wrote its config.
+func opencodeWasPaired(stateDir, credsPath string) bool {
+	for _, p := range []string{filepath.Join(stateDir, sharedOpencodeMark), defaultOpencodeConfigPath(credsPath)} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // opencodeDB is the database to run opencode on, "" for the user's own.
 func opencodeDB(stateDir string, own bool) string {
 	path := filepath.Join(stateDir, agentOpencodeDB)
@@ -106,7 +121,7 @@ func (s *agentStarter) startConfigured(ctx context.Context, f agentFound) (runni
 				return nil, err
 			}
 		}
-		opts.ownStore = f.engine != s.paired
+		opts.ownStore = f.engine != s.paired && !opencodeWasPaired(s.stateDir, s.credsPath)
 		ignoreUnpinnedProjectConfig(&pol, opts.opencodeConfig, logf)
 		opts.backendKind, opts.opencodeBin = "opencode", f.cmd[0]
 		return startBackend(ctx, &opts, s.stateDir, pol, s.live, logf)

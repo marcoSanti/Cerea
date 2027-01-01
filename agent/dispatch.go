@@ -638,9 +638,9 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 	var all []listed
 	complete, answered := true, false
 	var firstErr error
-	hung := map[string]bool{}
+	hung, failed := map[string]bool{}, map[string]bool{}
 	for _, w := range wsList {
-		sessList, whole, err := mc.listSessions(ctx, w.Path, hung)
+		sessList, whole, err := mc.listSessions(ctx, w.Path, hung, failed)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -677,6 +677,9 @@ func (mc *machine) opSessionList(ctx context.Context, args json.RawMessage) (any
 	res := map[string]any{"sessions": orEmpty(out)}
 	if !complete {
 		res["complete"] = false
+		if engines := mc.unlisted(failed); len(engines) > 0 {
+			res["unlisted"] = engines
+		}
 	}
 	// Not complete:false, which Cerea reads as "try again": this never changes.
 	if mc.listsFromMemory() {
@@ -693,7 +696,8 @@ var agentListTimeout = 5 * time.Second
 // none could list. The agents are asked at once, each with a deadline when
 // there are several. hung, when not nil, is the ones that ran past it: a caller
 // listing many folders passes the same map, so one hung agent costs one wait.
-func (mc *machine) listSessions(ctx context.Context, dir string, hung map[string]bool) ([]backend.Session, bool, error) {
+// failed, when not nil, gets the ids of the agents that did not list it all.
+func (mc *machine) listSessions(ctx context.Context, dir string, hung, failed map[string]bool) ([]backend.Session, bool, error) {
 	type answer struct {
 		sessions []backend.Session
 		complete bool
@@ -742,6 +746,9 @@ func (mc *machine) listSessions(ctx context.Context, dir string, hung map[string
 		}
 		all = append(all, res.sessions...)
 		whole = whole && res.complete && res.err == nil
+		if failed != nil && (!res.complete || res.err != nil) {
+			failed[b.ID()] = true
+		}
 		if res.err == nil {
 			answered = true
 		} else if firstErr == nil {
@@ -752,6 +759,30 @@ func (mc *machine) listSessions(ctx context.Context, dir string, hung map[string
 		firstErr = nil
 	}
 	return all, whole, firstErr
+}
+
+// unlisted is the engines whose sessions a listing that is not whole may lack:
+// those not running and those in failed. nil when that cannot be said, as when
+// one of them is no engine galopin knows.
+func (mc *machine) unlisted(failed map[string]bool) []string {
+	if mc.agents == nil {
+		return nil
+	}
+	set := mc.agents.missingEngines()
+	for id := range failed {
+		b, ok := mc.backByID(id)
+		if !ok || mc.engineOf(b) == "" {
+			return nil
+		}
+		set[mc.engineOf(b)] = true
+	}
+	var out []string
+	for _, engine := range agentOrder {
+		if set[engine] {
+			out = append(out, engine)
+		}
+	}
+	return out
 }
 
 // listOf is one agent's listing of a workspace.
@@ -777,7 +808,7 @@ func (mc *machine) listEverywhere(ctx context.Context) (ids map[string]bool, com
 	ids, complete = map[string]bool{}, !mc.listsFromMemory()
 	hung := map[string]bool{}
 	for _, w := range mc.workspaces.List(true) {
-		sessions, whole, err := mc.listSessions(ctx, w.Path, hung)
+		sessions, whole, err := mc.listSessions(ctx, w.Path, hung, nil)
 		complete = complete && whole && err == nil
 		for _, s := range sessions {
 			mc.trackSession(w, s)
@@ -1114,6 +1145,7 @@ func (mc *machine) opUserSessionDelete(ctx context.Context, args json.RawMessage
 		return nil, operr
 	}
 	at.forgetDeleted(a.SessionID, rec)
+	at.forgetMark(a.SessionID)
 	return res, nil
 }
 
@@ -1823,7 +1855,7 @@ func (mc *machine) opPermissionsPending(ctx context.Context) (any, *link.OpError
 	complete := true
 	hung := map[string]bool{}
 	for _, w := range mc.workspaces.List(false) {
-		sessList, whole, err := mc.listSessions(ctx, w.Path, hung)
+		sessList, whole, err := mc.listSessions(ctx, w.Path, hung, nil)
 		complete = complete && whole && err == nil
 		for _, s := range sessList {
 			mc.trackSession(w, s)
