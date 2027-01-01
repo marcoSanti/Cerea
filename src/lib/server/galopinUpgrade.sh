@@ -51,9 +51,10 @@ upgrade_newer() {
 	}'
 }
 
-# The bare release number of the opencode at $1: 1.x prints "1.19.3", 2.x "opencode v2.6.0".
+# The bare release number of the opencode at $1: 1.x prints "1.19.3", 2.x "opencode v2.6.0",
+# in colour where the environment forces it (FORCE_COLOR).
 upgrade_opencode_version() {
-	"$1" --version 2>/dev/null </dev/null | head -n 1 | sed 's/^opencode v//' || true
+	"$1" --version 2>/dev/null </dev/null | head -n 1 | sed -e "s/$(printf '\033')\[[0-9;]*m//g" -e 's/^opencode v//' || true
 }
 
 # One line per process of this user: "<pid> <executable> <argv0> <argv1> ...". The executable

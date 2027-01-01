@@ -187,13 +187,22 @@ has "$t/out" "could not download opencode"
 [ -f "$UNIT" ] || fail "the service must still run"
 echo "ok 5: engine download failure changes nothing"
 
-# 5b. A newer opencode than the pin is not downgraded.
+# 5b. A newer opencode than the pin is not downgraded, also when it prints its version in colour.
 fresh
 printf '#!/bin/sh\necho opencode v99.0.0\n' > "$HOME/.opencode/bin/opencode"
 run --upgrade
 [ "$rc" -eq 0 ] || fail "upgrade with a newer opencode failed ($rc)"
 has "$t/out" "is newer than the $ocver this Cerea pins"
 [ "$("$HOME/.opencode/bin/opencode" --version)" = "opencode v99.0.0" ] || fail "opencode was downgraded"
+fresh
+cat > "$HOME/.opencode/bin/opencode" <<'EOF'
+#!/bin/sh
+printf '\033[1mopencode\033[0m \033[2mv\033[0m\033[1m99.0.0\033[0m\n'
+EOF
+chmod 755 "$HOME/.opencode/bin/opencode"
+run --upgrade
+[ "$rc" -eq 0 ] || fail "upgrade with a newer opencode in colour failed ($rc)"
+has "$t/out" "opencode 99.0.0 is newer than the $ocver this Cerea pins"
 echo "ok 5b: no opencode downgrade"
 
 # 5c. --engine auto upgrades the engine the computer was paired with.
