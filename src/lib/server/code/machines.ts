@@ -842,9 +842,12 @@ export class MachineLink {
 	}): Promise<Record<string, never>> {
 		return this.call("workspace.archive", args);
 	}
-	sessionList(
-		args: { workspaceId?: string; includeArchived?: boolean } = {}
-	): Promise<{ sessions: Session[]; complete?: boolean; fromMemory?: boolean }> {
+	sessionList(args: { workspaceId?: string; includeArchived?: boolean } = {}): Promise<{
+		sessions: Session[];
+		complete?: boolean;
+		fromMemory?: boolean;
+		unlisted?: string[];
+	}> {
 		return this.call("session.list", args);
 	}
 	sessionGet(args: { sessionId: string }): Promise<{ session: Session }> {

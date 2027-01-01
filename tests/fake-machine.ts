@@ -75,6 +75,9 @@ export interface FakeMachineModel {
 	 * set this directly rather than the fake walking a real filesystem. */
 	directories: Directory[];
 	sessions: Session[];
+	/** Engines whose sessions `session.list` cannot list: it leaves them out, answers
+	 * `complete: false` and names them. */
+	unlisted?: FakeAgent["engine"][];
 	/** Per-session transcript, for `session.sync`'s snapshot branch. */
 	transcripts: Map<string, Transcript>;
 	/** Per-session epoch/seq, for tagging pushed events (spec §7). */
@@ -881,11 +884,14 @@ export class FakeMachine {
 			}
 			case "session.list": {
 				const { workspaceId } = (args as { workspaceId?: string }) ?? {};
-				const sessions = workspaceId
-					? model.sessions.filter((s) => s.workspaceId === workspaceId)
-					: model.sessions;
+				const unlisted = model.unlisted;
+				const lacking = new Set(unlisted?.map((engine) => AGENT_IDS[engine]));
+				const sessions = model.sessions.filter(
+					(s) => (!workspaceId || s.workspaceId === workspaceId) && !lacking.has(s.backend)
+				);
 				return {
 					sessions: sessions.map((s) => ({ ...s, permissionMode: rootModeOf(model, s) })),
+					...(unlisted ? { complete: false, unlisted } : {}),
 				};
 			}
 			case "session.get": {

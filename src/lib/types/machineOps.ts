@@ -120,8 +120,13 @@ export const OP_SCHEMAS: Record<OpName, OpSchemas> = {
 		// `includeArchived`: archived workspaces too (an Auto session there keeps its map).
 		req: z.object({ workspaceId: str.optional(), includeArchived: bool.optional() }),
 		// `complete: false`: a workspace's listing failed or was cut. `fromMemory`: the engine
-		// cannot list, so this is only what galopin has seen since it started.
-		res: sessionsResult.extend({ complete: bool.optional(), fromMemory: bool.optional() }),
+		// cannot list, so this is only what galopin has seen since it started. `unlisted`, with
+		// `complete: false`: the engines whose sessions are not all there (absent when unknown).
+		res: sessionsResult.extend({
+			complete: bool.optional(),
+			fromMemory: bool.optional(),
+			unlisted: z.array(str).optional(),
+		}),
 	},
 	"session.get": { req: sessionArgs, res: sessionResult },
 	"session.create": {

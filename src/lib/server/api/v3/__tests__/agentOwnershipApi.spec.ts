@@ -286,6 +286,33 @@ describe("the queue", () => {
 		expect(deletes(back)).toEqual(["child", sessionId]);
 	});
 
+	it.each([
+		["another agent's sessions are not listed", ["goose" as const], true],
+		["its own agent's are not", ["opencode" as const], false],
+	])("deletes or waits when %s", async (_, unlisted, deleted) => {
+		const { m, sessionId, id } = await owning();
+		m.model.unlisted = unlisted;
+		await deleteChat(id, "delete");
+		expect(deletes(m)).toEqual(deleted ? ["child", sessionId] : []);
+		expect((await queue()).map((r) => r.sessionId)).toEqual(deleted ? [] : [sessionId]);
+	});
+
+	it("waits while the agent of what it started is not listed whole", async () => {
+		const { m, sessionId, id } = await owning();
+		m.model.sessions = m.model.sessions.map((s) =>
+			s.id === "child" ? { ...s, backend: "acp:goose" } : s
+		);
+		// Listed in part: the child is there, and there may be more like it.
+		m.onOp("session.list", () => ({
+			sessions: m.model.sessions,
+			complete: false,
+			unlisted: ["goose"],
+		}));
+		await deleteChat(id, "delete");
+		expect(deletes(m)).toEqual([]);
+		expect((await queue()).map((r) => [r.sessionId, r.backend])).toEqual([[sessionId, "opencode"]]);
+	});
+
 	const newer = (id: string, backend: string) =>
 		fakeSession(id, { backend, createdAt: new Date(Date.now() + 60_000).toISOString() });
 	const audits = async () =>

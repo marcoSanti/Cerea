@@ -27,7 +27,7 @@ import {
 	startedFrom,
 	unownedExpiry,
 } from "#lib/server/code/ownedSessions.ts";
-import { lookUpSession } from "#lib/server/code/sessionRemoval.ts";
+import { listingMayLack, lookUpSession } from "#lib/server/code/sessionRemoval.ts";
 import { codeAgentsAllowedFor, codeAgentsEnabled } from "#lib/server/codeEnabled.ts";
 import {
 	deviceOwnerKeys,
@@ -309,10 +309,11 @@ async function remove(
 	device: CodeDevice,
 	link: MachineLink,
 	sessionId: string,
-	sent: Sent
+	sent: Sent,
+	backend: string | undefined
 ): Promise<void> {
 	try {
-		const outcome = await deleteCodeSession(link, device, sessionId);
+		const outcome = await deleteCodeSession(link, device, sessionId, undefined, backend);
 		await audit(row, sessionId, outcome === "gone" ? "already-gone" : "ok");
 	} catch (err) {
 		if (lostAfterSending(err)) sent.lost = true;
@@ -351,8 +352,8 @@ async function idGivenOutAgain(
 	let live = listing.sessions.find((s) => s.id === row.sessionId);
 	const backends = device.backends ?? [];
 	const mayReuse = !backends.length || backends.some((b) => !NEVER_REUSE.has(b.id));
-	if (!live && mayReuse && (listing.complete === false || listing.fromMemory)) {
-		const looked = await lookUpSession(link, row.sessionId);
+	if (!live && mayReuse && (listingMayLack(listing, row.backend) || listing.fromMemory)) {
+		const looked = await lookUpSession(link, row.sessionId, undefined, row.backend);
 		if (looked.state === "unknown" || looked.state === "error") throw looked.err;
 		if (looked.state === "there") live = looked.session;
 	}
@@ -404,6 +405,7 @@ async function queueFailed(
 				$setOnInsert: {
 					_id: new ObjectId(),
 					title: session.title,
+					backend: session.backend,
 					conversationId: row.conversationId,
 					queuedAt: now,
 					attempts: online ? 1 : 0,
@@ -430,10 +432,21 @@ async function attempt(
 ): Promise<"deleted" | "spared" | "stopped"> {
 	const link = new MachineLink(row.deviceId);
 	const listing = await link.sessionList();
-	// A folder that could not be listed may hold what it started. The last try goes ahead anyway.
-	if (listing.complete === false && !lastTry) {
-		throw new OpError("backend", "The computer could not list all its sessions.");
+	// What could not be listed may hold what it started. Only its own agent's listing matters, and
+	// that of the agents of what it started; any one, while its agent is not known. The last try
+	// goes ahead anyway.
+	const notWhole = () => new OpError("backend", "The computer could not list all its sessions.");
+	const live = listing.sessions.find((s) => s.id === row.sessionId);
+	// A session made under the id since is another one (`idGivenOutAgain`).
+	if (live && !row.backend && Date.parse(live.createdAt) <= row.queuedAt.getTime()) {
+		row.backend = live.backend;
+		await collections.agentSessionRemovals.updateOne(
+			{ _id: row._id },
+			{ $set: { backend: live.backend } }
+		);
 	}
+	const own = live?.backend ?? row.backend;
+	if (!lastTry && listingMayLack(listing, own)) throw notWhole();
 	const links = await sessionLinks(row.userId, row.deviceId);
 	if (takenBack(row, links)) return "stopped";
 	if (await idGivenOutAgain(row, device, link, listing)) return "spared";
@@ -446,10 +459,13 @@ async function attempt(
 			ownedElsewhere(links.get(key), row.conversationId) ||
 			queued.has(key.slice(row.deviceId.length + 1))
 	);
+	if (!lastTry && children.some((child) => listingMayLack(listing, child.backend))) {
+		throw notWhole();
+	}
 	const failed: FailedChild[] = [];
 	for (const session of children) {
 		try {
-			await remove(row, device, link, session.id, sent);
+			await remove(row, device, link, session.id, sent, session.backend);
 		} catch (err) {
 			failed.push({ session, err });
 		}
@@ -462,7 +478,7 @@ async function attempt(
 			return "stopped";
 		}
 		if (takenBack(row, await sessionLinks(row.userId, row.deviceId))) return "stopped";
-		await remove(row, device, link, row.sessionId, sent);
+		await remove(row, device, link, row.sessionId, sent, own);
 		return "deleted";
 	} catch (err) {
 		// The row is given up, and what it started with it.
